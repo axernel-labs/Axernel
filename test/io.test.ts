@@ -2,7 +2,7 @@ import { PassThrough, Readable, Writable } from 'node:stream'
 
 import { describe, expect, it } from 'vitest'
 
-import { createEventWriter, decodeRunRequest, readRunRequest } from '../src/io.js'
+import { createEventWriter, decodeRunRequest, readRunRequest, runProcess } from '../src/io.js'
 import { parseRunnerEvent } from '../src/protocol/events.js'
 import { MAX_REQUEST_BYTES } from '../src/protocol/values.js'
 import { freshRequest } from './fixtures.js'
@@ -221,6 +221,18 @@ describe('createEventWriter', () => {
     expect(captured.text().trimEnd().split('\n')).toHaveLength(1)
   })
 
+  it('rejects a terminal event passed through the progress-only emit function', async () => {
+    const captured = capturedOutput()
+    const writer = createEventWriter({ output: captured.output, runId: 'run-123', now: fixedTime })
+
+    await expect(
+      writer.emit({ type: 'execution.finished', status: 'completed', sessionId: 'session-123' } as never),
+    ).rejects.toThrow('Progress output cannot be an execution.finished event')
+    await writer.finish({ status: 'completed', sessionId: 'session-123' })
+
+    expect(captured.text().trimEnd().split('\n')).toHaveLength(1)
+  })
+
   it('rejects an invalid event before writing and does not consume its sequence', async () => {
     const captured = capturedOutput()
     const writer = createEventWriter({ output: captured.output, runId: 'run-123', now: fixedTime })
@@ -265,5 +277,326 @@ describe('createEventWriter', () => {
       sequence: 1,
       status: 'failed',
     })
+  })
+})
+
+describe('runProcess', () => {
+  it('streams executor progress followed by its terminal outcome', async () => {
+    const stdout = capturedOutput()
+    const stderr = capturedOutput()
+    const controller = new AbortController()
+
+    const exitCode = await runProcess(
+      {
+        stdin: Readable.from([requestText()]),
+        stdout: stdout.output,
+        stderr: stderr.output,
+      },
+      async (request, context) => {
+        expect(request.runId).toBe('run-123')
+        expect(context.signal).toBe(controller.signal)
+        await context.emit({ type: 'session.ready', sessionId: 'session-123', mode: 'fresh' })
+        await context.emit({ type: 'execution.started' })
+        await context.emit({ type: 'assistant.message', text: 'Report created.', truncated: false })
+        return { status: 'completed', sessionId: 'session-123' }
+      },
+      controller.signal,
+    )
+
+    expect(exitCode).toBe(0)
+    expect(stderr.text()).toBe('')
+    const events = stdout
+      .text()
+      .trimEnd()
+      .split('\n')
+      .map((line) => JSON.parse(line) as Record<string, unknown>)
+    expect(events.every((event) => typeof event.timestamp === 'string')).toBe(true)
+    const eventsWithoutTimestamps = events.map((event) => {
+      const copy = { ...event }
+      delete copy.timestamp
+      return copy
+    })
+    expect(eventsWithoutTimestamps).toEqual([
+      {
+        protocolVersion: 2,
+        runId: 'run-123',
+        sequence: 1,
+        type: 'session.ready',
+        sessionId: 'session-123',
+        mode: 'fresh',
+      },
+      {
+        protocolVersion: 2,
+        runId: 'run-123',
+        sequence: 2,
+        type: 'execution.started',
+      },
+      {
+        protocolVersion: 2,
+        runId: 'run-123',
+        sequence: 3,
+        type: 'assistant.message',
+        text: 'Report created.',
+        truncated: false,
+      },
+      {
+        protocolVersion: 2,
+        runId: 'run-123',
+        sequence: 4,
+        type: 'execution.finished',
+        status: 'completed',
+        sessionId: 'session-123',
+      },
+    ])
+    expect(events.every((event) => parseRunnerEvent(event).success)).toBe(true)
+    expect(stdout.output.writableEnded).toBe(false)
+  })
+
+  it.each([
+    ['with a valid run ID', '{"runId":"run-456"}', 'run-456'],
+    ['without a valid run ID', '{"runId":"   "}', null],
+  ])('reports invalid input %s without invoking the executor', async (_case, input, runId) => {
+    const stdout = capturedOutput()
+    const stderr = capturedOutput()
+
+    const exitCode = await runProcess(
+      { stdin: Readable.from([input]), stdout: stdout.output, stderr: stderr.output },
+      () => {
+        throw new Error('executor must not be called')
+      },
+      new AbortController().signal,
+    )
+
+    expect(exitCode).toBe(2)
+    expect(stderr.text()).toBe('')
+    const event = JSON.parse(stdout.text()) as Record<string, unknown>
+    expect(event).toMatchObject({
+      protocolVersion: 2,
+      runId,
+      sequence: 1,
+      type: 'execution.finished',
+      status: 'failed',
+      sessionId: null,
+      error: { code: 'INVALID_REQUEST' },
+    })
+    expect(parseRunnerEvent(event).success).toBe(true)
+  })
+
+  it.each([
+    {
+      outcome: { status: 'needs_input' as const, sessionId: 'session-123' },
+      expectedExitCode: 0,
+    },
+    {
+      outcome: { status: 'unable_to_complete' as const, sessionId: 'session-123' },
+      expectedExitCode: 0,
+    },
+    {
+      outcome: {
+        status: 'failed' as const,
+        sessionId: 'session-123',
+        error: { code: 'MODEL_FAILED' as const, message: 'Model request failed.' },
+      },
+      expectedExitCode: 1,
+    },
+    {
+      outcome: { status: 'cancelled' as const, sessionId: 'session-123', reason: 'Run cancelled.' },
+      expectedExitCode: 130,
+    },
+  ])(
+    'returns $expectedExitCode for an executor $outcome.status outcome',
+    async ({ outcome, expectedExitCode }) => {
+      const stdout = capturedOutput()
+
+      const exitCode = await runProcess(
+        {
+          stdin: Readable.from([requestText()]),
+          stdout: stdout.output,
+          stderr: capturedOutput().output,
+        },
+        () => Promise.resolve(outcome),
+        new AbortController().signal,
+      )
+
+      expect(exitCode).toBe(expectedExitCode)
+      expect(JSON.parse(stdout.text()) as unknown).toMatchObject({
+        type: 'execution.finished',
+        status: outcome.status,
+        sessionId: 'session-123',
+      })
+    },
+  )
+
+  it('turns an unexpected executor exception into a correlated internal failure', async () => {
+    const stdout = capturedOutput()
+    const stderr = capturedOutput()
+
+    const exitCode = await runProcess(
+      {
+        stdin: Readable.from([requestText()]),
+        stdout: stdout.output,
+        stderr: stderr.output,
+      },
+      async (_request, context) => {
+        await context.emit({ type: 'session.ready', sessionId: 'session-generated', mode: 'fresh' })
+        throw new Error('secret provider response')
+      },
+      new AbortController().signal,
+    )
+
+    expect(exitCode).toBe(1)
+    expect(stderr.text()).toBe('')
+    const events = stdout
+      .text()
+      .trimEnd()
+      .split('\n')
+      .map((line) => JSON.parse(line) as Record<string, unknown>)
+    expect(events).toHaveLength(2)
+    expect(events[1]).toMatchObject({
+      runId: 'run-123',
+      sequence: 2,
+      type: 'execution.finished',
+      status: 'failed',
+      sessionId: 'session-generated',
+      error: { code: 'INTERNAL_ERROR', message: 'Runner execution failed.' },
+    })
+    expect(stdout.text()).not.toContain('secret provider response')
+  })
+
+  it('reports cancellation before request input is available', async () => {
+    const stdout = capturedOutput()
+    const controller = new AbortController()
+    controller.abort()
+
+    const exitCode = await runProcess(
+      {
+        stdin: new PassThrough(),
+        stdout: stdout.output,
+        stderr: capturedOutput().output,
+      },
+      () => {
+        throw new Error('executor must not be called')
+      },
+      controller.signal,
+    )
+
+    expect(exitCode).toBe(130)
+    expect(JSON.parse(stdout.text()) as unknown).toMatchObject({
+      protocolVersion: 2,
+      runId: null,
+      sequence: 1,
+      type: 'execution.finished',
+      status: 'cancelled',
+      sessionId: null,
+      reason: 'Run was cancelled.',
+    })
+  })
+
+  it('reports cooperative cancellation with the session ID established by the executor', async () => {
+    const stdout = capturedOutput()
+    const controller = new AbortController()
+
+    const exitCode = await runProcess(
+      {
+        stdin: Readable.from([requestText()]),
+        stdout: stdout.output,
+        stderr: capturedOutput().output,
+      },
+      async (_request, context) => {
+        await context.emit({ type: 'session.ready', sessionId: 'session-generated', mode: 'fresh' })
+        controller.abort()
+        throw new Error('operation stopped')
+      },
+      controller.signal,
+    )
+
+    expect(exitCode).toBe(130)
+    const events = stdout
+      .text()
+      .trimEnd()
+      .split('\n')
+      .map((line) => JSON.parse(line) as Record<string, unknown>)
+    expect(events).toHaveLength(2)
+    expect(events[1]).toMatchObject({
+      runId: 'run-123',
+      sequence: 2,
+      type: 'execution.finished',
+      status: 'cancelled',
+      sessionId: 'session-generated',
+      reason: 'Run was cancelled.',
+    })
+  })
+
+  it('reports an input stream failure on stderr without inventing a protocol event', async () => {
+    const stdin = new PassThrough()
+    const stdout = capturedOutput()
+    const stderr = capturedOutput()
+    const result = runProcess(
+      { stdin, stdout: stdout.output, stderr: stderr.output },
+      () => {
+        throw new Error('executor must not be called')
+      },
+      new AbortController().signal,
+    )
+
+    stdin.destroy(new Error('sensitive input failure'))
+
+    await expect(result).resolves.toBe(1)
+    expect(stdout.text()).toBe('')
+    expect(stderr.text()).toBe('Runner input failed.\n')
+    expect(stderr.text()).not.toContain('sensitive input failure')
+  })
+
+  it('stops after a failed stdout write and reports the transport failure on stderr', async () => {
+    let writeCalls = 0
+    const stdout = new Writable({
+      write(_chunk, _encoding, callback) {
+        writeCalls += 1
+        callback(new Error('sensitive stdout failure'))
+      },
+    })
+    const stderr = capturedOutput()
+
+    const exitCode = await runProcess(
+      { stdin: Readable.from([requestText()]), stdout, stderr: stderr.output },
+      () => Promise.resolve({ status: 'completed', sessionId: 'session-123' }),
+      new AbortController().signal,
+    )
+
+    expect(exitCode).toBe(1)
+    expect(writeCalls).toBe(1)
+    expect(stderr.text()).toBe('Runner output failed.\n')
+    expect(stderr.text()).not.toContain('sensitive stdout failure')
+  })
+
+  it('does not return until the terminal event write completes', async () => {
+    let releaseWrite: ((error?: Error | null) => void) | undefined
+    const stdout = new Writable({
+      write(_chunk, _encoding, callback) {
+        releaseWrite = callback
+      },
+    })
+    let returned = false
+
+    const result = runProcess(
+      {
+        stdin: Readable.from([requestText()]),
+        stdout,
+        stderr: capturedOutput().output,
+      },
+      () => Promise.resolve({ status: 'completed', sessionId: 'session-123' }),
+      new AbortController().signal,
+    ).then((exitCode) => {
+      returned = true
+      return exitCode
+    })
+
+    await new Promise<void>((resolve) => setImmediate(resolve))
+    expect(releaseWrite).toBeTypeOf('function')
+    expect(returned).toBe(false)
+
+    releaseWrite?.()
+    await expect(result).resolves.toBe(0)
+    expect(returned).toBe(true)
   })
 })

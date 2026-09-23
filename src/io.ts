@@ -127,7 +127,33 @@ type EventWriterOptions = {
   readonly now: () => Date
 }
 
-function runnerEventLine(value: unknown): string {
+export type RunProcessIO = {
+  readonly stdin: Readable
+  readonly stdout: Writable
+  readonly stderr: Writable
+}
+
+export type RunExecutionContext = {
+  readonly signal: AbortSignal
+  readonly emit: (event: ProgressEventInput) => Promise<void>
+}
+
+export type RunExecutor = (request: RunRequest, context: RunExecutionContext) => Promise<FinishedEventInput>
+
+function exitCodeFor(outcome: FinishedEventInput): number {
+  switch (outcome.status) {
+    case 'completed':
+    case 'needs_input':
+    case 'unable_to_complete':
+      return 0
+    case 'failed':
+      return 1
+    case 'cancelled':
+      return 130
+  }
+}
+
+function runnerEventLine(value: unknown, expected: 'progress' | 'terminal'): string {
   const parsed = runnerEventSchema.safeParse(value)
   if (!parsed.success) {
     const issue = parsed.error.issues[0]
@@ -135,11 +161,43 @@ function runnerEventLine(value: unknown): string {
     const detail = issue === undefined ? '' : ` at ${location}: ${issue.message}`
     throw new Error(`Runner event is invalid${detail}`)
   }
+  if (expected === 'progress' && parsed.data.type === 'execution.finished')
+    throw new Error('Progress output cannot be an execution.finished event')
+  if (expected === 'terminal' && parsed.data.type !== 'execution.finished')
+    throw new Error('Terminal output must be an execution.finished event')
   return `${JSON.stringify(parsed.data)}\n`
 }
 
 function asError(value: unknown): Error {
   return value instanceof Error ? value : new Error(String(value))
+}
+
+function isCancellation(value: unknown, signal: AbortSignal): boolean {
+  return signal.aborted || (value instanceof Error && value.name === 'AbortError')
+}
+
+async function writeDiagnostic(output: Writable, message: string): Promise<void> {
+  await new Promise<void>((resolve) => {
+    let settled = false
+    const settle = () => {
+      if (settled) return
+      settled = true
+      resolve()
+    }
+    const handleError = () => settle()
+    output.once('error', handleError)
+
+    try {
+      output.write(`${message}\n`, 'utf8', (error) => {
+        if (error === undefined || error === null) output.off('error', handleError)
+        else setImmediate(() => output.off('error', handleError))
+        settle()
+      })
+    } catch {
+      output.off('error', handleError)
+      settle()
+    }
+  })
 }
 
 export function createEventWriter({ output, runId, now }: EventWriterOptions) {
@@ -209,15 +267,78 @@ export function createEventWriter({ output, runId, now }: EventWriterOptions) {
 
   async function emit(event: ProgressEventInput): Promise<void> {
     assertOpen()
-    const line = runnerEventLine({ ...event, ...envelope() })
+    const line = runnerEventLine({ ...event, ...envelope() }, 'progress')
     await writeEvent(line, false)
   }
 
   async function finish(event: FinishedEventInput): Promise<void> {
     assertOpen()
-    const line = runnerEventLine({ ...event, ...envelope(), type: 'execution.finished' })
+    const line = runnerEventLine({ ...event, ...envelope(), type: 'execution.finished' }, 'terminal')
     await writeEvent(line, true)
   }
 
   return { emit, finish }
+}
+
+async function finishProcess(
+  writer: ReturnType<typeof createEventWriter>,
+  outcome: FinishedEventInput,
+  stderr: Writable,
+  exitCode: number,
+): Promise<number> {
+  try {
+    await writer.finish(outcome)
+    return exitCode
+  } catch {
+    await writeDiagnostic(stderr, 'Runner output failed.')
+    return 1
+  }
+}
+
+export async function runProcess(
+  { stdin, stdout, stderr }: RunProcessIO,
+  execute: RunExecutor,
+  signal: AbortSignal,
+): Promise<number> {
+  let decoded: DecodeRunRequestResult
+  try {
+    decoded = await readRunRequest(stdin, signal)
+  } catch (error) {
+    if (!isCancellation(error, signal)) {
+      await writeDiagnostic(stderr, 'Runner input failed.')
+      return 1
+    }
+    const writer = createEventWriter({ output: stdout, runId: null, now: () => new Date() })
+    return finishProcess(
+      writer,
+      { status: 'cancelled', sessionId: null, reason: 'Run was cancelled.' },
+      stderr,
+      130,
+    )
+  }
+  if (!decoded.success) {
+    const writer = createEventWriter({ output: stdout, runId: decoded.runId, now: () => new Date() })
+    return finishProcess(writer, { status: 'failed', sessionId: null, error: decoded.error }, stderr, 2)
+  }
+
+  const writer = createEventWriter({ output: stdout, runId: decoded.request.runId, now: () => new Date() })
+  let sessionId = decoded.request.sessionId ?? null
+  const emit = async (event: ProgressEventInput): Promise<void> => {
+    await writer.emit(event)
+    if (event.type === 'session.ready') sessionId = event.sessionId
+  }
+
+  let outcome: FinishedEventInput
+  try {
+    outcome = await execute(decoded.request, { signal, emit })
+  } catch (error) {
+    outcome = isCancellation(error, signal)
+      ? { status: 'cancelled', sessionId, reason: 'Run was cancelled.' }
+      : {
+          status: 'failed',
+          sessionId,
+          error: { code: 'INTERNAL_ERROR', message: 'Runner execution failed.' },
+        }
+  }
+  return finishProcess(writer, outcome, stderr, exitCodeFor(outcome))
 }
