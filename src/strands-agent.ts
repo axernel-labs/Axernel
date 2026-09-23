@@ -11,10 +11,12 @@ import {
 import { connectMcp, type ManagedMcp } from './mcp.js'
 import type { RunRequest } from './protocol/request.js'
 import type { PreparedSession } from './session.js'
+import { installSubmissionHooks, type SubmissionResult } from './submission.js'
 
 export type ManagedStrandsAgent = {
   readonly agent: Agent
   readonly submissionTool: Tool
+  readonly submissionResult: () => SubmissionResult
   readonly close: ManagedMcp['close']
 }
 
@@ -39,7 +41,19 @@ export async function createStrandsAgent(
 
   try {
     const agent = await createHarness(buildHarnessOptions(request, model, [...mcp.tools], session))
-    return { agent, submissionTool: mcp.submissionTool, close: mcp.close }
+    const submission = installSubmissionHooks(agent, mcp.submissionTool)
+    let closing: ReturnType<ManagedMcp['close']> | undefined
+    const close = () => {
+      submission.remove()
+      closing ??= mcp.close()
+      return closing
+    }
+    return {
+      agent,
+      submissionTool: mcp.submissionTool,
+      submissionResult: submission.result,
+      close,
+    }
   } catch (error) {
     await mcp.close()
     throw error
