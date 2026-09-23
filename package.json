@@ -21,6 +21,7 @@
     "format": "prettier --write src test '*.json' '*.mjs'"
   },
   "dependencies": {
+    "@strands-agents/sdk": "1.17.0",
     "zod": "4.6.5"
   },
   "devDependencies": {
