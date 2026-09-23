@@ -51,18 +51,14 @@ const events = [
     attempt: 2,
     maxAttempts: 20,
     attemptsRemaining: 18,
-    outcome: 'result',
+    outcome: 'unable_to_complete',
   },
 ]
 
 const failureFields = {
   status: 'failed',
   sessionId: null,
-  submission: undefined,
-  steps: null,
   error: { code: 'INVALID_REQUEST', message: 'Invalid request shape.' },
-  history: { status: 'incomplete', reasons: ['Execution did not start.'] },
-  sessionState: { status: 'unavailable', reason: 'No session was prepared.' },
 }
 
 describe('runner events', () => {
@@ -76,28 +72,23 @@ describe('runner events', () => {
     expect(parseRunnerEvent({ ...envelope, ...event }).success).toBe(true)
   })
 
-  it('accepts completed result and needs_input receipts', () => {
+  it('accepts every successful terminal outcome without duplicating submission data', () => {
     expect(parseRunnerEvent(completedEvent)).toMatchObject({ success: true, data: completedEvent })
-    expect(
-      parseRunnerEvent({ ...completedEvent, submission: { attempt: 1, outcome: 'needs_input' } }).success,
-    ).toBe(true)
+    for (const status of ['needs_input', 'unable_to_complete'] as const)
+      expect(parseRunnerEvent({ ...completedEvent, status }).success).toBe(true)
   })
 
   it('accepts an uncorrelated invalid-request failure before initialization', () => {
     expect(parseRunnerEvent({ ...completedEvent, ...failureFields, runId: null }).success).toBe(true)
   })
 
-  it('preserves an accepted receipt if session saving later fails', () => {
+  it('reports session-save failure without duplicating the accepted submission', () => {
     const event = {
       ...completedEvent,
       status: 'failed',
       error: { code: 'SESSION_SAVE_FAILED', message: 'Native state could not be saved.' },
-      sessionState: { status: 'unavailable', reason: 'Save failed.' },
     }
-    expect(parseRunnerEvent(event)).toMatchObject({
-      success: true,
-      data: { submission: completedEvent.submission, status: 'failed' },
-    })
+    expect(parseRunnerEvent(event)).toMatchObject({ success: true, data: event })
   })
 
   it('distinguishes cooperative cancellation from failure', () => {
@@ -106,7 +97,6 @@ describe('runner events', () => {
         ...completedEvent,
         status: 'cancelled',
         reason: 'Supervisor requested cancellation.',
-        sessionState: { status: 'unavailable', reason: 'Invocation cancelled.' },
       }).success,
     ).toBe(true)
   })
@@ -117,10 +107,8 @@ describe('runner events', () => {
         ...completedEvent,
         runId: null,
         sessionId: null,
-        submission: undefined,
         status: 'cancelled',
         reason: 'Cancelled while reading stdin.',
-        sessionState: { status: 'unavailable', reason: 'No session was prepared.' },
       }).success,
     ).toBe(true)
   })
@@ -133,11 +121,10 @@ describe('runner events', () => {
     expectTypeOf(result.data).toEqualTypeOf<ExecutionFinishedEvent>()
     expectTypeOf(result.data).toMatchTypeOf<RunnerEvent>()
     if (result.data.status === 'completed') {
-      expectTypeOf(result.data.submission.attempt).toEqualTypeOf<number>()
       expectTypeOf(result.data.sessionId).toEqualTypeOf<string>()
     }
     expectTypeOf<Pick<ExecutionFinishedEvent, 'status'>>().toEqualTypeOf<{
-      readonly status: 'completed' | 'failed' | 'cancelled'
+      readonly status: 'completed' | 'needs_input' | 'unable_to_complete' | 'failed' | 'cancelled'
     }>()
   })
   it.each([
@@ -150,22 +137,17 @@ describe('runner events', () => {
     { status: 'failed' },
     { status: 'cancelled' },
     { status: 'failed', error: { code: 'MADE_UP', message: 'Oops' } },
-    { usage: { status: 'unavailable', reason: 'Unknown', totalTokens: 0 } },
-    { usage: { status: 'observed', inputTokens: -1, outputTokens: 0, totalTokens: -1 } },
-    { usage: { status: 'observed', inputTokens: 2, outputTokens: 3, totalTokens: 100 } },
-    { history: { status: 'incomplete', reasons: [] } },
+    { history: { status: 'complete' } },
     { sessionState: { status: 'unavailable', reason: 'Missing' } },
+    { submission: { attempt: 1, outcome: 'result' } },
+    { durationMs: 1200 },
+    { steps: 4 },
+    { usage: { status: 'unavailable', reason: 'Unknown' } },
+    { nativeStopReason: 'stop' },
+    { cleanupErrors: [] },
     { error: { code: 'INTERNAL_ERROR', message: 'Contradicts completion' } },
   ])('rejects an invalid terminal event %j', (patch) => {
     expect(parseRunnerEvent({ ...completedEvent, ...patch }).success).toBe(false)
-  })
-
-  it('accepts observed and partial diagnostic usage without implying a price', () => {
-    for (const usage of [
-      { status: 'observed', inputTokens: 2, outputTokens: 3, totalTokens: 5 },
-      { status: 'partial', reason: 'One provider response lacked usage.', inputTokens: 2 },
-    ])
-      expect(parseRunnerEvent({ ...completedEvent, usage }).success).toBe(true)
   })
 
   it.each([

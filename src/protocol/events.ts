@@ -13,10 +13,7 @@ import {
   sessionIdSchema,
 } from './values.js'
 
-const outcomeSchema = z.enum(['result', 'needs_input'])
-const submissionReceiptSchema = z
-  .strictObject({ attempt: positiveCountSchema, outcome: outcomeSchema })
-  .readonly()
+const outcomeSchema = z.enum(['result', 'needs_input', 'unable_to_complete'])
 const detailSchema = z
   .discriminatedUnion('status', [
     z.strictObject({
@@ -39,48 +36,6 @@ const detailSchema = z
   ])
   .readonly()
 
-const countFields = { inputTokens: countSchema, outputTokens: countSchema, totalTokens: countSchema }
-const usageSchema = z
-  .discriminatedUnion('status', [
-    z.strictObject({ status: z.literal('unavailable'), reason: reasonSchema }),
-    z
-      .strictObject({ status: z.literal('observed'), ...countFields })
-      .refine((usage) => usage.totalTokens === usage.inputTokens + usage.outputTokens, {
-        message: 'Total tokens must equal input plus output tokens',
-      }),
-    z
-      .strictObject({
-        status: z.literal('partial'),
-        reason: reasonSchema,
-        inputTokens: countSchema.optional(),
-        outputTokens: countSchema.optional(),
-        totalTokens: countSchema.optional(),
-      })
-      .refine(
-        (usage) =>
-          usage.inputTokens !== undefined ||
-          usage.outputTokens !== undefined ||
-          usage.totalTokens !== undefined,
-        {
-          message: 'Partial usage requires at least one observed count',
-        },
-      ),
-  ])
-  .readonly()
-
-const historySchema = z
-  .discriminatedUnion('status', [
-    z.strictObject({ status: z.literal('complete') }),
-    z.strictObject({
-      status: z.literal('incomplete'),
-      reasons: z.array(reasonSchema).min(1).max(32).readonly(),
-    }),
-  ])
-  .readonly()
-const unavailableSessionSchema = z
-  .strictObject({ status: z.literal('unavailable'), reason: reasonSchema })
-  .readonly()
-const readySessionSchema = z.strictObject({ status: z.literal('ready') }).readonly()
 const errorSchema = z
   .strictObject({
     code: z.enum([
@@ -103,35 +58,26 @@ const errorSchema = z
   })
   .readonly()
 
-const finishedFields = {
-  durationMs: countSchema,
-  steps: countSchema.nullable(),
-  nativeStopReason: reasonSchema.optional(),
-  usage: usageSchema,
-  history: historySchema,
-  cleanupErrors: z.array(reasonSchema).max(32).readonly(),
-}
 const completedExecutionSchema = z.strictObject({
-  ...finishedFields,
   status: z.literal('completed'),
   sessionId: sessionIdSchema,
-  submission: submissionReceiptSchema,
-  sessionState: readySessionSchema,
+})
+const needsInputExecutionSchema = z.strictObject({
+  status: z.literal('needs_input'),
+  sessionId: sessionIdSchema,
+})
+const unableToCompleteExecutionSchema = z.strictObject({
+  status: z.literal('unable_to_complete'),
+  sessionId: sessionIdSchema,
 })
 const failedExecutionSchema = z.strictObject({
-  ...finishedFields,
   status: z.literal('failed'),
   sessionId: sessionIdSchema.nullable(),
-  submission: submissionReceiptSchema.optional(),
-  sessionState: unavailableSessionSchema,
   error: errorSchema,
 })
 const cancelledExecutionSchema = z.strictObject({
-  ...finishedFields,
   status: z.literal('cancelled'),
   sessionId: sessionIdSchema.nullable(),
-  submission: submissionReceiptSchema.optional(),
-  sessionState: unavailableSessionSchema,
   reason: reasonSchema,
 })
 const reviewFields = {
@@ -217,6 +163,8 @@ const submissionReviewedEventSchema = z
 
 const executionFinishedEventSchema = z.discriminatedUnion('status', [
   completedExecutionSchema.extend({ ...envelope, type: z.literal('execution.finished') }),
+  needsInputExecutionSchema.extend({ ...envelope, type: z.literal('execution.finished') }),
+  unableToCompleteExecutionSchema.extend({ ...envelope, type: z.literal('execution.finished') }),
   failedExecutionSchema
     .extend({ ...envelope, runId: identifierSchema.nullable(), type: z.literal('execution.finished') })
     .refine((event) => event.runId !== null || event.error.code === 'INVALID_REQUEST', {
@@ -224,7 +172,7 @@ const executionFinishedEventSchema = z.discriminatedUnion('status', [
     }),
   cancelledExecutionSchema
     .extend({ ...envelope, runId: identifierSchema.nullable(), type: z.literal('execution.finished') })
-    .refine((event) => event.runId !== null || (event.sessionId === null && event.submission === undefined), {
+    .refine((event) => event.runId !== null || event.sessionId === null, {
       message: 'Cancellation without run correlation must precede session execution',
     }),
 ])

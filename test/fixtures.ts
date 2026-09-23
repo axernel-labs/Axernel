@@ -43,11 +43,4 @@ export const completedEvent = {
   type: 'execution.finished',
   status: 'completed',
   sessionId: 'session-123',
-  submission: { attempt: 2, outcome: 'result' },
-  durationMs: 1200,
-  steps: 4,
-  usage: { status: 'unavailable', reason: 'Provider usage was not observed.' },
-  history: { status: 'complete' },
-  sessionState: { status: 'ready' },
-  cleanupErrors: [],
 }
