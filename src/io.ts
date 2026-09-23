@@ -117,8 +117,8 @@ type EnvelopeField = 'protocolVersion' | 'runId' | 'sequence' | 'timestamp'
 type WithoutEnvelope<T> = T extends RunnerEvent ? Omit<T, EnvelopeField> : never
 type WithoutEnvelopeOrType<T> = T extends ExecutionFinishedEvent ? Omit<T, EnvelopeField | 'type'> : never
 type ProgressEvent = Exclude<RunnerEvent, ExecutionFinishedEvent>
-type ProgressEventInput = WithoutEnvelope<ProgressEvent>
-type FinishedEventInput = WithoutEnvelopeOrType<ExecutionFinishedEvent>
+export type ProgressEventInput = WithoutEnvelope<ProgressEvent>
+export type RunOutcome = WithoutEnvelopeOrType<ExecutionFinishedEvent>
 type WriterState = 'open' | 'writing' | 'finished' | 'failed'
 
 type EventWriterOptions = {
@@ -138,9 +138,9 @@ export type RunExecutionContext = {
   readonly emit: (event: ProgressEventInput) => Promise<void>
 }
 
-export type RunExecutor = (request: RunRequest, context: RunExecutionContext) => Promise<FinishedEventInput>
+export type RunExecutor = (request: RunRequest, context: RunExecutionContext) => Promise<RunOutcome>
 
-function exitCodeFor(outcome: FinishedEventInput): number {
+function exitCodeFor(outcome: RunOutcome): number {
   switch (outcome.status) {
     case 'completed':
     case 'needs_input':
@@ -271,7 +271,7 @@ export function createEventWriter({ output, runId, now }: EventWriterOptions) {
     await writeEvent(line, false)
   }
 
-  async function finish(event: FinishedEventInput): Promise<void> {
+  async function finish(event: RunOutcome): Promise<void> {
     assertOpen()
     const line = runnerEventLine({ ...event, ...envelope(), type: 'execution.finished' }, 'terminal')
     await writeEvent(line, true)
@@ -282,7 +282,7 @@ export function createEventWriter({ output, runId, now }: EventWriterOptions) {
 
 async function finishProcess(
   writer: ReturnType<typeof createEventWriter>,
-  outcome: FinishedEventInput,
+  outcome: RunOutcome,
   stderr: Writable,
   exitCode: number,
 ): Promise<number> {
@@ -328,7 +328,7 @@ export async function runProcess(
     if (event.type === 'session.ready') sessionId = event.sessionId
   }
 
-  let outcome: FinishedEventInput
+  let outcome: RunOutcome
   try {
     outcome = await execute(decoded.request, { signal, emit })
   } catch (error) {

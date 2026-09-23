@@ -61,6 +61,15 @@ export function scrubCredentialEnvironment(
   for (const variable of credentialEnvironmentVariables(request)) delete environment[variable]
 }
 
+export function credentialEnvironmentValues(
+  request: RunRequest,
+  environment: Environment,
+): readonly string[] {
+  return [...credentialEnvironmentVariables(request)]
+    .map((variable) => environment[variable])
+    .filter((value): value is string => value !== undefined && value.length > 0)
+}
+
 export function buildHarnessOptions(
   request: RunRequest,
   model: Model,

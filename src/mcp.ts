@@ -7,6 +7,20 @@ import type { RunRequest } from './protocol/request.js'
 
 type DisconnectableMcpClient = Pick<McpClient, 'disconnect'>
 
+export class McpInitializationError extends Error {
+  readonly code: 'SUBMISSION_UNAVAILABLE' | 'INITIALIZATION_FAILED'
+
+  constructor(
+    code: 'SUBMISSION_UNAVAILABLE' | 'INITIALIZATION_FAILED',
+    message: string,
+    options?: ErrorOptions,
+  ) {
+    super(message, options)
+    this.name = 'McpInitializationError'
+    this.code = code
+  }
+}
+
 export type ManagedMcp = {
   readonly clients: readonly McpClient[]
   readonly tools: readonly Tool[]
@@ -142,9 +156,11 @@ export async function connectMcp(request: RunRequest, environment: Environment):
   const tools: Tool[] = []
   let submissionTool: Tool | undefined
   const close = createMcpClientCloser(clients)
+  let activeName = 'configuration'
 
   try {
     for (const [name, config] of Object.entries(configs)) {
+      activeName = name
       const client = clientFromConfig(name, config)
       clients.push(client)
       const discovered = await client.listTools()
@@ -166,6 +182,12 @@ export async function connectMcp(request: RunRequest, environment: Environment):
     return { clients, tools, submissionTool: trustedSubmissionTool, close }
   } catch (error) {
     await close()
-    throw error
+    throw new McpInitializationError(
+      activeName === 'submission' ? 'SUBMISSION_UNAVAILABLE' : 'INITIALIZATION_FAILED',
+      activeName === 'submission'
+        ? 'The submission service is unavailable.'
+        : 'An MCP service could not be initialized.',
+      { cause: error },
+    )
   }
 }

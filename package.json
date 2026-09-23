@@ -3,6 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "bin": {
+    "axernel-strands-runner": "dist/main.js"
+  },
   "engines": {
     "node": ">=22.13.0"
   },
@@ -16,6 +19,7 @@
     "test": "vitest run",
     "check": "tsc --noEmit",
     "build": "tsc -p tsconfig.build.json",
+    "start": "node dist/main.js",
     "lint": "eslint src test",
     "format:check": "prettier --check src test '*.json' '*.mjs'",
     "format": "prettier --write src test '*.json' '*.mjs'"
