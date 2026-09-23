@@ -1,0 +1,35 @@
+{
+  "name": "@axernel/runner",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "packageManager": "pnpm@10.33.2",
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "esbuild"
+    ]
+  },
+  "scripts": {
+    "test": "vitest run",
+    "check": "tsc --noEmit",
+    "build": "tsc -p tsconfig.build.json",
+    "lint": "eslint src test",
+    "format:check": "prettier --check src test '*.json' '*.mjs'",
+    "format": "prettier --write src test '*.json' '*.mjs'"
+  },
+  "dependencies": {
+    "zod": "4.6.5"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@types/node": "24.3.0",
+    "eslint": "10.11.0",
+    "prettier": "3.7.4",
+    "typescript": "5.9.2",
+    "typescript-eslint": "8.70.1",
+    "vitest": "3.2.4"
+  }
+}
