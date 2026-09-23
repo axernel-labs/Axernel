@@ -1,4 +1,6 @@
-export const freshRequest = {
+import { runRequestSchema } from '../src/protocol/request.js'
+
+export const freshRequest = runRequestSchema.parse({
   protocolVersion: 2,
   runId: 'run-123',
   sessionDirectory: '/runtime/sessions',
@@ -29,7 +31,7 @@ export const freshRequest = {
     maxOutputTokens: 4096,
   },
   limits: { maxSteps: 50 },
-}
+})
 
 export const envelope = {
   protocolVersion: 2,
