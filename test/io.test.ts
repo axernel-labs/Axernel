@@ -1,8 +1,9 @@
-import { PassThrough, Readable } from 'node:stream'
+import { PassThrough, Readable, Writable } from 'node:stream'
 
 import { describe, expect, it } from 'vitest'
 
-import { decodeRunRequest, readRunRequest } from '../src/io.js'
+import { createEventWriter, decodeRunRequest, readRunRequest } from '../src/io.js'
+import { parseRunnerEvent } from '../src/protocol/events.js'
 import { MAX_REQUEST_BYTES } from '../src/protocol/values.js'
 import { freshRequest } from './fixtures.js'
 
@@ -129,5 +130,140 @@ describe('readRunRequest', () => {
     input.destroy(new Error('read failed'))
 
     await expect(result).rejects.toThrow('read failed')
+  })
+})
+
+function capturedOutput() {
+  const chunks: Buffer[] = []
+  const output = new Writable({
+    write(chunk: Buffer, _encoding, callback) {
+      chunks.push(Buffer.from(chunk))
+      callback()
+    },
+  })
+  return { output, text: () => Buffer.concat(chunks).toString('utf8') }
+}
+
+const fixedTime = () => new Date('2026-09-24T00:00:00.000Z')
+
+describe('createEventWriter', () => {
+  it('adds ordered envelopes and writes one validated JSON event per line', async () => {
+    const captured = capturedOutput()
+    const writer = createEventWriter({ output: captured.output, runId: 'run-123', now: fixedTime })
+
+    await writer.emit({ type: 'execution.started' })
+    await writer.emit({ type: 'assistant.message', text: 'Report created.', truncated: false })
+    await writer.finish({ status: 'completed', sessionId: 'session-123' })
+
+    const lines = captured.text().trimEnd().split('\n')
+    expect(lines).toHaveLength(3)
+    const events = lines.map((line) => JSON.parse(line) as unknown)
+    expect(events).toEqual([
+      {
+        protocolVersion: 2,
+        runId: 'run-123',
+        sequence: 1,
+        timestamp: '2026-09-24T00:00:00.000Z',
+        type: 'execution.started',
+      },
+      {
+        protocolVersion: 2,
+        runId: 'run-123',
+        sequence: 2,
+        timestamp: '2026-09-24T00:00:00.000Z',
+        type: 'assistant.message',
+        text: 'Report created.',
+        truncated: false,
+      },
+      {
+        protocolVersion: 2,
+        runId: 'run-123',
+        sequence: 3,
+        timestamp: '2026-09-24T00:00:00.000Z',
+        type: 'execution.finished',
+        status: 'completed',
+        sessionId: 'session-123',
+      },
+    ])
+    expect(events.every((event) => parseRunnerEvent(event).success)).toBe(true)
+    expect(captured.output.writableEnded).toBe(false)
+  })
+
+  it('waits for a slow writable callback before accepting another event', async () => {
+    let releaseWrite: ((error?: Error | null) => void) | undefined
+    const output = new Writable({
+      highWaterMark: 1,
+      write(_chunk, _encoding, callback) {
+        releaseWrite = callback
+      },
+    })
+    const writer = createEventWriter({ output, runId: 'run-123', now: fixedTime })
+    const first = writer.emit({ type: 'execution.started' })
+
+    await expect(
+      writer.emit({ type: 'assistant.message', text: 'Later.', truncated: false }),
+    ).rejects.toThrow('write is already pending')
+    releaseWrite?.()
+    await first
+    output.destroy()
+  })
+
+  it('allows exactly one terminal event and rejects subsequent output', async () => {
+    const captured = capturedOutput()
+    const writer = createEventWriter({ output: captured.output, runId: 'run-123', now: fixedTime })
+
+    await writer.finish({ status: 'needs_input', sessionId: 'session-123' })
+
+    await expect(writer.finish({ status: 'completed', sessionId: 'session-123' })).rejects.toThrow(
+      'already finished',
+    )
+    await expect(writer.emit({ type: 'execution.started' })).rejects.toThrow('already finished')
+    expect(captured.text().trimEnd().split('\n')).toHaveLength(1)
+  })
+
+  it('rejects an invalid event before writing and does not consume its sequence', async () => {
+    const captured = capturedOutput()
+    const writer = createEventWriter({ output: captured.output, runId: 'run-123', now: fixedTime })
+
+    await expect(
+      writer.emit({ type: 'assistant.message', text: 'é'.repeat(32_769), truncated: false }),
+    ).rejects.toThrow('Runner event is invalid')
+    await writer.emit({ type: 'execution.started' })
+
+    expect(JSON.parse(captured.text()) as unknown).toMatchObject({ sequence: 1 })
+  })
+
+  it('permanently fails after a stdout write error', async () => {
+    const writeError = new Error('stdout broke')
+    let writeCalls = 0
+    const output = new Writable({
+      write(_chunk, _encoding, callback) {
+        writeCalls += 1
+        callback(writeError)
+      },
+    })
+    const writer = createEventWriter({ output, runId: 'run-123', now: fixedTime })
+
+    await expect(writer.emit({ type: 'execution.started' })).rejects.toBe(writeError)
+    await expect(writer.finish({ status: 'completed', sessionId: 'session-123' })).rejects.toBe(writeError)
+    expect(writeCalls).toBe(1)
+  })
+
+  it('allows only a valid pre-request terminal event when run correlation is unavailable', async () => {
+    const captured = capturedOutput()
+    const writer = createEventWriter({ output: captured.output, runId: null, now: fixedTime })
+
+    await expect(writer.emit({ type: 'execution.started' })).rejects.toThrow('Runner event is invalid')
+    await writer.finish({
+      status: 'failed',
+      sessionId: null,
+      error: { code: 'INVALID_REQUEST', message: 'Request was invalid.' },
+    })
+
+    expect(JSON.parse(captured.text()) as unknown).toMatchObject({
+      runId: null,
+      sequence: 1,
+      status: 'failed',
+    })
   })
 })

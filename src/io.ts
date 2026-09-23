@@ -1,8 +1,9 @@
-import { type Readable } from 'node:stream'
+import { type Readable, type Writable } from 'node:stream'
 import { TextDecoder } from 'node:util'
 
+import { runnerEventSchema, type ExecutionFinishedEvent, type RunnerEvent } from './protocol/events.js'
 import { parseRunRequest, type RunRequest } from './protocol/request.js'
-import { identifierSchema, MAX_REQUEST_BYTES } from './protocol/values.js'
+import { identifierSchema, MAX_REQUEST_BYTES, PROTOCOL_VERSION } from './protocol/values.js'
 
 type InvalidRequest = {
   readonly success: false
@@ -110,4 +111,113 @@ export async function readRunRequest(input: Readable, signal: AbortSignal): Prom
   } finally {
     signal.removeEventListener('abort', cancel)
   }
+}
+
+type EnvelopeField = 'protocolVersion' | 'runId' | 'sequence' | 'timestamp'
+type WithoutEnvelope<T> = T extends RunnerEvent ? Omit<T, EnvelopeField> : never
+type WithoutEnvelopeOrType<T> = T extends ExecutionFinishedEvent ? Omit<T, EnvelopeField | 'type'> : never
+type ProgressEvent = Exclude<RunnerEvent, ExecutionFinishedEvent>
+type ProgressEventInput = WithoutEnvelope<ProgressEvent>
+type FinishedEventInput = WithoutEnvelopeOrType<ExecutionFinishedEvent>
+type WriterState = 'open' | 'writing' | 'finished' | 'failed'
+
+type EventWriterOptions = {
+  readonly output: Writable
+  readonly runId: string | null
+  readonly now: () => Date
+}
+
+function runnerEventLine(value: unknown): string {
+  const parsed = runnerEventSchema.safeParse(value)
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0]
+    const location = issue?.path.length === 0 ? 'event' : issue?.path.map(String).join('.')
+    const detail = issue === undefined ? '' : ` at ${location}: ${issue.message}`
+    throw new Error(`Runner event is invalid${detail}`)
+  }
+  return `${JSON.stringify(parsed.data)}\n`
+}
+
+function asError(value: unknown): Error {
+  return value instanceof Error ? value : new Error(String(value))
+}
+
+export function createEventWriter({ output, runId, now }: EventWriterOptions) {
+  let state: WriterState = 'open'
+  let sequence = 1
+  let failure: Error | undefined
+  let rejectPendingWrite: ((error: Error) => void) | undefined
+
+  const handleOutputError = (error: Error) => {
+    failure ??= error
+    if (state !== 'finished') state = 'failed'
+    rejectPendingWrite?.(failure)
+  }
+  output.on('error', handleOutputError)
+
+  function assertOpen(): void {
+    if (failure !== undefined) throw failure
+    if (state === 'finished') throw new Error('Runner event stream is already finished')
+    if (state === 'writing') throw new Error('A runner event write is already pending')
+  }
+
+  function envelope() {
+    return {
+      protocolVersion: PROTOCOL_VERSION,
+      runId,
+      sequence,
+      timestamp: now().toISOString(),
+    }
+  }
+
+  async function writeLine(line: string): Promise<void> {
+    await new Promise<void>((resolve, reject) => {
+      let settled = false
+      const rejectThisWrite = (error: Error) => settle(error)
+
+      function settle(error?: Error | null): void {
+        if (settled) return
+        settled = true
+        if (rejectPendingWrite === rejectThisWrite) rejectPendingWrite = undefined
+        if (error === undefined || error === null) resolve()
+        else reject(error)
+      }
+
+      rejectPendingWrite = rejectThisWrite
+      try {
+        output.write(line, 'utf8', settle)
+      } catch (error) {
+        settle(asError(error))
+      }
+    })
+  }
+
+  async function writeEvent(line: string, terminal: boolean): Promise<void> {
+    state = 'writing'
+    try {
+      await writeLine(line)
+    } catch (error) {
+      failure ??= asError(error)
+      state = 'failed'
+      throw failure
+    }
+
+    sequence += 1
+    state = terminal ? 'finished' : 'open'
+    if (terminal) output.off('error', handleOutputError)
+  }
+
+  async function emit(event: ProgressEventInput): Promise<void> {
+    assertOpen()
+    const line = runnerEventLine({ ...event, ...envelope() })
+    await writeEvent(line, false)
+  }
+
+  async function finish(event: FinishedEventInput): Promise<void> {
+    assertOpen()
+    const line = runnerEventLine({ ...event, ...envelope(), type: 'execution.finished' })
+    await writeEvent(line, true)
+  }
+
+  return { emit, finish }
 }
