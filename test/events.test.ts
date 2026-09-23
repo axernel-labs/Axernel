@@ -11,47 +11,28 @@ import { completedEvent, envelope } from './fixtures.js'
 const events = [
   { type: 'session.ready', sessionId: 'session-123', mode: 'fresh' },
   { type: 'session.ready', sessionId: 'session-123', mode: 'resumed' },
-  { type: 'execution.started', sessionId: 'session-123' },
+  { type: 'execution.started' },
   {
     type: 'assistant.message',
-    messageId: 'message-1',
-    blocks: [{ type: 'text', text: 'Report created.', truncated: false }],
+    text: 'Report created.',
+    truncated: false,
   },
   {
     type: 'tool.started',
     toolCallId: 'call-1',
     toolName: 'write',
-    arguments: { status: 'complete', value: { path: 'report.md' } },
   },
   {
     type: 'tool.completed',
     toolCallId: 'call-1',
     toolName: 'write',
     status: 'succeeded',
-    result: { status: 'complete', value: 'Written.' },
   },
   {
     type: 'tool.completed',
     toolCallId: 'call-1',
     toolName: 'write',
     status: 'failed',
-    result: { status: 'omitted', reason: 'Sensitive tool output.' },
-  },
-  {
-    type: 'submission.reviewed',
-    accepted: false,
-    attempt: 1,
-    maxAttempts: 20,
-    attemptsRemaining: 19,
-    errors: ['Required artifact is missing.'],
-  },
-  {
-    type: 'submission.reviewed',
-    accepted: true,
-    attempt: 2,
-    maxAttempts: 20,
-    attemptsRemaining: 18,
-    outcome: 'unable_to_complete',
   },
 ]
 
@@ -151,71 +132,54 @@ describe('runner events', () => {
   })
 
   it.each([
-    { type: 'assistant.delta', messageId: 'm', text: 'partial' },
-    { type: 'assistant.message', messageId: 'm', blocks: [{ type: 'text', text: 'text' }] },
-    { type: 'assistant.message', messageId: 'm', blocks: [], runId: null },
+    { type: 'execution.started', sessionId: 'session-123' },
+    { type: 'assistant.delta', text: 'partial' },
+    { type: 'assistant.message', text: 'text' },
+    { type: 'assistant.message', messageId: 'm', text: 'text', truncated: false },
+    { type: 'assistant.message', text: 'text', truncated: false, blocks: [] },
+    { type: 'tool.started', toolName: 'write' },
+    { type: 'tool.started', toolCallId: 'c', toolName: 'write', arguments: {} },
     {
       type: 'tool.completed',
       toolName: 'write',
       status: 'succeeded',
-      result: { status: 'complete', value: {} },
     },
     {
       type: 'tool.completed',
       toolCallId: 'c',
       toolName: 'write',
       status: 'unknown',
-      result: { status: 'complete', value: {} },
     },
     {
-      type: 'submission.reviewed',
-      accepted: true,
-      attempt: 1,
-      maxAttempts: 20,
-      attemptsRemaining: 20,
-      outcome: 'result',
+      type: 'tool.completed',
+      toolCallId: 'c',
+      toolName: 'write',
+      status: 'succeeded',
+      result: {},
     },
-    {
-      type: 'submission.reviewed',
-      accepted: true,
-      attempt: 1,
-      maxAttempts: 20,
-      attemptsRemaining: 19,
-      outcome: 'result',
-      errors: ['Rejected'],
-    },
+    { type: 'submission.reviewed', accepted: true },
   ])('rejects unsupported or inconsistent event %j', (event) => {
     expect(parseRunnerEvent({ ...envelope, ...event }).success).toBe(false)
   })
 
-  it('allows marked truncation without accepting inconsistent original sizes', () => {
-    const event = {
-      ...envelope,
-      type: 'tool.completed',
-      toolCallId: 'c',
-      toolName: 'shell',
-      status: 'succeeded',
-      result: { status: 'truncated', preview: 'é', originalBytes: 100 },
-    }
-    expect(parseRunnerEvent(event).success).toBe(true)
-    expect(parseRunnerEvent({ ...event, result: { ...event.result, originalBytes: 1 } }).success).toBe(false)
-  })
-
-  it('checks UTF-8 content bytes, total serialized size and collection bounds', () => {
+  it('allows an assistant message to state that its text was truncated', () => {
     const event = {
       ...envelope,
       type: 'assistant.message',
-      messageId: 'm',
-      blocks: [{ type: 'text', text: 'é'.repeat(32_769), truncated: false }],
+      text: 'Bounded preview.',
+      truncated: true,
     }
-    expect(parseRunnerEvent(event).success).toBe(false)
-    const block = { type: 'text', text: '\u0000'.repeat(60_000), truncated: true }
-    expect(parseRunnerEvent({ ...event, blocks: [block, block, block] }).success).toBe(false)
-    expect(
-      parseRunnerEvent({
-        ...event,
-        blocks: Array.from({ length: 65 }, () => ({ type: 'text', text: 'ok', truncated: false })),
-      }).success,
-    ).toBe(false)
+    expect(parseRunnerEvent(event).success).toBe(true)
+  })
+
+  it('bounds assistant text by UTF-8 bytes', () => {
+    const event = {
+      ...envelope,
+      type: 'assistant.message',
+      text: 'é'.repeat(32_768),
+      truncated: false,
+    }
+    expect(parseRunnerEvent(event).success).toBe(true)
+    expect(parseRunnerEvent({ ...event, text: `${event.text}é` }).success).toBe(false)
   })
 })

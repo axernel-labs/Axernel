@@ -2,9 +2,7 @@ import { z } from 'zod'
 
 import {
   boundedText,
-  countSchema,
   identifierSchema,
-  jsonValueSchema,
   MAX_DETAIL_BYTES,
   MAX_EVENT_BYTES,
   positiveCountSchema,
@@ -12,29 +10,6 @@ import {
   reasonSchema,
   sessionIdSchema,
 } from './values.js'
-
-const outcomeSchema = z.enum(['result', 'needs_input', 'unable_to_complete'])
-const detailSchema = z
-  .discriminatedUnion('status', [
-    z.strictObject({
-      status: z.literal('complete'),
-      value: jsonValueSchema.refine(
-        (value) => Buffer.byteLength(JSON.stringify(value), 'utf8') <= MAX_DETAIL_BYTES,
-        { message: 'Detail exceeds serialized byte limit' },
-      ),
-    }),
-    z
-      .strictObject({
-        status: z.literal('truncated'),
-        preview: boundedText(MAX_DETAIL_BYTES),
-        originalBytes: positiveCountSchema,
-      })
-      .refine((detail) => detail.originalBytes > Buffer.byteLength(detail.preview, 'utf8'), {
-        message: 'Truncated detail must be shorter than its original content',
-      }),
-    z.strictObject({ status: z.literal('omitted'), reason: reasonSchema }),
-  ])
-  .readonly()
 
 const errorSchema = z
   .strictObject({
@@ -80,31 +55,6 @@ const cancelledExecutionSchema = z.strictObject({
   sessionId: sessionIdSchema.nullable(),
   reason: reasonSchema,
 })
-const reviewFields = {
-  attempt: positiveCountSchema,
-  maxAttempts: positiveCountSchema,
-  attemptsRemaining: countSchema,
-}
-const acceptedSubmissionSchema = z.strictObject({
-  type: z.literal('submission.reviewed'),
-  accepted: z.literal(true),
-  ...reviewFields,
-  outcome: outcomeSchema,
-})
-const rejectedSubmissionSchema = z.strictObject({
-  type: z.literal('submission.reviewed'),
-  accepted: z.literal(false),
-  ...reviewFields,
-  errors: z.array(reasonSchema).min(1).max(128).readonly(),
-})
-
-function hasConsistentAttempts(
-  review: z.output<typeof acceptedSubmissionSchema> | z.output<typeof rejectedSubmissionSchema>,
-): boolean {
-  return (
-    review.attempt <= review.maxAttempts && review.attemptsRemaining === review.maxAttempts - review.attempt
-  )
-}
 
 const sessionReadySchema = z.strictObject({
   type: z.literal('session.ready'),
@@ -113,37 +63,22 @@ const sessionReadySchema = z.strictObject({
 })
 const executionStartedSchema = z.strictObject({
   type: z.literal('execution.started'),
-  sessionId: sessionIdSchema,
 })
 const assistantMessageSchema = z.strictObject({
   type: z.literal('assistant.message'),
-  messageId: identifierSchema,
-  blocks: z
-    .array(
-      z
-        .strictObject({
-          type: z.literal('text'),
-          text: boundedText(MAX_DETAIL_BYTES),
-          truncated: z.boolean(),
-        })
-        .readonly(),
-    )
-    .min(1)
-    .max(64)
-    .readonly(),
+  text: boundedText(MAX_DETAIL_BYTES),
+  truncated: z.boolean(),
 })
 const toolStartedSchema = z.strictObject({
   type: z.literal('tool.started'),
   toolCallId: identifierSchema,
   toolName: identifierSchema,
-  arguments: detailSchema,
 })
 const toolCompletedSchema = z.strictObject({
   type: z.literal('tool.completed'),
   toolCallId: identifierSchema,
   toolName: identifierSchema,
   status: z.enum(['succeeded', 'failed']),
-  result: detailSchema,
 })
 
 const envelope = {
@@ -152,14 +87,6 @@ const envelope = {
   sequence: positiveCountSchema,
   timestamp: z.iso.datetime(),
 }
-
-// Compose the envelope into each strict object instead of stripping unknown fields.
-const submissionReviewedEventSchema = z
-  .discriminatedUnion('accepted', [
-    acceptedSubmissionSchema.extend(envelope),
-    rejectedSubmissionSchema.extend(envelope),
-  ])
-  .refine(hasConsistentAttempts, { message: 'Submission attempt counts are inconsistent' })
 
 const executionFinishedEventSchema = z.discriminatedUnion('status', [
   completedExecutionSchema.extend({ ...envelope, type: z.literal('execution.finished') }),
@@ -183,7 +110,6 @@ export const runnerEventSchema = z
     assistantMessageSchema.extend(envelope),
     toolStartedSchema.extend(envelope),
     toolCompletedSchema.extend(envelope),
-    submissionReviewedEventSchema,
     executionFinishedEventSchema,
   ])
   .refine((event) => Buffer.byteLength(JSON.stringify(event), 'utf8') <= MAX_EVENT_BYTES, {
