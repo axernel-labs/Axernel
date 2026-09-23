@@ -206,6 +206,7 @@ describe('submission hooks with the real SDK loop', () => {
         kind: 'tools',
         calls: [
           { name: submission.name, id: 'submit', input: { kind: 'needs_input' } },
+          { name: submission.name, id: 'submit-again', input: { kind: 'result' } },
           { name: sideEffect.name, id: 'side-effect', input: {} },
         ],
       },
@@ -221,6 +222,7 @@ describe('submission hooks with the real SDK loop', () => {
 
     await agent.invoke('do the work', { limits: { turns: 2 } })
 
+    expect(submission.calls).toBe(1)
     expect(sideEffect.calls).toBe(0)
     expect(monitor.result()).toMatchObject({ status: 'accepted', outcome: 'needs_input' })
   })

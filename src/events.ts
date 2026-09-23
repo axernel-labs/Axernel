@@ -62,6 +62,7 @@ type ObserverOptions = {
 export function createAgentEventObserver(options: ObserverOptions) {
   const messageIds = new Set<string>()
   const activeTools = new Map<string, string>()
+  const cancelledTools = new Map<string, string>()
 
   async function observe(event: AgentStreamEvent): Promise<void> {
     if (event.invocationState !== options.invocationState)
@@ -80,7 +81,10 @@ export function createAgentEventObserver(options: ObserverOptions) {
         return
       }
       case 'beforeToolCallEvent':
-        if (event.cancel !== false) return
+        if (event.cancel !== false) {
+          cancelledTools.set(event.toolUse.toolUseId, event.toolUse.name)
+          return
+        }
         if (activeTools.has(event.toolUse.toolUseId))
           throw new EventObservationError('Observed a tool start more than once')
         activeTools.set(event.toolUse.toolUseId, event.toolUse.name)
@@ -91,6 +95,13 @@ export function createAgentEventObserver(options: ObserverOptions) {
         })
         return
       case 'afterToolCallEvent': {
+        const cancelledName = cancelledTools.get(event.toolUse.toolUseId)
+        if (cancelledName !== undefined) {
+          if (cancelledName !== event.toolUse.name)
+            throw new EventObservationError('Observed a mismatched cancelled tool completion')
+          cancelledTools.delete(event.toolUse.toolUseId)
+          return
+        }
         const name = activeTools.get(event.toolUse.toolUseId)
         if (name === undefined || name !== event.toolUse.name)
           throw new EventObservationError('Observed an unmatched tool completion')
@@ -121,7 +132,8 @@ export function createAgentEventObserver(options: ObserverOptions) {
   }
 
   function assertComplete(): void {
-    if (activeTools.size > 0) throw new EventObservationError('A tool completion observation is missing')
+    if (activeTools.size > 0 || cancelledTools.size > 0)
+      throw new EventObservationError('A tool completion observation is missing')
   }
 
   return { observe, assertComplete }

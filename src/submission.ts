@@ -80,6 +80,12 @@ export function installSubmissionHooks(agent: Agent, submissionTool: Tool) {
 
   const removeAfter = agent.addHook(AfterToolCallEvent, (event) => {
     if (event.tool !== submissionTool) return
+    if (
+      state.status === 'accepted' ||
+      state.status === 'unavailable' ||
+      (state.status === 'rejected' && state.attemptsRemaining === 0)
+    )
+      return
     try {
       const feedback = parseSubmissionFeedback(feedbackText(event.result), event.result.status)
       if (!feedback.accepted) {

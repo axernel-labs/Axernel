@@ -78,6 +78,31 @@ describe('SDK event observation', () => {
     ])
   })
 
+  it('does not present a hook-cancelled tool as executed', async () => {
+    const emit = vi.fn(() => Promise.resolve())
+    const observer = createAgentEventObserver({ invocationState, credentialValues: [], emit })
+    const tool = { name: 'write' } as Tool
+    const toolUse = { name: 'write', toolUseId: 'cancelled-call', input: {} }
+    const before = new BeforeToolCallEvent({ agent, invocationState, tool, toolUse })
+    before.cancel = 'already accepted'
+    await observer.observe(before)
+    await observer.observe(
+      new AfterToolCallEvent({
+        agent,
+        invocationState,
+        tool,
+        toolUse,
+        result: new ToolResultBlock({
+          toolUseId: toolUse.toolUseId,
+          status: 'error',
+          content: [new TextBlock('already accepted')],
+        }),
+      }),
+    )
+    observer.assertComplete()
+    expect(emit).not.toHaveBeenCalled()
+  })
+
   it('rejects events from another invocation and duplicate completed messages', async () => {
     const observer = createAgentEventObserver({
       invocationState,

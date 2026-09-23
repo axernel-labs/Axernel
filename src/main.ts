@@ -35,12 +35,14 @@ export async function runMain(
 
 const entry = process.argv[1]
 if (entry !== undefined && import.meta.url === pathToFileURL(entry).href) {
-  runMain()
-    .then((code) => {
-      process.exitCode = code
-    })
-    .catch(() => {
-      process.stderr.write('Runner process failed.\n')
-      process.exitCode = 1
-    })
+  // Imported SDK tools register process-exiting signal handlers. This dedicated
+  // one-run process owns shutdown so it can cancel, clean up, and flush its terminal event.
+  process.removeAllListeners('SIGINT')
+  process.removeAllListeners('SIGTERM')
+  try {
+    process.exitCode = await runMain()
+  } catch {
+    process.stderr.write('Runner process failed.\n')
+    process.exitCode = 1
+  }
 }

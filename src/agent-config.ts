@@ -78,6 +78,7 @@ export function buildHarnessOptions(
 ): HarnessAgentOptions {
   return {
     model,
+    effort: 'auto',
     instructions: request.configuration.instructions,
     tools,
     builtinTools: ['shell', 'read', 'write', 'edit'],
