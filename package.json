@@ -7,13 +7,15 @@
   "packageManager": "pnpm@10.33.2",
   "pnpm": {
     "onlyBuiltDependencies": [
-      "esbuild"
+      "esbuild",
+      "bun"
     ]
   },
   "scripts": {
     "test": "pnpm --filter @axernel/strands-runner test",
     "check": "pnpm --filter @axernel/strands-runner check",
     "build": "pnpm --filter @axernel/strands-runner build",
+    "build:executable": "pnpm --filter @axernel/strands-runner build:executable",
     "live:run": "pnpm --filter @axernel/strands-runner live:run --",
     "lint": "pnpm --filter @axernel/strands-runner lint",
     "format:check": "pnpm --filter @axernel/strands-runner format:check",

@@ -13,6 +13,7 @@
     "test": "vitest run",
     "check": "tsc --noEmit",
     "build": "tsc -p tsconfig.build.json",
+    "build:executable": "bun scripts/build-executable.mjs",
     "start": "node dist/main.js",
     "live:run": "tsx scripts/live-run.ts",
     "lint": "eslint src test scripts",
@@ -29,6 +30,7 @@
   "devDependencies": {
     "@eslint/js": "10.0.1",
     "@types/node": "24.3.0",
+    "bun": "1.4.2",
     "eslint": "10.11.0",
     "prettier": "3.7.4",
     "tsx": "4.23.15",

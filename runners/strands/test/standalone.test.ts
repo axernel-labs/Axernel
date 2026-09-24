@@ -14,6 +14,7 @@ import type { RunRequest } from '../src/protocol/request.js'
 import { freshRequest } from './fixtures.js'
 
 const executeFile = promisify(execFile)
+let runnerExecutable: string
 
 async function body(request: IncomingMessage): Promise<Record<string, unknown>> {
   const chunks: Buffer[] = []
@@ -71,7 +72,7 @@ async function runChild(
   signalAfterStart?: NodeJS.Signals,
   closeAuditAfterStart = false,
 ) {
-  const child = spawn(process.execPath, ['dist/main.js'], {
+  const child = spawn(runnerExecutable, [], {
     cwd: path.resolve('.'),
     env: environment,
     stdio: ['pipe', 'pipe', 'pipe', 'pipe'],
@@ -152,11 +153,15 @@ describe('compiled standalone runner', () => {
   beforeAll(async () => {
     root = await mkdtemp(path.join(tmpdir(), 'axernel-standalone-'))
     binary = path.join(root, 'agent-runtime')
+    runnerExecutable = path.join(root, 'axernel-strands-runner')
     sessionDirectory = path.join(root, 'sessions')
     workspaceDirectory = path.join(root, 'workspace')
     await mkdir(workspaceDirectory, { recursive: true })
     await Promise.all([
-      executeFile('pnpm', ['build'], { cwd: path.resolve('.') }),
+      executeFile('pnpm', ['build:executable'], {
+        cwd: path.resolve('.'),
+        env: { ...process.env, AXERNEL_BUILD_OUTFILE: runnerExecutable },
+      }),
       executeFile('go', ['build', '-o', binary, './cmd/agent-runtime'], {
         cwd: path.resolve('../../../../stackdome/stackdome-org/agentexecution'),
       }),
@@ -255,7 +260,10 @@ describe('compiled standalone runner', () => {
       )
   }, 120_000)
 
-  afterAll(async () => closeServer())
+  afterAll(async () => {
+    await closeServer()
+    if (root) await rm(root, { recursive: true, force: true })
+  })
 
   function request(runId: string, input: RunRequest['input'], sessionId?: string): RunRequest {
     const artifactDirectory = path.join(workspaceDirectory, 'artifacts', runId)
@@ -285,7 +293,7 @@ describe('compiled standalone runner', () => {
   }
 
   it('fails before reading a request when the audit channel is missing', async () => {
-    const child = spawn(process.execPath, ['dist/main.js'], {
+    const child = spawn(runnerExecutable, [], {
       cwd: path.resolve('.'),
       env: process.env,
       stdio: ['pipe', 'pipe', 'pipe'],

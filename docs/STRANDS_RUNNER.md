@@ -2,7 +2,15 @@
 
 This package runs **one Axernel task in one child process** using the Strands TypeScript SDK. Its consumer is the Axernel supervisor: the supervisor starts the process, supplies a validated run request, reads its events, and owns the accepted result. A future UI should consume the supervisor's view of those events, not connect to the runner process directly.
 
-The package lives in [`runners/strands`](../runners/strands). The process entry point is [`src/main.ts`](../runners/strands/src/main.ts). The supervisor process launcher is not in this repository yet; [`scripts/live-run.ts`](../runners/strands/scripts/live-run.ts) is a manual test launcher.
+The package lives in [`runners/strands`](../runners/strands). The source entry point is [`src/main.ts`](../runners/strands/src/main.ts). The supervisor process launcher is not in this repository yet; [`scripts/live-run.ts`](../runners/strands/scripts/live-run.ts) is a manual test launcher.
+
+## Executable for the sandbox
+
+Run `pnpm build:executable` from the repository root. It uses pinned Bun to produce `runners/strands/dist/axernel-strands-runner` for the build host. Set `AXERNEL_BUILD_TARGET=bun-linux-arm64` or `bun-linux-x64` to cross-build for the sandbox's architecture. The output is one architecture-specific executable containing the Bun runtime, the runner, and its JavaScript dependencies. It needs a compatible Linux C library; it is not a statically linked binary.
+
+Copy **that executable** and the existing Go `agent-runtime` submission MCP executable into the sandbox. Do not copy the TypeScript source, `dist/main.js`, or `node_modules`. The supervisor launches the runner executable with the same stdin, stdout, stderr, and FD 3 contract described below; `submission.runtimeExecutable` names the Go executable. The input and output schemas are unchanged. `pnpm build` and `pnpm start` remain available for the Node development build.
+
+The SDK root export references optional S3, Anthropic, Google, and Cedar integrations that this runner does not configure. The executable build replaces those imports with modules that throw if used. A newly unresolved import fails the build, and adding one of these integrations requires updating the package and its integration checks.
 
 ## Process boundary
 
@@ -117,4 +125,4 @@ The runner replaces the **exact values** of known model, MCP, and declared envir
 
 The runner owns agent execution, native session persistence, event projection, and its connection to the submission MCP. The supervisor owns run IDs, session and artifact storage placement, deadlines, submission attempts/validation, accepted values, artifact publication, and any UI-facing history. The manual `live:run` script saves FD 3 to a mode-0600 file and checks record pairing, run ID, sequence, and absence of the two Bifrost key values; production supervision still needs its own consumer.
 
-Run `pnpm install --frozen-lockfile`, `pnpm build`, and `pnpm test` from the repository root. The compiled-process tests cover artifact rejection and repair, resume in another process, missing state, failed audit output, and cancellation. A live Bifrost run also called GitHub `issue_read`, submitted a result, and produced four validated audit records across those two tool calls. The package currently has 189 passing tests.
+Run `pnpm install --frozen-lockfile`, `pnpm check`, `pnpm build`, and `pnpm test` from the repository root. The process tests build and execute the Bun artifact with the Go submission MCP; they cover artifact rejection and repair, resume in another process, missing state, failed audit output, and cancellation. A live Bifrost run in Docker called GitHub `issue_read` through the MCP gateway, submitted a result, and produced paired audit records without runner source files or `node_modules` visible to the container.
