@@ -1,6 +1,7 @@
 import type { HarnessAgentOptions } from '@strands-agents/harness'
 import type { Model, ToolList } from '@strands-agents/sdk'
 import type { OpenAIModelOptions } from '@strands-agents/sdk/models/openai'
+import { ContextInjector } from '@strands-agents/sdk/vended-plugins/context-injector'
 import { ContextOffloader } from '@strands-agents/sdk/vended-plugins/context-offloader'
 
 import type { RunRequest } from './protocol/request.js'
@@ -102,6 +103,19 @@ export function buildHarnessOptions(
     skills: false,
     contextManager: 'auto',
     plugins: [
+      new ContextInjector({
+        name: 'axernel:step-budget',
+        trigger: 'everyTurn',
+        renderContent: ({ agent }) => {
+          const used = agent.metrics.latestAgentInvocation?.cycles.length
+          if (used === undefined) return Promise.resolve(undefined)
+          const remaining = request.limits.maxSteps - used + 1
+          if (remaining < 1 || remaining > 3) return Promise.resolve(undefined)
+          return Promise.resolve(
+            `Only ${remaining} turn${remaining === 1 ? ' remains' : 's remain'} before the step limit. Stop exploratory searches and submit the best honest outcome through submission_submit_response now: result if the requested work is complete, needs_input if caller information would unblock it, or unable_to_complete if the requested work cannot be completed.`,
+          )
+        },
+      }),
       new ContextOffloader({
         storage: session.storage,
         evictAfterCycles: null,
