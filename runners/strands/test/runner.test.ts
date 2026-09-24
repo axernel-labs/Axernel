@@ -51,6 +51,7 @@ async function runWithSubmission(submission: SubmissionResult) {
         events.push(event)
         return Promise.resolve()
       },
+      audit: () => Promise.resolve(),
     },
     {
       changeDirectory: () => undefined,
@@ -82,6 +83,7 @@ describe('integrated runner lifecycle', () => {
       {
         signal: new AbortController().signal,
         emit: () => Promise.resolve(),
+        audit: () => Promise.resolve(),
       },
       { environment: {} },
     )
@@ -143,6 +145,7 @@ describe('integrated runner lifecycle', () => {
           if (event.type === 'execution.started') controller.abort()
           return Promise.resolve()
         },
+        audit: () => Promise.resolve(),
       },
       {
         changeDirectory: () => undefined,

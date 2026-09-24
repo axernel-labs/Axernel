@@ -284,6 +284,7 @@ describe('runProcess', () => {
   it('streams executor progress followed by its terminal outcome', async () => {
     const stdout = capturedOutput()
     const stderr = capturedOutput()
+    const audit = capturedOutput()
     const controller = new AbortController()
 
     const exitCode = await runProcess(
@@ -291,12 +292,19 @@ describe('runProcess', () => {
         stdin: Readable.from([requestText()]),
         stdout: stdout.output,
         stderr: stderr.output,
+        audit: audit.output,
       },
       async (request, context) => {
         expect(request.runId).toBe('run-123')
         expect(context.signal).toBe(controller.signal)
         await context.emit({ type: 'session.ready', sessionId: 'session-123', mode: 'fresh' })
         await context.emit({ type: 'execution.started' })
+        await context.audit({
+          type: 'tool.input',
+          toolCallId: 'call-1',
+          toolName: 'shell',
+          payload: { text: '{"command":"pwd"}', truncated: false },
+        })
         await context.emit({ type: 'assistant.message', text: 'Report created.', truncated: false })
         return { status: 'completed', sessionId: 'session-123' }
       },
@@ -350,6 +358,53 @@ describe('runProcess', () => {
     ])
     expect(events.every((event) => parseRunnerEvent(event).success)).toBe(true)
     expect(stdout.output.writableEnded).toBe(false)
+    expect(JSON.parse(audit.text()) as unknown).toMatchObject({
+      auditVersion: 1,
+      runId: 'run-123',
+      sequence: 1,
+      type: 'tool.input',
+      toolCallId: 'call-1',
+    })
+    expect(audit.output.writableEnded).toBe(false)
+  })
+
+  it('fails the run when the audit stream fails', async () => {
+    let auditWrites = 0
+    const audit = new Writable({
+      write(_chunk, _encoding, callback) {
+        auditWrites += 1
+        callback(new Error('sensitive audit failure'))
+      },
+    })
+    const stdout = capturedOutput()
+
+    const exitCode = await runProcess(
+      {
+        stdin: Readable.from([requestText()]),
+        stdout: stdout.output,
+        stderr: capturedOutput().output,
+        audit,
+      },
+      async (_request, context) => {
+        await context.audit({
+          type: 'tool.input',
+          toolCallId: 'call-1',
+          toolName: 'shell',
+          payload: { text: '{}', truncated: false },
+        })
+        return { status: 'completed', sessionId: 'session-123' }
+      },
+      new AbortController().signal,
+    )
+
+    expect(exitCode).toBe(1)
+    expect(auditWrites).toBe(1)
+    expect(JSON.parse(stdout.text()) as unknown).toMatchObject({
+      type: 'execution.finished',
+      status: 'failed',
+      error: { code: 'OUTPUT_FAILED', message: 'Runner audit output failed.' },
+    })
+    expect(stdout.text()).not.toContain('sensitive audit failure')
   })
 
   it.each([
@@ -360,7 +415,12 @@ describe('runProcess', () => {
     const stderr = capturedOutput()
 
     const exitCode = await runProcess(
-      { stdin: Readable.from([input]), stdout: stdout.output, stderr: stderr.output },
+      {
+        stdin: Readable.from([input]),
+        stdout: stdout.output,
+        stderr: stderr.output,
+        audit: capturedOutput().output,
+      },
       () => {
         throw new Error('executor must not be called')
       },
@@ -413,6 +473,7 @@ describe('runProcess', () => {
           stdin: Readable.from([requestText()]),
           stdout: stdout.output,
           stderr: capturedOutput().output,
+          audit: capturedOutput().output,
         },
         () => Promise.resolve(outcome),
         new AbortController().signal,
@@ -436,6 +497,7 @@ describe('runProcess', () => {
         stdin: Readable.from([requestText()]),
         stdout: stdout.output,
         stderr: stderr.output,
+        audit: capturedOutput().output,
       },
       async (_request, context) => {
         await context.emit({ type: 'session.ready', sessionId: 'session-generated', mode: 'fresh' })
@@ -473,6 +535,7 @@ describe('runProcess', () => {
         stdin: new PassThrough(),
         stdout: stdout.output,
         stderr: capturedOutput().output,
+        audit: capturedOutput().output,
       },
       () => {
         throw new Error('executor must not be called')
@@ -501,6 +564,7 @@ describe('runProcess', () => {
         stdin: Readable.from([requestText()]),
         stdout: stdout.output,
         stderr: capturedOutput().output,
+        audit: capturedOutput().output,
       },
       async (_request, context) => {
         await context.emit({ type: 'session.ready', sessionId: 'session-generated', mode: 'fresh' })
@@ -532,7 +596,7 @@ describe('runProcess', () => {
     const stdout = capturedOutput()
     const stderr = capturedOutput()
     const result = runProcess(
-      { stdin, stdout: stdout.output, stderr: stderr.output },
+      { stdin, stdout: stdout.output, stderr: stderr.output, audit: capturedOutput().output },
       () => {
         throw new Error('executor must not be called')
       },
@@ -558,7 +622,12 @@ describe('runProcess', () => {
     const stderr = capturedOutput()
 
     const exitCode = await runProcess(
-      { stdin: Readable.from([requestText()]), stdout, stderr: stderr.output },
+      {
+        stdin: Readable.from([requestText()]),
+        stdout,
+        stderr: stderr.output,
+        audit: capturedOutput().output,
+      },
       () => Promise.resolve({ status: 'completed', sessionId: 'session-123' }),
       new AbortController().signal,
     )
@@ -583,6 +652,7 @@ describe('runProcess', () => {
         stdin: Readable.from([requestText()]),
         stdout,
         stderr: capturedOutput().output,
+        audit: capturedOutput().output,
       },
       () => Promise.resolve({ status: 'completed', sessionId: 'session-123' }),
       new AbortController().signal,

@@ -18,10 +18,12 @@ describe('process entrypoint', () => {
     const stdin = new PassThrough()
     const stdout = new PassThrough()
     const stderr = new PassThrough()
+    const audit = new PassThrough()
     const host: ProcessHost = {
       stdin,
       stdout,
       stderr,
+      audit,
       once: (signal, listener) => signals.once(signal, listener),
       off: (signal, listener) => signals.off(signal, listener),
     }

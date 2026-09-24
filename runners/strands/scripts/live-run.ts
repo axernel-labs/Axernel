@@ -204,8 +204,9 @@ async function main(): Promise<number> {
   const child = spawn(process.execPath, [runner], {
     cwd: packageRoot,
     env: process.env,
-    stdio: ['pipe', 'pipe', 'pipe'],
+    stdio: ['pipe', 'pipe', 'pipe', 'pipe'],
   })
+  child.stdio[3]?.on('data', () => undefined)
   child.stdin.end(JSON.stringify(runRequest))
   const stdout: Buffer[] = []
   child.stdout.on('data', (chunk: Buffer) => {

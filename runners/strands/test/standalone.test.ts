@@ -72,11 +72,12 @@ async function runChild(
   const child = spawn(process.execPath, ['dist/main.js'], {
     cwd: path.resolve('.'),
     env: environment,
-    stdio: ['pipe', 'pipe', 'pipe'],
+    stdio: ['pipe', 'pipe', 'pipe', 'pipe'],
   })
   child.stdin.end(JSON.stringify(request))
   const stdout: Buffer[] = []
   const stderr: Buffer[] = []
+  child.stdio[3]?.on('data', () => undefined)
   let signalled = false
   child.stdout.on('data', (chunk: Buffer) => {
     stdout.push(chunk)
@@ -259,6 +260,28 @@ describe('compiled standalone runner', () => {
       limits: { maxSteps: 8 },
     }
   }
+
+  it('fails before reading a request when the audit channel is missing', async () => {
+    const child = spawn(process.execPath, ['dist/main.js'], {
+      cwd: path.resolve('.'),
+      env: process.env,
+      stdio: ['pipe', 'pipe', 'pipe'],
+    })
+    child.stdin.end()
+    const stdout: Buffer[] = []
+    const stderr: Buffer[] = []
+    child.stdout.on('data', (chunk: Buffer) => stdout.push(chunk))
+    child.stderr.on('data', (chunk: Buffer) => stderr.push(chunk))
+
+    const exitCode = await new Promise<number | null>((resolve, reject) => {
+      child.once('error', reject)
+      child.once('close', resolve)
+    })
+
+    expect(exitCode).toBe(1)
+    expect(Buffer.concat(stdout).toString('utf8')).toBe('')
+    expect(Buffer.concat(stderr).toString('utf8')).toBe('Runner process failed.\n')
+  })
 
   it('repairs artifacts, resumes in new processes, and completes a needs-input reply', async () => {
     await mkdir(path.join(workspaceDirectory, 'artifacts', 'artifact-run'), { recursive: true })

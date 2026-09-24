@@ -1,6 +1,7 @@
 import { type Readable, type Writable } from 'node:stream'
 import { TextDecoder } from 'node:util'
 
+import { AuditOutputError, createAuditWriter, type AuditRecordInput } from './audit.js'
 import { runnerEventSchema, type ExecutionFinishedEvent, type RunnerEvent } from './protocol/events.js'
 import { parseRunRequest, type RunRequest } from './protocol/request.js'
 import { identifierSchema, MAX_REQUEST_BYTES, PROTOCOL_VERSION } from './protocol/values.js'
@@ -131,11 +132,13 @@ export type RunProcessIO = {
   readonly stdin: Readable
   readonly stdout: Writable
   readonly stderr: Writable
+  readonly audit: Writable
 }
 
 export type RunExecutionContext = {
   readonly signal: AbortSignal
   readonly emit: (event: ProgressEventInput) => Promise<void>
+  readonly audit: (record: AuditRecordInput) => Promise<void>
 }
 
 export type RunExecutor = (request: RunRequest, context: RunExecutionContext) => Promise<RunOutcome>
@@ -296,7 +299,7 @@ async function finishProcess(
 }
 
 export async function runProcess(
-  { stdin, stdout, stderr }: RunProcessIO,
+  { stdin, stdout, stderr, audit }: RunProcessIO,
   execute: RunExecutor,
   signal: AbortSignal,
 ): Promise<number> {
@@ -322,6 +325,11 @@ export async function runProcess(
   }
 
   const writer = createEventWriter({ output: stdout, runId: decoded.request.runId, now: () => new Date() })
+  const auditWriter = createAuditWriter({
+    output: audit,
+    runId: decoded.request.runId,
+    now: () => new Date(),
+  })
   let sessionId = decoded.request.sessionId ?? null
   const emit = async (event: ProgressEventInput): Promise<void> => {
     await writer.emit(event)
@@ -330,15 +338,30 @@ export async function runProcess(
 
   let outcome: RunOutcome
   try {
-    outcome = await execute(decoded.request, { signal, emit })
+    outcome = await execute(decoded.request, { signal, emit, audit: auditWriter.emit })
   } catch (error) {
     outcome = isCancellation(error, signal)
       ? { status: 'cancelled', sessionId, reason: 'Run was cancelled.' }
-      : {
-          status: 'failed',
-          sessionId,
-          error: { code: 'INTERNAL_ERROR', message: 'Runner execution failed.' },
-        }
+      : error instanceof AuditOutputError
+        ? {
+            status: 'failed',
+            sessionId,
+            error: { code: 'OUTPUT_FAILED', message: 'Runner audit output failed.' },
+          }
+        : {
+            status: 'failed',
+            sessionId,
+            error: { code: 'INTERNAL_ERROR', message: 'Runner execution failed.' },
+          }
+  }
+  try {
+    auditWriter.seal()
+  } catch {
+    outcome = {
+      status: 'failed',
+      sessionId,
+      error: { code: 'OUTPUT_FAILED', message: 'Runner audit output failed.' },
+    }
   }
   return finishProcess(writer, outcome, stderr, exitCodeFor(outcome))
 }
