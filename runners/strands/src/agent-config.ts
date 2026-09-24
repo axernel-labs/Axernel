@@ -9,6 +9,16 @@ import type { PreparedSession } from './session.js'
 export type Environment = Readonly<Record<string, string | undefined>>
 
 const environmentReference = /\$\{(?:env:)?([A-Za-z_][A-Za-z0-9_]*)\}/gu
+const outcomeInstructions = [
+  "Work toward the user's requested deliverable using the available context and tools. Resolve uncertainty yourself when you can.",
+  'Before searching, identify the inputs needed for the requested deliverable and a concrete source for each: the request, supplied material, the working directory, or a task-relevant tool. Follow other leads only when the request or evidence points to them.',
+  'If an essential caller-owned input has no concrete source, submit needs_input with the exact question. Searching filesystem roots, runner or session files, logs, and unrelated locations is not a way to discover unspecified caller input.',
+  'Before submitting, judge completion against the entire requested deliverable, not the usefulness of intermediate findings. If the task asks you to inspect, change, build, or evaluate a target, explaining why that target is unavailable does not complete that work.',
+  '- result: You produced the requested deliverable or fully answered the requested question. A negative finding counts only when establishing that fact itself fulfills the request.',
+  '- needs_input: Essential information or a decision is missing, only the requester can supply it, and receiving it would let you continue. Submit precise questions when no task-relevant lead remains.',
+  '- unable_to_complete: A required target, evidence, or capability is unavailable after reasonable task-relevant investigation, so you cannot produce the requested deliverable as specified. State the blocker and useful work completed; do not submit a result that merely describes why the work could not be done.',
+  'Report only work and checks you actually performed.',
+].join('\n')
 
 function requiredEnvironmentValue(
   environment: Environment,
@@ -83,7 +93,7 @@ export function buildHarnessOptions(
   return {
     model,
     effort: 'auto',
-    instructions: request.configuration.instructions,
+    instructions: `${request.configuration.instructions}\n\n${outcomeInstructions}`,
     tools,
     builtinTools: ['shell', 'read', 'write', 'edit'],
     builtinPlugins: ['todos', 'environment'],

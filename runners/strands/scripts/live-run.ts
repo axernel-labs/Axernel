@@ -38,7 +38,7 @@ Required environment:
 Optional environment:
   BIFROST_URL             gateway root URL (default: http://127.0.0.1:8080)
   BIFROST_MODEL           model ID (default: openrouter/deepseek/deepseek-v4.1-flash)
-  AXERNEL_MAX_STEPS       positive integer (default: 30)
+  AXERNEL_MAX_STEPS       positive integer (default: 20)
 `
 
 function argument(args: readonly string[], name: string): string | undefined {
@@ -60,7 +60,7 @@ function parseOptions(args: readonly string[]): Options {
   const workspace = argument(args, '--workspace')
   const task = argument(args, '--task')
   if (workspace === undefined || task === undefined || task.trim().length === 0) throw new Error(help)
-  const maxStepsText = process.env.AXERNEL_MAX_STEPS ?? '30'
+  const maxStepsText = process.env.AXERNEL_MAX_STEPS ?? '20'
   const maxSteps = Number(maxStepsText)
   if (!Number.isSafeInteger(maxSteps) || maxSteps <= 0)
     throw new Error('AXERNEL_MAX_STEPS must be a positive integer')
