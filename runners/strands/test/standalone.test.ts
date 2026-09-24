@@ -7,6 +7,7 @@ import { promisify } from 'node:util'
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
+import { parseAuditRecord, type AuditRecord } from '../src/protocol/audit.js'
 import type { RunnerEvent } from '../src/protocol/events.js'
 import { parseRunnerEvent } from '../src/protocol/events.js'
 import type { RunRequest } from '../src/protocol/request.js'
@@ -68,6 +69,7 @@ async function runChild(
   request: RunRequest,
   environment: NodeJS.ProcessEnv,
   signalAfterStart?: NodeJS.Signals,
+  closeAuditAfterStart = false,
 ) {
   const child = spawn(process.execPath, ['dist/main.js'], {
     cwd: path.resolve('.'),
@@ -77,10 +79,20 @@ async function runChild(
   child.stdin.end(JSON.stringify(request))
   const stdout: Buffer[] = []
   const stderr: Buffer[] = []
-  child.stdio[3]?.on('data', () => undefined)
+  const audit: Buffer[] = []
+  child.stdio[3]?.on('data', (chunk: Buffer) => audit.push(chunk))
   let signalled = false
+  let auditClosed = false
   child.stdout.on('data', (chunk: Buffer) => {
     stdout.push(chunk)
+    if (
+      closeAuditAfterStart &&
+      !auditClosed &&
+      Buffer.concat(stdout).includes(Buffer.from('"type":"execution.started"'))
+    ) {
+      auditClosed = true
+      child.stdio[3]?.destroy()
+    }
     if (
       signalAfterStart !== undefined &&
       !signalled &&
@@ -107,10 +119,21 @@ async function runChild(
       if (!parsed.success) throw parsed.error
       return parsed.data
     })
+  const auditRecords = Buffer.concat(audit)
+    .toString('utf8')
+    .trim()
+    .split('\n')
+    .filter((line) => line.length > 0)
+    .map((line) => {
+      const parsed = parseAuditRecord(JSON.parse(line) as unknown)
+      if (!parsed.success) throw parsed.error
+      return parsed.data
+    })
   return {
     exitCode: exit.code,
     exitSignal: exit.signal,
     events,
+    auditRecords,
     stderr: Buffer.concat(stderr).toString('utf8'),
   }
 }
@@ -193,7 +216,7 @@ describe('compiled standalone runner', () => {
           if (task === 'artifact' && call === 1) {
             toolStream(response, 'submission_submit_response', 'submit-rejected', {
               kind: 'result',
-              value: { summary: 'artifact ready' },
+              value: { summary: 'artifact ready local-test-key' },
             })
             return
           }
@@ -288,6 +311,27 @@ describe('compiled standalone runner', () => {
     const environment = { ...process.env, LOCAL_MODEL_KEY: 'local-test-key' }
     const artifact = await runChild(request('artifact-run', { data: { task: 'artifact-task' } }), environment)
     expect(artifact.exitCode, artifact.stderr).toBe(0)
+    const submissionInput = artifact.auditRecords.find(
+      (record): record is Extract<AuditRecord, { type: 'tool.input' }> =>
+        record.type === 'tool.input' && record.toolCallId === 'submit-rejected',
+    )
+    expect(submissionInput).toMatchObject({
+      runId: 'artifact-run',
+      toolName: 'submission_submit_response',
+      payload: { truncated: false },
+    })
+    expect(submissionInput?.payload.text).toContain('artifact ready [REDACTED]')
+    expect(artifact.auditRecords).toContainEqual(
+      expect.objectContaining({
+        type: 'tool.output',
+        toolCallId: 'submit-rejected',
+        toolName: 'submission_submit_response',
+      }),
+    )
+    expect(
+      artifact.auditRecords.some((record) => record.type === 'tool.input' && record.toolName === 'write'),
+    ).toBe(true)
+    expect(JSON.stringify(artifact.auditRecords)).not.toContain('local-test-key')
     expect(attempts.get('artifact-run')).toBe(2)
     expect(
       await readFile(path.join(workspaceDirectory, 'artifacts', 'artifact-run', 'report.txt'), 'utf8'),
@@ -364,6 +408,23 @@ describe('compiled standalone runner', () => {
       type: 'execution.finished',
       status: 'failed',
       error: { code: 'SUBMISSION_UNAVAILABLE' },
+    })
+  })
+
+  it('fails with OUTPUT_FAILED when the audit reader closes during a tool call', async () => {
+    const environment = { ...process.env, LOCAL_MODEL_KEY: 'local-test-key' }
+    const result = await runChild(
+      request('audit-failure-run', { data: { task: 'question-task' } }),
+      environment,
+      undefined,
+      true,
+    )
+
+    expect(result.exitCode, result.stderr).toBe(1)
+    expect(result.events.at(-1)).toMatchObject({
+      type: 'execution.finished',
+      status: 'failed',
+      error: { code: 'OUTPUT_FAILED', message: 'Runner audit output failed.' },
     })
   })
 

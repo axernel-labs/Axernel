@@ -36,6 +36,14 @@ describe('secret redaction', () => {
     expect(input).toEqual(snapshot)
   })
 
+  it('redacts known values in JSON property names', () => {
+    const redact = createSecretRedactor(['secret-value'])
+
+    expect(redact.json({ 'header-secret-value': { 'secret-value': 'safe' } })).toEqual({
+      'header-[REDACTED]': { '[REDACTED]': 'safe' },
+    })
+  })
+
   it('deduplicates values and safely ignores an empty direct value', () => {
     const redact = createSecretRedactor(['secret', '', 'secret'])
 

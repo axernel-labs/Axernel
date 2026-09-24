@@ -1,6 +1,7 @@
 import type { AgentResult } from '@strands-agents/sdk'
 
 import { buildUserPrompt, secretEnvironmentValues, type Environment } from './agent-config.js'
+import { AuditOutputError } from './audit.js'
 import { createAgentEventObserver, EventObservationError, redactAgentMessages } from './events.js'
 import type { RunExecutionContext, RunOutcome } from './io.js'
 import { McpInitializationError } from './mcp.js'
@@ -52,6 +53,7 @@ async function consumeAgentStream(
     invocationState,
     secretValues,
     emit: context.emit,
+    audit: context.audit,
   })
   const stream = managed.agent.stream(prompt, {
     invocationState,
@@ -135,6 +137,7 @@ export async function executeRun(
     if (error instanceof SessionPreparationError) return failed(sessionId, error.code, error.message)
     if (error instanceof SessionCompletionError) return failed(sessionId, error.code, error.message)
     if (error instanceof EventObservationError) return failed(sessionId, error.code, error.message)
+    if (error instanceof AuditOutputError) return failed(sessionId, error.code, 'Runner audit output failed.')
     if (error instanceof McpInitializationError) return failed(sessionId, error.code, error.message)
     return invocationStarted
       ? failed(sessionId, 'MODEL_FAILED', 'The model or agent loop failed.')

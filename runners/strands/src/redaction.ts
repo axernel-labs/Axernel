@@ -17,7 +17,7 @@ export function createSecretRedactor(secretValues: readonly string[]): SecretRed
     if (typeof value === 'string') return text(value)
     if (Array.isArray(value)) return value.map(json)
     if (value !== null && typeof value === 'object')
-      return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, json(item)]))
+      return Object.fromEntries(Object.entries(value).map(([key, item]) => [text(key), json(item)]))
     return value
   }
 

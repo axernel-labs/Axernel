@@ -5,10 +5,12 @@ import {
   type AgentStreamEvent,
   type ContentBlock,
   type InvocationState,
+  type ToolResultContent,
 } from '@strands-agents/sdk'
 
+import type { AuditRecordInput } from './audit.js'
 import type { ProgressEventInput } from './io.js'
-import { MAX_DETAIL_BYTES } from './protocol/values.js'
+import { MAX_DETAIL_BYTES, type JsonValue } from './protocol/values.js'
 import { createSecretRedactor } from './redaction.js'
 
 export class EventObservationError extends Error {
@@ -47,10 +49,36 @@ function assistantText(content: readonly ContentBlock[]): string {
     .join('')
 }
 
+function resultContent(block: ToolResultContent): JsonValue {
+  switch (block.type) {
+    case 'textBlock':
+      return { type: 'text', text: block.text }
+    case 'jsonBlock':
+      return { type: 'json', value: block.json }
+    case 'imageBlock':
+    case 'videoBlock':
+      return {
+        type: block.type === 'imageBlock' ? 'image' : 'video',
+        format: block.format,
+        source: block.source.type,
+        ...('bytes' in block.source ? { byteLength: block.source.bytes.byteLength } : {}),
+      }
+    case 'documentBlock':
+      return {
+        type: 'document',
+        name: block.name,
+        format: block.format,
+        source: block.source.type,
+        ...('bytes' in block.source ? { byteLength: block.source.bytes.byteLength } : {}),
+      }
+  }
+}
+
 type ObserverOptions = {
   readonly invocationState: InvocationState
   readonly secretValues: readonly string[]
   readonly emit: (event: ProgressEventInput) => Promise<void>
+  readonly audit: (record: AuditRecordInput) => Promise<void>
 }
 
 export function createAgentEventObserver(options: ObserverOptions) {
@@ -58,6 +86,8 @@ export function createAgentEventObserver(options: ObserverOptions) {
   const messageIds = new Set<string>()
   const activeTools = new Map<string, string>()
   const cancelledTools = new Map<string, string>()
+  const auditPayload = (value: JsonValue) =>
+    truncateUtf8(JSON.stringify(redact.json(value)), MAX_DETAIL_BYTES)
 
   async function observe(event: AgentStreamEvent): Promise<void> {
     if (event.invocationState !== options.invocationState)
@@ -88,6 +118,12 @@ export function createAgentEventObserver(options: ObserverOptions) {
           toolCallId: event.toolUse.toolUseId,
           toolName: event.toolUse.name,
         })
+        await options.audit({
+          type: 'tool.input',
+          toolCallId: event.toolUse.toolUseId,
+          toolName: event.toolUse.name,
+          payload: auditPayload(event.toolUse.input),
+        })
         return
       case 'afterToolCallEvent': {
         const cancelledName = cancelledTools.get(event.toolUse.toolUseId)
@@ -106,6 +142,16 @@ export function createAgentEventObserver(options: ObserverOptions) {
           toolCallId: event.toolUse.toolUseId,
           toolName: event.toolUse.name,
           status: event.result.status === 'success' ? 'succeeded' : 'failed',
+        })
+        await options.audit({
+          type: 'tool.output',
+          toolCallId: event.toolUse.toolUseId,
+          toolName: event.toolUse.name,
+          status: event.result.status === 'success' ? 'succeeded' : 'failed',
+          payload: auditPayload({
+            content: event.result.content.map(resultContent),
+            ...(event.result.error === undefined ? {} : { error: event.result.error.message }),
+          }),
         })
         return
       }
