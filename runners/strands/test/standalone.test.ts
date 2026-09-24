@@ -134,7 +134,7 @@ describe('compiled standalone runner', () => {
     await Promise.all([
       executeFile('pnpm', ['build'], { cwd: path.resolve('.') }),
       executeFile('go', ['build', '-o', binary, './cmd/agent-runtime'], {
-        cwd: path.resolve('../../stackdome/stackdome-org/agentexecution'),
+        cwd: path.resolve('../../../../stackdome/stackdome-org/agentexecution'),
       }),
     ])
 

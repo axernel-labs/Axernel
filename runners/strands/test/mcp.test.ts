@@ -111,7 +111,7 @@ describe('MCP configuration', () => {
   it('discovers the existing Go submission tool with an internally scoped run URL', async () => {
     const root = await mkdtemp(path.join(tmpdir(), 'axernel-mcp-'))
     const binary = path.join(root, 'agent-runtime')
-    const poc = path.resolve('../../stackdome/stackdome-org/agentexecution')
+    const poc = path.resolve('../../../../stackdome/stackdome-org/agentexecution')
     await executeFile('go', ['build', '-o', binary, './cmd/agent-runtime'], { cwd: poc })
 
     const paths: string[] = []

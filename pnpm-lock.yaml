@@ -6,7 +6,9 @@ settings:
 
 importers:
 
-  .:
+  .: {}
+
+  runners/strands:
     dependencies:
       '@modelcontextprotocol/sdk':
         specifier: 1.30.0

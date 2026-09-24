@@ -1,0 +1,38 @@
+{
+  "name": "@axernel/strands-runner",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "axernel-strands-runner": "dist/main.js"
+  },
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "check": "tsc --noEmit",
+    "build": "tsc -p tsconfig.build.json",
+    "start": "node dist/main.js",
+    "lint": "eslint src test",
+    "format:check": "prettier --check src test '*.json' '*.mjs'",
+    "format": "prettier --write src test '*.json' '*.mjs'"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.30.0",
+    "@strands-agents/harness": "0.1.0",
+    "@strands-agents/sdk": "1.17.0",
+    "openai": "6.45.0",
+    "zod": "4.6.5"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@types/node": "24.3.0",
+    "eslint": "10.11.0",
+    "prettier": "3.7.4",
+    "tsx": "4.23.15",
+    "typescript": "5.9.2",
+    "typescript-eslint": "8.70.1",
+    "vitest": "3.2.4"
+  }
+}
