@@ -1,13 +1,15 @@
 import { spawn } from 'node:child_process'
 import { constants } from 'node:fs'
-import { access, mkdir, mkdtemp, stat } from 'node:fs/promises'
+import { access, mkdir, mkdtemp, readFile, stat } from 'node:fs/promises'
 import { createServer, type IncomingMessage } from 'node:http'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import process from 'node:process'
 import { randomUUID } from 'node:crypto'
+import { Readable } from 'node:stream'
 import { fileURLToPath } from 'node:url'
 
+import { saveLiveAudit, validateLiveAudit } from './live-audit.js'
 import { parseRunnerEvent } from '../src/protocol/events.js'
 import type { RunRequest } from '../src/protocol/request.js'
 
@@ -130,6 +132,7 @@ async function main(): Promise<number> {
   const runRoot = await mkdtemp(path.join(tmpdir(), 'axernel-live-run-'))
   const sessionDirectory = path.join(runRoot, 'sessions')
   const artifactDirectory = path.join(runRoot, 'artifacts')
+  const auditPath = path.join(runRoot, 'audit.ndjson')
   await Promise.all([
     mkdir(sessionDirectory, { recursive: true }),
     mkdir(artifactDirectory, { recursive: true }),
@@ -200,13 +203,21 @@ async function main(): Promise<number> {
     limits: { maxSteps: options.maxSteps },
   }
 
-  process.stderr.write(`Run: ${runId}\nState: ${runRoot}\n`)
+  process.stderr.write(`Run: ${runId}\nState: ${runRoot}\nAudit: ${auditPath}\n`)
   const child = spawn(process.execPath, [runner], {
     cwd: packageRoot,
     env: process.env,
     stdio: ['pipe', 'pipe', 'pipe', 'pipe'],
   })
-  child.stdio[3]?.on('data', () => undefined)
+  const auditChannel = child.stdio[3]
+  if (!(auditChannel instanceof Readable)) {
+    child.kill()
+    throw new Error('Runner audit channel is unavailable')
+  }
+  const auditCopy = saveLiveAudit(auditChannel, auditPath).then(
+    () => false,
+    () => true,
+  )
   child.stdin.end(JSON.stringify(runRequest))
   const stdout: Buffer[] = []
   child.stdout.on('data', (chunk: Buffer) => {
@@ -225,16 +236,28 @@ async function main(): Promise<number> {
   )
   process.removeListener('SIGINT', forwardSignal)
   process.removeListener('SIGTERM', forwardSignal)
+  const auditCopyFailed = await auditCopy
   await new Promise<void>((resolve, reject) =>
     server.close((error) => (error === undefined ? resolve() : reject(error))),
   )
+  if (auditCopyFailed) throw new Error('Audit capture failed')
 
   const lines = Buffer.concat(stdout).toString('utf8').trim().split('\n').filter(Boolean)
   const terminalLine = lines.at(-1)
   const terminal =
     terminalLine === undefined ? undefined : parseRunnerEvent(JSON.parse(terminalLine) as unknown)
   process.stderr.write(`\nAccepted submission:\n${JSON.stringify(submissions.at(-1) ?? null, null, 2)}\n`)
-  if (exit.code !== 0 || terminal === undefined || !terminal.success) return exit.code ?? 1
+  if (exit.code !== 0) return exit.code ?? 1
+  if (terminal === undefined || !terminal.success || terminal.data.type !== 'execution.finished') return 1
+
+  const audit = validateLiveAudit(await readFile(auditPath, 'utf8'), runId, [
+    requiredEnvironment('BIFROST_MODEL_KEY'),
+    requiredEnvironment('BIFROST_MCP_KEY'),
+  ])
+  process.stderr.write(
+    `Audit validated: ${audit.recordCount} records, ${audit.toolCallCount} tool calls (${audit.toolNames.join(', ')})\n`,
+  )
+  if (!audit.toolNames.includes('submission_submit_response')) return 1
   return exit.code
 }
 
