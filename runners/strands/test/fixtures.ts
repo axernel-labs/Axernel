@@ -5,6 +5,7 @@ export const freshRequest = runRequestSchema.parse({
   runId: 'run-123',
   sessionDirectory: '/runtime/sessions',
   workingDirectory: '/workspace',
+  secretEnvironmentVariables: [],
   configuration: {
     instructions: 'Create the report and submit the outcome.',
     outputSchema: {

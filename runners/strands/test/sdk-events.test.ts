@@ -21,7 +21,7 @@ describe('SDK event observation', () => {
     const emit = vi.fn(() => Promise.resolve())
     const observer = createAgentEventObserver({
       invocationState,
-      credentialValues: ['secret-token'],
+      secretValues: ['secret-token'],
       emit,
     })
     await observer.observe(
@@ -54,7 +54,7 @@ describe('SDK event observation', () => {
 
   it('emits correlated tool start and completion without arguments or results', async () => {
     const emit = vi.fn(() => Promise.resolve())
-    const observer = createAgentEventObserver({ invocationState, credentialValues: [], emit })
+    const observer = createAgentEventObserver({ invocationState, secretValues: [], emit })
     const tool = { name: 'read' } as Tool
     const toolUse = { name: 'read', toolUseId: 'call-1', input: { path: '/secret' } }
     await observer.observe(new BeforeToolCallEvent({ agent, invocationState, tool, toolUse }))
@@ -80,7 +80,7 @@ describe('SDK event observation', () => {
 
   it('does not present a hook-cancelled tool as executed', async () => {
     const emit = vi.fn(() => Promise.resolve())
-    const observer = createAgentEventObserver({ invocationState, credentialValues: [], emit })
+    const observer = createAgentEventObserver({ invocationState, secretValues: [], emit })
     const tool = { name: 'write' } as Tool
     const toolUse = { name: 'write', toolUseId: 'cancelled-call', input: {} }
     const before = new BeforeToolCallEvent({ agent, invocationState, tool, toolUse })
@@ -106,7 +106,7 @@ describe('SDK event observation', () => {
   it('rejects events from another invocation and duplicate completed messages', async () => {
     const observer = createAgentEventObserver({
       invocationState,
-      credentialValues: [],
+      secretValues: [],
       emit: () => Promise.resolve(),
     })
     const message = new Message({ role: 'assistant', content: [new TextBlock('done')] })

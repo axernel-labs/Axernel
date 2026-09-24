@@ -171,6 +171,7 @@ async function main(): Promise<number> {
     runId,
     sessionDirectory,
     workingDirectory: options.workspace,
+    secretEnvironmentVariables: [],
     configuration: {
       instructions:
         'Complete the user task in the working directory. Use the configured MCP gateway when the task requires external context. Run relevant checks. When finished, call submission_submit_response with kind result and string summary and tests fields. If blocked on user information, submit needs_input. If the task cannot be completed, submit unable_to_complete with a concrete reason.',

@@ -10,6 +10,22 @@ describe('run request', () => {
     expect(parseRunRequest(resume)).toMatchObject({ success: true, data: resume })
   })
 
+  it('requires an explicit unique list of secret environment variable names', () => {
+    expect(
+      parseRunRequest({ ...freshRequest, secretEnvironmentVariables: ['GH_TOKEN', 'NPM_TOKEN'] }),
+    ).toMatchObject({
+      success: true,
+      data: { secretEnvironmentVariables: ['GH_TOKEN', 'NPM_TOKEN'] },
+    })
+    const withoutDeclaration = Object.fromEntries(
+      Object.entries(freshRequest).filter(([key]) => key !== 'secretEnvironmentVariables'),
+    )
+    expect(parseRunRequest(withoutDeclaration).success).toBe(false)
+    expect(
+      parseRunRequest({ ...freshRequest, secretEnvironmentVariables: ['GH_TOKEN', 'GH_TOKEN'] }).success,
+    ).toBe(false)
+  })
+
   it('preserves required artifacts and optional artifact absence declarations', () => {
     const request = {
       ...freshRequest,
@@ -70,6 +86,7 @@ describe('run request', () => {
     { sessionDirectory: '/path\0invalid' },
     { runId: '   ' },
     { executionId: 'unneeded-id' },
+    { secretEnvironmentVariables: ['not-an-env-name'] },
     { model: { ...freshRequest.model, apiKeyEnvironmentVariable: 'not-an-env-name' } },
     { model: { ...freshRequest.model, baseUrl: 'file:///tmp/model' } },
     { model: { ...freshRequest.model, baseUrl: 'https://user:secret@gateway.example/v1' } },

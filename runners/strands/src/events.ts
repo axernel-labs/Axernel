@@ -9,6 +9,7 @@ import {
 
 import type { ProgressEventInput } from './io.js'
 import { MAX_DETAIL_BYTES } from './protocol/values.js'
+import { createSecretRedactor } from './redaction.js'
 
 export class EventObservationError extends Error {
   readonly code = 'OUTPUT_FAILED' as const
@@ -17,13 +18,6 @@ export class EventObservationError extends Error {
     super(message)
     this.name = 'EventObservationError'
   }
-}
-
-function redact(text: string, credentialValues: readonly string[]): string {
-  return credentialValues.reduce(
-    (result, value) => (value.length === 0 ? result : result.split(value).join('[REDACTED]')),
-    text,
-  )
 }
 
 function truncateUtf8(
@@ -55,11 +49,12 @@ function assistantText(content: readonly ContentBlock[]): string {
 
 type ObserverOptions = {
   readonly invocationState: InvocationState
-  readonly credentialValues: readonly string[]
+  readonly secretValues: readonly string[]
   readonly emit: (event: ProgressEventInput) => Promise<void>
 }
 
 export function createAgentEventObserver(options: ObserverOptions) {
+  const redact = createSecretRedactor(options.secretValues)
   const messageIds = new Set<string>()
   const activeTools = new Map<string, string>()
   const cancelledTools = new Map<string, string>()
@@ -76,7 +71,7 @@ export function createAgentEventObserver(options: ObserverOptions) {
         if (event.message.role !== 'assistant') return
         const complete = assistantText(event.message.content)
         if (complete.length === 0) return
-        const bounded = truncateUtf8(redact(complete, options.credentialValues), MAX_DETAIL_BYTES)
+        const bounded = truncateUtf8(redact.text(complete), MAX_DETAIL_BYTES)
         await options.emit({ type: 'assistant.message', ...bounded })
         return
       }
@@ -139,16 +134,14 @@ export function createAgentEventObserver(options: ObserverOptions) {
   return { observe, assertComplete }
 }
 
-export function redactAgentMessages(
-  agent: Pick<Agent, 'messages'>,
-  credentialValues: readonly string[],
-): void {
+export function redactAgentMessages(agent: Pick<Agent, 'messages'>, secretValues: readonly string[]): void {
+  const redact = createSecretRedactor(secretValues)
   agent.messages = agent.messages.map((message) => {
     if (message.role !== 'assistant') return message
     let changed = false
     const content = message.content.map((block) => {
       if (block.type !== 'textBlock') return block
-      const safe = redact(block.text, credentialValues)
+      const safe = redact.text(block.text)
       if (safe === block.text) return block
       changed = true
       return new TextBlock(safe)

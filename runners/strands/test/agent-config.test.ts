@@ -5,6 +5,8 @@ import {
   buildModelOptions,
   buildUserPrompt,
   credentialEnvironmentVariables,
+  scrubCredentialEnvironment,
+  secretEnvironmentValues,
 } from '../src/agent-config.js'
 import { freshRequest } from './fixtures.js'
 
@@ -86,4 +88,34 @@ describe('agent configuration', () => {
       new Set(['BIFROST_MODEL_KEY', 'REMOTE_TOKEN', 'LOCAL_TOKEN']),
     )
   })
+
+  it('collects connection and declared tool secrets without removing tool secrets', () => {
+    const request = {
+      ...freshRequest,
+      secretEnvironmentVariables: ['GH_TOKEN', 'NPM_TOKEN'],
+    }
+    const environment = {
+      BIFROST_MODEL_KEY: 'model-secret',
+      GH_TOKEN: 'github-secret',
+      NPM_TOKEN: 'npm-secret',
+    }
+
+    expect(secretEnvironmentValues(request, environment)).toEqual([
+      'model-secret',
+      'github-secret',
+      'npm-secret',
+    ])
+    scrubCredentialEnvironment(request, environment)
+    expect(environment).toEqual({ GH_TOKEN: 'github-secret', NPM_TOKEN: 'npm-secret' })
+  })
+
+  it.each([{ GH_TOKEN: undefined }, { GH_TOKEN: '' }])(
+    'rejects an unavailable declared tool secret %#',
+    ({ GH_TOKEN }) => {
+      const request = { ...freshRequest, secretEnvironmentVariables: ['GH_TOKEN'] }
+      expect(() => secretEnvironmentValues(request, { BIFROST_MODEL_KEY: 'model-secret', GH_TOKEN })).toThrow(
+        'Secret environment variable GH_TOKEN is unavailable',
+      )
+    },
+  )
 })

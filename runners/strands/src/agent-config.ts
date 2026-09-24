@@ -54,20 +54,24 @@ export function credentialEnvironmentVariables(request: RunRequest): Set<string>
   return variables
 }
 
+export function secretEnvironmentValues(request: RunRequest, environment: Environment): readonly string[] {
+  const connectionValues = [...credentialEnvironmentVariables(request)]
+    .map((variable) => environment[variable])
+    .filter((value): value is string => value !== undefined && value.length > 0)
+  const toolValues = request.secretEnvironmentVariables.map((variable) => {
+    const value = environment[variable]
+    if (value === undefined || value.length === 0)
+      throw new Error(`Secret environment variable ${variable} is unavailable`)
+    return value
+  })
+  return [...new Set([...connectionValues, ...toolValues])]
+}
+
 export function scrubCredentialEnvironment(
   request: RunRequest,
   environment: Record<string, string | undefined>,
 ): void {
   for (const variable of credentialEnvironmentVariables(request)) delete environment[variable]
-}
-
-export function credentialEnvironmentValues(
-  request: RunRequest,
-  environment: Environment,
-): readonly string[] {
-  return [...credentialEnvironmentVariables(request)]
-    .map((variable) => environment[variable])
-    .filter((value): value is string => value !== undefined && value.length > 0)
 }
 
 export function buildHarnessOptions(

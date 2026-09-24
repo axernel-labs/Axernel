@@ -24,6 +24,13 @@ const artifactFileNameSchema = nonBlankText.refine(
   { message: 'Must be a relative file path without empty, dot or parent segments' },
 )
 const environmentVariableSchema = z.string().regex(/^[A-Za-z_][A-Za-z0-9_]*$/u)
+const secretEnvironmentVariablesSchema = z
+  .array(environmentVariableSchema)
+  .max(128)
+  .refine((variables) => new Set(variables).size === variables.length, {
+    message: 'Secret environment variable names must be unique',
+  })
+  .readonly()
 const endpointSchema = z.url().refine(
   (value) => {
     const url = new URL(value)
@@ -150,6 +157,7 @@ export const runRequestSchema = z
     sessionDirectory: absolutePathSchema,
     sessionId: sessionIdSchema.optional(),
     workingDirectory: absolutePathSchema,
+    secretEnvironmentVariables: secretEnvironmentVariablesSchema,
     configuration: z
       .strictObject({
         instructions: z

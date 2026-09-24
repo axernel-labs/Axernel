@@ -76,6 +76,23 @@ async function runWithSubmission(submission: SubmissionResult) {
 }
 
 describe('integrated runner lifecycle', () => {
+  it('fails initialization when a declared tool secret is unavailable', async () => {
+    const outcome = await executeRun(
+      { ...freshRequest, secretEnvironmentVariables: ['GH_TOKEN'] },
+      {
+        signal: new AbortController().signal,
+        emit: () => Promise.resolve(),
+      },
+      { environment: {} },
+    )
+
+    expect(outcome).toEqual({
+      status: 'failed',
+      sessionId: null,
+      error: { code: 'INITIALIZATION_FAILED', message: 'The runner could not initialize the agent.' },
+    })
+  })
+
   it('emits lifecycle and completed message events, saves, then reports accepted outcome', async () => {
     const result = await runWithSubmission({ status: 'accepted', outcome: 'result', attempt: 1 })
     const ready = result.events[0] as { sessionId: string }

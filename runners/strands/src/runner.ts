@@ -1,6 +1,6 @@
 import type { AgentResult } from '@strands-agents/sdk'
 
-import { buildUserPrompt, credentialEnvironmentValues, type Environment } from './agent-config.js'
+import { buildUserPrompt, secretEnvironmentValues, type Environment } from './agent-config.js'
 import { createAgentEventObserver, EventObservationError, redactAgentMessages } from './events.js'
 import type { RunExecutionContext, RunOutcome } from './io.js'
 import { McpInitializationError } from './mcp.js'
@@ -45,12 +45,12 @@ async function consumeAgentStream(
   prompt: string,
   maxSteps: number,
   context: RunExecutionContext,
-  credentialValues: readonly string[],
+  secretValues: readonly string[],
 ): Promise<AgentResult> {
   const invocationState = {}
   const observer = createAgentEventObserver({
     invocationState,
-    credentialValues,
+    secretValues,
     emit: context.emit,
   })
   const stream = managed.agent.stream(prompt, {
@@ -78,13 +78,13 @@ export async function executeRun(
   const prepare = dependencies.prepare ?? prepareSession
   const createAgent = dependencies.createAgent ?? createStrandsAgent
   const complete = dependencies.complete ?? completeSession
-  const credentialValues = credentialEnvironmentValues(request, environment)
   let session: PreparedSession | undefined
   let managed: ManagedStrandsAgent | undefined
   let invocationStarted = false
   let cancelAgent: (() => void) | undefined
 
   try {
+    const secretValues = secretEnvironmentValues(request, environment)
     throwIfCancelled(context.signal)
     changeDirectory(request.workingDirectory)
     session = await prepare(request)
@@ -103,7 +103,7 @@ export async function executeRun(
       buildUserPrompt(request),
       request.limits.maxSteps,
       context,
-      credentialValues,
+      secretValues,
     )
     if (context.signal.aborted || result.stopReason === 'cancelled') return cancelled(session.sessionId)
 
@@ -122,7 +122,7 @@ export async function executeRun(
       return failed(session.sessionId, 'SUBMISSION_REJECTED', 'No submission was accepted by the supervisor.')
     }
 
-    redactAgentMessages(managed.agent, credentialValues)
+    redactAgentMessages(managed.agent, secretValues)
     throwIfCancelled(context.signal)
     await complete(session, managed.agent)
     if (context.signal.aborted) return cancelled(session.sessionId)
