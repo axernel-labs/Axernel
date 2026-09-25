@@ -12,7 +12,7 @@ from pydantic import BaseModel, ValidationError
 from .protocol import (
     AUDIT_VERSION,
     PROTOCOL_VERSION,
-    AuditRecord,
+    AuditPayload,
     FailureCode,
     InvalidRequest,
     RunnerEvent,
@@ -20,44 +20,6 @@ from .protocol import (
     parse_audit_record,
     parse_runner_event,
     read_run_request,
-)
-
-
-class SessionReadyInput(TypedDict):
-    type: Literal["session.ready"]
-    sessionId: str
-    mode: Literal["fresh", "resumed"]
-
-
-class ExecutionStartedInput(TypedDict):
-    type: Literal["execution.started"]
-
-
-class AssistantMessageInput(TypedDict):
-    type: Literal["assistant.message"]
-    text: str
-    truncated: bool
-
-
-class ToolStartedInput(TypedDict):
-    type: Literal["tool.started"]
-    toolCallId: str
-    toolName: str
-
-
-class ToolCompletedInput(TypedDict):
-    type: Literal["tool.completed"]
-    toolCallId: str
-    toolName: str
-    status: Literal["succeeded", "failed"]
-
-
-type ProgressInput = (
-    SessionReadyInput
-    | ExecutionStartedInput
-    | AssistantMessageInput
-    | ToolStartedInput
-    | ToolCompletedInput
 )
 
 
@@ -84,29 +46,6 @@ class CancelledOutcome(TypedDict):
 
 
 type RunOutcome = AcceptedOutcome | FailedOutcome | CancelledOutcome
-
-
-class AuditPayloadInput(TypedDict):
-    text: str
-    truncated: bool
-
-
-class ToolInputAuditInput(TypedDict):
-    type: Literal["tool.input"]
-    toolCallId: str
-    toolName: str
-    payload: AuditPayloadInput
-
-
-class ToolOutputAuditInput(TypedDict):
-    type: Literal["tool.output"]
-    toolCallId: str
-    toolName: str
-    status: Literal["succeeded", "failed"]
-    payload: AuditPayloadInput
-
-
-type AuditInput = ToolInputAuditInput | ToolOutputAuditInput
 
 
 class AuditOutputError(OSError):
@@ -153,19 +92,41 @@ class EventWriter:
         if terminal:
             self._state = "finished"
 
-    def emit(self, event: ProgressInput) -> None:
+    def _emit(self, fields: dict[str, object]) -> None:
         self._assert_open()
         value = {
-            **event,
+            **fields,
             "protocolVersion": PROTOCOL_VERSION,
             "runId": self._run_id,
             "sequence": self._sequence,
             "timestamp": _timestamp(self._now),
         }
         record = parse_runner_event(value)
-        if record.type == "execution.finished":
-            raise ValueError("A progress event cannot finish execution")
         self._write(record, terminal=False)
+
+    def session_ready(self, session_id: str, mode: Literal["fresh", "resumed"]) -> None:
+        self._emit({"type": "session.ready", "sessionId": session_id, "mode": mode})
+
+    def execution_started(self) -> None:
+        self._emit({"type": "execution.started"})
+
+    def assistant_message(self, text: str, truncated: bool) -> None:
+        self._emit({"type": "assistant.message", "text": text, "truncated": truncated})
+
+    def tool_started(self, tool_call_id: str, tool_name: str) -> None:
+        self._emit({"type": "tool.started", "toolCallId": tool_call_id, "toolName": tool_name})
+
+    def tool_completed(
+        self, tool_call_id: str, tool_name: str, status: Literal["succeeded", "failed"]
+    ) -> None:
+        self._emit(
+            {
+                "type": "tool.completed",
+                "toolCallId": tool_call_id,
+                "toolName": tool_name,
+                "status": status,
+            }
+        )
 
     def finish(self, outcome: RunOutcome) -> None:
         self._assert_open()
@@ -191,23 +152,50 @@ class AuditWriter:
         self._sequence = 1
         self._state: Literal["open", "sealed", "failed"] = "open"
 
-    def emit(self, event: AuditInput) -> None:
+    def _emit(self, fields: dict[str, object]) -> None:
         if self._state != "open":
             raise AuditOutputError(f"Audit stream is already {self._state}")
         value = {
-            **event,
+            **fields,
             "auditVersion": AUDIT_VERSION,
             "runId": self._run_id,
             "sequence": self._sequence,
             "timestamp": _timestamp(self._now),
         }
         try:
-            record: AuditRecord = parse_audit_record(value)
+            record = parse_audit_record(value)
             _write_line(self._output, _json_line(record))
         except (OSError, ValidationError) as error:
             self._state = "failed"
             raise AuditOutputError("Runner audit output failed") from error
         self._sequence += 1
+
+    def tool_input(self, tool_call_id: str, tool_name: str, payload: AuditPayload) -> None:
+        self._emit(
+            {
+                "type": "tool.input",
+                "toolCallId": tool_call_id,
+                "toolName": tool_name,
+                "payload": payload,
+            }
+        )
+
+    def tool_output(
+        self,
+        tool_call_id: str,
+        tool_name: str,
+        status: Literal["succeeded", "failed"],
+        payload: AuditPayload,
+    ) -> None:
+        self._emit(
+            {
+                "type": "tool.output",
+                "toolCallId": tool_call_id,
+                "toolName": tool_name,
+                "status": status,
+                "payload": payload,
+            }
+        )
 
     def seal(self) -> None:
         if self._state != "open":
@@ -217,20 +205,42 @@ class AuditWriter:
 
 @dataclass
 class ProcessContext:
-    """Validated output functions available to the future Strands executor."""
+    """One place for the runner and hooks to write their validated records."""
 
     events: EventWriter
     audits: AuditWriter
     session_id: str | None
     cancel_signal: Event = field(default_factory=Event)
 
-    def emit(self, event: ProgressInput) -> None:
-        self.events.emit(event)
-        if event["type"] == "session.ready":
-            self.session_id = event["sessionId"]
+    def session_ready(self, session_id: str, mode: Literal["fresh", "resumed"]) -> None:
+        self.events.session_ready(session_id, mode)
+        self.session_id = session_id
 
-    def audit(self, event: AuditInput) -> None:
-        self.audits.emit(event)
+    def execution_started(self) -> None:
+        self.events.execution_started()
+
+    def assistant_message(self, text: str, truncated: bool) -> None:
+        self.events.assistant_message(text, truncated)
+
+    def tool_started(self, tool_call_id: str, tool_name: str) -> None:
+        self.events.tool_started(tool_call_id, tool_name)
+
+    def tool_completed(
+        self, tool_call_id: str, tool_name: str, status: Literal["succeeded", "failed"]
+    ) -> None:
+        self.events.tool_completed(tool_call_id, tool_name, status)
+
+    def audit_tool_input(self, tool_call_id: str, tool_name: str, payload: AuditPayload) -> None:
+        self.audits.tool_input(tool_call_id, tool_name, payload)
+
+    def audit_tool_output(
+        self,
+        tool_call_id: str,
+        tool_name: str,
+        status: Literal["succeeded", "failed"],
+        payload: AuditPayload,
+    ) -> None:
+        self.audits.tool_output(tool_call_id, tool_name, status, payload)
 
 
 type RunExecutor = Callable[[RunRequest, ProcessContext], RunOutcome]

@@ -7,9 +7,9 @@ from pydantic import JsonValue, TypeAdapter
 from strands.hooks import AfterToolCallEvent, BeforeToolCallEvent, MessageAddedEvent
 from strands.types.tools import ToolResultContent
 
-from .protocol import MAX_DETAIL_BYTES
+from .protocol import MAX_DETAIL_BYTES, AuditPayload
 from .redaction import SecretRedactor
-from .transport import AuditPayloadInput, ProcessContext
+from .transport import ProcessContext
 
 _json_value: TypeAdapter[JsonValue] = TypeAdapter(JsonValue)
 
@@ -56,11 +56,11 @@ class HookObserver:
         self._cancelled_tools: dict[str, str] = {}
         self._retrying_tools: set[str] = set()
 
-    def _audit_payload(self, value: JsonValue) -> AuditPayloadInput:
+    def _audit_payload(self, value: JsonValue) -> AuditPayload:
         safe = self._redactor.json(value)
         serialized = json.dumps(safe, ensure_ascii=False, separators=(",", ":"))
         text, truncated = _bounded_text(serialized)
-        return {"text": text, "truncated": truncated}
+        return AuditPayload(text=text, truncated=truncated)
 
     def message_added(self, event: MessageAddedEvent) -> None:
         message = event.message
@@ -70,7 +70,7 @@ class HookObserver:
         if not text:
             return
         safe, truncated = _bounded_text(self._redactor.text(text))
-        self._context.emit({"type": "assistant.message", "text": safe, "truncated": truncated})
+        self._context.assistant_message(safe, truncated)
 
     def before_tool_call(self, event: BeforeToolCallEvent) -> None:
         tool = event.tool_use
@@ -87,14 +87,11 @@ class HookObserver:
             self._retrying_tools.remove(tool_id)
             return
         self._active_tools[tool_id] = name
-        self._context.emit({"type": "tool.started", "toolCallId": tool_id, "toolName": name})
-        self._context.audit(
-            {
-                "type": "tool.input",
-                "toolCallId": tool_id,
-                "toolName": name,
-                "payload": self._audit_payload(_json_value.validate_python(tool["input"])),
-            }
+        self._context.tool_started(tool_id, name)
+        self._context.audit_tool_input(
+            tool_id,
+            name,
+            self._audit_payload(_json_value.validate_python(tool["input"])),
         )
 
     def after_tool_call(self, event: AfterToolCallEvent) -> None:
@@ -119,23 +116,13 @@ class HookObserver:
             if event.result["status"] == "success" and event.exception is None
             else "failed"
         )
-        self._context.emit(
-            {"type": "tool.completed", "toolCallId": tool_id, "toolName": name, "status": status}
-        )
+        self._context.tool_completed(tool_id, name, status)
         result: dict[str, JsonValue] = {
             "content": [_result_content(item) for item in event.result["content"]]
         }
         if event.exception is not None:
             result["error"] = str(event.exception)
-        self._context.audit(
-            {
-                "type": "tool.output",
-                "toolCallId": tool_id,
-                "toolName": name,
-                "status": status,
-                "payload": self._audit_payload(result),
-            }
-        )
+        self._context.audit_tool_output(tool_id, name, status, self._audit_payload(result))
 
     def assert_complete(self) -> None:
         if self._active_tools or self._cancelled_tools:

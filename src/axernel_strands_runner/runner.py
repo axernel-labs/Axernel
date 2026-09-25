@@ -41,14 +41,12 @@ def execute_run(request: RunRequest, context: ProcessContext) -> RunOutcome:
             return _cancelled(request.session_id)
         os.chdir(request.working_directory)
         session = prepare_session(request)
-        context.emit(
-            {"type": "session.ready", "sessionId": session.session_id, "mode": session.mode}
-        )
+        context.session_ready(session.session_id, session.mode)
         if context.cancel_signal.is_set():
             return _cancelled(session.session_id)
 
         prepared = create_agent(request, os.environ, session)
-        context.emit({"type": "execution.started"})
+        context.execution_started()
         invocation_started = True
         submission = SubmissionMonitor(prepared.submission_tool)
         observer = HookObserver(context, prepared.redactor)

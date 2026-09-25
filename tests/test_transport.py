@@ -7,7 +7,7 @@ from io import BytesIO
 
 import pytest
 
-from axernel_strands_runner.protocol import RunRequest
+from axernel_strands_runner.protocol import AuditPayload, RunRequest
 from axernel_strands_runner.transport import (
     AuditOutputError,
     AuditWriter,
@@ -31,8 +31,8 @@ def records(stream: BytesIO) -> list[dict[str, object]]:
 def test_event_writer_numbers_records_and_finishes_once() -> None:
     output = BytesIO()
     writer = EventWriter(output, "run-123", now)
-    writer.emit({"type": "session.ready", "sessionId": "session-1", "mode": "fresh"})
-    writer.emit({"type": "execution.started"})
+    writer.session_ready("session-1", "fresh")
+    writer.execution_started()
     writer.finish({"status": "needs_input", "sessionId": "session-1"})
 
     events = records(output)
@@ -51,34 +51,14 @@ def test_event_writer_numbers_records_and_finishes_once() -> None:
 def test_audit_writer_has_its_own_sequence_and_can_be_sealed() -> None:
     output = BytesIO()
     writer = AuditWriter(output, "run-123", now)
-    writer.emit(
-        {
-            "type": "tool.input",
-            "toolCallId": "call-1",
-            "toolName": "shell",
-            "payload": {"text": "ls", "truncated": False},
-        }
-    )
-    writer.emit(
-        {
-            "type": "tool.output",
-            "toolCallId": "call-1",
-            "toolName": "shell",
-            "status": "succeeded",
-            "payload": {"text": "file.txt", "truncated": False},
-        }
+    writer.tool_input("call-1", "shell", AuditPayload(text="ls", truncated=False))
+    writer.tool_output(
+        "call-1", "shell", "succeeded", AuditPayload(text="file.txt", truncated=False)
     )
     writer.seal()
     assert [event["sequence"] for event in records(output)] == [1, 2]
     with pytest.raises(AuditOutputError, match="sealed"):
-        writer.emit(
-            {
-                "type": "tool.input",
-                "toolCallId": "call-2",
-                "toolName": "shell",
-                "payload": {"text": "pwd", "truncated": False},
-            }
-        )
+        writer.tool_input("call-2", "shell", AuditPayload(text="pwd", truncated=False))
 
 
 def test_process_routes_output_and_audit_to_separate_streams() -> None:
@@ -86,15 +66,8 @@ def test_process_routes_output_and_audit_to_separate_streams() -> None:
 
     def execute(request: RunRequest, context: ProcessContext) -> RunOutcome:
         assert request.run_id == "run-123"
-        context.emit({"type": "session.ready", "sessionId": "session-1", "mode": "fresh"})
-        context.audit(
-            {
-                "type": "tool.input",
-                "toolCallId": "call-1",
-                "toolName": "shell",
-                "payload": {"text": "ls", "truncated": False},
-            }
-        )
+        context.session_ready("session-1", "fresh")
+        context.audit_tool_input("call-1", "shell", AuditPayload(text="ls", truncated=False))
         return {"status": "completed", "sessionId": "session-1"}
 
     code = run_process(
@@ -166,15 +139,8 @@ def test_audit_failure_becomes_terminal_output_failure() -> None:
     output, diagnostics = BytesIO(), BytesIO()
 
     def execute(_request: RunRequest, context: ProcessContext) -> RunOutcome:
-        context.emit({"type": "session.ready", "sessionId": "session-1", "mode": "fresh"})
-        context.audit(
-            {
-                "type": "tool.input",
-                "toolCallId": "call-1",
-                "toolName": "shell",
-                "payload": {"text": "ls", "truncated": False},
-            }
-        )
+        context.session_ready("session-1", "fresh")
+        context.audit_tool_input("call-1", "shell", AuditPayload(text="ls", truncated=False))
         return {"status": "completed", "sessionId": "session-1"}
 
     code = run_process(
