@@ -1,0 +1,43 @@
+{
+  "protocolVersion": 2,
+  "runId": "openrouter-github-mcp",
+  "sessionDirectory": "/tmp/axernel-openrouter-example/sessions",
+  "workingDirectory": "/tmp/axernel-openrouter-example/workspace",
+  "secretEnvironmentVariables": [],
+  "configuration": {
+    "instructions": "Use the configured GitHub MCP tool to verify repository facts before answering. Submit a concise result with only verified facts.",
+    "outputSchema": {
+      "type": "object",
+      "properties": { "summary": { "type": "string" } },
+      "required": ["summary"],
+      "additionalProperties": false
+    },
+    "mcpServers": {
+      "github": {
+        "transport": "streamable-http",
+        "url": "https://api.githubcopilot.com/mcp/x/issues/readonly",
+        "headers": { "Authorization": "Bearer ${GITHUB_TOKEN}" }
+      }
+    }
+  },
+  "submission": {
+    "runtimeExecutable": "/tmp/axernel-agent-runtime",
+    "supervisorUrl": "http://127.0.0.1:8765"
+  },
+  "artifacts": {
+    "directory": "/tmp/axernel-openrouter-example/workspace/artifacts",
+    "requirements": []
+  },
+  "input": {
+    "data": {
+      "task": "Read issue 92111 in the Stackdome/Stackdome GitHub repository and report its exact title and current state."
+    }
+  },
+  "model": {
+    "baseUrl": "https://openrouter.ai/api/v1",
+    "modelId": "deepseek/deepseek-v4.1-flash",
+    "apiKeyEnvironmentVariable": "OPENROUTER_API_KEY",
+    "maxOutputTokens": 4096
+  },
+  "limits": { "maxSteps": 16 }
+}

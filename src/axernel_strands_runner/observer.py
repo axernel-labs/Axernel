@@ -66,6 +66,14 @@ class HookObserver:
         message = event.message
         if message["role"] != "assistant":
             return
+        reasoning = "".join(
+            block["reasoningContent"]["reasoningText"].get("text", "")
+            for block in message["content"]
+            if "reasoningContent" in block and "reasoningText" in block["reasoningContent"]
+        )
+        if reasoning:
+            safe, truncated = _bounded_text(self._redactor.text(reasoning))
+            self._context.assistant_reasoning(safe, truncated)
         text = "".join(block["text"] for block in message["content"] if "text" in block)
         if not text:
             return

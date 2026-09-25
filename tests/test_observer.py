@@ -32,7 +32,7 @@ def observer() -> tuple[HookObserver, BytesIO, BytesIO]:
     return HookObserver(context, SecretRedactor(["top-secret"])), output, audit
 
 
-def test_completed_assistant_text_is_redacted_once_without_reasoning() -> None:
+def test_completed_assistant_text_and_reasoning_are_separate_redacted_events() -> None:
     observe, output, audit = observer()
     agent = cast(Agent, object())
     user_message: Message = {"role": "user", "content": [{"text": "top-secret"}]}
@@ -40,7 +40,7 @@ def test_completed_assistant_text_is_redacted_once_without_reasoning() -> None:
         "role": "assistant",
         "content": [
             {"text": "Done: top-secret"},
-            {"reasoningContent": {"reasoningText": {"text": "private thought"}}},
+            {"reasoningContent": {"reasoningText": {"text": "Thinking: top-secret"}}},
         ],
     }
 
@@ -49,14 +49,43 @@ def test_completed_assistant_text_is_redacted_once_without_reasoning() -> None:
 
     assert records(output) == [
         {
-            "type": "assistant.message",
-            "text": "Done: [REDACTED]",
+            "type": "assistant.reasoning",
+            "text": "Thinking: [REDACTED]",
             "truncated": False,
             "protocolVersion": 2,
             "runId": "run-123",
             "sequence": 1,
             "timestamp": "2026-09-25T00:00:00.000Z",
-        }
+        },
+        {
+            "type": "assistant.message",
+            "text": "Done: [REDACTED]",
+            "truncated": False,
+            "protocolVersion": 2,
+            "runId": "run-123",
+            "sequence": 2,
+            "timestamp": "2026-09-25T00:00:00.000Z",
+        },
+    ]
+    assert audit.getvalue() == b""
+
+
+def test_reasoning_only_message_is_emitted_without_exposing_redacted_content() -> None:
+    observe, output, audit = observer()
+    agent = cast(Agent, object())
+    assistant_message: Message = {
+        "role": "assistant",
+        "content": [
+            {"reasoningContent": {"reasoningText": {"text": "I should check this."}}},
+            {"reasoningContent": {"redactedContent": b"private-provider-bytes"}},
+            {"reasoningContent": {"reasoningText": {"signature": "private-signature"}}},
+        ],
+    }
+
+    observe.message_added(MessageAddedEvent(agent=agent, message=assistant_message))
+
+    assert [(record["type"], record["text"]) for record in records(output)] == [
+        ("assistant.reasoning", "I should check this.")
     ]
     assert audit.getvalue() == b""
 

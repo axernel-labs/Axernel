@@ -367,6 +367,12 @@ class AssistantMessageEvent(EventEnvelope):
     truncated: bool
 
 
+class AssistantReasoningEvent(EventEnvelope):
+    type: Literal["assistant.reasoning"]
+    text: Detail
+    truncated: bool
+
+
 class ToolStartedEvent(EventEnvelope):
     type: Literal["tool.started"]
     tool_call_id: NonBlank
@@ -444,6 +450,7 @@ type ProgressEvent = (
     SessionReadyEvent
     | ExecutionStartedEvent
     | AssistantMessageEvent
+    | AssistantReasoningEvent
     | ToolStartedEvent
     | ToolCompletedEvent
 )

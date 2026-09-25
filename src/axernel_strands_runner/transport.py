@@ -113,6 +113,9 @@ class EventWriter:
     def assistant_message(self, text: str, truncated: bool) -> None:
         self._emit({"type": "assistant.message", "text": text, "truncated": truncated})
 
+    def assistant_reasoning(self, text: str, truncated: bool) -> None:
+        self._emit({"type": "assistant.reasoning", "text": text, "truncated": truncated})
+
     def tool_started(self, tool_call_id: str, tool_name: str) -> None:
         self._emit({"type": "tool.started", "toolCallId": tool_call_id, "toolName": tool_name})
 
@@ -221,6 +224,9 @@ class ProcessContext:
 
     def assistant_message(self, text: str, truncated: bool) -> None:
         self.events.assistant_message(text, truncated)
+
+    def assistant_reasoning(self, text: str, truncated: bool) -> None:
+        self.events.assistant_reasoning(text, truncated)
 
     def tool_started(self, tool_call_id: str, tool_name: str) -> None:
         self.events.tool_started(tool_call_id, tool_name)
