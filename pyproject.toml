@@ -1,0 +1,40 @@
+[build-system]
+requires = ["hatchling>=1.26,<2"]
+build-backend = "hatchling.build"
+
+[project]
+name = "axernel-strands-runner"
+version = "0.1.0"
+description = "Python implementation of the Axernel Strands runner"
+readme = "README.md"
+requires-python = ">=3.12,<3.14"
+dependencies = [
+    "pydantic>=2.11,<3",
+    "strands-agents[openai]>=1.57.0,<2",
+    "strands-harness>=0.1.2,<0.2",
+]
+
+[project.scripts]
+axernel-strands-runner = "axernel_strands_runner.__main__:main"
+
+[dependency-groups]
+dev = ["mypy>=1.15,<2", "pytest>=8,<10", "ruff>=0.11,<1"]
+build = ["pyinstaller>=6.16,<7"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/axernel_strands_runner"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+files = ["src", "tests"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
