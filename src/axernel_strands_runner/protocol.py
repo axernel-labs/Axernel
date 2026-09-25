@@ -302,6 +302,7 @@ class RunRequest(WireModel):
     model: ModelSettings
     limits: Limits
     session_id: SessionId | None = None
+    resume_interrupted: bool = False
 
     @model_validator(mode="after")
     def validate_request(self) -> Self:
@@ -309,6 +310,8 @@ class RunRequest(WireModel):
             raise ValueError("Secret environment variable names must be unique")
         if isinstance(self.input, ReplyInput) and self.session_id is None:
             raise ValueError("A reply requires an existing session ID")
+        if self.resume_interrupted and self.session_id is None:
+            raise ValueError("Interrupted-run retry requires an existing session ID")
         if len(_json_bytes(self.model_dump(by_alias=True, exclude_none=True))) > MAX_REQUEST_BYTES:
             raise ValueError("Serialized request exceeds 2097152 UTF-8 bytes")
         return self

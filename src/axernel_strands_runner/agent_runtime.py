@@ -122,7 +122,7 @@ def create_agent(
 
 def invoke_agent(
     agent: Agent,
-    prompt: str,
+    prompt: str | None,
     max_steps: int,
     observer: HookObserver,
     submission: SubmissionMonitor | None = None,

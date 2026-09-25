@@ -59,7 +59,7 @@ def execute_run(request: RunRequest, context: ProcessContext) -> RunOutcome:
         observer = HookObserver(context, prepared.redactor)
         result = invoke_agent(
             prepared.agent,
-            build_user_prompt(request),
+            None if request.resume_interrupted else build_user_prompt(request),
             request.limits.max_steps,
             observer,
             submission,

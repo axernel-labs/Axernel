@@ -6,9 +6,11 @@ Build the image first, then run: python3 scripts/verify-container.py
 import json
 import subprocess
 import tempfile
+import uuid
 from collections import defaultdict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from queue import Queue
 from threading import Thread
 from typing import ClassVar
 
@@ -51,6 +53,10 @@ TOOL_CALLS = {
         (SUBMIT, {"kind": "result", "value": {"summary": "skill applied"}}),
     ),
     "reply": ((SUBMIT, {"kind": "result", "value": {"summary": "continued"}}),),
+    "crash": (
+        ("shell", {"command": "sleep 10"}),
+        (SUBMIT, {"kind": "result", "value": {"summary": "resumed after interruption"}}),
+    ),
     "unexpected": ((SUBMIT, {"kind": "result", "value": {"summary": "skill applied"}}),),
 }
 
@@ -128,7 +134,15 @@ class Gateway(BaseHTTPRequestHandler):
             scenario = next(
                 (
                     name
-                    for name in ("artifact", "question", "unable", "missing", "step", "skill")
+                    for name in (
+                        "artifact",
+                        "question",
+                        "unable",
+                        "missing",
+                        "step",
+                        "skill",
+                        "crash",
+                    )
                     if f"{name}-task" in serialized
                 ),
                 "unexpected",
@@ -255,6 +269,91 @@ def run(root: Path, value: dict) -> tuple[list[dict], list[dict]]:
     return events, audit
 
 
+def verify_interrupted_retry(root: Path, port: int) -> None:
+    original = request(port, "crash-run", {"data": {"task": "crash-task"}})
+    container = f"axernel-python-crash-{uuid.uuid4().hex[:12]}"
+    process = subprocess.Popen(
+        [
+            "docker",
+            "run",
+            "--rm",
+            "-i",
+            "--name",
+            container,
+            "--add-host",
+            "host.docker.internal:host-gateway",
+            "-v",
+            f"{root}:/shared",
+            "-e",
+            f"LOCAL_MODEL_KEY={MODEL_KEY}",
+            "--entrypoint",
+            "/bin/sh",
+            IMAGE,
+            "-c",
+            "exec 3>/shared/crash-first.audit; exec /opt/axernel/strands-runner",
+        ],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+    assert process.stdin is not None and process.stdout is not None
+    process.stdin.write(json.dumps(original))
+    process.stdin.close()
+    output: Queue[str | None] = Queue()
+
+    def collect_events() -> None:
+        assert process.stdout is not None
+        for line in process.stdout:
+            output.put(line)
+        output.put(None)
+
+    reader = Thread(target=collect_events, daemon=True)
+    reader.start()
+    events: list[dict] = []
+    try:
+        while True:
+            line = output.get(timeout=60)
+            assert line is not None, "First runner exited before the tool started"
+            event = json.loads(line)
+            events.append(event)
+            if event["type"] == "tool.started":
+                break
+        session_id = next(
+            event["sessionId"] for event in events if event["type"] == "session.ready"
+        )
+        snapshot = (
+            root
+            / "sessions"
+            / session_id
+            / "session"
+            / session_id
+            / "scopes"
+            / "agent"
+            / "axernel-agent"
+            / "snapshots"
+            / "snapshot_latest.json"
+        )
+        assert snapshot.is_file(), "The interrupted turn has no saved snapshot"
+        subprocess.run(["docker", "kill", container], capture_output=True, check=True, timeout=20)
+        assert process.wait(timeout=20) != 0
+        reader.join(timeout=5)
+
+        retry = {**original, "sessionId": session_id, "resumeInterrupted": True}
+        resumed, _ = run(root, retry)
+        assert resumed[0]["mode"] == "resumed"
+        assert resumed[-1]["status"] == "completed"
+        assert resumed[-1]["sessionId"] == session_id
+        assert Gateway.model_messages[-1].count("crash-task") == 1
+        assert Gateway.attempts["crash-run"] == 1
+        print("interrupted same-run retry without duplicate prompt: passed")
+    finally:
+        if process.poll() is None:
+            subprocess.run(["docker", "kill", container], capture_output=True, timeout=20)
+            process.wait(timeout=20)
+        reader.join(timeout=5)
+
+
 def verify() -> None:
     with tempfile.TemporaryDirectory(prefix="axernel-python-container-") as directory:
         root = Path(directory)
@@ -332,6 +431,8 @@ def verify() -> None:
             )
             assert missing_state[-1]["error"]["code"] == "SESSION_NOT_FOUND"
             print("explicit missing resume: passed")
+
+            verify_interrupted_retry(root, port)
         finally:
             server.shutdown()
             server.server_close()

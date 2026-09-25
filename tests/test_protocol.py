@@ -57,6 +57,20 @@ def test_reply_requires_an_existing_session() -> None:
     assert isinstance(resumed, ValidRequest)
 
 
+def test_interrupted_retry_requires_a_saved_session() -> None:
+    retry = {**valid_request(), "resumeInterrupted": True}
+    assert isinstance(decode_run_request(json.dumps(retry)), InvalidRequest)
+
+    retry["sessionId"] = "session-1"
+    decoded = decode_run_request(json.dumps(retry))
+    assert isinstance(decoded, ValidRequest)
+    assert decoded.request.resume_interrupted is True
+
+    new_turn = decode_run_request(json.dumps({**valid_request(), "sessionId": "session-1"}))
+    assert isinstance(new_turn, ValidRequest)
+    assert new_turn.request.resume_interrupted is False
+
+
 def test_instructions_use_the_request_byte_limit_not_the_short_identifier_limit() -> None:
     request = valid_request()
     request["configuration"] = {**valid_configuration(), "instructions": "Review " * 1000}

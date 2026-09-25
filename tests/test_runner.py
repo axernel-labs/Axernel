@@ -232,6 +232,24 @@ def test_needs_input_session_resumes_with_reply(tmp_path: Path, monkeypatch: Any
     assert "The answer is alpha." in json.dumps(model.observed_messages)
 
 
+def test_retry_of_same_run_uses_saved_task_without_adding_it_again(
+    tmp_path: Path, monkeypatch: Any
+) -> None:
+    original = request(tmp_path)
+    first_code, first_events = run(original, OutcomeModel(None), monkeypatch)
+    assert first_code == 1
+    session_id = first_events[-1]["sessionId"]
+
+    retry = {**original, "sessionId": session_id, "resumeInterrupted": True}
+    model = OutcomeModel("result")
+    code, events = run(retry, model, monkeypatch)
+
+    assert code == 0
+    assert events[0]["mode"] == "resumed"
+    assert events[-1]["status"] == "completed"
+    assert json.dumps(model.observed_messages[0]).count("Complete this.") == 1
+
+
 def test_explicit_resume_without_storage_fails_before_agent_starts(
     tmp_path: Path, monkeypatch: Any
 ) -> None:
