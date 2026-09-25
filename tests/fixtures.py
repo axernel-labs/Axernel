@@ -39,6 +39,7 @@ def valid_request() -> dict[str, object]:
             "baseUrl": "https://gateway.example/v1",
             "modelId": "provider/model",
             "apiKeyEnvironmentVariable": "BIFROST_MODEL_KEY",
+            "contextWindowLimit": 131072,
             "maxOutputTokens": 4096,
         },
         "limits": {"maxSteps": 30},

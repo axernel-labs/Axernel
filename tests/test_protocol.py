@@ -30,6 +30,25 @@ def test_decodes_fresh_and_resumed_requests() -> None:
     assert resumed.request.session_id == "session-1"
 
 
+def test_model_context_window_limit_is_required_and_positive() -> None:
+    request = valid_request()
+    decoded = decode_run_request(json.dumps(request))
+    assert isinstance(decoded, ValidRequest)
+    assert decoded.request.model.context_window_limit == 131072
+
+    model = request["model"]
+    assert isinstance(model, dict)
+    for value in (None, 0, -1, "131072"):
+        invalid_model = {**model}
+        if value is None:
+            del invalid_model["contextWindowLimit"]
+        else:
+            invalid_model["contextWindowLimit"] = value
+        assert isinstance(
+            decode_run_request(json.dumps({**request, "model": invalid_model})), InvalidRequest
+        )
+
+
 @pytest.mark.parametrize(
     "patch",
     [

@@ -51,6 +51,7 @@ def test_model_uses_request_gateway_key_url_and_per_response_limit() -> None:
     }
     config = model.get_config()
     assert config["model_id"] == "provider/model"
+    assert config["context_window_limit"] == 131072
     assert config["params"] == {"max_tokens": 4096}
 
 

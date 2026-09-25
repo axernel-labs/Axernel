@@ -50,10 +50,15 @@ def build_model(request: RunRequest, environment: Mapping[str, str]) -> OpenAIMo
     key = _required(environment, request.model.api_key_environment_variable, "Model")
     client_args = {"api_key": key, "base_url": request.model.base_url}
     if request.model.max_output_tokens is None:
-        return OpenAIModel(client_args=client_args, model_id=request.model.model_id)
+        return OpenAIModel(
+            client_args=client_args,
+            model_id=request.model.model_id,
+            context_window_limit=request.model.context_window_limit,
+        )
     return OpenAIModel(
         client_args=client_args,
         model_id=request.model.model_id,
+        context_window_limit=request.model.context_window_limit,
         params={"max_tokens": request.model.max_output_tokens},
     )
 

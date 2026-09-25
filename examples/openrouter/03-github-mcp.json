@@ -37,6 +37,7 @@
     "baseUrl": "https://openrouter.ai/api/v1",
     "modelId": "deepseek/deepseek-v4.1-flash",
     "apiKeyEnvironmentVariable": "OPENROUTER_API_KEY",
+    "contextWindowLimit": 1048576,
     "maxOutputTokens": 4096
   },
   "limits": { "maxSteps": 16 }

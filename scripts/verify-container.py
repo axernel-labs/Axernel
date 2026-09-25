@@ -224,6 +224,7 @@ def request(port: int, run_id: str, input_value: dict, *, session_id: str | None
             "baseUrl": f"{endpoint}/v1",
             "modelId": "test/model",
             "apiKeyEnvironmentVariable": "LOCAL_MODEL_KEY",
+            "contextWindowLimit": 200000,
             "maxOutputTokens": 1024,
         },
         "limits": {"maxSteps": 2 if run_id == "step-run" else 8},

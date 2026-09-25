@@ -282,6 +282,7 @@ class ModelSettings(WireModel):
     base_url: Endpoint
     model_id: NonBlank
     api_key_environment_variable: EnvironmentName
+    context_window_limit: PositiveCount
     max_output_tokens: PositiveCount | None = None
 
 
