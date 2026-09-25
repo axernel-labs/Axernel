@@ -1,6 +1,6 @@
 """Exercise the packaged Linux runner and Go MCP against a local gateway.
 
-Build the image first, then run: python scripts/verify-container.py
+Build the image first, then run: python3 scripts/verify-container.py
 """
 
 import json
@@ -20,6 +20,49 @@ OUTPUT_SCHEMA = {
     "required": ["summary"],
     "additionalProperties": False,
 }
+SUBMIT = "submission_submit_response"
+TOOL_CALLS = {
+    "artifact": (
+        (SUBMIT, {"kind": "result", "value": {"summary": f"artifact ready {MODEL_KEY}"}}),
+        (
+            "write",
+            {
+                "path": "/shared/workspace/artifacts/artifact-run/report.txt",
+                "content": "qualified artifact\n",
+            },
+        ),
+        (SUBMIT, {"kind": "result", "value": {"summary": "artifact ready"}}),
+    ),
+    "question": (
+        (
+            SUBMIT,
+            {
+                "kind": "needs_input",
+                "questions": [{"id": "answer", "prompt": "What is the answer?"}],
+            },
+        ),
+    ),
+    "unable": (
+        (SUBMIT, {"kind": "unable_to_complete", "reason": "The required resource is unavailable."}),
+    ),
+    "step": (("read", {"path": "/shared/workspace/marker.txt"}),),
+    "skill": (
+        ("skills", {"skill_name": "review"}),
+        (SUBMIT, {"kind": "result", "value": {"summary": "skill applied"}}),
+    ),
+    "reply": ((SUBMIT, {"kind": "result", "value": {"summary": "continued"}}),),
+    "unexpected": ((SUBMIT, {"kind": "result", "value": {"summary": "skill applied"}}),),
+}
+
+
+def completion_chunk(delta: dict, finish_reason: str | None = None) -> dict:
+    return {
+        "id": "chatcmpl-local",
+        "object": "chat.completion.chunk",
+        "created": 1,
+        "model": "test/model",
+        "choices": [{"index": 0, "delta": delta, "finish_reason": finish_reason}],
+    }
 
 
 class Gateway(BaseHTTPRequestHandler):
@@ -92,61 +135,11 @@ class Gateway(BaseHTTPRequestHandler):
             )
         self.calls[scenario] += 1
         call = self.calls[scenario]
-        if scenario == "artifact" and call == 1:
-            name, args = (
-                "submission_submit_response",
-                {
-                    "kind": "result",
-                    "value": {"summary": f"artifact ready {MODEL_KEY}"},
-                },
-            )
-        elif scenario == "artifact" and call == 2:
-            name, args = (
-                "write",
-                {
-                    "path": "/shared/workspace/artifacts/artifact-run/report.txt",
-                    "content": "qualified artifact\n",
-                },
-            )
-        elif scenario == "artifact":
-            name, args = (
-                "submission_submit_response",
-                {
-                    "kind": "result",
-                    "value": {"summary": "artifact ready"},
-                },
-            )
-        elif scenario == "question":
-            name, args = (
-                "submission_submit_response",
-                {
-                    "kind": "needs_input",
-                    "questions": [{"id": "answer", "prompt": "What is the answer?"}],
-                },
-            )
-        elif scenario == "unable":
-            name, args = (
-                "submission_submit_response",
-                {
-                    "kind": "unable_to_complete",
-                    "reason": "The required resource is unavailable.",
-                },
-            )
-        elif scenario == "step":
-            name, args = "read", {"path": "/shared/workspace/marker.txt"}
-        elif scenario == "skill" and call == 1:
-            name, args = "skills", {"skill_name": "review"}
-        elif scenario == "missing":
+        if scenario == "missing":
             self.stream_text("I stopped without a submission.")
             return
-        else:
-            name, args = (
-                "submission_submit_response",
-                {
-                    "kind": "result",
-                    "value": {"summary": "continued" if scenario == "reply" else "skill applied"},
-                },
-            )
+        actions = TOOL_CALLS[scenario]
+        name, args = actions[min(call - 1, len(actions) - 1)]
         self.stream_tool(name, f"{scenario}-{call}", args)
 
     def stream_chunks(self, chunks: list[dict]) -> None:
@@ -158,18 +151,9 @@ class Gateway(BaseHTTPRequestHandler):
         self.wfile.write(b"data: [DONE]\n\n")
 
     def stream_tool(self, name: str, call_id: str, args: dict) -> None:
-        def chunk(delta: dict, finish: str | None = None) -> dict:
-            return {
-                "id": "chatcmpl-local",
-                "object": "chat.completion.chunk",
-                "created": 1,
-                "model": "test/model",
-                "choices": [{"index": 0, "delta": delta, "finish_reason": finish}],
-            }
-
         self.stream_chunks(
             [
-                chunk(
+                completion_chunk(
                     {
                         "role": "assistant",
                         "tool_calls": [
@@ -182,21 +166,17 @@ class Gateway(BaseHTTPRequestHandler):
                         ],
                     }
                 ),
-                chunk({}, "tool_calls"),
+                completion_chunk({}, "tool_calls"),
             ]
         )
 
     def stream_text(self, message: str) -> None:
-        def chunk(delta: dict, finish: str | None = None) -> dict:
-            return {
-                "id": "chatcmpl-local",
-                "object": "chat.completion.chunk",
-                "created": 1,
-                "model": "test/model",
-                "choices": [{"index": 0, "delta": delta, "finish_reason": finish}],
-            }
-
-        self.stream_chunks([chunk({"role": "assistant", "content": message}), chunk({}, "stop")])
+        self.stream_chunks(
+            [
+                completion_chunk({"role": "assistant", "content": message}),
+                completion_chunk({}, "stop"),
+            ]
+        )
 
 
 def request(port: int, run_id: str, input_value: dict, *, session_id: str | None = None) -> dict:
