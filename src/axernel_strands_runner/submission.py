@@ -95,7 +95,7 @@ class ConnectedSubmission:
     close: Callable[[], None]
 
 
-def connect_submission(request: RunRequest) -> ConnectedSubmission:
+def connect_submission_tool(request: RunRequest) -> ConnectedSubmission:
     try:
         clients = MCPClient.load_servers(build_submission_server(request))
     except Exception as error:

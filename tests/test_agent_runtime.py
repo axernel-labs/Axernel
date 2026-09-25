@@ -224,7 +224,7 @@ def test_harness_pins_tool_set_and_uses_request_instructions(
     closed = []
     monkeypatch.setattr(
         agent_runtime,
-        "connect_submission",
+        "connect_submission_tool",
         lambda request: ConnectedSubmission(submit, lambda: closed.append(True)),
     )
     wire = valid_request()

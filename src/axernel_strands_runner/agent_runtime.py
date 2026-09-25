@@ -25,7 +25,7 @@ from .protocol import RunRequest
 from .redaction import SecretRedactor
 from .sessions import PreparedSession
 from .step_budget import step_budget_notice
-from .submission import SUBMISSION_TOOL_NAME, SubmissionMonitor, connect_submission
+from .submission import SUBMISSION_TOOL_NAME, SubmissionMonitor, connect_submission_tool
 
 OUTCOME_INSTRUCTIONS = "\n".join(
     [
@@ -74,7 +74,7 @@ def create_agent(
     model = build_model(request, environment)
     servers = build_mcp_servers(request, environment)
     scrub_connection_credentials(request, environment)
-    submission = connect_submission(request)
+    submission = connect_submission_tool(request)
     try:
         agent = create_harness(
             model=model,

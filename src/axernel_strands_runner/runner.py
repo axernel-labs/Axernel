@@ -15,7 +15,14 @@ from .sessions import (
     complete_session,
     prepare_session,
 )
-from .submission import Accepted, SubmissionInitializationError, SubmissionMonitor
+from .submission import (
+    Accepted,
+    Missing,
+    Rejected,
+    SubmissionInitializationError,
+    SubmissionMonitor,
+    Unavailable,
+)
 from .transport import AuditOutputError, ProcessContext, RunOutcome
 
 
@@ -61,37 +68,39 @@ def execute_run(request: RunRequest, context: ProcessContext) -> RunOutcome:
         if context.cancel_signal.is_set() or result.stop_reason == "cancelled":
             return _cancelled(session.session_id)
 
-        accepted = submission.result()
-        if not isinstance(accepted, Accepted):
-            if result.stop_reason == "limit_turns":
-                return _failed(
-                    session.session_id, "STEP_LIMIT_REACHED", "The agent reached its step limit."
-                )
-            if accepted.status == "missing":
+        submission_result = submission.result()
+        if result.stop_reason == "limit_turns" and not isinstance(submission_result, Accepted):
+            return _failed(
+                session.session_id, "STEP_LIMIT_REACHED", "The agent reached its step limit."
+            )
+
+        match submission_result:
+            case Missing():
                 return _failed(
                     session.session_id,
                     "SUBMISSION_MISSING",
                     "The agent stopped without a submission.",
                 )
-            if accepted.status == "unavailable":
+            case Unavailable():
                 return _failed(
                     session.session_id,
                     "SUBMISSION_UNAVAILABLE",
                     "The submission channel did not return trustworthy feedback.",
                 )
-            return _failed(
-                session.session_id,
-                "SUBMISSION_REJECTED",
-                "No submission was accepted by the supervisor.",
-            )
-
-        if context.cancel_signal.is_set():
-            return _cancelled(session.session_id)
-        complete_session(session, prepared.agent, prepared.redactor)
-        if context.cancel_signal.is_set():
-            return _cancelled(session.session_id)
-        status = "completed" if accepted.outcome == "result" else accepted.outcome
-        return {"status": status, "sessionId": session.session_id}
+            case Rejected():
+                return _failed(
+                    session.session_id,
+                    "SUBMISSION_REJECTED",
+                    "No submission was accepted by the supervisor.",
+                )
+            case Accepted(outcome=outcome):
+                if context.cancel_signal.is_set():
+                    return _cancelled(session.session_id)
+                complete_session(session, prepared.agent, prepared.redactor)
+                if context.cancel_signal.is_set():
+                    return _cancelled(session.session_id)
+                status = "completed" if outcome == "result" else outcome
+                return {"status": status, "sessionId": session.session_id}
     except AuditOutputError:
         raise
     except SessionPreparationError as error:
