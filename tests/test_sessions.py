@@ -2,12 +2,11 @@
 
 import json
 import shutil
-from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 import pytest
-from strands import Agent
+from strands import Agent, tool
 
 from axernel_strands_runner.protocol import RunRequest
 from axernel_strands_runner.redaction import SecretRedactor
@@ -20,7 +19,7 @@ from axernel_strands_runner.sessions import (
 )
 
 from .fixtures import valid_request
-from .test_agent_runtime import ScriptedModel
+from .test_agent_runtime import ScriptedModel, ScriptedToolModel
 from .test_skills import skill
 
 
@@ -37,10 +36,6 @@ def request(
     return RunRequest.model_validate(wire)
 
 
-def fixed_time() -> datetime:
-    return datetime(2026, 9, 25, tzinfo=UTC)
-
-
 def agent(session: Any) -> Agent:
     return Agent(
         agent_id=RUNNER_AGENT_ID,
@@ -55,8 +50,8 @@ def agent(session: Any) -> Agent:
 def test_fresh_ids_do_not_overwrite_and_explicit_missing_resume_fails(tmp_path: Path) -> None:
     identifiers = iter(["session-first", "session-first", "session-second"])
     fresh = request(tmp_path)
-    first = prepare_session(fresh, create_session_id=lambda: next(identifiers), now=fixed_time)
-    second = prepare_session(fresh, create_session_id=lambda: next(identifiers), now=fixed_time)
+    first = prepare_session(fresh, create_session_id=lambda: next(identifiers))
+    second = prepare_session(fresh, create_session_id=lambda: next(identifiers))
 
     assert (first.session_id, first.mode) == ("session-first", "fresh")
     assert (second.session_id, second.mode) == ("session-second", "fresh")
@@ -67,14 +62,12 @@ def test_fresh_ids_do_not_overwrite_and_explicit_missing_resume_fails(tmp_path: 
 
 
 def test_native_snapshot_restores_prior_messages_in_new_agent(tmp_path: Path) -> None:
-    first = prepare_session(
-        request(tmp_path), create_session_id=lambda: "session-resume", now=fixed_time
-    )
+    first = prepare_session(request(tmp_path), create_session_id=lambda: "session-resume")
     first_agent = agent(first)
     first_agent("Remember the value alpha.")
-    complete_session(first, first_agent, SecretRedactor([]), now=fixed_time)
+    complete_session(first, first_agent, SecretRedactor([]))
 
-    resumed = prepare_session(request(tmp_path, session_id=first.session_id), now=fixed_time)
+    resumed = prepare_session(request(tmp_path, session_id=first.session_id))
     resumed_agent = agent(resumed)
 
     assert resumed.mode == "resumed"
@@ -82,41 +75,84 @@ def test_native_snapshot_restores_prior_messages_in_new_agent(tmp_path: Path) ->
     assert "Done." in json.dumps(resumed_agent.messages)
 
 
-def test_incomplete_corrupt_and_incompatible_sessions_fail_explicitly(tmp_path: Path) -> None:
+def test_interrupted_invocation_restores_a_message_saved_before_tool_result(
+    tmp_path: Path,
+) -> None:
+    first = prepare_session(request(tmp_path), create_session_id=lambda: "session-interrupted")
+    interrupted = tmp_path / "interrupted"
+
+    @tool
+    def echo(value: str) -> str:
+        """Capture the state available while a tool is running.
+
+        Args:
+            value: Text to return.
+        """
+        shutil.copytree(tmp_path / "sessions", interrupted / "sessions")
+        return value
+
+    first_agent = Agent(
+        agent_id=RUNNER_AGENT_ID,
+        model=ScriptedToolModel(),
+        tools=[echo],
+        session_manager=first.manager,
+        storage=first.storage,
+        callback_handler=None,
+    )
+    first_agent("Use echo")
+
+    resumed = prepare_session(request(interrupted, session_id=first.session_id))
+    saved_messages = json.dumps(agent(resumed).messages)
+    assert "Use echo" in saved_messages
+    assert '"toolUse"' in saved_messages
+    assert '"toolResult"' not in saved_messages
+
+
+def test_failed_final_save_retains_messages_saved_during_resumed_run(
+    tmp_path: Path, monkeypatch: Any
+) -> None:
+    first = prepare_session(request(tmp_path), create_session_id=lambda: "session-retry")
+    first_agent = agent(first)
+    first_agent("Remember the value alpha.")
+    complete_session(first, first_agent, SecretRedactor([]))
+
+    resumed = prepare_session(request(tmp_path, session_id=first.session_id))
+    resumed_agent = agent(resumed)
+    resumed_agent("Remember the value beta.")
+
+    async def fail_save(*args: Any, **kwargs: Any) -> None:
+        raise OSError("disk full")
+
+    monkeypatch.setattr(resumed.manager, "save_snapshot", fail_save)
+    with pytest.raises(SessionCompletionError):
+        complete_session(resumed, resumed_agent, SecretRedactor([]))
+
+    retried = prepare_session(request(tmp_path, session_id=first.session_id))
+    messages = json.dumps(agent(retried).messages)
+    assert "Remember the value alpha." in messages
+    assert "Remember the value beta." in messages
+
+
+def test_native_snapshot_resumes_without_a_manifest(tmp_path: Path) -> None:
+    first = prepare_session(request(tmp_path), create_session_id=lambda: "session-native")
+    first_agent = agent(first)
+    first_agent("Remember the value beta.")
+    complete_session(first, first_agent, SecretRedactor([]))
+    (tmp_path / "sessions" / first.session_id / "manifest.json").unlink(missing_ok=True)
+
+    resumed = prepare_session(request(tmp_path, session_id=first.session_id))
+
+    assert "Remember the value beta." in json.dumps(agent(resumed).messages)
+
+
+def test_explicit_resume_requires_a_saved_native_snapshot(tmp_path: Path) -> None:
     fresh = prepare_session(request(tmp_path), create_session_id=lambda: "session-check")
-    with pytest.raises(SessionPreparationError) as incomplete:
-        prepare_session(request(tmp_path, session_id=fresh.session_id))
-    assert incomplete.value.code == "SESSION_INCOMPLETE"
-
-    manifest = tmp_path / "sessions" / fresh.session_id / "manifest.json"
-    manifest.write_text("{", encoding="utf-8")
-    with pytest.raises(SessionPreparationError) as corrupt:
-        prepare_session(request(tmp_path, session_id=fresh.session_id))
-    assert corrupt.value.code == "SESSION_CORRUPT"
-
-    other = prepare_session(request(tmp_path), create_session_id=lambda: "session-version")
-    version_manifest = tmp_path / "sessions" / other.session_id / "manifest.json"
-    saved = json.loads(version_manifest.read_text(encoding="utf-8"))
-    saved["sdkVersion"] = "0.0.0"
-    version_manifest.write_text(json.dumps(saved), encoding="utf-8")
-    with pytest.raises(SessionPreparationError) as incompatible:
-        prepare_session(request(tmp_path, session_id=other.session_id))
-    assert incompatible.value.code == "SESSION_INCOMPATIBLE"
-
-
-def test_missing_native_snapshot_rejects_completed_manifest(tmp_path: Path) -> None:
-    fresh = prepare_session(request(tmp_path), create_session_id=lambda: "session-no-snapshot")
-    manifest = tmp_path / "sessions" / fresh.session_id / "manifest.json"
-    saved = json.loads(manifest.read_text(encoding="utf-8"))
-    saved["state"] = "completed"
-    manifest.write_text(json.dumps(saved), encoding="utf-8")
-
     with pytest.raises(SessionPreparationError) as missing:
         prepare_session(request(tmp_path, session_id=fresh.session_id))
     assert missing.value.code == "SESSION_NOT_FOUND"
 
 
-def test_changed_skill_is_incompatible_but_relocated_skill_resumes(tmp_path: Path) -> None:
+def test_changed_or_relocated_skill_does_not_block_snapshot_resume(tmp_path: Path) -> None:
     original = skill(tmp_path / "original" / "review", name="review")
     reference = original / "references" / "checklist.md"
     reference.parent.mkdir()
@@ -129,11 +165,11 @@ def test_changed_skill_is_incompatible_but_relocated_skill_resumes(tmp_path: Pat
     complete_session(first, first_agent, SecretRedactor([]))
 
     reference.write_text("Skip correctness.", encoding="utf-8")
-    with pytest.raises(SessionPreparationError) as changed:
-        prepare_session(request(tmp_path, session_id=first.session_id, skills=[str(original)]))
-    assert changed.value.code == "SESSION_INCOMPATIBLE"
+    changed = prepare_session(
+        request(tmp_path, session_id=first.session_id, skills=[str(original)])
+    )
+    assert "Remember the review task." in json.dumps(agent(changed).messages)
 
-    reference.write_text("Check correctness.", encoding="utf-8")
     relocated = tmp_path / "relocated" / "review"
     shutil.copytree(original, relocated)
     shutil.rmtree(original)
@@ -166,7 +202,7 @@ def test_completed_snapshot_redacts_assistant_text(tmp_path: Path) -> None:
     assert b"[REDACTED]" in snapshot.read_bytes()
 
 
-def test_failed_snapshot_save_leaves_session_incomplete(tmp_path: Path, monkeypatch: Any) -> None:
+def test_failed_final_save_keeps_first_run_resumable(tmp_path: Path, monkeypatch: Any) -> None:
     fresh = prepare_session(request(tmp_path), create_session_id=lambda: "session-save-fail")
     first_agent = agent(fresh)
     first_agent("Remember this.")
@@ -178,6 +214,5 @@ def test_failed_snapshot_save_leaves_session_incomplete(tmp_path: Path, monkeypa
     with pytest.raises(SessionCompletionError) as save_failure:
         complete_session(fresh, first_agent, SecretRedactor([]))
     assert save_failure.value.code == "SESSION_SAVE_FAILED"
-    with pytest.raises(SessionPreparationError) as resume_failure:
-        prepare_session(request(tmp_path, session_id=fresh.session_id))
-    assert resume_failure.value.code == "SESSION_INCOMPLETE"
+    resumed = prepare_session(request(tmp_path, session_id=fresh.session_id))
+    assert "Remember this." in json.dumps(agent(resumed).messages)

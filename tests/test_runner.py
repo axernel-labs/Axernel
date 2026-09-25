@@ -239,3 +239,30 @@ def test_explicit_resume_without_storage_fails_before_agent_starts(
     assert code == 1
     assert [event["type"] for event in events] == ["execution.finished"]
     assert events[-1]["error"]["code"] == "SESSION_NOT_FOUND"
+
+
+def test_explicit_resume_with_corrupt_native_snapshot_fails(
+    tmp_path: Path, monkeypatch: Any
+) -> None:
+    _, first = run(request(tmp_path), OutcomeModel("result"), monkeypatch)
+    session_id = first[-1]["sessionId"]
+    snapshot = (
+        tmp_path
+        / "sessions"
+        / session_id
+        / "session"
+        / session_id
+        / "scopes"
+        / "agent"
+        / "axernel-agent"
+        / "snapshots"
+        / "snapshot_latest.json"
+    )
+    snapshot.write_text("{", encoding="utf-8")
+
+    code, events = run(
+        request(tmp_path, session_id=session_id), OutcomeModel("result"), monkeypatch
+    )
+
+    assert code == 1
+    assert events[-1]["error"]["code"] == "SESSION_CORRUPT"

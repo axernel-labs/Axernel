@@ -317,9 +317,7 @@ class RunRequest(WireModel):
 type FailureCode = Literal[
     "INVALID_REQUEST",
     "SESSION_NOT_FOUND",
-    "SESSION_INCOMPATIBLE",
     "SESSION_CORRUPT",
-    "SESSION_INCOMPLETE",
     "INITIALIZATION_FAILED",
     "MODEL_FAILED",
     "STEP_LIMIT_REACHED",
@@ -515,14 +513,14 @@ class InvalidRequest:
     error: Failure
 
 
-type DecodeResult = ValidRequest | InvalidRequest
+type DecodedResult = ValidRequest | InvalidRequest
 
 
 def _invalid(message: str, run_id: str | None = None) -> InvalidRequest:
     return InvalidRequest(run_id, Failure(code="INVALID_REQUEST", message=message))
 
 
-def decode_run_request(text: str) -> DecodeResult:
+def decode_run_request(text: str) -> DecodedResult:
     if len(text.encode()) > MAX_REQUEST_BYTES:
         return _invalid(f"Request input exceeds {MAX_REQUEST_BYTES} UTF-8 bytes")
     if not text.strip():
@@ -551,7 +549,7 @@ def _reject_json_constant(value: str) -> object:
     raise ValueError(f"Invalid JSON constant {value}")
 
 
-def read_run_request(stream: BinaryIO) -> DecodeResult:
+def read_run_request(stream: BinaryIO) -> DecodedResult:
     chunks: list[bytes] = []
     size = 0
     while chunk := stream.read(65536):

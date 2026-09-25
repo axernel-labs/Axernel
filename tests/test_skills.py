@@ -1,4 +1,4 @@
-"""Selected skill bytes and activation remain stable across resumes."""
+"""Selected skills are loaded without allowing duplicate names or links."""
 
 from pathlib import Path
 
@@ -16,23 +16,14 @@ def skill(directory: Path, *, name: str, instruction: str = "Read the checklist.
     return directory
 
 
-def test_selected_skill_digest_covers_resources_but_not_absolute_location(tmp_path: Path) -> None:
+def test_selected_skill_loads_with_its_resources(tmp_path: Path) -> None:
     first = skill(tmp_path / "first" / "review", name="review")
     references = first / "references"
     references.mkdir()
     (references / "checklist.md").write_text("Check correctness.", encoding="utf-8")
 
     selected = load_selected_skills([str(first)])
-    assert [item.name for item in selected.skills] == ["review"]
-    assert len(selected.identities[0].sha256) == 64
-
-    relocated = skill(tmp_path / "second" / "review", name="review")
-    (relocated / "references").mkdir()
-    (relocated / "references" / "checklist.md").write_text("Check correctness.", encoding="utf-8")
-    assert load_selected_skills([str(relocated)]).identities == selected.identities
-
-    (relocated / "references" / "checklist.md").write_text("Skip correctness.", encoding="utf-8")
-    assert load_selected_skills([str(relocated)]).identities != selected.identities
+    assert [item.name for item in selected] == ["review"]
 
 
 def test_selected_skills_reject_links_and_duplicate_names(tmp_path: Path) -> None:

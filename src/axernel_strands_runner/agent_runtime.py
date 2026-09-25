@@ -94,9 +94,7 @@ def create_agent(
             background_tasks=False,
             memory=False,
             skills=(
-                AgentSkills(skills=list(session.selected_skills.skills), strict=True)
-                if session.selected_skills.skills
-                else False
+                AgentSkills(skills=list(session.skills), strict=True) if session.skills else False
             ),
             session=False,
             session_manager=session.manager,
