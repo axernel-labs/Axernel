@@ -22,7 +22,7 @@ def test_decodes_fresh_and_resumed_requests() -> None:
     fresh = decode_run_request(json.dumps(valid_request()))
     assert isinstance(fresh, ValidRequest)
     assert fresh.request.run_id == "run-123"
-    assert fresh.request.configuration.skills == ["/opt/axernel/skills/review"]
+    assert fresh.request.configuration.skills == ["/axernel/skills/review"]
     assert fresh.request.session_id is None
 
     resumed = decode_run_request(json.dumps(with_field(valid_request(), "sessionId", "session-1")))
@@ -46,6 +46,33 @@ def test_model_context_window_limit_is_required_and_positive() -> None:
             invalid_model["contextWindowLimit"] = value
         assert isinstance(
             decode_run_request(json.dumps({**request, "model": invalid_model})), InvalidRequest
+        )
+
+
+def test_environment_tools_are_validated_as_curated_command_descriptions() -> None:
+    request = valid_request()
+    configuration = {
+        **valid_configuration(),
+        "environmentTools": [
+            {"name": "gh", "description": "GitHub CLI for issues and pull requests."},
+            {"name": "python3", "description": "Python interpreter for scripts."},
+        ],
+    }
+    decoded = decode_run_request(json.dumps({**request, "configuration": configuration}))
+    assert isinstance(decoded, ValidRequest)
+    assert [tool.name for tool in decoded.request.configuration.environment_tools or []] == [
+        "gh",
+        "python3",
+    ]
+
+    for tools in (
+        [{"name": "gh", "description": "GitHub CLI"}, {"name": "gh", "description": "Other"}],
+        [{"name": "gh", "description": " "}],
+        [{"name": "gh", "description": "GitHub CLI", "credentialValue": "secret"}],
+    ):
+        invalid = {**configuration, "environmentTools": tools}
+        assert isinstance(
+            decode_run_request(json.dumps({**request, "configuration": invalid})), InvalidRequest
         )
 
 

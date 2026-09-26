@@ -7,7 +7,7 @@ def valid_configuration() -> dict[str, object]:
     return {
         "instructions": "Complete the task and submit the result.",
         "outputSchema": {"type": "object", "properties": {"summary": {"type": "string"}}},
-        "skills": ["/opt/axernel/skills/review"],
+        "skills": ["/axernel/skills/review"],
         "mcpServers": {
             "github": {
                 "transport": "streamable-http",

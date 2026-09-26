@@ -78,7 +78,7 @@ def create_agent(
     try:
         agent = create_harness(
             model=model,
-            instructions=f"{request.configuration.instructions}\n\n{OUTCOME_INSTRUCTIONS}",
+            instructions=build_agent_instructions(request),
             tools=[submission.tool],
             plugins=[
                 ContextInjector(
@@ -118,6 +118,19 @@ def create_agent(
             submission.close()
 
     return PreparedAgent(agent, SecretRedactor(secrets), submission.tool, close)
+
+
+def build_agent_instructions(request: RunRequest) -> str:
+    """Describe curated sandbox commands using their declared names and descriptions."""
+
+    parts = [request.configuration.instructions, OUTCOME_INSTRUCTIONS]
+    if request.configuration.environment_tools:
+        tools = [tool.model_dump(by_alias=True) for tool in request.configuration.environment_tools]
+        parts.append(
+            "The following commands are available in the sandbox image. Use them when relevant "
+            "to the task.\n" + json.dumps(tools, ensure_ascii=False, indent=2)
+        )
+    return "\n\n".join(parts)
 
 
 def invoke_agent(

@@ -1,10 +1,11 @@
 module github.com/Stackdome/Axernel-Strands
 
-go 1.24.0
+go 1.27.1
 
 require (
 	github.com/onsi/ginkgo/v2 v2.27.5
 	github.com/onsi/gomega v1.39.0
+	golang.org/x/oauth2 v0.37.0
 )
 
 require (

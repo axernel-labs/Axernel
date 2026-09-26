@@ -13,7 +13,11 @@ from strands.types.content import Message
 from strands.types.streaming import StreamEvent
 from strands.types.tools import ToolSpec
 
-from axernel_strands_runner.agent_runtime import build_user_prompt, invoke_agent
+from axernel_strands_runner.agent_runtime import (
+    build_agent_instructions,
+    build_user_prompt,
+    invoke_agent,
+)
 from axernel_strands_runner.observer import HookObserver
 from axernel_strands_runner.protocol import RunRequest
 from axernel_strands_runner.redaction import SecretRedactor
@@ -27,7 +31,7 @@ from axernel_strands_runner.submission import (
 )
 from axernel_strands_runner.transport import AuditWriter, EventWriter, ProcessContext
 
-from .fixtures import valid_request
+from .fixtures import valid_configuration, valid_request
 from .test_agent_runtime import now
 
 
@@ -162,6 +166,24 @@ def test_prompt_names_artifact_destination_and_repair_flow() -> None:
     assert '"required": true' in prompt
     assert "repair the result or artifacts" in prompt
     assert "Only its accepted response completes the run" in prompt
+
+
+def test_agent_instructions_advertise_declared_commands() -> None:
+    request_data = valid_request()
+    request_data["configuration"] = {
+        **valid_configuration(),
+        "environmentTools": [
+            {"name": "gh", "description": "GitHub CLI; authentication uses GH_TOKEN."}
+        ],
+    }
+    request = RunRequest.model_validate(request_data)
+
+    instructions = build_agent_instructions(request)
+
+    assert '"name": "gh"' in instructions
+    assert "GitHub CLI; authentication uses GH_TOKEN." in instructions
+    assert "GH_TOKEN" in instructions
+    assert "commands are available in the sandbox image" in instructions
 
 
 def test_feedback_rejects_inconsistent_status_and_attempt_count() -> None:

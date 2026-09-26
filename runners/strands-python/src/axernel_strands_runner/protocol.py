@@ -254,11 +254,17 @@ class Artifacts(WireModel):
         return self
 
 
+class EnvironmentTool(WireModel):
+    name: NonBlank
+    description: NonBlank
+
+
 class Configuration(WireModel):
     instructions: Instruction
     output_schema: dict[str, JsonValue]
     mcp_servers: dict[str, McpServer]
     skills: list[SkillPath] | None = Field(default=None, max_length=64)
+    environment_tools: list[EnvironmentTool] | None = Field(default=None, max_length=64)
 
     @model_validator(mode="after")
     def validate_names(self) -> Self:
@@ -270,6 +276,10 @@ class Configuration(WireModel):
             self.skills
         ):
             raise ValueError("Skill directories must be unique")
+        if self.environment_tools is not None and len(
+            {tool.name for tool in self.environment_tools}
+        ) != len(self.environment_tools):
+            raise ValueError("Environment tool names must be unique")
         return self
 
 
