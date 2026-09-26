@@ -1,6 +1,6 @@
 # Axernel Strands runner (Python)
 
-This repository is the Python port of Axernel's Strands runner. The **supervisor** starts one runner process per run. The runner executes the task with Strands and the configured model/MCP gateway. The existing Go `agent-runtime` binary supplies the run-scoped `submission_submit_response` MCP tool; the supervisor validates each submitted outcome and its required artifacts.
+This directory contains the Python port of Axernel's Strands runner. The **supervisor** starts one runner process per run. The runner executes the task with Strands and the configured model/MCP gateway. The existing Go `agent-runtime` binary supplies the run-scoped `submission_submit_response` MCP tool; the supervisor validates each submitted outcome and its required artifacts.
 
 ## Process contract
 
@@ -18,7 +18,7 @@ For an interrupted run, the backend retries the stored request with the same `ru
 
 ## Build and verify
 
-From this repository:
+From `runners/strands-python`:
 
 ```sh
 uv sync

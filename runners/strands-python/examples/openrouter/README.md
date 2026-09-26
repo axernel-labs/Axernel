@@ -20,7 +20,7 @@ export OPENROUTER_API_KEY='your-openrouter-key'
 export GITHUB_TOKEN='your-github-pat' # only required for 03
 ```
 
-From the `axernel-strands-python` repository, run one request:
+From `runners/strands-python`, run one request:
 
 ```sh
 uv sync
