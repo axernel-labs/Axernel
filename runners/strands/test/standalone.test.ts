@@ -1,5 +1,5 @@
 import { execFile, spawn } from 'node:child_process'
-import { cp, mkdir, mkdtemp, readFile, rm } from 'node:fs/promises'
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
@@ -211,11 +211,13 @@ describe('compiled standalone runner', () => {
             .find((message) => (message as { role?: string }).role === 'user')
           const prompt = JSON.stringify(lastUser)
           if (prompt.includes('hang-task')) return
-          const task = prompt.includes('artifact-task')
-            ? 'artifact'
-            : prompt.includes('toRunId')
-              ? 'reply'
-              : 'question'
+          const task = serialized.includes('skill-task')
+            ? 'skill'
+            : prompt.includes('artifact-task')
+              ? 'artifact'
+              : prompt.includes('toRunId')
+                ? 'reply'
+                : 'question'
           const call = (modelCalls.get(task) ?? 0) + 1
           modelCalls.set(task, call)
           if (task === 'artifact' && call === 1) {
@@ -230,6 +232,10 @@ describe('compiled standalone runner', () => {
               path: path.join(workspaceDirectory, 'artifacts', 'artifact-run', 'report.txt'),
               content: 'qualified artifact\n',
             })
+            return
+          }
+          if (task === 'skill' && call === 1) {
+            toolStream(response, 'skills', 'activate-review', { skill_name: 'review' })
             return
           }
           if (task === 'question') {
@@ -312,6 +318,27 @@ describe('compiled standalone runner', () => {
     expect(exitCode).toBe(1)
     expect(Buffer.concat(stdout).toString('utf8')).toBe('')
     expect(Buffer.concat(stderr).toString('utf8')).toBe('Runner process failed.\n')
+  })
+
+  it('activates a selected skill in the compiled runner', async () => {
+    const skillDirectory = path.join(root, 'skills', 'review')
+    await mkdir(skillDirectory, { recursive: true })
+    await writeFile(
+      path.join(skillDirectory, 'SKILL.md'),
+      '---\nname: review\ndescription: Reviews code.\n---\nFollow the PACKAGED_SKILL_MARKER.',
+    )
+    const base = request('skill-run', { data: { task: 'skill-task' } })
+    const result = await runChild(
+      { ...base, configuration: { ...base.configuration, skills: [skillDirectory] } },
+      { ...process.env, LOCAL_MODEL_KEY: 'local-test-key' },
+    )
+
+    expect(result.exitCode, result.stderr).toBe(0)
+    expect(result.events).toContainEqual(
+      expect.objectContaining({ type: 'tool.started', toolName: 'skills' }),
+    )
+    expect(result.events.at(-1)).toMatchObject({ type: 'execution.finished', status: 'completed' })
+    expect(observedModelMessages.at(-1)).toContain('PACKAGED_SKILL_MARKER')
   })
 
   it('repairs artifacts, resumes in new processes, and completes a needs-input reply', async () => {

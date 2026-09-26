@@ -1,4 +1,4 @@
-import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { cp, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 
@@ -10,11 +10,13 @@ import {
   type Message,
   type ModelStreamEvent,
 } from '@strands-agents/sdk'
+import { createHarness } from '@strands-agents/harness'
 import { ContextOffloader } from '@strands-agents/sdk/vended-plugins/context-offloader'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 
 import { parseRunRequest, type RunRequest } from '../src/protocol/request.js'
+import { buildHarnessOptions } from '../src/agent-config.js'
 import { completeSession, prepareSession, type PreparedSession } from '../src/session.js'
 import { freshRequest } from './fixtures.js'
 
@@ -178,6 +180,145 @@ describe('prepareSession', () => {
     ).rejects.toMatchObject({
       code: 'SESSION_NOT_FOUND',
     })
+  })
+
+  it('loads only selected skills and rejects a missing selected skill', async () => {
+    const root = await temporaryDirectory()
+    const selected = path.join(root, 'selected')
+    await mkdir(selected)
+    await writeFile(
+      path.join(selected, 'SKILL.md'),
+      '---\nname: selected\ndescription: Helps with selected work.\n---\nUse selected guidance.',
+    )
+    const session = await prepareSession(
+      request({
+        sessionDirectory: path.join(root, 'sessions'),
+        configuration: { ...freshRequest.configuration, skills: [selected] },
+      }),
+    )
+    expect(session.skills.map((skill) => skill.name)).toEqual(['selected'])
+
+    await expect(
+      prepareSession(
+        request({
+          sessionDirectory: path.join(root, 'other-sessions'),
+          configuration: { ...freshRequest.configuration, skills: [path.join(root, 'missing')] },
+        }),
+      ),
+    ).rejects.toMatchObject({ code: 'INITIALIZATION_FAILED' })
+  })
+
+  it('rejects selected skills with duplicate names or linked resources', async () => {
+    const root = await temporaryDirectory()
+    const first = path.join(root, 'first', 'shared')
+    const second = path.join(root, 'second', 'shared')
+    await Promise.all([mkdir(first, { recursive: true }), mkdir(second, { recursive: true })])
+    const content = '---\nname: shared\ndescription: Shared guidance.\n---\nDo the work.'
+    await Promise.all([
+      writeFile(path.join(first, 'SKILL.md'), content),
+      writeFile(path.join(second, 'SKILL.md'), content),
+    ])
+    const sessionDirectory = path.join(root, 'sessions')
+    await expect(
+      prepareSession(
+        request({
+          sessionDirectory,
+          configuration: { ...freshRequest.configuration, skills: [first, second] },
+        }),
+      ),
+    ).rejects.toMatchObject({ code: 'INITIALIZATION_FAILED' })
+
+    await symlink(path.join(second, 'SKILL.md'), path.join(first, 'linked.md'))
+    await expect(
+      prepareSession(
+        request({
+          sessionDirectory,
+          configuration: { ...freshRequest.configuration, skills: [first] },
+        }),
+      ),
+    ).rejects.toMatchObject({ code: 'INITIALIZATION_FAILED' })
+  })
+
+  it('rejects resume when a selected skill resource changes', async () => {
+    const root = await temporaryDirectory()
+    const skillDirectory = path.join(root, 'review')
+    await mkdir(path.join(skillDirectory, 'references'), { recursive: true })
+    await writeFile(
+      path.join(skillDirectory, 'SKILL.md'),
+      '---\nname: review\ndescription: Reviews code.\n---\nRead references/checklist.md.',
+    )
+    const checklist = path.join(skillDirectory, 'references', 'checklist.md')
+    await writeFile(checklist, 'Check correctness.')
+    const sessionDirectory = path.join(root, 'sessions')
+    const configuration = { ...freshRequest.configuration, skills: [skillDirectory] }
+    const first = await prepareSession(request({ sessionDirectory, configuration }), {
+      createSessionId: () => 'session-skills',
+    })
+    const agent = await createHarness(
+      buildHarnessOptions(request({ sessionDirectory, configuration }), new TextModel(), [], first),
+    )
+    await agent.invoke('Remember the review task.', { limits: { turns: 2 } })
+    await completeSession(first, agent)
+
+    await writeFile(checklist, 'Skip correctness.')
+    await expect(
+      prepareSession(request({ sessionDirectory, sessionId: first.sessionId, configuration })),
+    ).rejects.toMatchObject({ code: 'SESSION_INCOMPATIBLE' })
+
+    await writeFile(checklist, 'Check correctness.')
+    const relocatedSkill = path.join(root, 'relocated', 'review')
+    await mkdir(path.dirname(relocatedSkill))
+    await cp(skillDirectory, relocatedSkill, { recursive: true })
+    await rm(skillDirectory, { recursive: true })
+    const resumed = await prepareSession(
+      request({
+        sessionDirectory,
+        sessionId: first.sessionId,
+        configuration: { ...freshRequest.configuration, skills: [relocatedSkill] },
+      }),
+    )
+    expect(resumed.mode).toBe('resumed')
+    const resumedModel = new TextModel()
+    const resumedAgent = await createHarness(
+      buildHarnessOptions(
+        request({
+          sessionDirectory,
+          sessionId: first.sessionId,
+          configuration: { ...freshRequest.configuration, skills: [relocatedSkill] },
+        }),
+        resumedModel,
+        [],
+        resumed,
+      ),
+    )
+    await resumedAgent.invoke('Continue the review.', { limits: { turns: 2 } })
+    expect(resumedModel.observedMessages[0]).toContain('Remember the review task.')
+  })
+
+  it('makes selected skill instructions available through the skills tool', async () => {
+    const root = await temporaryDirectory()
+    const skillDirectory = path.join(root, 'review')
+    await mkdir(skillDirectory)
+    await writeFile(
+      path.join(skillDirectory, 'SKILL.md'),
+      '---\nname: review\ndescription: Reviews code.\n---\nCheck the REVIEW_MARKER before submitting.',
+    )
+    const runRequest = request({
+      sessionDirectory: path.join(root, 'sessions'),
+      configuration: { ...freshRequest.configuration, skills: [skillDirectory] },
+    })
+    const session = await prepareSession(runRequest)
+    let secondCallMessages = ''
+    const model = new ScriptedModel((call, messages) => {
+      if (call === 1)
+        return { kind: 'tool', name: 'skills', toolUseId: 'activate-review', input: { skill_name: 'review' } }
+      secondCallMessages = messages
+      return { kind: 'text', text: 'Reviewed.' }
+    })
+    const agent = await createHarness(buildHarnessOptions(runRequest, model, [], session))
+    await agent.invoke('Review the code.', { limits: { turns: 3 } })
+
+    expect(secondCallMessages).toContain('Check the REVIEW_MARKER before submitting.')
   })
 
   it('rejects a session left in progress before looking for a native snapshot', async () => {

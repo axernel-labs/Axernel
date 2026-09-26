@@ -89,7 +89,7 @@ export function buildHarnessOptions(
   request: RunRequest,
   model: Model,
   tools: ToolList,
-  session: Pick<PreparedSession, 'sessionManager' | 'storage' | 'agentId'>,
+  session: Pick<PreparedSession, 'sessionManager' | 'storage' | 'agentId' | 'skills'>,
 ): HarnessAgentOptions {
   return {
     model,
@@ -100,7 +100,7 @@ export function buildHarnessOptions(
     builtinPlugins: ['todos', 'environment'],
     backgroundTasks: false,
     memory: false,
-    skills: false,
+    skills: session.skills.length > 0 ? [...session.skills] : false,
     contextManager: 'auto',
     plugins: [
       new ContextInjector({

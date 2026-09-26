@@ -16,6 +16,21 @@ import {
 const absolutePathSchema = nonBlankText.refine((value) => path.isAbsolute(value) && !value.includes('\0'), {
   message: 'Must be an absolute path without null bytes',
 })
+const skillDirectorySchema = absolutePathSchema.refine(
+  (value) => value.split(path.sep).every((part) => part !== '.' && part !== '..'),
+  { message: 'Skill directory must not contain dot or parent segments' },
+)
+const skillsSchema = z
+  .array(skillDirectorySchema)
+  .max(64)
+  .refine(
+    (directories) =>
+      new Set(directories.map((directory) => path.resolve(directory))).size === directories.length,
+    {
+      message: 'Skill directories must be unique',
+    },
+  )
+  .readonly()
 const artifactFileNameSchema = nonBlankText.refine(
   (value) =>
     !value.includes('\0') &&
@@ -165,6 +180,7 @@ export const runRequestSchema = z
           .min(1)
           .refine((value) => value.trim().length > 0),
         outputSchema: z.record(z.string(), jsonValueSchema).readonly(),
+        skills: skillsSchema.optional(),
         mcpServers: z
           .record(mcpNameSchema, mcpServerSchema)
           .refine((servers) => Object.keys(servers).length <= 64)

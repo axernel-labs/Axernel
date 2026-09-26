@@ -8,6 +8,7 @@ import { z } from 'zod'
 
 import type { RunRequest } from './protocol/request.js'
 import { sessionIdSchema } from './protocol/values.js'
+import { loadSelectedSkills, type SelectedSkills, type SkillIdentity } from './skills.js'
 
 const MANIFEST_SCHEMA_VERSION = 1
 const RUNNER_VERSION = '0.1.0'
@@ -26,6 +27,7 @@ const manifestSchema = z.strictObject({
   agentId: sessionIdSchema,
   state: z.enum(['in_progress', 'completed']),
   updatedAt: z.iso.datetime(),
+  skills: z.array(z.strictObject({ name: z.string(), sha256: z.string() })).optional(),
 })
 
 type SessionErrorCode =
@@ -60,7 +62,7 @@ export type PreparedSession = {
   readonly agentId: typeof RUNNER_AGENT_ID
   readonly storage: LocalFileStorage
   readonly sessionManager: SessionManager
-}
+} & SelectedSkills
 
 type SessionDependencies = {
   readonly createSessionId?: () => string
@@ -79,7 +81,12 @@ function latestSnapshotKey(sessionId: string): string {
   return `session/${sessionId}/scopes/agent/${RUNNER_AGENT_ID}/snapshots/snapshot_latest.json`
 }
 
-function manifest(now: () => Date, sessionId: string, state: 'in_progress' | 'completed') {
+function manifest(
+  now: () => Date,
+  sessionId: string,
+  state: 'in_progress' | 'completed',
+  skills: readonly SkillIdentity[],
+) {
   return {
     schemaVersion: MANIFEST_SCHEMA_VERSION,
     runnerVersion: RUNNER_VERSION,
@@ -89,6 +96,7 @@ function manifest(now: () => Date, sessionId: string, state: 'in_progress' | 'co
     agentId: RUNNER_AGENT_ID,
     state,
     updatedAt: now().toISOString(),
+    skills,
   }
 }
 
@@ -97,20 +105,27 @@ async function writeManifest(
   now: () => Date,
   sessionId: string,
   state: 'in_progress' | 'completed',
+  skills: readonly SkillIdentity[],
 ): Promise<void> {
   await storage.write(
     'manifest.json',
-    new TextEncoder().encode(JSON.stringify(manifest(now, sessionId, state))),
+    new TextEncoder().encode(JSON.stringify(manifest(now, sessionId, state, skills))),
   )
 }
 
-function prepared(sessionId: string, mode: 'fresh' | 'resumed', storage: LocalFileStorage): PreparedSession {
+function prepared(
+  sessionId: string,
+  mode: 'fresh' | 'resumed',
+  storage: LocalFileStorage,
+  selectedSkills: SelectedSkills,
+): PreparedSession {
   return {
     sessionId,
     mode,
     agentId: RUNNER_AGENT_ID,
     storage,
     sessionManager: new SessionManager({ sessionId, storage, saveLatestOn: 'trigger' }),
+    ...selectedSkills,
   }
 }
 
@@ -118,6 +133,7 @@ async function prepareFresh(
   sessionDirectory: string,
   createSessionId: () => string,
   now: () => Date,
+  selectedSkills: SelectedSkills,
 ): Promise<PreparedSession> {
   await mkdir(sessionDirectory, { recursive: true, mode: 0o700 })
 
@@ -138,13 +154,13 @@ async function prepareFresh(
 
     const storage = new LocalFileStorage(root)
     try {
-      await writeManifest(storage, now, parsedId.data, 'in_progress')
+      await writeManifest(storage, now, parsedId.data, 'in_progress', selectedSkills.identities)
     } catch (error) {
       throw new SessionPreparationError('INITIALIZATION_FAILED', 'Could not initialize session storage', {
         cause: error,
       })
     }
-    return prepared(parsedId.data, 'fresh', storage)
+    return prepared(parsedId.data, 'fresh', storage, selectedSkills)
   }
 
   throw new SessionPreparationError('INITIALIZATION_FAILED', 'Could not allocate a unique session ID')
@@ -154,6 +170,7 @@ async function prepareResume(
   sessionDirectory: string,
   sessionId: string,
   now: () => Date,
+  selectedSkills: SelectedSkills,
 ): Promise<PreparedSession> {
   const root = sessionRoot(sessionDirectory, sessionId)
   try {
@@ -198,13 +215,15 @@ async function prepareResume(
       'SESSION_INCOMPATIBLE',
       'Saved session is incompatible with this runner',
     )
+  if (JSON.stringify(saved.skills ?? []) !== JSON.stringify(selectedSkills.identities))
+    throw new SessionPreparationError('SESSION_INCOMPATIBLE', 'Selected skills differ from the saved session')
   if (saved.state !== 'completed')
     throw new SessionPreparationError('SESSION_INCOMPLETE', 'Saved session did not complete its previous run')
   if ((await storage.read(latestSnapshotKey(sessionId))) === null)
     throw new SessionPreparationError('SESSION_NOT_FOUND', 'Saved native session snapshot was not found')
 
-  await writeManifest(storage, now, sessionId, 'in_progress')
-  return prepared(sessionId, 'resumed', storage)
+  await writeManifest(storage, now, sessionId, 'in_progress', selectedSkills.identities)
+  return prepared(sessionId, 'resumed', storage, selectedSkills)
 }
 
 export async function prepareSession(
@@ -213,9 +232,19 @@ export async function prepareSession(
 ): Promise<PreparedSession> {
   const createSessionId = dependencies.createSessionId ?? randomUUID
   const now = dependencies.now ?? (() => new Date())
+  let selectedSkills: SelectedSkills
+  try {
+    selectedSkills = await loadSelectedSkills(request.configuration.skills ?? [])
+  } catch (error) {
+    throw new SessionPreparationError(
+      request.sessionId === undefined ? 'INITIALIZATION_FAILED' : 'SESSION_INCOMPATIBLE',
+      'Selected skills could not be loaded',
+      { cause: error },
+    )
+  }
   return request.sessionId === undefined
-    ? prepareFresh(request.sessionDirectory, createSessionId, now)
-    : prepareResume(request.sessionDirectory, request.sessionId, now)
+    ? prepareFresh(request.sessionDirectory, createSessionId, now, selectedSkills)
+    : prepareResume(request.sessionDirectory, request.sessionId, now, selectedSkills)
 }
 
 export async function completeSession(
@@ -226,7 +255,7 @@ export async function completeSession(
   const now = dependencies.now ?? (() => new Date())
   try {
     await session.sessionManager.saveSnapshot({ target: agent, isLatest: true })
-    await writeManifest(session.storage, now, session.sessionId, 'completed')
+    await writeManifest(session.storage, now, session.sessionId, 'completed', session.identities)
   } catch (error) {
     throw new SessionCompletionError('Could not save the completed session', { cause: error })
   }

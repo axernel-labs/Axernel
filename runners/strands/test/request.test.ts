@@ -120,6 +120,23 @@ describe('run request', () => {
     ).toBe(true)
   })
 
+  it('accepts explicitly selected skill directories', () => {
+    const skills = ['/opt/axernel/skills/review', '/opt/axernel/skills/deploy']
+    expect(
+      parseRunRequest({ ...freshRequest, configuration: { ...freshRequest.configuration, skills } }),
+    ).toMatchObject({ success: true, data: { configuration: { skills } } })
+  })
+
+  it.each([
+    { skills: ['relative/skill'] },
+    { skills: ['/opt/skills/a', '/opt/skills/a'] },
+    { skills: ['/opt/skills/../escape'] },
+  ])('rejects invalid skill directories %j', ({ skills }) => {
+    expect(
+      parseRunRequest({ ...freshRequest, configuration: { ...freshRequest.configuration, skills } }).success,
+    ).toBe(false)
+  })
+
   it.each([
     { submission: { transport: 'stdio', executable: '/untrusted', args: [], environmentVariables: [] } },
     {

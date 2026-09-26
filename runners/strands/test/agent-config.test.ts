@@ -34,6 +34,7 @@ describe('agent configuration', () => {
       agentId: 'axernel-agent' as const,
       sessionManager,
       storage,
+      skills: [],
     }
     const options = buildHarnessOptions(freshRequest, model as never, clients as never, session as never)
 
