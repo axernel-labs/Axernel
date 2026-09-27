@@ -225,10 +225,11 @@ var _ = Describe("saving runner streams", func() {
 			Type: models.RunnerAuditToolInput, ToolCallID: "tool-1", ToolName: "shell",
 			Payload: models.RunnerAuditPayload{Text: &text, Truncated: &truncated},
 		}
-		Expect(store.AppendEvent(ctx, first)).To(Succeed())
-		Expect(store.AppendEvent(ctx, second)).To(Succeed())
-		Expect(store.AppendEvent(ctx, toolCompleted)).To(Succeed())
-		Expect(store.AppendEvent(ctx, finished)).To(Succeed())
+		events := NewRunEventStore(store)
+		Expect(events.AppendEvent(ctx, first)).To(Succeed())
+		Expect(events.AppendEvent(ctx, second)).To(Succeed())
+		Expect(events.AppendEvent(ctx, toolCompleted)).To(Succeed())
+		Expect(events.AppendEvent(ctx, finished)).To(Succeed())
 		Expect(NewRunAuditStore(store).AppendAudit(ctx, audit)).To(Succeed())
 		firstJSON, err := json.Marshal(first)
 		Expect(err).NotTo(HaveOccurred())
@@ -267,7 +268,7 @@ var _ = Describe("saving runner streams", func() {
 	})
 
 	It("rejects records for an unknown run", func() {
-		Expect(store.AppendEvent(ctx, models.RunnerProgressEvent{RunnerEventEnvelope: models.RunnerEventEnvelope{RunID: "missing"}})).NotTo(Succeed())
+		Expect(NewRunEventStore(store).AppendEvent(ctx, models.RunnerProgressEvent{RunnerEventEnvelope: models.RunnerEventEnvelope{RunID: "missing"}})).NotTo(Succeed())
 		Expect(NewRunAuditStore(store).AppendAudit(ctx, models.RunnerAuditRecord{RunID: "missing"})).NotTo(Succeed())
 	})
 })
