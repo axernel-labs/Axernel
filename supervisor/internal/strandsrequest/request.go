@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"maps"
+	"regexp"
 	"slices"
 
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/models"
@@ -11,10 +12,15 @@ import (
 
 const modelKeyVariable = "AXERNEL_MODEL_API_KEY"
 
+var environmentName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
+
 var (
-	ErrRecoveryRequired       = errors.New("run requires a recovery decision")
-	ErrCapabilityNotMapped    = errors.New("run capability is not yet mapped to Strands")
-	ErrModelCredentialMissing = errors.New("model credential is unavailable")
+	ErrRecoveryRequired             = errors.New("run requires a recovery decision")
+	ErrCapabilityNotMapped          = errors.New("run capability is not yet mapped to Strands")
+	ErrInvalidInput                 = errors.New("run input must contain exactly one of data or reply")
+	ErrModelCredentialMissing       = errors.New("model credential is unavailable")
+	ErrEnvironmentCredentialMissing = errors.New("tool environment credential is unavailable")
+	ErrInvalidEnvironmentVariable   = errors.New("invalid tool environment variable name")
 )
 
 // Runtime contains supervisor-owned paths and the allowlisted runner environment.
@@ -76,21 +82,10 @@ type limits struct {
 	MaxSteps int32 `json:"maxSteps"`
 }
 
-type runnerInput interface {
-	isRunnerInput()
+type runnerInput struct {
+	Data  json.RawMessage `json:"data,omitempty"`
+	Reply *models.Reply   `json:"reply,omitempty"`
 }
-
-type dataInput struct {
-	Data json.RawMessage `json:"data"`
-}
-
-func (dataInput) isRunnerInput() {}
-
-type replyInput struct {
-	Reply models.Reply `json:"reply"`
-}
-
-func (replyInput) isRunnerInput() {}
 
 // Build prepares an initial invocation; resuming a previous attempt needs a
 // separate decision based on the session state that is actually available.
@@ -103,7 +98,6 @@ func Build(run models.Run, credentials map[string]string, runtime Runtime) (Prep
 	if len(spec.MCPServers) > 0 ||
 		len(spec.Agent.Skills) > 0 ||
 		len(spec.Input.Attachments) > 0 ||
-		len(spec.EnvironmentCredentials) > 0 ||
 		len(spec.Artifacts) > 0 {
 		return Prepared{}, ErrCapabilityNotMapped
 	}
@@ -112,6 +106,27 @@ func Build(run models.Run, credentials map[string]string, runtime Runtime) (Prep
 	if modelKey == "" {
 		return Prepared{}, ErrModelCredentialMissing
 	}
+	input, err := buildInput(spec.Input)
+	if err != nil {
+		return Prepared{}, err
+	}
+
+	toolVariables := make(map[string]string, len(spec.EnvironmentCredentials))
+	for name, reference := range spec.EnvironmentCredentials {
+		if !environmentName.MatchString(name) || name == modelKeyVariable {
+			return Prepared{}, ErrInvalidEnvironmentVariable
+		}
+		value := credentials[reference.CredentialRef]
+		if value == "" {
+			return Prepared{}, ErrEnvironmentCredentialMissing
+		}
+		toolVariables[name] = value
+	}
+	secretNames := make([]string, 0, len(toolVariables))
+	for name := range toolVariables {
+		secretNames = append(secretNames, name)
+	}
+	slices.Sort(secretNames)
 
 	value := runnerRequest{
 		ProtocolVersion:            models.RunnerProtocolVersion,
@@ -119,7 +134,7 @@ func Build(run models.Run, credentials map[string]string, runtime Runtime) (Prep
 		SessionID:                  spec.SessionID,
 		SessionDirectory:           runtime.SessionDirectory,
 		WorkingDirectory:           runtime.WorkingDirectory,
-		SecretEnvironmentVariables: []string{},
+		SecretEnvironmentVariables: secretNames,
 		Configuration: configuration{
 			Instructions:     spec.Agent.Instructions,
 			OutputSchema:     spec.Agent.OutputSchema,
@@ -134,7 +149,7 @@ func Build(run models.Run, credentials map[string]string, runtime Runtime) (Prep
 			Directory:    runtime.ArtifactDirectory,
 			Requirements: []models.ArtifactRequirement{},
 		},
-		Input: buildInput(spec.Input),
+		Input: input,
 		Model: model{
 			BaseURL:                   spec.Model.BaseURL,
 			ModelID:                   spec.Model.ModelID,
@@ -152,21 +167,22 @@ func Build(run models.Run, credentials map[string]string, runtime Runtime) (Prep
 
 	return Prepared{
 		Request:     append(encoded, '\n'),
-		Environment: buildEnvironment(runtime.BaseEnvironment, modelKey),
+		Environment: buildEnvironment(runtime.BaseEnvironment, modelKey, toolVariables),
 	}, nil
 }
 
-func buildInput(input models.RunInput) runnerInput {
-	if input.Reply != nil {
-		return replyInput{Reply: *input.Reply}
+func buildInput(input models.RunInput) (runnerInput, error) {
+	if (len(input.Data) > 0) == (input.Reply != nil) {
+		return runnerInput{}, ErrInvalidInput
 	}
-	return dataInput{Data: input.Data}
+	return runnerInput{Data: input.Data, Reply: input.Reply}, nil
 }
 
-func buildEnvironment(runnerVariables map[string]string, modelKey string) []string {
-	values := make(map[string]string, len(runnerVariables)+1)
+func buildEnvironment(runnerVariables map[string]string, modelKey string, toolVariables map[string]string) []string {
+	values := make(map[string]string, len(runnerVariables)+len(toolVariables)+1)
 	maps.Copy(values, runnerVariables)
 	values[modelKeyVariable] = modelKey
+	maps.Copy(values, toolVariables)
 
 	environment := make([]string, 0, len(values))
 	for _, name := range slices.Sorted(maps.Keys(values)) {

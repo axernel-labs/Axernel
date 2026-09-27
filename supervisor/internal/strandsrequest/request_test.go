@@ -92,6 +92,59 @@ var _ = Describe("building a Strands runner request", func() {
 		Expect(runtime.BaseEnvironment["AXERNEL_MODEL_API_KEY"]).To(Equal("baseline-value"))
 	})
 
+	It("passes tool credentials through the environment and declares their names for redaction", func() {
+		run.Spec.EnvironmentCredentials = map[string]models.CredentialReference{
+			"NPM_TOKEN": {CredentialRef: "npm-key"},
+			"GH_TOKEN":  {CredentialRef: "github-key"},
+		}
+		credentials["github-key"] = "github-secret"
+		credentials["npm-key"] = "npm-secret"
+		runtime.BaseEnvironment["GH_TOKEN"] = "old-value"
+
+		prepared, err := strandsrequest.Build(run, credentials, runtime)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(prepared.Environment).To(Equal([]string{
+			"AXERNEL_MODEL_API_KEY=test-secret",
+			"GH_TOKEN=github-secret",
+			"NPM_TOKEN=npm-secret",
+			"PATH=/usr/bin:/bin",
+		}))
+		Expect(runtime.BaseEnvironment["GH_TOKEN"]).To(Equal("old-value"))
+		var value struct {
+			SecretEnvironmentVariables []string `json:"secretEnvironmentVariables"`
+		}
+		Expect(json.Unmarshal(prepared.Request, &value)).To(Succeed())
+		Expect(value.SecretEnvironmentVariables).To(Equal([]string{"GH_TOKEN", "NPM_TOKEN"}))
+		Expect(string(prepared.Request)).NotTo(ContainSubstring("github-secret"))
+		Expect(string(prepared.Request)).NotTo(ContainSubstring("npm-secret"))
+	})
+
+	It("rejects an unavailable tool credential", func() {
+		run.Spec.EnvironmentCredentials = map[string]models.CredentialReference{
+			"GH_TOKEN": {CredentialRef: "github-key"},
+		}
+		_, err := strandsrequest.Build(run, credentials, runtime)
+		Expect(errors.Is(err, strandsrequest.ErrEnvironmentCredentialMissing)).To(BeTrue())
+	})
+
+	It("rejects a tool credential that uses the model key variable", func() {
+		run.Spec.EnvironmentCredentials = map[string]models.CredentialReference{
+			"AXERNEL_MODEL_API_KEY": {CredentialRef: "github-key"},
+		}
+		credentials["github-key"] = "github-secret"
+		_, err := strandsrequest.Build(run, credentials, runtime)
+		Expect(errors.Is(err, strandsrequest.ErrInvalidEnvironmentVariable)).To(BeTrue())
+	})
+
+	It("rejects an invalid tool environment variable name", func() {
+		run.Spec.EnvironmentCredentials = map[string]models.CredentialReference{
+			"BAD=NAME": {CredentialRef: "github-key"},
+		}
+		credentials["github-key"] = "github-secret"
+		_, err := strandsrequest.Build(run, credentials, runtime)
+		Expect(errors.Is(err, strandsrequest.ErrInvalidEnvironmentVariable)).To(BeTrue())
+	})
+
 	It("sends a reply as a new prompt in an existing session", func() {
 		sessionID := "session-1"
 		run.Spec.SessionID = &sessionID
@@ -113,6 +166,30 @@ var _ = Describe("building a Strands runner request", func() {
 		Expect(value.Input).To(MatchJSON(`{
 			"reply":{"toRunId":"earlier-run","answers":[{"questionId":"question-1","value":"Use repository A"}]}
 		}`))
+	})
+
+	It("requires exactly one input variant", func() {
+		run.Spec.Input = models.RunInput{}
+		_, err := strandsrequest.Build(run, credentials, runtime)
+		Expect(errors.Is(err, strandsrequest.ErrInvalidInput)).To(BeTrue())
+
+		run.Spec.Input = models.RunInput{
+			Data:  json.RawMessage(`null`),
+			Reply: &models.Reply{ToRunID: "earlier-run"},
+		}
+		_, err = strandsrequest.Build(run, credentials, runtime)
+		Expect(errors.Is(err, strandsrequest.ErrInvalidInput)).To(BeTrue())
+	})
+
+	It("accepts JSON null as task data", func() {
+		run.Spec.Input = models.RunInput{Data: json.RawMessage(`null`)}
+		prepared, err := strandsrequest.Build(run, credentials, runtime)
+		Expect(err).NotTo(HaveOccurred())
+		var value struct {
+			Input json.RawMessage `json:"input"`
+		}
+		Expect(json.Unmarshal(prepared.Request, &value)).To(Succeed())
+		Expect(value.Input).To(MatchJSON(`{"data":null}`))
 	})
 
 	It("leaves an already-started run to the recovery path", func() {
