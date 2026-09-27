@@ -9,9 +9,10 @@ import (
 	"io"
 
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/models"
+	"github.com/Stackdome/Axernel-Strands/supervisor/internal/stores"
 )
 
-func readAudit(ctx context.Context, runID string, input io.Reader, records RecordStore) error {
+func readAudit(ctx context.Context, runID string, input io.Reader, records stores.RunAuditStore) error {
 	scanner := bufio.NewScanner(input)
 	scanner.Buffer(make([]byte, 64*1024), models.RunnerRecordMaxBytes+2)
 	nextSequence := uint64(1)

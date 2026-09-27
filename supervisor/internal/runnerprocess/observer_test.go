@@ -89,7 +89,7 @@ var _ = Describe("observing an already-started runner", func() {
 		Expect(err).NotTo(HaveOccurred())
 		Expect(created).To(BeTrue())
 		calls = 0
-		observer = runnerprocess.NewObserver(store, func(runID string, observed runnerprocess.Observation) {
+		observer = runnerprocess.NewObserver(sqlite.NewRunEventStore(store), sqlite.NewRunAuditStore(store), func(runID string, observed runnerprocess.Observation) {
 			Expect(runID).To(Equal("run-1"))
 			calls++
 			result = observed

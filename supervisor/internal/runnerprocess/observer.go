@@ -6,15 +6,17 @@ import (
 	"sync"
 
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/models"
+	"github.com/Stackdome/Axernel-Strands/supervisor/internal/stores"
 )
 
 type Observer struct {
-	recorder RecordStore
-	onExit   func(runID string, result Observation)
+	events stores.RunEventStore
+	audit  stores.RunAuditStore
+	onExit func(runID string, result Observation)
 }
 
-func NewObserver(recorder RecordStore, onExit func(string, Observation)) *Observer {
-	return &Observer{recorder: recorder, onExit: onExit}
+func NewObserver(events stores.RunEventStore, audit stores.RunAuditStore, onExit func(string, Observation)) *Observer {
+	return &Observer{events: events, audit: audit, onExit: onExit}
 }
 
 // Observe blocks until the child exits. The process owner calls it in a goroutine.
@@ -28,14 +30,14 @@ func (o *Observer) Observe(ctx context.Context, runID string, process Process) {
 	audit := process.Audit()
 	var readers sync.WaitGroup
 	readers.Go(func() {
-		status, eventErr = readEvents(ctx, runID, stdout, o.recorder)
+		status, eventErr = readEvents(ctx, runID, stdout, o.events)
 		// drain the pipe so that the runner can continue running to exit
 		if eventErr != nil {
 			_, _ = io.Copy(io.Discard, stdout)
 		}
 	})
 	readers.Go(func() {
-		auditErr = readAudit(ctx, runID, audit, o.recorder)
+		auditErr = readAudit(ctx, runID, audit, o.audit)
 		// drain the pipe so that the runner can continue running to exit
 		if auditErr != nil {
 			_, _ = io.Copy(io.Discard, audit)

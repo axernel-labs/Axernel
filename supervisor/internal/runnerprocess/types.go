@@ -1,7 +1,6 @@
 package runnerprocess
 
 import (
-	"context"
 	"io"
 
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/models"
@@ -12,12 +11,6 @@ type Process interface {
 	Stdout() io.Reader
 	Audit() io.Reader
 	Wait() error
-}
-
-// RecordStore saves the runner's two independent streams.
-type RecordStore interface {
-	AppendEvent(context.Context, models.RunnerEventRecord) error
-	AppendAudit(context.Context, models.RunnerAuditRecord) error
 }
 
 // Observation is what the reconciler needs to inspect after the child exits.
