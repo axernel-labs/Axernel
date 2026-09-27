@@ -13,6 +13,19 @@ type Process interface {
 	Wait() error
 }
 
+type Phase string
+
+const (
+	PhaseAbsent  Phase = "absent"
+	PhaseRunning Phase = "running"
+	PhaseExited  Phase = "exited"
+)
+
+type State struct {
+	Phase       Phase
+	Observation Observation
+}
+
 // Observation is what the reconciler needs to inspect after the child exits.
 type Observation struct {
 	TerminalStatus models.RunnerExecutionStatus
