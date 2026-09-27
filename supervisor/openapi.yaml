@@ -394,11 +394,8 @@ components:
           $ref: '#/components/schemas/AgentSpec'
         model:
           $ref: '#/components/schemas/ModelSpec'
-        mcpServers:
-          type: object
-          description: External MCP servers keyed by unique name; submission is reserved. Omission means none.
-          additionalProperties:
-            $ref: '#/components/schemas/MCPServer'
+        mcpGateway:
+          $ref: '#/components/schemas/MCPGateway'
         environmentCredentials:
           type: object
           description: Tool-visible environment variable names mapped to credential references. Values are supplied separately in AssignRunRequest.credentials. Omission means none.
@@ -575,51 +572,18 @@ components:
         maxOutputTokens:
           type: integer
           minimum: 1
-    MCPServer:
-      oneOf:
-        - $ref: '#/components/schemas/RemoteMCPServer'
-        - $ref: '#/components/schemas/StdioMCPServer'
-    RemoteMCPServer:
+    MCPGateway:
       type: object
       additionalProperties: false
-      required: [transport, url]
+      description: Bifrost's streamable HTTP MCP endpoint and the run-scoped virtual-key reference. Omission means no external MCP tools.
+      required: [url, credentialRef]
       properties:
-        transport:
-          type: string
-          enum: [streamable-http, sse]
         url:
           type: string
           format: uri
-        headers:
-          type: object
-          description: Header names mapped to credential references; literal secret values are forbidden.
-          additionalProperties:
-            $ref: '#/components/schemas/CredentialReference'
-        continueOnError:
-          type: boolean
-    StdioMCPServer:
-      type: object
-      additionalProperties: false
-      required: [transport, executable, args]
-      properties:
-        transport:
-          type: string
-          enum: [stdio]
-        executable:
+        credentialRef:
           type: string
           minLength: 1
-          description: Preinstalled sandbox executable; validated by the supervisor.
-        args:
-          type: array
-          items:
-            type: string
-        environment:
-          type: object
-          description: Environment variable names mapped to credential references.
-          additionalProperties:
-            $ref: '#/components/schemas/CredentialReference'
-        continueOnError:
-          type: boolean
     CredentialReference:
       type: object
       additionalProperties: false

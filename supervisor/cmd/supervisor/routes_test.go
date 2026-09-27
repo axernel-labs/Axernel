@@ -158,10 +158,9 @@ func TestAssignmentRejectsChangedOrInvalidSpec(t *testing.T) {
 	}
 }
 
-func TestAssignmentPreservesReferencesAttachmentsAndReply(t *testing.T) {
+func TestAssignmentPreservesGatewayReferencesAttachmentsAndReply(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "supervisor.sqlite")
 	handler, closeStore := openRoutes(t, path)
-	defer closeStore()
 
 	var body map[string]any
 	if err := json.Unmarshal(assignment(t), &body); err != nil {
@@ -178,16 +177,11 @@ func TestAssignmentPreservesReferencesAttachmentsAndReply(t *testing.T) {
 			"sizeBytes": 7, "sha256": strings.Repeat("b", 64),
 		}},
 	}
-	spec["mcpServers"] = map[string]any{
-		"github": map[string]any{"transport": "streamable-http", "url": "https://mcp.example", "headers": map[string]any{
-			"Authorization": map[string]any{"credentialRef": "github-key"},
-		}},
-		"local": map[string]any{"transport": "stdio", "executable": "/bin/mcp", "args": []any{"serve"}, "environment": map[string]any{
-			"API_KEY": map[string]any{"credentialRef": "local-key"},
-		}},
+	spec["mcpGateway"] = map[string]any{
+		"url": "https://bifrost.example/mcp", "credentialRef": "gateway-key",
 	}
 	spec["environmentCredentials"] = map[string]any{"GH_TOKEN": map[string]any{"credentialRef": "github-key"}}
-	body["credentials"] = map[string]any{"model-key": "model-secret", "github-key": "github-secret", "local-key": "local-secret"}
+	body["credentials"] = map[string]any{"model-key": "model-secret", "github-key": "github-secret", "gateway-key": "gateway-secret"}
 	encoded, err := json.Marshal(body)
 	if err != nil {
 		t.Fatal(err)
@@ -196,6 +190,18 @@ func TestAssignmentPreservesReferencesAttachmentsAndReply(t *testing.T) {
 	if created.Code != http.StatusAccepted {
 		t.Fatalf("assignment: %d %s", created.Code, created.Body.String())
 	}
+	closeStore()
+	contents, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, secret := range []string{"model-secret", "github-secret", "gateway-secret"} {
+		if bytes.Contains(contents, []byte(secret)) {
+			t.Fatalf("SQLite contains secret %q", secret)
+		}
+	}
+	handler, closeStore = openRoutes(t, path)
+	defer closeStore()
 	got := request(t, handler, http.MethodGet, "/internal/v1/runs/run-reply", nil, true)
 	if got.Code != http.StatusOK {
 		t.Fatalf("get: %d %s", got.Code, got.Body.String())
@@ -211,15 +217,10 @@ func TestAssignmentPreservesReferencesAttachmentsAndReply(t *testing.T) {
 					RelativePath string `json:"relativePath"`
 				} `json:"attachments"`
 			} `json:"input"`
-			MCPServers map[string]struct {
-				Transport string `json:"transport"`
-				Headers   map[string]struct {
-					CredentialRef string `json:"credentialRef"`
-				} `json:"headers"`
-				Environment map[string]struct {
-					CredentialRef string `json:"credentialRef"`
-				} `json:"environment"`
-			} `json:"mcpServers"`
+			MCPGateway struct {
+				URL           string `json:"url"`
+				CredentialRef string `json:"credentialRef"`
+			} `json:"mcpGateway"`
 			EnvironmentCredentials map[string]struct {
 				CredentialRef string `json:"credentialRef"`
 			} `json:"environmentCredentials"`
@@ -230,13 +231,12 @@ func TestAssignmentPreservesReferencesAttachmentsAndReply(t *testing.T) {
 	}
 	if response.Spec.SessionID != "session-1" || response.Spec.Input.Reply.ToRunID != "run-before" ||
 		len(response.Spec.Input.Attachments) != 1 || response.Spec.Input.Attachments[0].RelativePath != "inputs/context.txt" ||
-		response.Spec.MCPServers["github"].Transport != "streamable-http" || response.Spec.MCPServers["local"].Transport != "stdio" ||
-		response.Spec.MCPServers["github"].Headers["Authorization"].CredentialRef != "github-key" ||
-		response.Spec.MCPServers["local"].Environment["API_KEY"].CredentialRef != "local-key" ||
+		response.Spec.MCPGateway.URL != "https://bifrost.example/mcp" ||
+		response.Spec.MCPGateway.CredentialRef != "gateway-key" ||
 		response.Spec.EnvironmentCredentials["GH_TOKEN"].CredentialRef != "github-key" {
 		t.Fatalf("incomplete run specification: %s", got.Body.String())
 	}
-	for _, secret := range []string{"model-secret", "github-secret", "local-secret"} {
+	for _, secret := range []string{"model-secret", "github-secret", "gateway-secret"} {
 		if bytes.Contains(got.Body.Bytes(), []byte(secret)) {
 			t.Fatalf("response includes secret %q", secret)
 		}

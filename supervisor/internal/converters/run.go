@@ -2,7 +2,6 @@ package converters
 
 import (
 	"encoding/json"
-	"errors"
 
 	api "github.com/Stackdome/Axernel-Strands/apis/supervisor"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/models"
@@ -35,7 +34,6 @@ func runSpecParameters(source api.RunSpec) (models.RunSpec, error) {
 			ContextWindowLimit: source.Model.ContextWindowLimit,
 			MaxOutputTokens:    source.Model.MaxOutputTokens,
 		},
-		MCPServers:             make(map[string]models.MCPServer, len(source.GetMcpServers())),
 		EnvironmentCredentials: make(map[string]models.CredentialReference, len(source.GetEnvironmentCredentials())),
 		Limits:                 models.RunLimits{MaxSteps: source.Limits.MaxSteps, DeadlineAt: source.Limits.DeadlineAt.UTC()},
 	}
@@ -48,12 +46,8 @@ func runSpecParameters(source api.RunSpec) (models.RunSpec, error) {
 	for _, tool := range source.Agent.EnvironmentTools {
 		spec.Agent.EnvironmentTools = append(spec.Agent.EnvironmentTools, models.EnvironmentTool{Name: tool.Name, Description: tool.Description})
 	}
-	for name, server := range source.GetMcpServers() {
-		converted, err := mcpServerParameters(server)
-		if err != nil {
-			return models.RunSpec{}, err
-		}
-		spec.MCPServers[name] = converted
+	if gateway := source.McpGateway; gateway != nil {
+		spec.MCPGateway = &models.MCPGateway{URL: gateway.Url, CredentialRef: gateway.CredentialRef}
 	}
 	for name, ref := range source.GetEnvironmentCredentials() {
 		spec.EnvironmentCredentials[name] = models.CredentialReference{CredentialRef: ref.CredentialRef}
@@ -97,33 +91,4 @@ func attachmentParameters(values []api.PreparedAttachment) []models.PreparedAtta
 		})
 	}
 	return result
-}
-
-func credentialReferences(values map[string]api.CredentialReference) map[string]models.CredentialReference {
-	result := make(map[string]models.CredentialReference, len(values))
-	for name, value := range values {
-		result[name] = models.CredentialReference{CredentialRef: value.CredentialRef}
-	}
-	return result
-}
-
-func mcpServerParameters(source api.MCPServer) (models.MCPServer, error) {
-	if (source.RemoteMCPServer == nil) == (source.StdioMCPServer == nil) {
-		return models.MCPServer{}, errors.New("MCP server must have exactly one transport variant")
-	}
-	if remote := source.RemoteMCPServer; remote != nil {
-		return models.MCPServer{
-			Remote: &models.RemoteMCPServer{
-				Transport: remote.Transport, URL: remote.Url,
-				Headers: credentialReferences(remote.GetHeaders()), ContinueOnError: remote.ContinueOnError,
-			},
-		}, nil
-	}
-	stdio := source.StdioMCPServer
-	return models.MCPServer{
-		Stdio: &models.StdioMCPServer{
-			Transport: stdio.Transport, Executable: stdio.Executable, Args: stdio.Args,
-			Environment: credentialReferences(stdio.GetEnvironment()), ContinueOnError: stdio.ContinueOnError,
-		},
-	}, nil
 }

@@ -10,7 +10,11 @@ import (
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/models"
 )
 
-const modelKeyVariable = "AXERNEL_MODEL_API_KEY"
+const (
+	modelKeyVariable      = "AXERNEL_MODEL_API_KEY"
+	mcpGatewayKeyVariable = "AXERNEL_MCP_GATEWAY_KEY"
+	mcpGatewayServerName  = "bifrost"
+)
 
 var environmentName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 
@@ -19,6 +23,7 @@ var (
 	ErrCapabilityNotMapped          = errors.New("run capability is not yet mapped to Strands")
 	ErrInvalidInput                 = errors.New("run input must contain exactly one of data or reply")
 	ErrModelCredentialMissing       = errors.New("model credential is unavailable")
+	ErrMCPGatewayCredentialMissing  = errors.New("MCP gateway credential is unavailable")
 	ErrEnvironmentCredentialMissing = errors.New("tool environment credential is unavailable")
 	ErrInvalidEnvironmentVariable   = errors.New("invalid tool environment variable name")
 )
@@ -56,8 +61,15 @@ type runnerRequest struct {
 type configuration struct {
 	Instructions     string                   `json:"instructions"`
 	OutputSchema     json.RawMessage          `json:"outputSchema"`
-	MCPServers       map[string]struct{}      `json:"mcpServers"`
+	MCPServers       map[string]mcpServer     `json:"mcpServers"`
 	EnvironmentTools []models.EnvironmentTool `json:"environmentTools,omitempty"`
+}
+
+type mcpServer struct {
+	Transport       string            `json:"transport"`
+	URL             string            `json:"url"`
+	Headers         map[string]string `json:"headers"`
+	ContinueOnError bool              `json:"continueOnError"`
 }
 
 type submission struct {
@@ -87,6 +99,12 @@ type runnerInput struct {
 	Reply *models.Reply   `json:"reply,omitempty"`
 }
 
+type preparedCredentials struct {
+	variables       map[string]string
+	toolSecretNames []string
+	mcpServers      map[string]mcpServer
+}
+
 // Build prepares an initial invocation; resuming a previous attempt needs a
 // separate decision based on the session state that is actually available.
 func Build(run models.Run, credentials map[string]string, runtime Runtime) (Prepared, error) {
@@ -95,38 +113,20 @@ func Build(run models.Run, credentials map[string]string, runtime Runtime) (Prep
 	}
 
 	spec := run.Spec
-	if len(spec.MCPServers) > 0 ||
-		len(spec.Agent.Skills) > 0 ||
+	if len(spec.Agent.Skills) > 0 ||
 		len(spec.Input.Attachments) > 0 ||
 		len(spec.Artifacts) > 0 {
 		return Prepared{}, ErrCapabilityNotMapped
 	}
 
-	modelKey := credentials[spec.Model.CredentialRef]
-	if modelKey == "" {
-		return Prepared{}, ErrModelCredentialMissing
+	resolvedCredentials, err := prepareCredentials(spec, credentials)
+	if err != nil {
+		return Prepared{}, err
 	}
 	input, err := buildInput(spec.Input)
 	if err != nil {
 		return Prepared{}, err
 	}
-
-	toolVariables := make(map[string]string, len(spec.EnvironmentCredentials))
-	for name, reference := range spec.EnvironmentCredentials {
-		if !environmentName.MatchString(name) || name == modelKeyVariable {
-			return Prepared{}, ErrInvalidEnvironmentVariable
-		}
-		value := credentials[reference.CredentialRef]
-		if value == "" {
-			return Prepared{}, ErrEnvironmentCredentialMissing
-		}
-		toolVariables[name] = value
-	}
-	secretNames := make([]string, 0, len(toolVariables))
-	for name := range toolVariables {
-		secretNames = append(secretNames, name)
-	}
-	slices.Sort(secretNames)
 
 	value := runnerRequest{
 		ProtocolVersion:            models.RunnerProtocolVersion,
@@ -134,11 +134,11 @@ func Build(run models.Run, credentials map[string]string, runtime Runtime) (Prep
 		SessionID:                  spec.SessionID,
 		SessionDirectory:           runtime.SessionDirectory,
 		WorkingDirectory:           runtime.WorkingDirectory,
-		SecretEnvironmentVariables: secretNames,
+		SecretEnvironmentVariables: resolvedCredentials.toolSecretNames,
 		Configuration: configuration{
 			Instructions:     spec.Agent.Instructions,
 			OutputSchema:     spec.Agent.OutputSchema,
-			MCPServers:       map[string]struct{}{},
+			MCPServers:       resolvedCredentials.mcpServers,
 			EnvironmentTools: spec.Agent.EnvironmentTools,
 		},
 		Submission: submission{
@@ -164,11 +164,50 @@ func Build(run models.Run, credentials map[string]string, runtime Runtime) (Prep
 	if err != nil {
 		return Prepared{}, err
 	}
-
 	return Prepared{
 		Request:     append(encoded, '\n'),
-		Environment: buildEnvironment(runtime.BaseEnvironment, modelKey, toolVariables),
+		Environment: buildEnvironment(runtime.BaseEnvironment, resolvedCredentials.variables),
 	}, nil
+}
+
+func prepareCredentials(spec models.RunSpec, credentials map[string]string) (preparedCredentials, error) {
+	modelKey := credentials[spec.Model.CredentialRef]
+	if modelKey == "" {
+		return preparedCredentials{}, ErrModelCredentialMissing
+	}
+	prepared := preparedCredentials{
+		variables:       map[string]string{modelKeyVariable: modelKey},
+		toolSecretNames: make([]string, 0, len(spec.EnvironmentCredentials)),
+		mcpServers:      make(map[string]mcpServer),
+	}
+
+	for name, reference := range spec.EnvironmentCredentials {
+		if !environmentName.MatchString(name) || name == modelKeyVariable || name == mcpGatewayKeyVariable {
+			return preparedCredentials{}, ErrInvalidEnvironmentVariable
+		}
+		value := credentials[reference.CredentialRef]
+		if value == "" {
+			return preparedCredentials{}, ErrEnvironmentCredentialMissing
+		}
+		prepared.variables[name] = value
+		prepared.toolSecretNames = append(prepared.toolSecretNames, name)
+	}
+	slices.Sort(prepared.toolSecretNames)
+
+	if gateway := spec.MCPGateway; gateway != nil {
+		key := credentials[gateway.CredentialRef]
+		if key == "" {
+			return preparedCredentials{}, ErrMCPGatewayCredentialMissing
+		}
+		prepared.variables[mcpGatewayKeyVariable] = key
+		prepared.mcpServers[mcpGatewayServerName] = mcpServer{
+			Transport:       "streamable-http",
+			URL:             gateway.URL,
+			Headers:         map[string]string{"x-bf-vk": "${" + mcpGatewayKeyVariable + "}"},
+			ContinueOnError: false,
+		}
+	}
+	return prepared, nil
 }
 
 func buildInput(input models.RunInput) (runnerInput, error) {
@@ -178,11 +217,11 @@ func buildInput(input models.RunInput) (runnerInput, error) {
 	return runnerInput{Data: input.Data, Reply: input.Reply}, nil
 }
 
-func buildEnvironment(runnerVariables map[string]string, modelKey string, toolVariables map[string]string) []string {
-	values := make(map[string]string, len(runnerVariables)+len(toolVariables)+1)
-	maps.Copy(values, runnerVariables)
-	values[modelKeyVariable] = modelKey
-	maps.Copy(values, toolVariables)
+func buildEnvironment(base, runVariables map[string]string) []string {
+	values := make(map[string]string, len(base)+len(runVariables))
+	maps.Copy(values, base)
+	delete(values, mcpGatewayKeyVariable)
+	maps.Copy(values, runVariables)
 
 	environment := make([]string, 0, len(values))
 	for _, name := range slices.Sorted(maps.Keys(values)) {

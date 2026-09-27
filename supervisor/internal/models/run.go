@@ -20,9 +20,6 @@ const (
 	RunCompleted RunPhase = "completed"
 )
 
-// SubmissionMCPServerName is reserved for the supervisor's built-in result tool.
-const SubmissionMCPServerName = "submission"
-
 type RunStatus struct {
 	Phase     RunPhase   `json:"phase"`
 	SessionID *string    `json:"sessionId,omitempty"`
@@ -40,7 +37,7 @@ type RunSpec struct {
 	Input                  RunInput                       `json:"input"`
 	Agent                  AgentSpec                      `json:"agent"`
 	Model                  ModelSpec                      `json:"model"`
-	MCPServers             map[string]MCPServer           `json:"mcpServers,omitempty"`
+	MCPGateway             *MCPGateway                    `json:"mcpGateway,omitempty"`
 	EnvironmentCredentials map[string]CredentialReference `json:"environmentCredentials,omitempty"`
 	Artifacts              []ArtifactRequirement          `json:"artifacts,omitempty"`
 	Limits                 RunLimits                      `json:"limits"`
@@ -102,25 +99,9 @@ type ModelSpec struct {
 	MaxOutputTokens    *int32 `json:"maxOutputTokens,omitempty"`
 }
 
-// Exactly one variant is set for each configured MCP server.
-type MCPServer struct {
-	Remote *RemoteMCPServer `json:"remote,omitempty"`
-	Stdio  *StdioMCPServer  `json:"stdio,omitempty"`
-}
-
-type RemoteMCPServer struct {
-	Transport       string                         `json:"transport"`
-	URL             string                         `json:"url"`
-	Headers         map[string]CredentialReference `json:"headers,omitempty"`
-	ContinueOnError *bool                          `json:"continueOnError,omitempty"`
-}
-
-type StdioMCPServer struct {
-	Transport       string                         `json:"transport"`
-	Executable      string                         `json:"executable"`
-	Args            []string                       `json:"args"`
-	Environment     map[string]CredentialReference `json:"environment,omitempty"`
-	ContinueOnError *bool                          `json:"continueOnError,omitempty"`
+type MCPGateway struct {
+	URL           string `json:"url"`
+	CredentialRef string `json:"credentialRef"`
 }
 
 type CredentialReference struct {

@@ -16,12 +16,11 @@ import (
 
 // RunSpec Immutable requested work. Session ID is omitted for a fresh conversation. Workspace and state roots belong to the supervisor sandbox, not this spec.
 type RunSpec struct {
-	SessionId *string   `json:"sessionId,omitempty"`
-	Input     RunInput  `json:"input"`
-	Agent     AgentSpec `json:"agent"`
-	Model     ModelSpec `json:"model"`
-	// External MCP servers keyed by unique name; submission is reserved. Omission means none.
-	McpServers *map[string]MCPServer `json:"mcpServers,omitempty"`
+	SessionId  *string     `json:"sessionId,omitempty"`
+	Input      RunInput    `json:"input"`
+	Agent      AgentSpec   `json:"agent"`
+	Model      ModelSpec   `json:"model"`
+	McpGateway *MCPGateway `json:"mcpGateway,omitempty"`
 	// Tool-visible environment variable names mapped to credential references. Values are supplied separately in AssignRunRequest.credentials. Omission means none.
 	EnvironmentCredentials *map[string]CredentialReference `json:"environmentCredentials,omitempty"`
 	// Required artifact declarations. Omission means none.
@@ -154,36 +153,36 @@ func (o *RunSpec) SetModel(v ModelSpec) {
 	o.Model = v
 }
 
-// GetMcpServers returns the McpServers field value if set, zero value otherwise.
-func (o *RunSpec) GetMcpServers() map[string]MCPServer {
-	if o == nil || o.McpServers == nil {
-		var ret map[string]MCPServer
+// GetMcpGateway returns the McpGateway field value if set, zero value otherwise.
+func (o *RunSpec) GetMcpGateway() MCPGateway {
+	if o == nil || o.McpGateway == nil {
+		var ret MCPGateway
 		return ret
 	}
-	return *o.McpServers
+	return *o.McpGateway
 }
 
-// GetMcpServersOk returns a tuple with the McpServers field value if set, nil otherwise
+// GetMcpGatewayOk returns a tuple with the McpGateway field value if set, nil otherwise
 // and a boolean to check if the value has been set.
-func (o *RunSpec) GetMcpServersOk() (*map[string]MCPServer, bool) {
-	if o == nil || o.McpServers == nil {
+func (o *RunSpec) GetMcpGatewayOk() (*MCPGateway, bool) {
+	if o == nil || o.McpGateway == nil {
 		return nil, false
 	}
-	return o.McpServers, true
+	return o.McpGateway, true
 }
 
-// HasMcpServers returns a boolean if a field has been set.
-func (o *RunSpec) HasMcpServers() bool {
-	if o != nil && o.McpServers != nil {
+// HasMcpGateway returns a boolean if a field has been set.
+func (o *RunSpec) HasMcpGateway() bool {
+	if o != nil && o.McpGateway != nil {
 		return true
 	}
 
 	return false
 }
 
-// SetMcpServers gets a reference to the given map[string]MCPServer and assigns it to the McpServers field.
-func (o *RunSpec) SetMcpServers(v map[string]MCPServer) {
-	o.McpServers = &v
+// SetMcpGateway gets a reference to the given MCPGateway and assigns it to the McpGateway field.
+func (o *RunSpec) SetMcpGateway(v MCPGateway) {
+	o.McpGateway = &v
 }
 
 // GetEnvironmentCredentials returns the EnvironmentCredentials field value if set, zero value otherwise.
@@ -288,8 +287,8 @@ func (o RunSpec) MarshalJSON() ([]byte, error) {
 	if true {
 		toSerialize["model"] = o.Model
 	}
-	if o.McpServers != nil {
-		toSerialize["mcpServers"] = o.McpServers
+	if o.McpGateway != nil {
+		toSerialize["mcpGateway"] = o.McpGateway
 	}
 	if o.EnvironmentCredentials != nil {
 		toSerialize["environmentCredentials"] = o.EnvironmentCredentials

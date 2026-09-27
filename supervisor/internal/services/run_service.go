@@ -36,9 +36,6 @@ func (s *runService) Assign(ctx context.Context, runID string, assignment models
 	if assignment.Spec.Input.Reply != nil && assignment.Spec.SessionID == nil {
 		return models.Run{}, false, ErrInvalidAssignment
 	}
-	if _, reserved := assignment.Spec.MCPServers[models.SubmissionMCPServerName]; reserved {
-		return models.Run{}, false, ErrInvalidAssignment
-	}
 	run := models.Run{
 		ID:     runID,
 		Spec:   assignment.Spec,
@@ -79,23 +76,8 @@ func credentialsPresent(assignment models.RunAssignment) bool {
 			return false
 		}
 	}
-	for _, server := range assignment.Spec.MCPServers {
-		if (server.Remote == nil) == (server.Stdio == nil) {
-			return false
-		}
-		if server.Remote != nil {
-			for _, ref := range server.Remote.Headers {
-				if values[ref.CredentialRef] == "" {
-					return false
-				}
-			}
-			continue
-		}
-		for _, ref := range server.Stdio.Environment {
-			if values[ref.CredentialRef] == "" {
-				return false
-			}
-		}
+	if gateway := assignment.Spec.MCPGateway; gateway != nil && values[gateway.CredentialRef] == "" {
+		return false
 	}
 	return true
 }

@@ -2,7 +2,6 @@ package presenters
 
 import (
 	"encoding/json"
-	"errors"
 
 	api "github.com/Stackdome/Axernel-Strands/apis/supervisor"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/models"
@@ -31,14 +30,6 @@ func presentSpec(source models.RunSpec) (api.RunSpec, error) {
 	if err := json.Unmarshal(source.Agent.OutputSchema, &outputSchema); err != nil {
 		return api.RunSpec{}, err
 	}
-	mcpServers := make(map[string]api.MCPServer, len(source.MCPServers))
-	for name, server := range source.MCPServers {
-		presented, err := presentMCPServer(server)
-		if err != nil {
-			return api.RunSpec{}, err
-		}
-		mcpServers[name] = presented
-	}
 	environmentCredentials := make(map[string]api.CredentialReference, len(source.EnvironmentCredentials))
 	for name, ref := range source.EnvironmentCredentials {
 		environmentCredentials[name] = api.CredentialReference{CredentialRef: ref.CredentialRef}
@@ -51,8 +42,11 @@ func presentSpec(source models.RunSpec) (api.RunSpec, error) {
 			CredentialRef: source.Model.CredentialRef, ContextWindowLimit: source.Model.ContextWindowLimit,
 			MaxOutputTokens: source.Model.MaxOutputTokens,
 		},
-		McpServers: &mcpServers, EnvironmentCredentials: &environmentCredentials,
-		Limits: api.RunLimits{MaxSteps: source.Limits.MaxSteps, DeadlineAt: source.Limits.DeadlineAt},
+		EnvironmentCredentials: &environmentCredentials,
+		Limits:                 api.RunLimits{MaxSteps: source.Limits.MaxSteps, DeadlineAt: source.Limits.DeadlineAt},
+	}
+	if gateway := source.MCPGateway; gateway != nil {
+		spec.McpGateway = &api.MCPGateway{Url: gateway.URL, CredentialRef: gateway.CredentialRef}
 	}
 	for _, skill := range source.Agent.Skills {
 		spec.Agent.Skills = append(spec.Agent.Skills, api.SelectedSkill{
@@ -90,31 +84,4 @@ func presentInput(source models.RunInput) (api.RunInput, error) {
 		return api.RunInput{}, err
 	}
 	return api.DataInputAsRunInput(&api.DataInput{Data: data, Attachments: attachments}), nil
-}
-
-func presentCredentialReferences(values map[string]models.CredentialReference) map[string]api.CredentialReference {
-	result := make(map[string]api.CredentialReference, len(values))
-	for name, ref := range values {
-		result[name] = api.CredentialReference{CredentialRef: ref.CredentialRef}
-	}
-	return result
-}
-
-func presentMCPServer(source models.MCPServer) (api.MCPServer, error) {
-	if (source.Remote == nil) == (source.Stdio == nil) {
-		return api.MCPServer{}, errors.New("stored MCP server must have exactly one transport variant")
-	}
-	if source.Stdio != nil {
-		stdio := source.Stdio
-		environment := presentCredentialReferences(stdio.Environment)
-		return api.StdioMCPServerAsMCPServer(&api.StdioMCPServer{
-			Transport: stdio.Transport, Executable: stdio.Executable, Args: stdio.Args,
-			Environment: &environment, ContinueOnError: stdio.ContinueOnError,
-		}), nil
-	}
-	remote := source.Remote
-	headers := presentCredentialReferences(remote.Headers)
-	return api.RemoteMCPServerAsMCPServer(&api.RemoteMCPServer{
-		Transport: remote.Transport, Url: remote.URL, Headers: &headers, ContinueOnError: remote.ContinueOnError,
-	}), nil
 }

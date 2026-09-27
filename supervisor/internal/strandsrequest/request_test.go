@@ -84,12 +84,14 @@ var _ = Describe("building a Strands runner request", func() {
 
 	It("uses the run credential if the baseline has the same variable name", func() {
 		runtime.BaseEnvironment["AXERNEL_MODEL_API_KEY"] = "baseline-value"
+		runtime.BaseEnvironment["AXERNEL_MCP_GATEWAY_KEY"] = "stale-gateway-key"
 		prepared, err := strandsrequest.Build(run, credentials, runtime)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(prepared.Environment).To(Equal([]string{
 			"AXERNEL_MODEL_API_KEY=test-secret", "PATH=/usr/bin:/bin",
 		}))
 		Expect(runtime.BaseEnvironment["AXERNEL_MODEL_API_KEY"]).To(Equal("baseline-value"))
+		Expect(runtime.BaseEnvironment["AXERNEL_MCP_GATEWAY_KEY"]).To(Equal("stale-gateway-key"))
 	})
 
 	It("passes tool credentials through the environment and declares their names for redaction", func() {
@@ -139,6 +141,60 @@ var _ = Describe("building a Strands runner request", func() {
 	It("rejects an invalid tool environment variable name", func() {
 		run.Spec.EnvironmentCredentials = map[string]models.CredentialReference{
 			"BAD=NAME": {CredentialRef: "github-key"},
+		}
+		credentials["github-key"] = "github-secret"
+		_, err := strandsrequest.Build(run, credentials, runtime)
+		Expect(errors.Is(err, strandsrequest.ErrInvalidEnvironmentVariable)).To(BeTrue())
+	})
+
+	It("connects to Bifrost with a scoped key kept out of request JSON", func() {
+		run.Spec.MCPGateway = &models.MCPGateway{URL: "http://bifrost:8080/mcp", CredentialRef: "gateway-key"}
+		run.Spec.EnvironmentCredentials = map[string]models.CredentialReference{
+			"GH_TOKEN": {CredentialRef: "github-key"},
+		}
+		credentials["gateway-key"] = "gateway-secret"
+		credentials["github-key"] = "github-secret"
+		runtime.BaseEnvironment["AXERNEL_MCP_GATEWAY_KEY"] = "old-value"
+
+		prepared, err := strandsrequest.Build(run, credentials, runtime)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(prepared.Environment).To(Equal([]string{
+			"AXERNEL_MCP_GATEWAY_KEY=gateway-secret",
+			"AXERNEL_MODEL_API_KEY=test-secret",
+			"GH_TOKEN=github-secret",
+			"PATH=/usr/bin:/bin",
+		}))
+		Expect(runtime.BaseEnvironment["AXERNEL_MCP_GATEWAY_KEY"]).To(Equal("old-value"))
+		Expect(string(prepared.Request)).NotTo(ContainSubstring("gateway-secret"))
+		Expect(string(prepared.Request)).NotTo(ContainSubstring("github-secret"))
+
+		var value struct {
+			SecretEnvironmentVariables []string `json:"secretEnvironmentVariables"`
+			Configuration              struct {
+				MCPServers json.RawMessage `json:"mcpServers"`
+			} `json:"configuration"`
+		}
+		Expect(json.Unmarshal(prepared.Request, &value)).To(Succeed())
+		Expect(value.SecretEnvironmentVariables).To(Equal([]string{"GH_TOKEN"}))
+		Expect(value.Configuration.MCPServers).To(MatchJSON(`{
+			"bifrost": {
+				"transport": "streamable-http",
+				"url": "http://bifrost:8080/mcp",
+				"headers": {"x-bf-vk": "${AXERNEL_MCP_GATEWAY_KEY}"},
+				"continueOnError": false
+			}
+		}`))
+	})
+
+	It("rejects an unavailable Bifrost key", func() {
+		run.Spec.MCPGateway = &models.MCPGateway{URL: "http://bifrost:8080/mcp", CredentialRef: "gateway-key"}
+		_, err := strandsrequest.Build(run, credentials, runtime)
+		Expect(errors.Is(err, strandsrequest.ErrMCPGatewayCredentialMissing)).To(BeTrue())
+	})
+
+	It("reserves the Bifrost key variable from tool credentials", func() {
+		run.Spec.EnvironmentCredentials = map[string]models.CredentialReference{
+			"AXERNEL_MCP_GATEWAY_KEY": {CredentialRef: "github-key"},
 		}
 		credentials["github-key"] = "github-secret"
 		_, err := strandsrequest.Build(run, credentials, runtime)
@@ -206,7 +262,7 @@ var _ = Describe("building a Strands runner request", func() {
 	})
 
 	It("rejects capabilities that are not mapped yet", func() {
-		run.Spec.MCPServers = map[string]models.MCPServer{"github": {}}
+		run.Spec.Agent.Skills = []models.SelectedSkill{{}}
 		_, err := strandsrequest.Build(run, credentials, runtime)
 		Expect(errors.Is(err, strandsrequest.ErrCapabilityNotMapped)).To(BeTrue())
 	})
