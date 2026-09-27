@@ -1,0 +1,330 @@
+package sqlite
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/Stackdome/Axernel-Strands/supervisor/internal/models"
+	"github.com/Stackdome/Axernel-Strands/supervisor/internal/services"
+	"github.com/Stackdome/Axernel-Strands/supervisor/internal/stores"
+	. "github.com/onsi/ginkgo/v2"
+	. "github.com/onsi/gomega"
+)
+
+func TestStore(t *testing.T) {
+	RegisterFailHandler(Fail)
+	RunSpecs(t, "Supervisor SQLite Stores")
+}
+
+var _ = Describe("storing run status", func() {
+	It("keeps typed status as JSON and preserves it on identical create", func() {
+		ctx := context.Background()
+		store, err := Open(ctx, filepath.Join(GinkgoT().TempDir(), "supervisor.sqlite"))
+		Expect(err).NotTo(HaveOccurred())
+		DeferCleanup(store.Close)
+
+		rows, err := store.db.QueryContext(ctx, "PRAGMA table_info(runs)")
+		Expect(err).NotTo(HaveOccurred())
+		var columns []string
+		for rows.Next() {
+			var position, required, primaryKey int
+			var name, dataType string
+			var defaultValue *string
+			Expect(rows.Scan(&position, &name, &dataType, &required, &defaultValue, &primaryKey)).To(Succeed())
+			columns = append(columns, name)
+		}
+		Expect(rows.Err()).NotTo(HaveOccurred())
+		Expect(rows.Close()).To(Succeed())
+		Expect(columns).To(Equal([]string{"id", "spec", "status"}))
+
+		sessionID := "session-1"
+		input := models.Run{
+			ID: "run-1", Spec: models.RunSpec{},
+			Status: models.RunStatus{Phase: models.RunPreparing, SessionID: &sessionID},
+		}
+		run, created, err := store.Create(ctx, input)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(created).To(BeTrue())
+		Expect(run.ID).To(Equal(input.ID))
+		Expect(run.Status).To(Equal(input.Status))
+
+		var statusJSON []byte
+		Expect(store.db.QueryRowContext(ctx, "SELECT status FROM runs WHERE id = ?", "run-1").Scan(&statusJSON)).To(Succeed())
+		var status models.RunStatus
+		Expect(json.Unmarshal(statusJSON, &status)).To(Succeed())
+		Expect(status).To(Equal(input.Status))
+
+		retry := input
+		retry.Status = models.RunStatus{Phase: models.RunPreparing}
+		stored, created, err := store.Create(ctx, retry)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(created).To(BeFalse())
+		Expect(stored.ID).To(Equal(input.ID))
+		Expect(stored.Status).To(Equal(input.Status))
+	})
+})
+
+var _ = Describe("listing runs for reconciliation", func() {
+	It("returns preparing and running IDs in order", func() {
+		ctx := context.Background()
+		store, err := Open(ctx, filepath.Join(GinkgoT().TempDir(), "supervisor.sqlite"))
+		Expect(err).NotTo(HaveOccurred())
+		DeferCleanup(store.Close)
+
+		for _, run := range []models.Run{
+			{ID: "z-completed", Status: models.RunStatus{Phase: models.RunCompleted}},
+			{ID: "b-preparing", Status: models.RunStatus{Phase: models.RunPreparing}},
+			{ID: "a-running", Status: models.RunStatus{Phase: models.RunRunning}},
+		} {
+			_, created, err := store.Create(ctx, run)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(created).To(BeTrue())
+		}
+
+		ids, err := store.ListActiveIDs(ctx)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(ids).To(Equal([]string{"a-running", "b-preparing"}))
+	})
+})
+
+var _ = Describe("recording runner startup", func() {
+	var (
+		ctx     context.Context
+		store   *Store
+		service services.RunService
+		started time.Time
+	)
+
+	BeforeEach(func() {
+		ctx = context.Background()
+		var err error
+		store, err = Open(ctx, filepath.Join(GinkgoT().TempDir(), "supervisor.sqlite"))
+		Expect(err).NotTo(HaveOccurred())
+		DeferCleanup(store.Close)
+		service = services.NewRunService(store)
+		started = time.Date(2026, 9, 27, 8, 0, 0, 123, time.UTC)
+	})
+
+	createRun := func(sessionID *string) {
+		_, created, err := store.Create(ctx, models.Run{
+			ID: "run-1", Spec: models.RunSpec{SessionID: sessionID},
+			Status: models.RunStatus{Phase: models.RunPreparing},
+		})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(created).To(BeTrue())
+	}
+
+	It("records the session before marking the run running", func() {
+		createRun(nil)
+		Expect(service.RecordSessionReady(ctx, "run-1", "session-1")).To(Succeed())
+		Expect(service.RecordExecutionStarted(ctx, "run-1", started)).To(Succeed())
+
+		run, err := store.Get(ctx, "run-1")
+		Expect(err).NotTo(HaveOccurred())
+		Expect(run.Status.Phase).To(Equal(models.RunRunning))
+		Expect(run.Status.SessionID).NotTo(BeNil())
+		Expect(*run.Status.SessionID).To(Equal("session-1"))
+		Expect(run.Status.StartedAt).NotTo(BeNil())
+		Expect(*run.Status.StartedAt).To(BeTemporally("==", started))
+	})
+
+	It("accepts duplicate startup events without changing the recorded values", func() {
+		createRun(nil)
+		Expect(service.RecordSessionReady(ctx, "run-1", "session-1")).To(Succeed())
+		Expect(service.RecordExecutionStarted(ctx, "run-1", started)).To(Succeed())
+		Expect(service.RecordSessionReady(ctx, "run-1", "session-1")).To(Succeed())
+		Expect(service.RecordExecutionStarted(ctx, "run-1", started)).To(Succeed())
+
+		run, err := store.Get(ctx, "run-1")
+		Expect(err).NotTo(HaveOccurred())
+		Expect(run.Status.Phase).To(Equal(models.RunRunning))
+		Expect(run.Status.SessionID).NotTo(BeNil())
+		Expect(*run.Status.SessionID).To(Equal("session-1"))
+		Expect(run.Status.StartedAt).NotTo(BeNil())
+		Expect(*run.Status.StartedAt).To(BeTemporally("==", started))
+	})
+
+	It("rejects out-of-order or conflicting startup events", func() {
+		createRun(nil)
+		Expect(errors.Is(service.RecordExecutionStarted(ctx, "run-1", started), stores.ErrInvalidTransition)).To(BeTrue())
+		Expect(service.RecordSessionReady(ctx, "run-1", "session-1")).To(Succeed())
+		Expect(errors.Is(service.RecordSessionReady(ctx, "run-1", "session-2"), stores.ErrInvalidTransition)).To(BeTrue())
+		Expect(service.RecordExecutionStarted(ctx, "run-1", started)).To(Succeed())
+		Expect(errors.Is(service.RecordExecutionStarted(ctx, "run-1", started.Add(time.Second)), stores.ErrInvalidTransition)).To(BeTrue())
+	})
+
+	It("rejects a session ID that differs from the explicit resume ID", func() {
+		resumeID := "session-expected"
+		createRun(&resumeID)
+		Expect(errors.Is(service.RecordSessionReady(ctx, "run-1", "session-other"), services.ErrSessionMismatch)).To(BeTrue())
+		Expect(service.RecordSessionReady(ctx, "run-1", resumeID)).To(Succeed())
+	})
+
+	It("distinguishes an unknown run from an invalid transition", func() {
+		Expect(errors.Is(service.RecordSessionReady(ctx, "missing", "session-1"), stores.ErrNotFound)).To(BeTrue())
+		Expect(errors.Is(service.RecordExecutionStarted(ctx, "missing", started), stores.ErrNotFound)).To(BeTrue())
+	})
+})
+
+var _ = Describe("saving runner streams", func() {
+	var (
+		ctx   context.Context
+		store *Store
+	)
+
+	BeforeEach(func() {
+		ctx = context.Background()
+		var err error
+		store, err = Open(ctx, filepath.Join(GinkgoT().TempDir(), "supervisor.sqlite"))
+		Expect(err).NotTo(HaveOccurred())
+		DeferCleanup(store.Close)
+		_, created, err := store.Create(ctx, models.Run{
+			ID: "run-1", Status: models.RunStatus{Phase: models.RunPreparing},
+		})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(created).To(BeTrue())
+	})
+
+	It("saves complete records in separate ordered tables", func() {
+		timestamp := time.Date(2026, 9, 27, 8, 0, 0, 0, time.UTC)
+		sessionID, mode, text, truncated := "session-1", models.RunnerSessionFresh, "[REDACTED]", false
+		toolCallID, toolName := "tool-1", "shell"
+		first := models.RunnerProgressEvent{
+			RunnerEventEnvelope: models.RunnerEventEnvelope{
+				ProtocolVersion: models.RunnerProtocolVersion, RunID: "run-1", Sequence: 1, Timestamp: timestamp,
+				Type: models.RunnerEventSessionReady,
+			},
+			SessionID: &sessionID, Mode: &mode,
+		}
+		second := models.RunnerProgressEvent{
+			RunnerEventEnvelope: models.RunnerEventEnvelope{
+				ProtocolVersion: models.RunnerProtocolVersion, RunID: "run-1", Sequence: 2, Timestamp: timestamp,
+				Type: models.RunnerEventExecutionStarted,
+			},
+		}
+		toolCompleted := models.RunnerToolCompletedEvent{
+			RunnerEventEnvelope: models.RunnerEventEnvelope{
+				ProtocolVersion: models.RunnerProtocolVersion, RunID: "run-1", Sequence: 3, Timestamp: timestamp,
+				Type: models.RunnerEventToolCompleted,
+			},
+			ToolCallID: toolCallID, ToolName: toolName, Status: models.RunnerToolFailed,
+		}
+		finished := models.RunnerExecutionFinishedEvent{
+			RunnerEventEnvelope: models.RunnerEventEnvelope{
+				ProtocolVersion: models.RunnerProtocolVersion, RunID: "run-1", Sequence: 4, Timestamp: timestamp,
+				Type: models.RunnerEventExecutionFinished,
+			},
+			SessionID: &sessionID, Status: models.RunnerExecutionCompleted,
+		}
+		audit := models.RunnerAuditRecord{
+			AuditVersion: models.RunnerAuditVersion, RunID: "run-1", Sequence: 1, Timestamp: timestamp,
+			Type: models.RunnerAuditToolInput, ToolCallID: "tool-1", ToolName: "shell",
+			Payload: models.RunnerAuditPayload{Text: &text, Truncated: &truncated},
+		}
+		Expect(store.AppendEvent(ctx, first)).To(Succeed())
+		Expect(store.AppendEvent(ctx, second)).To(Succeed())
+		Expect(store.AppendEvent(ctx, toolCompleted)).To(Succeed())
+		Expect(store.AppendEvent(ctx, finished)).To(Succeed())
+		Expect(NewRunAuditStore(store).AppendAudit(ctx, audit)).To(Succeed())
+		firstJSON, err := json.Marshal(first)
+		Expect(err).NotTo(HaveOccurred())
+		secondJSON, err := json.Marshal(second)
+		Expect(err).NotTo(HaveOccurred())
+		toolCompletedJSON, err := json.Marshal(toolCompleted)
+		Expect(err).NotTo(HaveOccurred())
+		finishedJSON, err := json.Marshal(finished)
+		Expect(err).NotTo(HaveOccurred())
+		auditJSON, err := json.Marshal(audit)
+		Expect(err).NotTo(HaveOccurred())
+
+		rows, err := store.db.QueryContext(ctx, `SELECT id, record FROM run_events WHERE run_id = ? ORDER BY id`, "run-1")
+		Expect(err).NotTo(HaveOccurred())
+		defer rows.Close()
+		var ids []int64
+		var records []string
+		for rows.Next() {
+			var id int64
+			var record []byte
+			Expect(rows.Scan(&id, &record)).To(Succeed())
+			ids = append(ids, id)
+			records = append(records, string(record))
+		}
+		Expect(rows.Err()).NotTo(HaveOccurred())
+		Expect(ids).To(Equal([]int64{1, 2, 3, 4}))
+		Expect(records).To(Equal([]string{string(firstJSON), string(secondJSON), string(toolCompletedJSON), string(finishedJSON)}))
+		Expect(records[2]).To(ContainSubstring(`"type":"tool.completed"`))
+		Expect(records[2]).To(ContainSubstring(`"status":"failed"`))
+		Expect(records[3]).To(ContainSubstring(`"type":"execution.finished"`))
+		Expect(records[3]).To(ContainSubstring(`"status":"completed"`))
+
+		var savedAudit []byte
+		Expect(store.db.QueryRowContext(ctx, `SELECT record FROM run_audit WHERE run_id = ?`, "run-1").Scan(&savedAudit)).To(Succeed())
+		Expect(string(savedAudit)).To(Equal(string(auditJSON)))
+	})
+
+	It("rejects records for an unknown run", func() {
+		Expect(store.AppendEvent(ctx, models.RunnerProgressEvent{RunnerEventEnvelope: models.RunnerEventEnvelope{RunID: "missing"}})).NotTo(Succeed())
+		Expect(NewRunAuditStore(store).AppendAudit(ctx, models.RunnerAuditRecord{RunID: "missing"})).NotTo(Succeed())
+	})
+})
+
+var _ = Describe("reading saved runner events", func() {
+	It("returns the first startup events without changing run status", func() {
+		ctx := context.Background()
+		store, err := Open(ctx, filepath.Join(GinkgoT().TempDir(), "supervisor.sqlite"))
+		Expect(err).NotTo(HaveOccurred())
+		DeferCleanup(store.Close)
+		_, _, err = store.Create(ctx, models.Run{
+			ID: "run-1", Status: models.RunStatus{Phase: models.RunPreparing},
+		})
+		Expect(err).NotTo(HaveOccurred())
+		events := NewRunEventStore(store)
+
+		ready, err := events.FirstSessionReadyEvent(ctx, "run-1")
+		Expect(err).NotTo(HaveOccurred())
+		Expect(ready).To(BeNil())
+		started, err := events.FirstExecutionStartedEvent(ctx, "run-1")
+		Expect(err).NotTo(HaveOccurred())
+		Expect(started).To(BeNil())
+
+		at := time.Date(2026, 9, 28, 8, 0, 0, 0, time.UTC)
+		sessionID := "session-1"
+		for _, event := range []models.RunnerProgressEvent{
+			{RunnerEventEnvelope: models.RunnerEventEnvelope{RunID: "run-1", Sequence: 1, Timestamp: at, Type: models.RunnerEventAssistantMessage}},
+			{RunnerEventEnvelope: models.RunnerEventEnvelope{RunID: "run-1", Sequence: 2, Timestamp: at, Type: models.RunnerEventSessionReady}, SessionID: &sessionID},
+			{RunnerEventEnvelope: models.RunnerEventEnvelope{RunID: "run-1", Sequence: 3, Timestamp: at.Add(time.Second), Type: models.RunnerEventExecutionStarted}},
+			{RunnerEventEnvelope: models.RunnerEventEnvelope{RunID: "run-1", Sequence: 4, Timestamp: at.Add(2 * time.Second), Type: models.RunnerEventSessionReady}, SessionID: &sessionID},
+		} {
+			Expect(events.AppendEvent(ctx, event)).To(Succeed())
+		}
+
+		ready, err = events.FirstSessionReadyEvent(ctx, "run-1")
+		Expect(err).NotTo(HaveOccurred())
+		Expect(ready.SessionID).NotTo(BeNil())
+		Expect(*ready.SessionID).To(Equal(sessionID))
+		Expect(ready.Sequence).To(Equal(uint64(2)))
+		started, err = events.FirstExecutionStartedEvent(ctx, "run-1")
+		Expect(err).NotTo(HaveOccurred())
+		Expect(started.Sequence).To(Equal(uint64(3)))
+		Expect(started.Timestamp).To(BeTemporally("==", at.Add(time.Second)))
+
+		run, err := store.Get(ctx, "run-1")
+		Expect(err).NotTo(HaveOccurred())
+		Expect(run.Status.Phase).To(Equal(models.RunPreparing))
+	})
+
+	It("rejects an event for a run that does not exist", func() {
+		ctx := context.Background()
+		store, err := Open(ctx, filepath.Join(GinkgoT().TempDir(), "supervisor.sqlite"))
+		Expect(err).NotTo(HaveOccurred())
+		DeferCleanup(store.Close)
+		err = NewRunEventStore(store).AppendEvent(ctx, models.RunnerProgressEvent{
+			RunnerEventEnvelope: models.RunnerEventEnvelope{RunID: "missing"},
+		})
+		Expect(err).To(HaveOccurred())
+	})
+})
