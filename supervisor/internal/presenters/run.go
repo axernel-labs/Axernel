@@ -15,7 +15,10 @@ func PresentRun(run models.Run) (api.Run, error) {
 	}
 	return api.Run{
 		RunId: run.ID, Spec: spec,
-		Status: api.RunStatus{Phase: string(run.Status.Phase), SessionId: run.Status.SessionID, Submissions: []api.SubmissionAttempt{}},
+		Status: api.RunStatus{
+			Phase: string(run.Status.Phase), SessionId: run.Status.SessionID,
+			StartedAt: run.Status.StartedAt, Submissions: []api.SubmissionAttempt{},
+		},
 	}, nil
 }
 

@@ -4,16 +4,21 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"time"
 
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/models"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/stores"
 )
 
 var ErrInvalidAssignment = errors.New("invalid run assignment")
+var ErrInvalidSessionID = errors.New("runner session ID is empty")
+var ErrSessionMismatch = errors.New("runner session ID does not match the assignment")
 
 type RunService interface {
 	Assign(ctx context.Context, runID string, assignment models.RunAssignment) (models.Run, bool, error)
 	Get(ctx context.Context, runID string) (models.Run, error)
+	RecordSessionReady(ctx context.Context, runID, sessionID string) error
+	RecordExecutionStarted(ctx context.Context, runID string, startedAt time.Time) error
 }
 
 type runService struct {
@@ -44,6 +49,24 @@ func (s *runService) Assign(ctx context.Context, runID string, assignment models
 
 func (s *runService) Get(ctx context.Context, runID string) (models.Run, error) {
 	return s.store.Get(ctx, runID)
+}
+
+func (s *runService) RecordSessionReady(ctx context.Context, runID, sessionID string) error {
+	if strings.TrimSpace(sessionID) == "" {
+		return ErrInvalidSessionID
+	}
+	run, err := s.store.Get(ctx, runID)
+	if err != nil {
+		return err
+	}
+	if run.Spec.SessionID != nil && *run.Spec.SessionID != sessionID {
+		return ErrSessionMismatch
+	}
+	return s.store.RecordSessionReady(ctx, runID, sessionID)
+}
+
+func (s *runService) RecordExecutionStarted(ctx context.Context, runID string, startedAt time.Time) error {
+	return s.store.RecordExecutionStarted(ctx, runID, startedAt)
 }
 
 func credentialsPresent(assignment models.RunAssignment) bool {

@@ -10,9 +10,9 @@ import (
 	. "github.com/onsi/gomega"
 )
 
-func TestActiveRuns(t *testing.T) {
+func TestRunStore(t *testing.T) {
 	RegisterFailHandler(Fail)
-	RunSpecs(t, "Active Runs")
+	RunSpecs(t, "Run Store")
 }
 
 var _ = Describe("listing runs for reconciliation", func() {

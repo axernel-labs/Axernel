@@ -24,8 +24,9 @@ const (
 const SubmissionMCPServerName = "submission"
 
 type RunStatus struct {
-	Phase     RunPhase `json:"phase"`
-	SessionID *string  `json:"sessionId,omitempty"`
+	Phase     RunPhase   `json:"phase"`
+	SessionID *string    `json:"sessionId,omitempty"`
+	StartedAt *time.Time `json:"startedAt,omitempty"`
 }
 
 // RunAssignment carries credentials for this attempt; stores only receive RunSpec.

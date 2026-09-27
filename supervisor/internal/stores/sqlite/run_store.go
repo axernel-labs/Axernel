@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"time"
 
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/models"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/stores"
@@ -129,6 +130,54 @@ func (s *Store) ListActiveIDs(ctx context.Context) ([]string, error) {
 		return nil, err
 	}
 	return ids, nil
+}
+
+func (s *Store) RecordSessionReady(ctx context.Context, runID, sessionID string) error {
+	var updatedID string
+	err := s.db.QueryRowContext(ctx, `
+		UPDATE runs SET status = json_set(status, '$.sessionId', ?)
+		WHERE id = ? AND json_extract(status, '$.phase') = ?
+		AND json_extract(status, '$.sessionId') IS NULL
+		RETURNING id
+	`, sessionID, runID, models.RunPreparing).Scan(&updatedID)
+	if err == nil {
+		return nil
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
+	run, err := s.Get(ctx, runID)
+	if err != nil {
+		return err
+	}
+	if run.Status.SessionID != nil && *run.Status.SessionID == sessionID {
+		return nil
+	}
+	return stores.ErrInvalidTransition
+}
+
+func (s *Store) RecordExecutionStarted(ctx context.Context, runID string, startedAt time.Time) error {
+	var updatedID string
+	err := s.db.QueryRowContext(ctx, `
+		UPDATE runs SET status = json_set(status, '$.phase', ?, '$.startedAt', ?)
+		WHERE id = ? AND json_extract(status, '$.phase') = ?
+		AND json_extract(status, '$.sessionId') IS NOT NULL
+		RETURNING id
+	`, models.RunRunning, startedAt.Format(time.RFC3339Nano), runID, models.RunPreparing).Scan(&updatedID)
+	if err == nil {
+		return nil
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
+	run, err := s.Get(ctx, runID)
+	if err != nil {
+		return err
+	}
+	if run.Status.Phase == models.RunRunning && run.Status.StartedAt != nil && run.Status.StartedAt.Equal(startedAt) {
+		return nil
+	}
+	return stores.ErrInvalidTransition
 }
 
 type rowReader interface {
