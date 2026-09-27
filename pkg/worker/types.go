@@ -16,7 +16,7 @@ type Result struct {
 	RequeueAfter time.Duration
 }
 
-// Worker reconciles queued operands. The manager owns Get, Done, and retry handling.
+// Worker reconciles queued operands. The manager owns Get, Done, retries, and queue shutdown.
 type Worker interface {
 	Name() string
 	GetInput(context.Context) ([]Operand, error)
@@ -24,4 +24,9 @@ type Worker interface {
 	EnqueueNow(Operand)
 	EnqueueAfter(Operand, time.Duration)
 	WorkQueue() workqueue.TypedRateLimitingInterface[Operand]
+}
+
+// PeriodicReconcilable asks the manager to relist work at regular intervals.
+type PeriodicReconcilable interface {
+	Interval() time.Duration
 }
