@@ -44,6 +44,7 @@ func Open(ctx context.Context, path string) (*Store, error) {
 	options.Add("_pragma", "busy_timeout(5000)")
 	options.Add("_pragma", "journal_mode(WAL)")
 	options.Add("_pragma", "synchronous(FULL)")
+	options.Add("_pragma", "foreign_keys(ON)")
 	dsn.RawQuery = options.Encode()
 	db, err := sql.Open("sqlite", dsn.String())
 	if err != nil {
@@ -57,6 +58,23 @@ func Open(ctx context.Context, path string) (*Store, error) {
 	)`); err != nil {
 		_ = db.Close()
 		return nil, fmt.Errorf("initialize run store: %w", err)
+	}
+	for _, statement := range []string{
+		`CREATE TABLE IF NOT EXISTS run_events (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			run_id TEXT NOT NULL REFERENCES runs(id),
+			record BLOB NOT NULL CHECK (json_valid(record))
+		)`,
+		`CREATE TABLE IF NOT EXISTS run_audit (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			run_id TEXT NOT NULL REFERENCES runs(id),
+			record BLOB NOT NULL CHECK (json_valid(record))
+		)`,
+	} {
+		if _, err := db.ExecContext(ctx, statement); err != nil {
+			_ = db.Close()
+			return nil, fmt.Errorf("initialize run streams: %w", err)
+		}
 	}
 	return &Store{db: db}, nil
 }
