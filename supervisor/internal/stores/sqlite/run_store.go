@@ -105,6 +105,32 @@ func (s *Store) Get(ctx context.Context, runID string) (models.Run, error) {
 	return run, err
 }
 
+// ListActiveIDs returns runs that still need reconciliation.
+func (s *Store) ListActiveIDs(ctx context.Context) ([]string, error) {
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT id FROM runs
+		WHERE json_extract(status, '$.phase') IN (?, ?)
+		ORDER BY id
+	`, models.RunPreparing, models.RunRunning)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	ids := make([]string, 0)
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return ids, nil
+}
+
 type rowReader interface {
 	QueryRowContext(context.Context, string, ...any) *sql.Row
 }

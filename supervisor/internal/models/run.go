@@ -16,6 +16,8 @@ type RunPhase string
 
 const (
 	RunPreparing RunPhase = "preparing"
+	RunRunning   RunPhase = "running"
+	RunCompleted RunPhase = "completed"
 )
 
 // SubmissionMCPServerName is reserved for the supervisor's built-in result tool.
