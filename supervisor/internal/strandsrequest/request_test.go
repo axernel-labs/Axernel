@@ -82,6 +82,28 @@ var _ = Describe("building a Strands runner request", func() {
 		}`))
 	})
 
+	It("passes artifact requirements and the supervisor-owned directory to the runner", func() {
+		mediaType := "text/markdown"
+		run.Spec.Artifacts = []models.ArtifactRequirement{
+			{Name: "report", FileName: "report.md", Required: true, MediaType: &mediaType},
+			{Name: "notes", FileName: "notes.txt", Required: false},
+		}
+
+		prepared, err := strandsrequest.Build(run, credentials, runtime)
+		Expect(err).NotTo(HaveOccurred())
+		var value struct {
+			Artifacts json.RawMessage `json:"artifacts"`
+		}
+		Expect(json.Unmarshal(prepared.Request, &value)).To(Succeed())
+		Expect(value.Artifacts).To(MatchJSON(`{
+			"directory":"/workspace/artifacts",
+			"requirements":[
+				{"name":"report","fileName":"report.md","required":true,"mediaType":"text/markdown"},
+				{"name":"notes","fileName":"notes.txt","required":false}
+			]
+		}`))
+	})
+
 	It("uses the run credential if the baseline has the same variable name", func() {
 		runtime.BaseEnvironment["AXERNEL_MODEL_API_KEY"] = "baseline-value"
 		runtime.BaseEnvironment["AXERNEL_MCP_GATEWAY_KEY"] = "stale-gateway-key"

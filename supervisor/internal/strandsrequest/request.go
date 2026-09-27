@@ -114,8 +114,7 @@ func Build(run models.Run, credentials map[string]string, runtime Runtime) (Prep
 
 	spec := run.Spec
 	if len(spec.Agent.Skills) > 0 ||
-		len(spec.Input.Attachments) > 0 ||
-		len(spec.Artifacts) > 0 {
+		len(spec.Input.Attachments) > 0 {
 		return Prepared{}, ErrCapabilityNotMapped
 	}
 
@@ -147,7 +146,7 @@ func Build(run models.Run, credentials map[string]string, runtime Runtime) (Prep
 		},
 		Artifacts: artifacts{
 			Directory:    runtime.ArtifactDirectory,
-			Requirements: []models.ArtifactRequirement{},
+			Requirements: append([]models.ArtifactRequirement{}, spec.Artifacts...),
 		},
 		Input: input,
 		Model: model{
