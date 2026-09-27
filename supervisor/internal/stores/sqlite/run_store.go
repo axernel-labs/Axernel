@@ -1,0 +1,131 @@
+package sqlite
+
+import (
+	"bytes"
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/url"
+	"os"
+	"path/filepath"
+
+	"github.com/Stackdome/Axernel-Strands/supervisor/internal/models"
+	"github.com/Stackdome/Axernel-Strands/supervisor/internal/stores"
+	_ "modernc.org/sqlite"
+)
+
+type Store struct {
+	db *sql.DB
+}
+
+func Open(ctx context.Context, path string) (*Store, error) {
+	if path == "" {
+		return nil, errors.New("SQLite path is required")
+	}
+	absolute, err := filepath.Abs(path)
+	if err != nil {
+		return nil, err
+	}
+	if err := os.MkdirAll(filepath.Dir(absolute), 0700); err != nil {
+		return nil, err
+	}
+	file, err := os.OpenFile(absolute, os.O_CREATE|os.O_RDWR, 0600)
+	if err != nil {
+		return nil, err
+	}
+	if err := file.Close(); err != nil {
+		return nil, err
+	}
+	dsn := url.URL{Scheme: "file", Path: filepath.ToSlash(absolute)}
+	options := url.Values{}
+	options.Add("_pragma", "busy_timeout(5000)")
+	options.Add("_pragma", "journal_mode(WAL)")
+	options.Add("_pragma", "synchronous(FULL)")
+	dsn.RawQuery = options.Encode()
+	db, err := sql.Open("sqlite", dsn.String())
+	if err != nil {
+		return nil, err
+	}
+	db.SetMaxOpenConns(1)
+	if _, err := db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS runs (
+		id TEXT PRIMARY KEY,
+		spec BLOB NOT NULL,
+		status BLOB NOT NULL
+	)`); err != nil {
+		_ = db.Close()
+		return nil, fmt.Errorf("initialize run store: %w", err)
+	}
+	return &Store{db: db}, nil
+}
+
+func (s *Store) Close() error { return s.db.Close() }
+
+// Create inserts a run or returns the existing run when its spec matches.
+func (s *Store) Create(ctx context.Context, run models.Run) (models.Run, bool, error) {
+	encodedSpec, err := json.Marshal(run.Spec)
+	if err != nil {
+		return models.Run{}, false, err
+	}
+	encodedStatus, err := json.Marshal(run.Status)
+	if err != nil {
+		return models.Run{}, false, err
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return models.Run{}, false, err
+	}
+	defer tx.Rollback()
+	result, err := tx.ExecContext(ctx,
+		`INSERT INTO runs (id, spec, status) VALUES (?, ?, ?) ON CONFLICT(id) DO NOTHING`,
+		run.ID, encodedSpec, encodedStatus)
+	if err != nil {
+		return models.Run{}, false, err
+	}
+	count, err := result.RowsAffected()
+	if err != nil {
+		return models.Run{}, false, err
+	}
+	storedRun, saved, err := get(ctx, tx, run.ID)
+	if err != nil {
+		return models.Run{}, false, err
+	}
+	if !bytes.Equal(saved, encodedSpec) {
+		return models.Run{}, false, stores.ErrConflict
+	}
+	if err := tx.Commit(); err != nil {
+		return models.Run{}, false, err
+	}
+	return storedRun, count == 1, nil
+}
+
+func (s *Store) Get(ctx context.Context, runID string) (models.Run, error) {
+	run, _, err := get(ctx, s.db, runID)
+	return run, err
+}
+
+type rowReader interface {
+	QueryRowContext(context.Context, string, ...any) *sql.Row
+}
+
+func get(ctx context.Context, reader rowReader, runID string) (models.Run, []byte, error) {
+	var specJSON []byte
+	var statusJSON []byte
+	err := reader.QueryRowContext(ctx, `SELECT spec, status FROM runs WHERE id = ?`, runID).Scan(&specJSON, &statusJSON)
+	if errors.Is(err, sql.ErrNoRows) {
+		return models.Run{}, nil, stores.ErrNotFound
+	}
+	if err != nil {
+		return models.Run{}, nil, err
+	}
+	var spec models.RunSpec
+	if err := json.Unmarshal(specJSON, &spec); err != nil {
+		return models.Run{}, nil, fmt.Errorf("decode stored run specification: %w", err)
+	}
+	var status models.RunStatus
+	if err := json.Unmarshal(statusJSON, &status); err != nil {
+		return models.Run{}, nil, fmt.Errorf("decode stored run status: %w", err)
+	}
+	return models.Run{ID: runID, Spec: spec, Status: status}, specJSON, nil
+}
