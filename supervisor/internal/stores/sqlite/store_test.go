@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Stackdome/Axernel-Strands/pkg/worker/workermanager"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/models"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/services"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/stores"
@@ -105,7 +106,7 @@ var _ = Describe("recording runner startup", func() {
 		store, err = Open(ctx, filepath.Join(GinkgoT().TempDir(), "supervisor.sqlite"))
 		Expect(err).NotTo(HaveOccurred())
 		DeferCleanup(store.Close)
-		service = services.NewRunService(store)
+		service = services.NewRunService(store, workermanager.NewWorkerManager(workermanager.WorkerManagerSpec{}))
 		started = time.Date(2026, 9, 27, 8, 0, 0, 123, time.UTC)
 	})
 
@@ -160,13 +161,64 @@ var _ = Describe("recording runner startup", func() {
 	It("rejects a session ID that differs from the explicit resume ID", func() {
 		resumeID := "session-expected"
 		createRun(&resumeID)
-		Expect(errors.Is(service.RecordSessionReady(ctx, "run-1", "session-other"), services.ErrSessionMismatch)).To(BeTrue())
+		Expect(errors.Is(service.RecordSessionReady(ctx, "run-1", "session-other"), models.ErrSessionMismatch)).To(BeTrue())
 		Expect(service.RecordSessionReady(ctx, "run-1", resumeID)).To(Succeed())
 	})
 
 	It("distinguishes an unknown run from an invalid transition", func() {
 		Expect(errors.Is(service.RecordSessionReady(ctx, "missing", "session-1"), stores.ErrNotFound)).To(BeTrue())
 		Expect(errors.Is(service.RecordExecutionStarted(ctx, "missing", started), stores.ErrNotFound)).To(BeTrue())
+	})
+})
+
+var _ = Describe("recording an active run's credential wait", func() {
+	It("records credential transitions for the sandbox-local run attempt", func() {
+		ctx := context.Background()
+		store, err := Open(ctx, filepath.Join(GinkgoT().TempDir(), "supervisor.sqlite"))
+		Expect(err).NotTo(HaveOccurred())
+		DeferCleanup(store.Close)
+		_, created, err := store.Create(ctx, models.Run{
+			ID: "run-1", Status: models.RunStatus{Phase: models.RunPreparing},
+		})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(created).To(BeTrue())
+
+		Expect(store.MarkAwaitingCredentials(ctx, "run-1")).To(Succeed())
+		run, err := store.Get(ctx, "run-1")
+		Expect(err).NotTo(HaveOccurred())
+		Expect(run.Status.RunAttempt).To(Equal(0))
+		Expect(run.Status.Conditions).To(HaveLen(1))
+		waiting := run.Status.Conditions[0]
+		Expect(waiting.Type).To(Equal(models.RunAwaitingCredentials))
+		Expect(waiting.Status).To(Equal(models.RunConditionTrue))
+		Expect(waiting.Reason).To(Equal("CredentialsUnavailable"))
+		Expect(waiting.Message).NotTo(BeEmpty())
+		Expect(waiting.ObservedRunAttempt).To(Equal(0))
+		Expect(waiting.LastTransitionTime.IsZero()).To(BeFalse())
+
+		Expect(store.MarkAwaitingCredentials(ctx, "run-1")).To(Succeed())
+		run, err = store.Get(ctx, "run-1")
+		Expect(err).NotTo(HaveOccurred())
+		Expect(run.Status.Conditions[0].LastTransitionTime).To(Equal(waiting.LastTransitionTime))
+
+		Expect(store.ClearAwaitingCredentials(ctx, "run-1")).To(Succeed())
+		run, err = store.Get(ctx, "run-1")
+		Expect(err).NotTo(HaveOccurred())
+		ready := run.Status.Conditions[0]
+		Expect(ready.Status).To(Equal(models.RunConditionFalse))
+		Expect(ready.Reason).To(Equal("CredentialsReceived"))
+		Expect(ready.LastTransitionTime).NotTo(Equal(waiting.LastTransitionTime))
+
+		Expect(store.ClearAwaitingCredentials(ctx, "run-1")).To(Succeed())
+		run, err = store.Get(ctx, "run-1")
+		Expect(err).NotTo(HaveOccurred())
+		Expect(run.Status.Conditions[0].LastTransitionTime).To(Equal(ready.LastTransitionTime))
+
+		Expect(store.RecordRunnerLaunched(ctx, "run-1")).To(Succeed())
+		run, err = store.Get(ctx, "run-1")
+		Expect(err).NotTo(HaveOccurred())
+		Expect(run.Status.RunAttempt).To(Equal(1))
+		Expect(run.Status.Conditions[0]).To(Equal(ready))
 	})
 })
 
@@ -195,33 +247,33 @@ var _ = Describe("saving runner streams", func() {
 		toolCallID, toolName := "tool-1", "shell"
 		first := models.RunnerProgressEvent{
 			RunnerEventEnvelope: models.RunnerEventEnvelope{
-				ProtocolVersion: models.RunnerProtocolVersion, RunID: "run-1", Sequence: 1, Timestamp: timestamp,
+				ProtocolVersion: models.RunnerProtocolVersion, RunID: "run-1", RunAttempt: 1, Sequence: 1, Timestamp: timestamp,
 				Type: models.RunnerEventSessionReady,
 			},
 			SessionID: &sessionID, Mode: &mode,
 		}
 		second := models.RunnerProgressEvent{
 			RunnerEventEnvelope: models.RunnerEventEnvelope{
-				ProtocolVersion: models.RunnerProtocolVersion, RunID: "run-1", Sequence: 2, Timestamp: timestamp,
+				ProtocolVersion: models.RunnerProtocolVersion, RunID: "run-1", RunAttempt: 1, Sequence: 2, Timestamp: timestamp,
 				Type: models.RunnerEventExecutionStarted,
 			},
 		}
 		toolCompleted := models.RunnerToolCompletedEvent{
 			RunnerEventEnvelope: models.RunnerEventEnvelope{
-				ProtocolVersion: models.RunnerProtocolVersion, RunID: "run-1", Sequence: 3, Timestamp: timestamp,
+				ProtocolVersion: models.RunnerProtocolVersion, RunID: "run-1", RunAttempt: 1, Sequence: 3, Timestamp: timestamp,
 				Type: models.RunnerEventToolCompleted,
 			},
 			ToolCallID: toolCallID, ToolName: toolName, Status: models.RunnerToolFailed,
 		}
 		finished := models.RunnerExecutionFinishedEvent{
 			RunnerEventEnvelope: models.RunnerEventEnvelope{
-				ProtocolVersion: models.RunnerProtocolVersion, RunID: "run-1", Sequence: 4, Timestamp: timestamp,
+				ProtocolVersion: models.RunnerProtocolVersion, RunID: "run-1", RunAttempt: 1, Sequence: 4, Timestamp: timestamp,
 				Type: models.RunnerEventExecutionFinished,
 			},
 			SessionID: &sessionID, Status: models.RunnerExecutionCompleted,
 		}
 		audit := models.RunnerAuditRecord{
-			AuditVersion: models.RunnerAuditVersion, RunID: "run-1", Sequence: 1, Timestamp: timestamp,
+			AuditVersion: models.RunnerAuditVersion, RunID: "run-1", RunAttempt: 1, Sequence: 1, Timestamp: timestamp,
 			Type: models.RunnerAuditToolInput, ToolCallID: "tool-1", ToolName: "shell",
 			Payload: models.RunnerAuditPayload{Text: &text, Truncated: &truncated},
 		}
@@ -285,30 +337,30 @@ var _ = Describe("reading saved runner events", func() {
 		Expect(err).NotTo(HaveOccurred())
 		events := NewRunEventStore(store)
 
-		ready, err := events.FirstSessionReadyEvent(ctx, "run-1")
+		ready, err := events.FirstSessionReadyEvent(ctx, "run-1", 1)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(ready).To(BeNil())
-		started, err := events.FirstExecutionStartedEvent(ctx, "run-1")
+		started, err := events.FirstExecutionStartedEvent(ctx, "run-1", 1)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(started).To(BeNil())
 
 		at := time.Date(2026, 9, 28, 8, 0, 0, 0, time.UTC)
 		sessionID := "session-1"
 		for _, event := range []models.RunnerProgressEvent{
-			{RunnerEventEnvelope: models.RunnerEventEnvelope{RunID: "run-1", Sequence: 1, Timestamp: at, Type: models.RunnerEventAssistantMessage}},
-			{RunnerEventEnvelope: models.RunnerEventEnvelope{RunID: "run-1", Sequence: 2, Timestamp: at, Type: models.RunnerEventSessionReady}, SessionID: &sessionID},
-			{RunnerEventEnvelope: models.RunnerEventEnvelope{RunID: "run-1", Sequence: 3, Timestamp: at.Add(time.Second), Type: models.RunnerEventExecutionStarted}},
-			{RunnerEventEnvelope: models.RunnerEventEnvelope{RunID: "run-1", Sequence: 4, Timestamp: at.Add(2 * time.Second), Type: models.RunnerEventSessionReady}, SessionID: &sessionID},
+			{RunnerEventEnvelope: models.RunnerEventEnvelope{RunID: "run-1", RunAttempt: 1, Sequence: 1, Timestamp: at, Type: models.RunnerEventAssistantMessage}},
+			{RunnerEventEnvelope: models.RunnerEventEnvelope{RunID: "run-1", RunAttempt: 1, Sequence: 2, Timestamp: at, Type: models.RunnerEventSessionReady}, SessionID: &sessionID},
+			{RunnerEventEnvelope: models.RunnerEventEnvelope{RunID: "run-1", RunAttempt: 1, Sequence: 3, Timestamp: at.Add(time.Second), Type: models.RunnerEventExecutionStarted}},
+			{RunnerEventEnvelope: models.RunnerEventEnvelope{RunID: "run-1", RunAttempt: 1, Sequence: 4, Timestamp: at.Add(2 * time.Second), Type: models.RunnerEventSessionReady}, SessionID: &sessionID},
 		} {
 			Expect(events.AppendEvent(ctx, event)).To(Succeed())
 		}
 
-		ready, err = events.FirstSessionReadyEvent(ctx, "run-1")
+		ready, err = events.FirstSessionReadyEvent(ctx, "run-1", 1)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(ready.SessionID).NotTo(BeNil())
 		Expect(*ready.SessionID).To(Equal(sessionID))
 		Expect(ready.Sequence).To(Equal(uint64(2)))
-		started, err = events.FirstExecutionStartedEvent(ctx, "run-1")
+		started, err = events.FirstExecutionStartedEvent(ctx, "run-1", 1)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(started.Sequence).To(Equal(uint64(3)))
 		Expect(started.Timestamp).To(BeTemporally("==", at.Add(time.Second)))

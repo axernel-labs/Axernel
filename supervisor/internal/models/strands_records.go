@@ -55,6 +55,7 @@ const (
 type RunnerEventEnvelope struct {
 	ProtocolVersion int             `json:"protocolVersion"`
 	RunID           string          `json:"runId"`
+	RunAttempt      int             `json:"runAttempt"`
 	Sequence        uint64          `json:"sequence"`
 	Timestamp       time.Time       `json:"timestamp"`
 	Type            RunnerEventType `json:"type"`
@@ -108,6 +109,7 @@ type RunnerFailure struct {
 type RunnerAuditRecord struct {
 	AuditVersion int                `json:"auditVersion"`
 	RunID        string             `json:"runId"`
+	RunAttempt   int                `json:"runAttempt"`
 	Sequence     uint64             `json:"sequence"`
 	Timestamp    time.Time          `json:"timestamp"`
 	Type         RunnerAuditType    `json:"type"`

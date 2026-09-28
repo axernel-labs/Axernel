@@ -36,7 +36,7 @@ var _ = Describe("building a Strands runner request", func() {
 				},
 				Limits: models.RunLimits{MaxSteps: 20},
 			},
-			Status: models.RunStatus{Phase: models.RunPreparing},
+			Status: models.RunStatus{Phase: models.RunPreparing, RunAttempt: 2},
 		}
 		runtime = strandsrequest.Runtime{
 			SessionDirectory: "/axernel/sessions", WorkingDirectory: "/workspace",
@@ -58,6 +58,7 @@ var _ = Describe("building a Strands runner request", func() {
 		Expect(prepared.Request).To(MatchJSON(`{
 			"protocolVersion":2,
 			"runId":"run-1",
+			"runAttempt":2,
 			"sessionDirectory":"/axernel/sessions",
 			"workingDirectory":"/workspace",
 			"secretEnvironmentVariables":[],

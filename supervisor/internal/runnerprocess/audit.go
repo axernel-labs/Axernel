@@ -12,7 +12,7 @@ import (
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/stores"
 )
 
-func readAudit(ctx context.Context, runID string, input io.Reader, records stores.RunAuditStore) error {
+func readAudit(ctx context.Context, runID string, runAttempt int, input io.Reader, records stores.RunAuditStore) error {
 	scanner := bufio.NewScanner(input)
 	scanner.Buffer(make([]byte, 64*1024), models.RunnerRecordMaxBytes+2)
 	nextSequence := uint64(1)
@@ -26,7 +26,7 @@ func readAudit(ctx context.Context, runID string, input io.Reader, records store
 		if err := decoder.Decode(&record); err != nil {
 			return fmt.Errorf("decode runner audit record %d: %w", nextSequence, err)
 		}
-		if record.AuditVersion != models.RunnerAuditVersion || record.RunID != runID ||
+		if record.AuditVersion != models.RunnerAuditVersion || record.RunID != runID || record.RunAttempt != runAttempt ||
 			record.Sequence != nextSequence || record.Timestamp.IsZero() {
 			return fmt.Errorf("invalid runner audit record at sequence %d", nextSequence)
 		}

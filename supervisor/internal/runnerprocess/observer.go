@@ -20,7 +20,7 @@ func NewObserver(events stores.RunEventStore, audit stores.RunAuditStore, onExit
 }
 
 // Observe blocks until the child exits. The process owner calls it in a goroutine.
-func (o *Observer) Observe(ctx context.Context, runID string, process Process) {
+func (o *Observer) Observe(ctx context.Context, runID string, runAttempt int, process Process) {
 	var (
 		status   models.RunnerExecutionStatus
 		eventErr error
@@ -30,14 +30,14 @@ func (o *Observer) Observe(ctx context.Context, runID string, process Process) {
 	audit := process.Audit()
 	var readers sync.WaitGroup
 	readers.Go(func() {
-		status, eventErr = readEvents(ctx, runID, stdout, o.events)
+		status, eventErr = readEvents(ctx, runID, runAttempt, stdout, o.events)
 		// drain the pipe so that the runner can continue running to exit
 		if eventErr != nil {
 			_, _ = io.Copy(io.Discard, stdout)
 		}
 	})
 	readers.Go(func() {
-		auditErr = readAudit(ctx, runID, audit, o.audit)
+		auditErr = readAudit(ctx, runID, runAttempt, audit, o.audit)
 		// drain the pipe so that the runner can continue running to exit
 		if auditErr != nil {
 			_, _ = io.Copy(io.Discard, audit)

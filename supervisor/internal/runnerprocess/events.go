@@ -12,7 +12,7 @@ import (
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/stores"
 )
 
-func readEvents(ctx context.Context, runID string, stdout io.Reader, records stores.RunEventStore) (models.RunnerExecutionStatus, error) {
+func readEvents(ctx context.Context, runID string, runAttempt int, stdout io.Reader, records stores.RunEventStore) (models.RunnerExecutionStatus, error) {
 	scanner := bufio.NewScanner(stdout)
 	scanner.Buffer(make([]byte, 64*1024), models.RunnerRecordMaxBytes+2)
 	nextSequence := uint64(1)
@@ -26,7 +26,7 @@ func readEvents(ctx context.Context, runID string, stdout io.Reader, records sto
 			return "", fmt.Errorf("decode runner event %d: %w", nextSequence, err)
 		}
 		envelope := record.Envelope()
-		if envelope.ProtocolVersion != models.RunnerProtocolVersion || envelope.RunID != runID ||
+		if envelope.ProtocolVersion != models.RunnerProtocolVersion || envelope.RunID != runID || envelope.RunAttempt != runAttempt ||
 			envelope.Sequence != nextSequence || envelope.Timestamp.IsZero() || terminalStatus != "" {
 			return "", fmt.Errorf("invalid runner event envelope at sequence %d", nextSequence)
 		}

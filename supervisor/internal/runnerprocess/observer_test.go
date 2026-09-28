@@ -51,14 +51,14 @@ func (p *testProcess) Wait() error {
 }
 func event(sequence int, eventType models.RunnerEventType, fields string) string {
 	return fmt.Sprintf(
-		`{"protocolVersion":2,"runId":"run-1","sequence":%d,"timestamp":"2026-09-27T08:00:00Z","type":%q%s}`+"\n",
+		`{"protocolVersion":2,"runId":"run-1","runAttempt":1,"sequence":%d,"timestamp":"2026-09-27T08:00:00Z","type":%q%s}`+"\n",
 		sequence, eventType, fields,
 	)
 }
 
 func audit(sequence int, auditType models.RunnerAuditType, fields string) string {
 	return fmt.Sprintf(
-		`{"auditVersion":1,"runId":"run-1","sequence":%d,"timestamp":"2026-09-27T08:00:00Z","type":%q,"toolCallId":"tool-1","toolName":"shell","payload":{"text":"redacted","truncated":false}%s}`+"\n",
+		`{"auditVersion":1,"runId":"run-1","runAttempt":1,"sequence":%d,"timestamp":"2026-09-27T08:00:00Z","type":%q,"toolCallId":"tool-1","toolName":"shell","payload":{"text":"redacted","truncated":false}%s}`+"\n",
 		sequence, auditType, fields,
 	)
 }
@@ -111,7 +111,7 @@ var _ = Describe("observing an already-started runner", func() {
 			),
 		}
 
-		observer.Observe(ctx, "run-1", process)
+		observer.Observe(ctx, "run-1", 1, process)
 
 		Expect(calls).To(Equal(1))
 		Expect(process.waited).To(BeTrue())
@@ -135,7 +135,7 @@ var _ = Describe("observing an already-started runner", func() {
 				event(3, models.RunnerEventExecutionStarted, ""),
 		)}
 
-		observer.Observe(ctx, "run-1", process)
+		observer.Observe(ctx, "run-1", 1, process)
 
 		Expect(calls).To(Equal(1))
 		Expect(process.waited).To(BeTrue())
@@ -145,11 +145,70 @@ var _ = Describe("observing an already-started runner", func() {
 		Expect(run.Status.Phase).To(Equal(models.RunPreparing))
 	})
 
+	It("keeps two attempts separate even when their sequence numbers restart", func() {
+		events := sqlite.NewRunEventStore(store)
+		for _, attempt := range []int{1, 2} {
+			ready, err := events.FirstSessionReadyEvent(ctx, "run-1", attempt)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(ready).To(BeNil())
+			started, err := events.FirstExecutionStartedEvent(ctx, "run-1", attempt)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(started).To(BeNil())
+
+			stdout := event(1, models.RunnerEventSessionReady, `,"sessionId":"session-1","mode":"resumed"`) +
+				event(2, models.RunnerEventExecutionStarted, "") +
+				event(3, models.RunnerEventExecutionFinished, `,"status":"completed","sessionId":"session-1"`)
+			attemptField := fmt.Sprintf(`"runAttempt":%d`, attempt)
+			process := &testProcess{
+				stdout: strings.NewReader(strings.ReplaceAll(stdout, `"runAttempt":1`, attemptField)),
+				audit: strings.NewReader(strings.ReplaceAll(
+					audit(1, models.RunnerAuditToolInput, ""), `"runAttempt":1`, attemptField,
+				)),
+			}
+			observer.Observe(ctx, "run-1", attempt, process)
+			Expect(result.EventError).NotTo(HaveOccurred())
+			Expect(result.AuditError).NotTo(HaveOccurred())
+
+			ready, err = events.FirstSessionReadyEvent(ctx, "run-1", attempt)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(ready).NotTo(BeNil())
+			Expect(ready.RunAttempt).To(Equal(attempt))
+			Expect(ready.Sequence).To(Equal(uint64(1)))
+			started, err = events.FirstExecutionStartedEvent(ctx, "run-1", attempt)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(started).NotTo(BeNil())
+			Expect(started.RunAttempt).To(Equal(attempt))
+			Expect(started.Sequence).To(Equal(uint64(2)))
+
+			var auditCount int
+			Expect(queryDB.QueryRowContext(ctx,
+				`SELECT count(*) FROM run_audit WHERE run_id = ? AND json_extract(record, '$.runAttempt') = ?`,
+				"run-1", attempt).Scan(&auditCount)).To(Succeed())
+			Expect(auditCount).To(Equal(1))
+		}
+	})
+
+	It("rejects event and audit records from a different attempt before saving them", func() {
+		process := &testProcess{
+			stdout: strings.NewReader(event(1, models.RunnerEventExecutionFinished, `,"status":"completed","sessionId":"session-1"`)),
+			audit:  strings.NewReader(audit(1, models.RunnerAuditToolInput, "")),
+		}
+		observer.Observe(ctx, "run-1", 2, process)
+		Expect(result.EventError).To(HaveOccurred())
+		Expect(result.AuditError).To(HaveOccurred())
+		Expect(process.waited).To(BeTrue())
+		var eventCount, auditCount int
+		Expect(queryDB.QueryRowContext(ctx, `SELECT count(*) FROM run_events`).Scan(&eventCount)).To(Succeed())
+		Expect(queryDB.QueryRowContext(ctx, `SELECT count(*) FROM run_audit`).Scan(&auditCount)).To(Succeed())
+		Expect(eventCount).To(BeZero())
+		Expect(auditCount).To(BeZero())
+	})
+
 	It("reports a different run ID", func() {
 		stdout := strings.Replace(event(1, models.RunnerEventSessionReady, `,"sessionId":"session-1","mode":"fresh"`), "run-1", "run-other", 1)
 		process := &testProcess{stdout: strings.NewReader(stdout)}
 
-		observer.Observe(ctx, "run-1", process)
+		observer.Observe(ctx, "run-1", 1, process)
 
 		Expect(process.waited).To(BeTrue())
 		Expect(result.EventError).To(HaveOccurred())
@@ -159,7 +218,7 @@ var _ = Describe("observing an already-started runner", func() {
 	It("reports malformed JSON", func() {
 		process := &testProcess{stdout: strings.NewReader("{bad json}\n")}
 
-		observer.Observe(ctx, "run-1", process)
+		observer.Observe(ctx, "run-1", 1, process)
 
 		Expect(process.waited).To(BeTrue())
 		Expect(result.EventError).To(HaveOccurred())
@@ -170,7 +229,7 @@ var _ = Describe("observing an already-started runner", func() {
 		stdout := &oneByteReader{Reader: strings.NewReader("{bad json}\n" + event(2, models.RunnerEventExecutionStarted, ""))}
 		process := &testProcess{stdout: stdout}
 
-		observer.Observe(ctx, "run-1", process)
+		observer.Observe(ctx, "run-1", 1, process)
 
 		Expect(result.EventError).To(HaveOccurred())
 		Expect(stdout.Len()).To(BeZero())
@@ -183,7 +242,7 @@ var _ = Describe("observing an already-started runner", func() {
 			audit:  strings.NewReader(audit(2, models.RunnerAuditToolInput, "")),
 		}
 
-		observer.Observe(ctx, "run-1", process)
+		observer.Observe(ctx, "run-1", 1, process)
 
 		Expect(process.waited).To(BeTrue())
 		Expect(result.AuditError).To(HaveOccurred())
@@ -195,7 +254,7 @@ var _ = Describe("observing an already-started runner", func() {
 			event(1, models.RunnerEventSessionReady, `,"sessionId":"session-1","mode":"fresh"`),
 		)}
 
-		observer.Observe(ctx, "run-1", process)
+		observer.Observe(ctx, "run-1", 1, process)
 
 		Expect(process.waited).To(BeTrue())
 		Expect(result.EventError).To(HaveOccurred())
@@ -209,7 +268,7 @@ var _ = Describe("observing an already-started runner", func() {
 			waitErr: exitErr,
 		}
 
-		observer.Observe(ctx, "run-1", process)
+		observer.Observe(ctx, "run-1", 1, process)
 
 		Expect(process.waited).To(BeTrue())
 		Expect(result.TerminalStatus).To(Equal(models.RunnerExecutionFailed))

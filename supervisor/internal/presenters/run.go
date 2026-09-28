@@ -12,10 +12,20 @@ func PresentRun(run models.Run) (api.Run, error) {
 	if err != nil {
 		return api.Run{}, err
 	}
+	conditions := make([]api.RunCondition, 0, len(run.Status.Conditions))
+	for _, condition := range run.Status.Conditions {
+		conditions = append(conditions, api.RunCondition{
+			Type: string(condition.Type), Status: string(condition.Status),
+			ObservedRunAttempt: int32(condition.ObservedRunAttempt),
+			LastTransitionTime: condition.LastTransitionTime,
+			Reason:             condition.Reason, Message: condition.Message,
+		})
+	}
 	return api.Run{
 		RunId: run.ID, Spec: spec,
 		Status: api.RunStatus{
-			Phase: string(run.Status.Phase), SessionId: run.Status.SessionID,
+			Phase: string(run.Status.Phase), RunAttempt: int32(run.Status.RunAttempt),
+			Conditions: conditions, SessionId: run.Status.SessionID,
 			StartedAt: run.Status.StartedAt, Submissions: []api.SubmissionAttempt{},
 		},
 	}, nil

@@ -2,8 +2,12 @@ package models
 
 import (
 	"encoding/json"
+	"errors"
 	"time"
 )
+
+var ErrInvalidSessionID = errors.New("runner session ID is empty")
+var ErrSessionMismatch = errors.New("runner session ID does not match the assignment")
 
 // Run is the supervisor's observed state for one immutable assignment.
 type Run struct {
@@ -20,10 +24,42 @@ const (
 	RunCompleted RunPhase = "completed"
 )
 
+type RunConditionType string
+
+const RunAwaitingCredentials RunConditionType = "AwaitingCredentials"
+
+type RunConditionStatus string
+
+const (
+	RunConditionTrue    RunConditionStatus = "True"
+	RunConditionFalse   RunConditionStatus = "False"
+	RunConditionUnknown RunConditionStatus = "Unknown"
+)
+
+type RunCondition struct {
+	Type               RunConditionType   `json:"type"`
+	Status             RunConditionStatus `json:"status"`
+	ObservedRunAttempt int                `json:"observedRunAttempt"`
+	LastTransitionTime time.Time          `json:"lastTransitionTime"`
+	Reason             string             `json:"reason"`
+	Message            string             `json:"message"`
+}
+
+func FindStatusCondition(conditions []RunCondition, conditionType RunConditionType) *RunCondition {
+	for i := range conditions {
+		if conditions[i].Type == conditionType {
+			return &conditions[i]
+		}
+	}
+	return nil
+}
+
 type RunStatus struct {
-	Phase     RunPhase   `json:"phase"`
-	SessionID *string    `json:"sessionId,omitempty"`
-	StartedAt *time.Time `json:"startedAt,omitempty"`
+	Phase      RunPhase       `json:"phase"`
+	RunAttempt int            `json:"runAttempt"`
+	Conditions []RunCondition `json:"conditions,omitempty"`
+	SessionID  *string        `json:"sessionId,omitempty"`
+	StartedAt  *time.Time     `json:"startedAt,omitempty"`
 }
 
 // RunAssignment carries credentials for this attempt; stores only receive RunSpec.

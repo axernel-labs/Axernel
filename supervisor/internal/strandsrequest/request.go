@@ -46,6 +46,7 @@ type Prepared struct {
 type runnerRequest struct {
 	ProtocolVersion            int           `json:"protocolVersion"`
 	RunID                      string        `json:"runId"`
+	RunAttempt                 int           `json:"runAttempt"`
 	SessionID                  *string       `json:"sessionId,omitempty"`
 	SessionDirectory           string        `json:"sessionDirectory"`
 	WorkingDirectory           string        `json:"workingDirectory"`
@@ -130,6 +131,7 @@ func Build(run models.Run, credentials map[string]string, runtime Runtime) (Prep
 	value := runnerRequest{
 		ProtocolVersion:            models.RunnerProtocolVersion,
 		RunID:                      run.ID,
+		RunAttempt:                 run.Status.RunAttempt,
 		SessionID:                  spec.SessionID,
 		SessionDirectory:           runtime.SessionDirectory,
 		WorkingDirectory:           runtime.WorkingDirectory,

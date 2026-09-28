@@ -9,6 +9,6 @@ import (
 // RunEventStore owns the runner events saved for each run.
 type RunEventStore interface {
 	AppendEvent(context.Context, models.RunnerEventRecord) error
-	FirstSessionReadyEvent(context.Context, string) (*models.RunnerProgressEvent, error)
-	FirstExecutionStartedEvent(context.Context, string) (*models.RunnerProgressEvent, error)
+	FirstSessionReadyEvent(ctx context.Context, runID string, runAttempt int) (*models.RunnerProgressEvent, error)
+	FirstExecutionStartedEvent(ctx context.Context, runID string, runAttempt int) (*models.RunnerProgressEvent, error)
 }

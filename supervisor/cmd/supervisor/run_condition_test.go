@@ -1,0 +1,86 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"testing"
+
+	"github.com/Stackdome/Axernel-Strands/supervisor/internal/models"
+	"github.com/Stackdome/Axernel-Strands/supervisor/internal/services"
+	"github.com/Stackdome/Axernel-Strands/supervisor/internal/stores/sqlite"
+	. "github.com/onsi/ginkgo/v2"
+	. "github.com/onsi/gomega"
+)
+
+func TestRunCondition(t *testing.T) {
+	RegisterFailHandler(Fail)
+	RunSpecs(t, "Run Condition")
+}
+
+var _ = Describe("reading a run awaiting credentials", func() {
+	It("shows the condition until an identical assignment supplies credentials", func() {
+		ctx := context.Background()
+		store, err := sqlite.Open(ctx, filepath.Join(GinkgoT().TempDir(), "supervisor.sqlite"))
+		Expect(err).NotTo(HaveOccurred())
+		DeferCleanup(store.Close)
+
+		spec := models.RunSpec{
+			Input: models.RunInput{Data: json.RawMessage(`{"task":"report"}`)},
+			Agent: models.AgentSpec{OutputSchema: json.RawMessage(`{"type":"object"}`)},
+			Model: models.ModelSpec{CredentialRef: "model-key"},
+		}
+		_, created, err := store.Create(ctx, models.Run{
+			ID: "run-1", Spec: spec, Status: models.RunStatus{Phase: models.RunPreparing},
+		})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(created).To(BeTrue())
+		Expect(store.MarkAwaitingCredentials(ctx, "run-1")).To(Succeed())
+
+		service := services.NewRunService(store, routeEnqueuer{})
+		handler, err := newRoutes(service, "backend-token")
+		Expect(err).NotTo(HaveOccurred())
+		type condition struct {
+			Type               string `json:"type"`
+			Status             string `json:"status"`
+			ObservedRunAttempt int    `json:"observedRunAttempt"`
+			Reason             string `json:"reason"`
+		}
+		type runStatus struct {
+			Phase      string      `json:"phase"`
+			RunAttempt int         `json:"runAttempt"`
+			Conditions []condition `json:"conditions"`
+		}
+		getStatus := func() runStatus {
+			request := httptest.NewRequest(http.MethodGet, "/internal/v1/runs/run-1", nil)
+			request.Header.Set("Authorization", "Bearer backend-token")
+			response := httptest.NewRecorder()
+			handler.ServeHTTP(response, request)
+			Expect(response.Code).To(Equal(http.StatusOK))
+			var body struct {
+				Status runStatus `json:"status"`
+			}
+			Expect(json.Unmarshal(response.Body.Bytes(), &body)).To(Succeed())
+			return body.Status
+		}
+
+		waiting := getStatus()
+		Expect(waiting.Phase).To(Equal(string(models.RunPreparing)))
+		Expect(waiting.RunAttempt).To(Equal(0))
+		Expect(waiting.Conditions).To(HaveLen(1))
+		Expect(waiting.Conditions[0].Type).To(Equal(string(models.RunAwaitingCredentials)))
+		Expect(waiting.Conditions[0].Status).To(Equal(string(models.RunConditionTrue)))
+		Expect(waiting.Conditions[0].ObservedRunAttempt).To(Equal(0))
+
+		_, created, err = service.Assign(ctx, "run-1", models.RunAssignment{
+			Spec: spec, Credentials: map[string]string{"model-key": "secret"},
+		})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(created).To(BeFalse())
+		ready := getStatus()
+		Expect(ready.Conditions).To(HaveLen(1))
+		Expect(ready.Conditions[0].Status).To(Equal(string(models.RunConditionFalse)))
+	})
+})

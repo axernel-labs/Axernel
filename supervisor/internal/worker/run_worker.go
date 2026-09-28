@@ -6,10 +6,10 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/Stackdome/Axernel-Strands/pkg/logger"
 	"github.com/Stackdome/Axernel-Strands/pkg/worker"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/models"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/runnerprocess"
-	"github.com/Stackdome/Axernel-Strands/supervisor/internal/services"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/stores"
 )
 
@@ -19,26 +19,47 @@ type RunOperand struct {
 	ID string
 }
 
+type RunService interface {
+	Get(ctx context.Context, runID string) (models.Run, error)
+	Credentials(runID string) (map[string]string, bool)
+	RecordSessionReady(ctx context.Context, runID, sessionID string) error
+	RecordExecutionStarted(ctx context.Context, runID string, startedAt time.Time) error
+	MarkAwaitingCredentials(ctx context.Context, runID string) error
+	ClearAwaitingCredentials(ctx context.Context, runID string) error
+	RecordRunnerLaunched(ctx context.Context, runID string) error
+}
+
+type RunWorkerSpec struct {
+	RunsStore stores.RunStore
+	Events    stores.RunEventStore
+	Service   RunService
+	Execution RunExecution
+	Outcome   RunOutcome
+	Logger    logger.Logger
+}
+
 // RunWorker reconciles a saved run with its child process and runner events.
 type RunWorker struct {
 	worker.BaseWorker
 	runsStore stores.RunStore
 	events    stores.RunEventStore
-	service   services.RunService
+	service   RunService
 	execution RunExecution
 	outcome   RunOutcome
+	logger    logger.Logger
 }
 
 var _ worker.Worker = (*RunWorker)(nil)
 
-func NewRunWorker(runsStore stores.RunStore, events stores.RunEventStore, service services.RunService, execution RunExecution, outcome RunOutcome) *RunWorker {
+func NewRunWorker(spec RunWorkerSpec) *RunWorker {
 	return &RunWorker{
 		BaseWorker: worker.NewBaseWorker("runs"),
-		runsStore:  runsStore,
-		events:     events,
-		service:    service,
-		execution:  execution,
-		outcome:    outcome,
+		runsStore:  spec.RunsStore,
+		events:     spec.Events,
+		service:    spec.Service,
+		execution:  spec.Execution,
+		outcome:    spec.Outcome,
+		logger:     spec.Logger,
 	}
 }
 
@@ -65,47 +86,59 @@ func (w *RunWorker) Execute(ctx context.Context, operand worker.Operand) (worker
 	if err != nil {
 		return worker.Result{}, fmt.Errorf("load run %s: %w", runID, err)
 	}
-	child, err := w.execution.Inspect(ctx, run.ID)
+	harnessRunner, err := w.execution.Inspect(ctx, run.ID)
 	if err != nil {
 		return worker.Result{}, fmt.Errorf("inspect child for run %s: %w", run.ID, err)
 	}
 
-	if err := w.reconcileSavedEvents(ctx, run.ID); err != nil {
-		if errors.Is(err, errRunnerProtocol) {
-			return worker.Result{}, w.reconcileProtocolFailure(ctx, run, child, err)
-		}
-		return worker.Result{}, err
-	}
 	run, err = w.service.Get(ctx, run.ID)
 	if err != nil {
 		return worker.Result{}, fmt.Errorf("reload run %s: %w", runID, err)
 	}
 
-	switch child.Phase {
+	switch harnessRunner.Phase {
 	case runnerprocess.PhaseAbsent:
-		err = w.reconcileAbsentChild(ctx, run)
+		// The harness runner is absent, so we need to start it.
+		err = w.reconcileHarnessRunnerAbsent(ctx, run)
 	case runnerprocess.PhaseRunning:
-		// Saved events have already brought status up to date.
+		// The harness runner is running, so we need to check for the events and set the
+		// status up to date and sessionID.
+		err = w.reconcileHarnessRunnerRunning(ctx, run)
 	case runnerprocess.PhaseExited:
-		err = w.outcome.Finalize(ctx, run, child.Observation)
+		// The harness runner has exited, so we need to finalize the run.
+		err = w.reconcileHarnessRunnerExited(ctx, run)
 	default:
-		err = fmt.Errorf("run %s: unrecognized child phase %q", run.ID, child.Phase)
+		err = fmt.Errorf("run %s: unrecognized harness runner phase %q", run.ID, harnessRunner.Phase)
 	}
 	return worker.Result{}, err
 }
 
-func (w *RunWorker) reconcileSavedEvents(ctx context.Context, runID string) error {
-	if err := w.reconcileSessionReady(ctx, runID); err != nil {
+func (w *RunWorker) reconcileSavedEvents(ctx context.Context, runID string, runAttempt int) error {
+	if err := w.reconcileSessionReady(ctx, runID, runAttempt); err != nil {
 		return err
 	}
-	return w.reconcileExecutionStarted(ctx, runID)
+	return w.reconcileExecutionStarted(ctx, runID, runAttempt)
 }
 
-func (w *RunWorker) reconcileAbsentChild(ctx context.Context, run models.Run) error {
+func (w *RunWorker) reconcileHarnessRunnerAbsent(ctx context.Context, run models.Run) error {
 	if run.Status.Phase == models.RunCompleted {
 		return nil
 	}
-	return w.execution.Start(ctx, run)
+	credentials, found := w.service.Credentials(run.ID)
+	if !found {
+		if err := w.service.MarkAwaitingCredentials(ctx, run.ID); err != nil {
+			return err
+		}
+		w.logger.WithField("run_id", run.ID).Warn(ctx, "run is waiting for a repeated assignment with credentials")
+		return nil
+	}
+	if err := w.service.ClearAwaitingCredentials(ctx, run.ID); err != nil {
+		return err
+	}
+	if err := w.execution.Start(ctx, run, credentials); err != nil {
+		return err
+	}
+	return w.service.RecordRunnerLaunched(ctx, run.ID)
 }
 
 func (w *RunWorker) reconcileProtocolFailure(ctx context.Context, run models.Run, child runnerprocess.State, cause error) error {
@@ -121,8 +154,8 @@ func (w *RunWorker) reconcileProtocolFailure(ctx context.Context, run models.Run
 	}
 }
 
-func (w *RunWorker) reconcileSessionReady(ctx context.Context, runID string) error {
-	event, err := w.events.FirstSessionReadyEvent(ctx, runID)
+func (w *RunWorker) reconcileSessionReady(ctx context.Context, runID string, runAttempt int) error {
+	event, err := w.events.FirstSessionReadyEvent(ctx, runID, runAttempt)
 	if err != nil {
 		return fmt.Errorf("read session.ready for run %s: %w", runID, err)
 	}
@@ -133,7 +166,7 @@ func (w *RunWorker) reconcileSessionReady(ctx context.Context, runID string) err
 		return fmt.Errorf("%w: run %s: session.ready has no session ID", errRunnerProtocol, runID)
 	}
 	if err := w.service.RecordSessionReady(ctx, runID, *event.SessionID); err != nil {
-		if errors.Is(err, services.ErrInvalidSessionID) || errors.Is(err, services.ErrSessionMismatch) || errors.Is(err, stores.ErrInvalidTransition) {
+		if errors.Is(err, models.ErrInvalidSessionID) || errors.Is(err, models.ErrSessionMismatch) || errors.Is(err, stores.ErrInvalidTransition) {
 			return fmt.Errorf("%w: record session for run %s: %w", errRunnerProtocol, runID, err)
 		}
 		return fmt.Errorf("record session for run %s: %w", runID, err)
@@ -141,8 +174,8 @@ func (w *RunWorker) reconcileSessionReady(ctx context.Context, runID string) err
 	return nil
 }
 
-func (w *RunWorker) reconcileExecutionStarted(ctx context.Context, runID string) error {
-	event, err := w.events.FirstExecutionStartedEvent(ctx, runID)
+func (w *RunWorker) reconcileExecutionStarted(ctx context.Context, runID string, runAttempt int) error {
+	event, err := w.events.FirstExecutionStartedEvent(ctx, runID, runAttempt)
 	if err != nil {
 		return fmt.Errorf("read execution.started for run %s: %w", runID, err)
 	}

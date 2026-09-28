@@ -32,21 +32,22 @@ func (s *RunEventStore) AppendEvent(ctx context.Context, record models.RunnerEve
 	return err
 }
 
-func (s *RunEventStore) FirstSessionReadyEvent(ctx context.Context, runID string) (*models.RunnerProgressEvent, error) {
-	return s.firstProgressEvent(ctx, runID, models.RunnerEventSessionReady)
+func (s *RunEventStore) FirstSessionReadyEvent(ctx context.Context, runID string, runAttempt int) (*models.RunnerProgressEvent, error) {
+	return s.firstProgressEvent(ctx, runID, runAttempt, models.RunnerEventSessionReady)
 }
 
-func (s *RunEventStore) FirstExecutionStartedEvent(ctx context.Context, runID string) (*models.RunnerProgressEvent, error) {
-	return s.firstProgressEvent(ctx, runID, models.RunnerEventExecutionStarted)
+func (s *RunEventStore) FirstExecutionStartedEvent(ctx context.Context, runID string, runAttempt int) (*models.RunnerProgressEvent, error) {
+	return s.firstProgressEvent(ctx, runID, runAttempt, models.RunnerEventExecutionStarted)
 }
 
-func (s *RunEventStore) firstProgressEvent(ctx context.Context, runID string, eventType models.RunnerEventType) (*models.RunnerProgressEvent, error) {
+func (s *RunEventStore) firstProgressEvent(ctx context.Context, runID string, runAttempt int, eventType models.RunnerEventType) (*models.RunnerProgressEvent, error) {
 	var encoded []byte
 	err := s.db.QueryRowContext(ctx, `
 		SELECT record FROM run_events
 		WHERE run_id = ? AND json_extract(record, '$.type') = ?
+		AND json_extract(record, '$.runAttempt') = ?
 		ORDER BY id LIMIT 1
-	`, runID, eventType).Scan(&encoded)
+	`, runID, eventType, runAttempt).Scan(&encoded)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}

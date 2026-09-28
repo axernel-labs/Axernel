@@ -3,30 +3,47 @@ package services
 import (
 	"context"
 	"errors"
+	"maps"
 	"strings"
+	"sync"
 	"time"
 
+	"github.com/Stackdome/Axernel-Strands/pkg/worker"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/models"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/stores"
+	runworker "github.com/Stackdome/Axernel-Strands/supervisor/internal/worker"
 )
 
 var ErrInvalidAssignment = errors.New("invalid run assignment")
-var ErrInvalidSessionID = errors.New("runner session ID is empty")
-var ErrSessionMismatch = errors.New("runner session ID does not match the assignment")
 
 type RunService interface {
 	Assign(ctx context.Context, runID string, assignment models.RunAssignment) (models.Run, bool, error)
 	Get(ctx context.Context, runID string) (models.Run, error)
+	Credentials(runID string) (map[string]string, bool)
 	RecordSessionReady(ctx context.Context, runID, sessionID string) error
 	RecordExecutionStarted(ctx context.Context, runID string, startedAt time.Time) error
+	MarkAwaitingCredentials(ctx context.Context, runID string) error
+	ClearAwaitingCredentials(ctx context.Context, runID string) error
+	RecordRunnerLaunched(ctx context.Context, runID string) error
+}
+
+type RunEnqueuer interface {
+	Enqueue(operand worker.Operand) error
 }
 
 type runService struct {
-	store stores.RunStore
+	store       stores.RunStore
+	queue       RunEnqueuer
+	mu          sync.RWMutex
+	credentials map[string]map[string]string
 }
 
-func NewRunService(store stores.RunStore) RunService {
-	return &runService{store: store}
+func NewRunService(store stores.RunStore, queue RunEnqueuer) RunService {
+	return &runService{
+		store:       store,
+		queue:       queue,
+		credentials: make(map[string]map[string]string),
+	}
 }
 
 func (s *runService) Assign(ctx context.Context, runID string, assignment models.RunAssignment) (models.Run, bool, error) {
@@ -41,29 +58,68 @@ func (s *runService) Assign(ctx context.Context, runID string, assignment models
 		Spec:   assignment.Spec,
 		Status: models.RunStatus{Phase: models.RunPreparing},
 	}
-	return s.store.Create(ctx, run)
+	run, created, err := s.store.Create(ctx, run)
+	if err != nil {
+		return models.Run{}, false, err
+	}
+	s.mu.Lock()
+	s.credentials[run.ID] = maps.Clone(assignment.Credentials)
+	s.mu.Unlock()
+
+	// We clear the awaiting credentials status condition.
+	if err := s.store.ClearAwaitingCredentials(ctx, run.ID); err != nil {
+		return models.Run{}, false, err
+	}
+	run, err = s.store.Get(ctx, run.ID)
+	if err != nil {
+		return models.Run{}, false, err
+	}
+	if err := s.queue.Enqueue(runworker.RunOperand{ID: run.ID}); err != nil {
+		return models.Run{}, false, err
+	}
+	return run, created, nil
 }
 
 func (s *runService) Get(ctx context.Context, runID string) (models.Run, error) {
 	return s.store.Get(ctx, runID)
 }
 
+func (s *runService) Credentials(runID string) (map[string]string, bool) {
+	s.mu.RLock()
+	values, found := s.credentials[runID]
+	copy := maps.Clone(values)
+	s.mu.RUnlock()
+	return copy, found
+}
+
 func (s *runService) RecordSessionReady(ctx context.Context, runID, sessionID string) error {
 	if strings.TrimSpace(sessionID) == "" {
-		return ErrInvalidSessionID
+		return models.ErrInvalidSessionID
 	}
 	run, err := s.store.Get(ctx, runID)
 	if err != nil {
 		return err
 	}
 	if run.Spec.SessionID != nil && *run.Spec.SessionID != sessionID {
-		return ErrSessionMismatch
+		return models.ErrSessionMismatch
 	}
 	return s.store.RecordSessionReady(ctx, runID, sessionID)
 }
 
 func (s *runService) RecordExecutionStarted(ctx context.Context, runID string, startedAt time.Time) error {
 	return s.store.RecordExecutionStarted(ctx, runID, startedAt)
+}
+
+func (s *runService) MarkAwaitingCredentials(ctx context.Context, runID string) error {
+	return s.store.MarkAwaitingCredentials(ctx, runID)
+}
+
+func (s *runService) ClearAwaitingCredentials(ctx context.Context, runID string) error {
+	return s.store.ClearAwaitingCredentials(ctx, runID)
+}
+
+func (s *runService) RecordRunnerLaunched(ctx context.Context, runID string) error {
+	return s.store.RecordRunnerLaunched(ctx, runID)
 }
 
 func credentialsPresent(assignment models.RunAssignment) bool {

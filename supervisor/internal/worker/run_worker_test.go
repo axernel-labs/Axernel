@@ -1,6 +1,7 @@
 package runworker_test
 
 import (
+	"bytes"
 	"context"
 	"io"
 	"path/filepath"
@@ -52,10 +53,15 @@ var _ = Describe("reconciling saved startup events", func() {
 			},
 		})).To(Succeed())
 
-		service := services.NewRunService(store)
-		w := runworker.NewRunWorker(store, events, service, &executionProbe{child: runnerprocess.State{Phase: runnerprocess.PhaseRunning}}, &outcomeProbe{})
 		manager := workermanager.NewWorkerManager(workermanager.WorkerManagerSpec{
 			MaxConcurrentReconciles: 1, Logger: logger.NewLoggerWithWriter(io.Discard),
+		})
+		service := services.NewRunService(store, manager)
+		w := runworker.NewRunWorker(runworker.RunWorkerSpec{
+			RunsStore: store, Events: events, Service: service,
+			Execution: &executionProbe{child: runnerprocess.State{Phase: runnerprocess.PhaseRunning}},
+			Outcome:   &outcomeProbe{},
+			Logger:    logger.NewLoggerWithWriter(io.Discard),
 		})
 		Expect(manager.RegisterWorker(w, runworker.RunOperand{})).To(Succeed())
 		Expect(manager.Start()).To(Succeed())
@@ -88,6 +94,9 @@ var _ = Describe("reconciling child state", func() {
 		events    *sqlite.RunEventStore
 		execution *executionProbe
 		outcome   *outcomeProbe
+		service   services.RunService
+		manager   *workermanager.WorkerManager
+		workerLog *bytes.Buffer
 		w         *runworker.RunWorker
 	)
 
@@ -98,27 +107,115 @@ var _ = Describe("reconciling child state", func() {
 		Expect(err).NotTo(HaveOccurred())
 		DeferCleanup(store.Close)
 		_, created, err := store.Create(ctx, models.Run{
-			ID: "run-1", Status: models.RunStatus{Phase: models.RunPreparing},
+			ID: "run-1", Spec: models.RunSpec{Model: models.ModelSpec{CredentialRef: "model-key"}},
+			Status: models.RunStatus{Phase: models.RunPreparing},
 		})
 		Expect(err).NotTo(HaveOccurred())
 		Expect(created).To(BeTrue())
 		events = sqlite.NewRunEventStore(store)
 		execution = &executionProbe{}
 		outcome = &outcomeProbe{}
-		w = runworker.NewRunWorker(store, events, services.NewRunService(store), execution, outcome)
+		manager = workermanager.NewWorkerManager(workermanager.WorkerManagerSpec{
+			MaxConcurrentReconciles: 1, Logger: logger.NewLoggerWithWriter(io.Discard),
+		})
+		DeferCleanup(manager.Stop)
+		service = services.NewRunService(store, manager)
+		workerLog = &bytes.Buffer{}
+		w = runworker.NewRunWorker(runworker.RunWorkerSpec{
+			RunsStore: store, Events: events, Service: service,
+			Execution: execution, Outcome: outcome,
+			Logger: logger.NewLoggerWithWriter(workerLog),
+		})
+		Expect(manager.RegisterWorker(w, runworker.RunOperand{})).To(Succeed())
 	})
 
-	It("starts an absent child from the saved run", func() {
+	assign := func(credentials map[string]string) {
+		_, _, err := service.Assign(ctx, "run-1", models.RunAssignment{
+			Spec:        models.RunSpec{Model: models.ModelSpec{CredentialRef: "model-key"}},
+			Credentials: credentials,
+		})
+		Expect(err).NotTo(HaveOccurred())
+	}
+
+	It("waits for credentials when the child is absent", func() {
 		execution.child.Phase = runnerprocess.PhaseAbsent
+		_, err := w.Execute(ctx, runworker.RunOperand{ID: "run-1"})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(execution.started).To(BeEmpty())
+		Expect(workerLog.String()).To(ContainSubstring("run is waiting for a repeated assignment with credentials"))
+		Expect(workerLog.String()).To(ContainSubstring("run-1"))
+		run, err := store.Get(ctx, "run-1")
+		Expect(err).NotTo(HaveOccurred())
+		Expect(run.Status.Conditions).To(HaveLen(1))
+		Expect(run.Status.Conditions[0].Type).To(Equal(models.RunAwaitingCredentials))
+		Expect(run.Status.Conditions[0].Status).To(Equal(models.RunConditionTrue))
+		Expect(run.Status.RunAttempt).To(Equal(0))
+
+		assign(map[string]string{"model-key": "secret"})
+		run, err = store.Get(ctx, "run-1")
+		Expect(err).NotTo(HaveOccurred())
+		Expect(run.Status.Conditions[0].Status).To(Equal(models.RunConditionFalse))
+	})
+
+	It("preserves a previously running phase while waiting for credentials", func() {
+		startedAt := time.Date(2026, 9, 28, 8, 0, 0, 0, time.UTC)
+		Expect(service.RecordSessionReady(ctx, "run-1", "session-1")).To(Succeed())
+		Expect(service.RecordExecutionStarted(ctx, "run-1", startedAt)).To(Succeed())
+		execution.child.Phase = runnerprocess.PhaseAbsent
+
+		_, err := w.Execute(ctx, runworker.RunOperand{ID: "run-1"})
+		Expect(err).NotTo(HaveOccurred())
+		run, err := store.Get(ctx, "run-1")
+		Expect(err).NotTo(HaveOccurred())
+		Expect(run.Status.Phase).To(Equal(models.RunRunning))
+		Expect(run.Status.Conditions).To(HaveLen(1))
+		Expect(run.Status.Conditions[0].Status).To(Equal(models.RunConditionTrue))
+	})
+
+	It("starts an absent child with credentials from the assignment", func() {
+		execution.child.Phase = runnerprocess.PhaseAbsent
+		credentials := map[string]string{"model-key": "secret"}
+		assign(credentials)
+		credentials["model-key"] = "changed-by-caller"
+		stored, found := service.Credentials("run-1")
+		Expect(found).To(BeTrue())
+		Expect(stored).To(Equal(map[string]string{"model-key": "secret"}))
+		stored["model-key"] = "changed-by-reader"
+
 		_, err := w.Execute(ctx, runworker.RunOperand{ID: "run-1"})
 		Expect(err).NotTo(HaveOccurred())
 		Expect(execution.started).To(HaveLen(1))
 		Expect(execution.started[0].ID).To(Equal("run-1"))
+		Expect(execution.credentials).To(Equal([]map[string]string{{"model-key": "secret"}}))
+		run, err := store.Get(ctx, "run-1")
+		Expect(err).NotTo(HaveOccurred())
+		Expect(run.Status.RunAttempt).To(Equal(1))
+		Expect(w.WorkQueue().Len()).To(Equal(1))
 		Expect(outcome.finalized).To(BeEmpty())
+	})
+
+	It("uses refreshed credentials from an identical assignment", func() {
+		execution.child.Phase = runnerprocess.PhaseAbsent
+		assign(map[string]string{"model-key": "old-secret"})
+		assign(map[string]string{"model-key": "new-secret"})
+
+		_, err := w.Execute(ctx, runworker.RunOperand{ID: "run-1"})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(execution.credentials).To(Equal([]map[string]string{{"model-key": "new-secret"}}))
+	})
+
+	It("reports a stopped manager so the backend can retry the assignment", func() {
+		manager.Stop()
+		_, _, err := service.Assign(ctx, "run-1", models.RunAssignment{
+			Spec:        models.RunSpec{Model: models.ModelSpec{CredentialRef: "model-key"}},
+			Credentials: map[string]string{"model-key": "secret"},
+		})
+		Expect(err).To(MatchError("worker manager is stopped"))
 	})
 
 	It("passes the projected session to an absent child's start", func() {
 		execution.child.Phase = runnerprocess.PhaseAbsent
+		assign(map[string]string{"model-key": "secret"})
 		sessionID := "session-1"
 		Expect(events.AppendEvent(ctx, models.RunnerProgressEvent{
 			RunnerEventEnvelope: models.RunnerEventEnvelope{
@@ -176,17 +273,19 @@ var _ = Describe("reconciling child state", func() {
 })
 
 type executionProbe struct {
-	child   runnerprocess.State
-	started []models.Run
-	stopped []string
+	child       runnerprocess.State
+	started     []models.Run
+	credentials []map[string]string
+	stopped     []string
 }
 
 func (p *executionProbe) Inspect(context.Context, string) (runnerprocess.State, error) {
 	return p.child, nil
 }
 
-func (p *executionProbe) Start(_ context.Context, run models.Run) error {
+func (p *executionProbe) Start(_ context.Context, run models.Run, credentials map[string]string) error {
 	p.started = append(p.started, run)
+	p.credentials = append(p.credentials, credentials)
 	return nil
 }
 

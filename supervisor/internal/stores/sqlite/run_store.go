@@ -198,6 +198,72 @@ func (s *Store) RecordExecutionStarted(ctx context.Context, runID string, starte
 	return stores.ErrInvalidTransition
 }
 
+func (s *Store) MarkAwaitingCredentials(ctx context.Context, runID string) error {
+	return s.updateStatus(ctx, runID, func(status *models.RunStatus) {
+		setAwaitingCredentials(status, models.RunConditionTrue)
+	})
+}
+
+func (s *Store) ClearAwaitingCredentials(ctx context.Context, runID string) error {
+	return s.updateStatus(ctx, runID, func(status *models.RunStatus) {
+		setAwaitingCredentials(status, models.RunConditionFalse)
+	})
+}
+
+func (s *Store) RecordRunnerLaunched(ctx context.Context, runID string) error {
+	return s.updateStatus(ctx, runID, func(status *models.RunStatus) {
+		status.RunAttempt++
+	})
+}
+
+func setAwaitingCredentials(status *models.RunStatus, value models.RunConditionStatus) {
+	if condition := models.FindStatusCondition(status.Conditions, models.RunAwaitingCredentials); condition != nil {
+		if condition.Status != value {
+			condition.LastTransitionTime = time.Now().UTC()
+		}
+		condition.Status = value
+		condition.ObservedRunAttempt = status.RunAttempt
+		condition.Reason, condition.Message = credentialConditionDetails(value)
+		return
+	}
+	if value == models.RunConditionTrue {
+		reason, message := credentialConditionDetails(value)
+		status.Conditions = append(status.Conditions, models.RunCondition{
+			Type: models.RunAwaitingCredentials, Status: value,
+			ObservedRunAttempt: status.RunAttempt, LastTransitionTime: time.Now().UTC(),
+			Reason: reason, Message: message,
+		})
+	}
+}
+
+func credentialConditionDetails(value models.RunConditionStatus) (string, string) {
+	if value == models.RunConditionTrue {
+		return "CredentialsUnavailable", "Repeat the run assignment with credentials."
+	}
+	return "CredentialsReceived", "Credentials are available for this run."
+}
+
+func (s *Store) updateStatus(ctx context.Context, runID string, change func(*models.RunStatus)) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	run, _, err := get(ctx, tx, runID)
+	if err != nil {
+		return err
+	}
+	change(&run.Status)
+	encoded, err := json.Marshal(run.Status)
+	if err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE runs SET status = ? WHERE id = ?`, encoded, runID); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
 type rowReader interface {
 	QueryRowContext(context.Context, string, ...any) *sql.Row
 }

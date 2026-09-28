@@ -18,4 +18,7 @@ type RunStore interface {
 	ListActiveIDs(ctx context.Context) ([]string, error)
 	RecordSessionReady(ctx context.Context, runID, sessionID string) error
 	RecordExecutionStarted(ctx context.Context, runID string, startedAt time.Time) error
+	MarkAwaitingCredentials(ctx context.Context, runID string) error
+	ClearAwaitingCredentials(ctx context.Context, runID string) error
+	RecordRunnerLaunched(ctx context.Context, runID string) error
 }
