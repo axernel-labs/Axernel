@@ -210,7 +210,7 @@ func (s *Store) ClearAwaitingCredentials(ctx context.Context, runID string) erro
 	})
 }
 
-func (s *Store) RecordRunnerLaunched(ctx context.Context, runID string) error {
+func (s *Store) IncrementRunAttempt(ctx context.Context, runID string) error {
 	return s.updateStatus(ctx, runID, func(status *models.RunStatus) {
 		status.RunAttempt++
 	})
@@ -226,14 +226,12 @@ func setAwaitingCredentials(status *models.RunStatus, value models.RunConditionS
 		condition.Reason, condition.Message = credentialConditionDetails(value)
 		return
 	}
-	if value == models.RunConditionTrue {
-		reason, message := credentialConditionDetails(value)
-		status.Conditions = append(status.Conditions, models.RunCondition{
-			Type: models.RunAwaitingCredentials, Status: value,
-			ObservedRunAttempt: status.RunAttempt, LastTransitionTime: time.Now().UTC(),
-			Reason: reason, Message: message,
-		})
-	}
+	reason, message := credentialConditionDetails(value)
+	status.Conditions = append(status.Conditions, models.RunCondition{
+		Type: models.RunAwaitingCredentials, Status: value,
+		ObservedRunAttempt: status.RunAttempt, LastTransitionTime: time.Now().UTC(),
+		Reason: reason, Message: message,
+	})
 }
 
 func credentialConditionDetails(value models.RunConditionStatus) (string, string) {

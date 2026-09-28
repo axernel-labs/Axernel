@@ -25,8 +25,7 @@ type RunService interface {
 	RecordSessionReady(ctx context.Context, runID, sessionID string) error
 	RecordExecutionStarted(ctx context.Context, runID string, startedAt time.Time) error
 	MarkAwaitingCredentials(ctx context.Context, runID string) error
-	ClearAwaitingCredentials(ctx context.Context, runID string) error
-	RecordRunnerLaunched(ctx context.Context, runID string) error
+	BeginRunAttempt(ctx context.Context, runID string) (models.Run, error)
 }
 
 type RunWorkerSpec struct {
@@ -132,13 +131,11 @@ func (w *RunWorker) reconcileHarnessRunnerAbsent(ctx context.Context, run models
 		w.logger.WithField("run_id", run.ID).Warn(ctx, "run is waiting for a repeated assignment with credentials")
 		return nil
 	}
-	if err := w.service.ClearAwaitingCredentials(ctx, run.ID); err != nil {
+	run, err := w.service.BeginRunAttempt(ctx, run.ID)
+	if err != nil {
 		return err
 	}
-	if err := w.execution.Start(ctx, run, credentials); err != nil {
-		return err
-	}
-	return w.service.RecordRunnerLaunched(ctx, run.ID)
+	return w.execution.Start(ctx, run, credentials)
 }
 
 func (w *RunWorker) reconcileProtocolFailure(ctx context.Context, run models.Run, child runnerprocess.State, cause error) error {

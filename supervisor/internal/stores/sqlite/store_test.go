@@ -214,7 +214,7 @@ var _ = Describe("recording an active run's credential wait", func() {
 		Expect(err).NotTo(HaveOccurred())
 		Expect(run.Status.Conditions[0].LastTransitionTime).To(Equal(ready.LastTransitionTime))
 
-		Expect(store.RecordRunnerLaunched(ctx, "run-1")).To(Succeed())
+		Expect(store.IncrementRunAttempt(ctx, "run-1")).To(Succeed())
 		run, err = store.Get(ctx, "run-1")
 		Expect(err).NotTo(HaveOccurred())
 		Expect(run.Status.RunAttempt).To(Equal(1))

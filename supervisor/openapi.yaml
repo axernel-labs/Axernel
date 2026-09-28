@@ -631,7 +631,7 @@ components:
         runAttempt:
           type: integer
           minimum: 0
-          description: Number of runner processes launched by this supervisor sandbox for the run.
+          description: Number of launch attempts allocated by this supervisor sandbox for the run, including failed launches.
         conditions:
           type: array
           items:

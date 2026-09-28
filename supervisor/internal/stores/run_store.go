@@ -20,5 +20,5 @@ type RunStore interface {
 	RecordExecutionStarted(ctx context.Context, runID string, startedAt time.Time) error
 	MarkAwaitingCredentials(ctx context.Context, runID string) error
 	ClearAwaitingCredentials(ctx context.Context, runID string) error
-	RecordRunnerLaunched(ctx context.Context, runID string) error
+	IncrementRunAttempt(ctx context.Context, runID string) error
 }

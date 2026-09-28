@@ -3,6 +3,7 @@ package runworker_test
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io"
 	"path/filepath"
 	"testing"
@@ -141,6 +142,8 @@ var _ = Describe("reconciling child state", func() {
 		execution.child.Phase = runnerprocess.PhaseAbsent
 		_, err := w.Execute(ctx, runworker.RunOperand{ID: "run-1"})
 		Expect(err).NotTo(HaveOccurred())
+		_, err = w.Execute(ctx, runworker.RunOperand{ID: "run-1"})
+		Expect(err).NotTo(HaveOccurred())
 		Expect(execution.started).To(BeEmpty())
 		Expect(workerLog.String()).To(ContainSubstring("run is waiting for a repeated assignment with credentials"))
 		Expect(workerLog.String()).To(ContainSubstring("run-1"))
@@ -186,6 +189,11 @@ var _ = Describe("reconciling child state", func() {
 		Expect(err).NotTo(HaveOccurred())
 		Expect(execution.started).To(HaveLen(1))
 		Expect(execution.started[0].ID).To(Equal("run-1"))
+		Expect(execution.started[0].Status.RunAttempt).To(Equal(1))
+		condition := models.FindStatusCondition(execution.started[0].Status.Conditions, models.RunAwaitingCredentials)
+		Expect(condition).NotTo(BeNil())
+		Expect(condition.Status).To(Equal(models.RunConditionFalse))
+		Expect(condition.ObservedRunAttempt).To(Equal(1))
 		Expect(execution.credentials).To(Equal([]map[string]string{{"model-key": "secret"}}))
 		run, err := store.Get(ctx, "run-1")
 		Expect(err).NotTo(HaveOccurred())
@@ -202,6 +210,28 @@ var _ = Describe("reconciling child state", func() {
 		_, err := w.Execute(ctx, runworker.RunOperand{ID: "run-1"})
 		Expect(err).NotTo(HaveOccurred())
 		Expect(execution.credentials).To(Equal([]map[string]string{{"model-key": "new-secret"}}))
+	})
+
+	It("consumes the allocated attempt even when launch fails", func() {
+		execution.child.Phase = runnerprocess.PhaseAbsent
+		execution.startErr = errors.New("runner could not start")
+		assign(map[string]string{"model-key": "secret"})
+
+		_, err := w.Execute(ctx, runworker.RunOperand{ID: "run-1"})
+		Expect(err).To(MatchError(execution.startErr))
+		run, err := store.Get(ctx, "run-1")
+		Expect(err).NotTo(HaveOccurred())
+		Expect(run.Status.RunAttempt).To(Equal(1))
+		Expect(execution.started[0].Status.RunAttempt).To(Equal(1))
+
+		execution.startErr = nil
+		_, err = w.Execute(ctx, runworker.RunOperand{ID: "run-1"})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(execution.started[1].Status.RunAttempt).To(Equal(2))
+		condition := models.FindStatusCondition(execution.started[1].Status.Conditions, models.RunAwaitingCredentials)
+		Expect(condition).NotTo(BeNil())
+		Expect(condition.Status).To(Equal(models.RunConditionFalse))
+		Expect(condition.ObservedRunAttempt).To(Equal(2))
 	})
 
 	It("reports a stopped manager so the backend can retry the assignment", func() {
@@ -274,6 +304,7 @@ var _ = Describe("reconciling child state", func() {
 
 type executionProbe struct {
 	child       runnerprocess.State
+	startErr    error
 	started     []models.Run
 	credentials []map[string]string
 	stopped     []string
@@ -286,7 +317,7 @@ func (p *executionProbe) Inspect(context.Context, string) (runnerprocess.State, 
 func (p *executionProbe) Start(_ context.Context, run models.Run, credentials map[string]string) error {
 	p.started = append(p.started, run)
 	p.credentials = append(p.credentials, credentials)
-	return nil
+	return p.startErr
 }
 
 func (p *executionProbe) Stop(_ context.Context, runID string) error {

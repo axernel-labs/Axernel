@@ -24,7 +24,7 @@ type RunService interface {
 	RecordExecutionStarted(ctx context.Context, runID string, startedAt time.Time) error
 	MarkAwaitingCredentials(ctx context.Context, runID string) error
 	ClearAwaitingCredentials(ctx context.Context, runID string) error
-	RecordRunnerLaunched(ctx context.Context, runID string) error
+	BeginRunAttempt(ctx context.Context, runID string) (models.Run, error)
 }
 
 type RunEnqueuer interface {
@@ -118,8 +118,14 @@ func (s *runService) ClearAwaitingCredentials(ctx context.Context, runID string)
 	return s.store.ClearAwaitingCredentials(ctx, runID)
 }
 
-func (s *runService) RecordRunnerLaunched(ctx context.Context, runID string) error {
-	return s.store.RecordRunnerLaunched(ctx, runID)
+func (s *runService) BeginRunAttempt(ctx context.Context, runID string) (models.Run, error) {
+	if err := s.store.IncrementRunAttempt(ctx, runID); err != nil {
+		return models.Run{}, err
+	}
+	if err := s.store.ClearAwaitingCredentials(ctx, runID); err != nil {
+		return models.Run{}, err
+	}
+	return s.store.Get(ctx, runID)
 }
 
 func credentialsPresent(assignment models.RunAssignment) bool {
