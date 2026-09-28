@@ -27,7 +27,7 @@ def records(stream: BytesIO) -> list[dict[str, object]]:
 def observer() -> tuple[HookObserver, BytesIO, BytesIO]:
     output, audit = BytesIO(), BytesIO()
     context = ProcessContext(
-        EventWriter(output, "run-123", now), AuditWriter(audit, "run-123", now), None
+        EventWriter(output, "run-123", 1, now), AuditWriter(audit, "run-123", 1, now), None
     )
     return HookObserver(context, SecretRedactor(["top-secret"])), output, audit
 
@@ -54,6 +54,7 @@ def test_completed_assistant_text_and_reasoning_are_separate_redacted_events() -
             "truncated": False,
             "protocolVersion": 2,
             "runId": "run-123",
+            "runAttempt": 1,
             "sequence": 1,
             "timestamp": "2026-09-25T00:00:00.000Z",
         },
@@ -63,6 +64,7 @@ def test_completed_assistant_text_and_reasoning_are_separate_redacted_events() -
             "truncated": False,
             "protocolVersion": 2,
             "runId": "run-123",
+            "runAttempt": 1,
             "sequence": 2,
             "timestamp": "2026-09-25T00:00:00.000Z",
         },

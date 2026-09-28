@@ -1,4 +1,4 @@
-"""Versioned JSON records shared with the TypeScript Strands runner."""
+"""Versioned requests, events, and audit records for the Python runner."""
 
 import json
 import re
@@ -303,6 +303,7 @@ class Limits(WireModel):
 class RunRequest(WireModel):
     protocol_version: Literal[2]
     run_id: NonBlank
+    run_attempt: PositiveCount
     session_directory: AbsolutePath
     working_directory: AbsolutePath
     secret_environment_variables: list[EnvironmentName] = Field(max_length=128)
@@ -352,6 +353,7 @@ class Failure(WireModel):
 class EventEnvelope(WireModel):
     protocol_version: Literal[2]
     run_id: NonBlank
+    run_attempt: PositiveCount
     sequence: PositiveCount
     timestamp: Timestamp
 
@@ -400,6 +402,7 @@ class ToolCompletedEvent(EventEnvelope):
 class TerminalEnvelope(WireModel):
     protocol_version: Literal[2]
     run_id: NonBlank | None
+    run_attempt: PositiveCount | None
     sequence: PositiveCount
     timestamp: Timestamp
     type: Literal["execution.finished"]
@@ -415,9 +418,9 @@ class AcceptedTerminalEvent(TerminalEnvelope):
     session_id: SessionId
 
     @model_validator(mode="after")
-    def require_run_id(self) -> Self:
-        if self.run_id is None:
-            raise ValueError("Completed event requires a run ID")
+    def require_run_correlation(self) -> Self:
+        if self.run_id is None or self.run_attempt is None:
+            raise ValueError("Completed event requires a run ID and attempt")
         return self
 
 
@@ -440,7 +443,9 @@ class FailedEvent(TerminalEnvelope):
 
     @model_validator(mode="after")
     def nullable_run_only_for_invalid_request(self) -> Self:
-        if self.run_id is None and self.error.code != "INVALID_REQUEST":
+        if (
+            self.run_id is None or self.run_attempt is None
+        ) and self.error.code != "INVALID_REQUEST":
             raise ValueError("Only INVALID_REQUEST may omit run correlation")
         return self
 
@@ -452,7 +457,7 @@ class CancelledEvent(TerminalEnvelope):
 
     @model_validator(mode="after")
     def nullable_run_only_before_execution(self) -> Self:
-        if self.run_id is None and self.session_id is not None:
+        if (self.run_id is None or self.run_attempt is None) and self.session_id is not None:
             raise ValueError("Cancellation without run correlation must precede execution")
         return self
 
@@ -491,6 +496,7 @@ class AuditPayload(WireModel):
 class AuditEnvelope(WireModel):
     audit_version: Literal[1]
     run_id: NonBlank
+    run_attempt: PositiveCount
     sequence: PositiveCount
     timestamp: Timestamp
     tool_call_id: NonBlank
@@ -531,14 +537,17 @@ class ValidRequest:
 @dataclass(frozen=True)
 class InvalidRequest:
     run_id: str | None
+    run_attempt: int | None
     error: Failure
 
 
 type DecodedResult = ValidRequest | InvalidRequest
 
 
-def _invalid(message: str, run_id: str | None = None) -> InvalidRequest:
-    return InvalidRequest(run_id, Failure(code="INVALID_REQUEST", message=message))
+def _invalid(
+    message: str, run_id: str | None = None, run_attempt: int | None = None
+) -> InvalidRequest:
+    return InvalidRequest(run_id, run_attempt, Failure(code="INVALID_REQUEST", message=message))
 
 
 def decode_run_request(text: str) -> DecodedResult:
@@ -551,6 +560,7 @@ def decode_run_request(text: str) -> DecodedResult:
     except (json.JSONDecodeError, ValueError):
         return _invalid("Request must contain one valid JSON document")
     run_id: str | None = None
+    run_attempt: int | None = None
     if isinstance(decoded, dict):
         candidate = decoded.get("runId")
         if isinstance(candidate, str):
@@ -558,12 +568,15 @@ def decode_run_request(text: str) -> DecodedResult:
                 run_id = _non_blank(candidate)
             except ValueError:
                 pass
+        candidate_attempt = decoded.get("runAttempt")
+        if type(candidate_attempt) is int and 1 <= candidate_attempt <= MAX_SAFE_INTEGER:
+            run_attempt = candidate_attempt
     try:
         return ValidRequest(RunRequest.model_validate(decoded))
     except ValidationError as error:
         issue = error.errors()[0]
         location = ".".join(str(part) for part in issue["loc"]) or "request"
-        return _invalid(f"Invalid {location}: {issue['msg']}", run_id)
+        return _invalid(f"Invalid {location}: {issue['msg']}", run_id, run_attempt)
 
 
 def _reject_json_constant(value: str) -> object:

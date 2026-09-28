@@ -198,6 +198,7 @@ def request(port: int, run_id: str, input_value: dict, *, session_id: str | None
     value = {
         "protocolVersion": 2,
         "runId": run_id,
+        "runAttempt": 1,
         "sessionDirectory": "/shared/sessions",
         "workingDirectory": "/shared/workspace",
         "secretEnvironmentVariables": [],
@@ -340,7 +341,7 @@ def verify_interrupted_retry(root: Path, port: int) -> None:
         assert process.wait(timeout=20) != 0
         reader.join(timeout=5)
 
-        retry = {**original, "sessionId": session_id, "resumeInterrupted": True}
+        retry = {**original, "runAttempt": 2, "sessionId": session_id, "resumeInterrupted": True}
         resumed, _ = run(root, retry)
         assert resumed[0]["mode"] == "resumed"
         assert resumed[-1]["status"] == "completed"

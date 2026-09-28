@@ -1,4 +1,4 @@
-"""The Python boundary must accept and reject the same wire shapes as the TS runner."""
+"""The Python boundary validates requests and output records."""
 
 import json
 from io import BytesIO
@@ -28,6 +28,21 @@ def test_decodes_fresh_and_resumed_requests() -> None:
     resumed = decode_run_request(json.dumps(with_field(valid_request(), "sessionId", "session-1")))
     assert isinstance(resumed, ValidRequest)
     assert resumed.request.session_id == "session-1"
+
+
+@pytest.mark.parametrize("attempt", [None, 0, -1, True, "2", 1.5, 2**53])
+def test_run_attempt_must_be_a_positive_integer(attempt: object) -> None:
+    request = {**valid_request(), "runAttempt": attempt}
+    assert isinstance(decode_run_request(json.dumps(request)), InvalidRequest)
+
+
+def test_run_attempt_is_required_and_preserved() -> None:
+    request = {**valid_request(), "runAttempt": 7}
+    decoded = decode_run_request(json.dumps(request))
+    assert isinstance(decoded, ValidRequest)
+    assert decoded.request.run_attempt == 7
+    del request["runAttempt"]
+    assert isinstance(decode_run_request(json.dumps(request)), InvalidRequest)
 
 
 def test_model_context_window_limit_is_required_and_positive() -> None:
@@ -147,12 +162,24 @@ def test_event_contract_rejects_unknown_fields_and_inconsistent_terminal_records
     envelope = {
         "protocolVersion": 2,
         "runId": "run-123",
+        "runAttempt": 1,
         "sequence": 1,
         "timestamp": "2026-09-25T00:00:00Z",
     }
     assert parse_runner_event({**envelope, "type": "execution.started"}).type == "execution.started"
     with pytest.raises(ValidationError):
         parse_runner_event({**envelope, "type": "execution.started", "extra": True})
+    for status in ("completed", "needs_input", "unable_to_complete"):
+        with pytest.raises(ValidationError):
+            parse_runner_event(
+                {
+                    **envelope,
+                    "runAttempt": None,
+                    "type": "execution.finished",
+                    "status": status,
+                    "sessionId": "session-1",
+                }
+            )
     with pytest.raises(ValidationError):
         parse_runner_event(
             {**envelope, "type": "execution.finished", "status": "completed", "sessionId": None}
@@ -174,6 +201,7 @@ def test_audit_contract_checks_payload_and_size() -> None:
     record = {
         "auditVersion": 1,
         "runId": "run-123",
+        "runAttempt": 1,
         "sequence": 1,
         "timestamp": "2026-09-25T00:00:00Z",
         "type": "tool.input",

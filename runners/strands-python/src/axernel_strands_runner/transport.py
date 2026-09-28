@@ -71,9 +71,16 @@ def _write_line(output: BinaryIO, line: bytes) -> None:
 
 
 class EventWriter:
-    def __init__(self, output: BinaryIO, run_id: str | None, now: Callable[[], datetime]) -> None:
+    def __init__(
+        self,
+        output: BinaryIO,
+        run_id: str | None,
+        run_attempt: int | None,
+        now: Callable[[], datetime],
+    ) -> None:
         self._output = output
         self._run_id = run_id
+        self._run_attempt = run_attempt
         self._now = now
         self._sequence = 1
         self._state: Literal["open", "finished", "failed"] = "open"
@@ -98,6 +105,7 @@ class EventWriter:
             **fields,
             "protocolVersion": PROTOCOL_VERSION,
             "runId": self._run_id,
+            "runAttempt": self._run_attempt,
             "sequence": self._sequence,
             "timestamp": _timestamp(self._now),
         }
@@ -137,6 +145,7 @@ class EventWriter:
             **outcome,
             "protocolVersion": PROTOCOL_VERSION,
             "runId": self._run_id,
+            "runAttempt": self._run_attempt,
             "sequence": self._sequence,
             "timestamp": _timestamp(self._now),
             "type": "execution.finished",
@@ -148,9 +157,12 @@ class EventWriter:
 
 
 class AuditWriter:
-    def __init__(self, output: BinaryIO, run_id: str, now: Callable[[], datetime]) -> None:
+    def __init__(
+        self, output: BinaryIO, run_id: str, run_attempt: int, now: Callable[[], datetime]
+    ) -> None:
         self._output = output
         self._run_id = run_id
+        self._run_attempt = run_attempt
         self._now = now
         self._sequence = 1
         self._state: Literal["open", "sealed", "failed"] = "open"
@@ -162,6 +174,7 @@ class AuditWriter:
             **fields,
             "auditVersion": AUDIT_VERSION,
             "runId": self._run_id,
+            "runAttempt": self._run_attempt,
             "sequence": self._sequence,
             "timestamp": _timestamp(self._now),
         }
@@ -294,7 +307,7 @@ def run_process(
         return 1
 
     if isinstance(decoded, InvalidRequest):
-        writer = EventWriter(stdout, decoded.run_id, now)
+        writer = EventWriter(stdout, decoded.run_id, decoded.run_attempt, now)
         return _finish(
             writer,
             {
@@ -306,8 +319,8 @@ def run_process(
             2,
         )
 
-    writer = EventWriter(stdout, decoded.request.run_id, now)
-    audit_writer = AuditWriter(audit, decoded.request.run_id, now)
+    writer = EventWriter(stdout, decoded.request.run_id, decoded.request.run_attempt, now)
+    audit_writer = AuditWriter(audit, decoded.request.run_id, decoded.request.run_attempt, now)
     context = ProcessContext(
         writer, audit_writer, decoded.request.session_id, cancel_signal or Event()
     )

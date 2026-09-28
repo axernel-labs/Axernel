@@ -117,7 +117,7 @@ def now() -> datetime:
 def test_real_agent_hooks_emit_one_completed_message() -> None:
     output, audit = BytesIO(), BytesIO()
     context = ProcessContext(
-        EventWriter(output, "run-123", now), AuditWriter(audit, "run-123", now), None
+        EventWriter(output, "run-123", 1, now), AuditWriter(audit, "run-123", 1, now), None
     )
     observer = HookObserver(context, SecretRedactor([]))
     agent = Agent(model=ScriptedModel(), tools=[], callback_handler=None)
@@ -133,7 +133,7 @@ def test_real_agent_hooks_emit_one_completed_message() -> None:
 def test_real_agent_hooks_emit_tool_start_completion_and_audit() -> None:
     output, audit = BytesIO(), BytesIO()
     context = ProcessContext(
-        EventWriter(output, "run-123", now), AuditWriter(audit, "run-123", now), None
+        EventWriter(output, "run-123", 1, now), AuditWriter(audit, "run-123", 1, now), None
     )
     observer = HookObserver(context, SecretRedactor([]))
     agent = Agent(model=ScriptedToolModel(), tools=[echo], callback_handler=None)
@@ -157,7 +157,7 @@ def test_real_agent_hooks_emit_tool_start_completion_and_audit() -> None:
 def test_request_turn_limit_reaches_the_sdk() -> None:
     output, audit = BytesIO(), BytesIO()
     context = ProcessContext(
-        EventWriter(output, "run-123", now), AuditWriter(audit, "run-123", now), None
+        EventWriter(output, "run-123", 1, now), AuditWriter(audit, "run-123", 1, now), None
     )
     observer = HookObserver(context, SecretRedactor([]))
     agent = Agent(model=ScriptedToolModel(), tools=[echo], callback_handler=None)

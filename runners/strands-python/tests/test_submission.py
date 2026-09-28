@@ -136,8 +136,8 @@ class AcceptedBatchModel(SubmissionModel):
 def observer() -> HookObserver:
     return HookObserver(
         ProcessContext(
-            EventWriter(BytesIO(), "run-123", now),
-            AuditWriter(BytesIO(), "run-123", now),
+            EventWriter(BytesIO(), "run-123", 1, now),
+            AuditWriter(BytesIO(), "run-123", 1, now),
             None,
         ),
         SecretRedactor([]),
@@ -221,8 +221,8 @@ def test_rejection_can_be_repaired_before_the_turn_ends() -> None:
     events = BytesIO()
     stream_observer = HookObserver(
         ProcessContext(
-            EventWriter(events, "run-123", now),
-            AuditWriter(BytesIO(), "run-123", now),
+            EventWriter(events, "run-123", 1, now),
+            AuditWriter(BytesIO(), "run-123", 1, now),
             None,
         ),
         SecretRedactor([]),

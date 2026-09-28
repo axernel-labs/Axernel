@@ -22,6 +22,7 @@ def valid_request() -> dict[str, object]:
     return {
         "protocolVersion": 2,
         "runId": "run-123",
+        "runAttempt": 1,
         "sessionDirectory": "/state/sessions",
         "workingDirectory": "/workspace",
         "secretEnvironmentVariables": ["GH_TOKEN"],
