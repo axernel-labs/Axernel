@@ -109,7 +109,10 @@ type preparedCredentials struct {
 // Build prepares an initial invocation; resuming a previous attempt needs a
 // separate decision based on the session state that is actually available.
 func Build(run models.Run, credentials map[string]string, runtime Runtime) (Prepared, error) {
-	if run.Status.Phase != models.RunPreparing || run.Status.SessionID != nil {
+	if run.Status.SessionID != nil ||
+		run.Status.IsConditionTrue(models.RunExecutionStartedCondition) ||
+		run.Status.IsConditionTrue(models.RunFailedCondition) ||
+		run.Status.IsConditionTrue(models.RunCompletedCondition) {
 		return Prepared{}, ErrRecoveryRequired
 	}
 

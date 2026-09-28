@@ -22,10 +22,11 @@ type RunOperand struct {
 type RunService interface {
 	Get(ctx context.Context, runID string) (models.Run, error)
 	Credentials(runID string) (map[string]string, bool)
-	RecordSessionReady(ctx context.Context, runID, sessionID string) error
+	RecordSessionID(ctx context.Context, runID, sessionID string) error
 	RecordExecutionStarted(ctx context.Context, runID string, startedAt time.Time) error
-	MarkAwaitingCredentials(ctx context.Context, runID string) error
-	BeginRunAttempt(ctx context.Context, runID string) (models.Run, error)
+	RecordCredentialsUnavailable(ctx context.Context, runID string) error
+	AllocateRunAttempt(ctx context.Context, runID string) (models.Run, error)
+	RecordFailure(ctx context.Context, runID string, runAttempt int, failure models.RunFailure) error
 }
 
 type RunWorkerSpec struct {
@@ -33,7 +34,7 @@ type RunWorkerSpec struct {
 	Events    stores.RunEventStore
 	Service   RunService
 	Execution RunExecution
-	Outcome   RunOutcome
+	Finalizer RunFinalizer
 	Logger    logger.Logger
 }
 
@@ -44,7 +45,7 @@ type RunWorker struct {
 	events    stores.RunEventStore
 	service   RunService
 	execution RunExecution
-	outcome   RunOutcome
+	finalizer RunFinalizer
 	logger    logger.Logger
 }
 
@@ -57,7 +58,7 @@ func NewRunWorker(spec RunWorkerSpec) *RunWorker {
 		events:     spec.Events,
 		service:    spec.Service,
 		execution:  spec.Execution,
-		outcome:    spec.Outcome,
+		finalizer:  spec.Finalizer,
 		logger:     spec.Logger,
 	}
 }
@@ -67,7 +68,7 @@ func (w *RunWorker) Interval() time.Duration {
 }
 
 func (w *RunWorker) GetInput(ctx context.Context) ([]worker.Operand, error) {
-	ids, err := w.runsStore.ListActiveIDs(ctx)
+	ids, err := w.runsStore.ListUnfinishedRunIDs(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -90,100 +91,103 @@ func (w *RunWorker) Execute(ctx context.Context, operand worker.Operand) (worker
 		return worker.Result{}, fmt.Errorf("inspect child for run %s: %w", run.ID, err)
 	}
 
-	run, err = w.service.Get(ctx, run.ID)
-	if err != nil {
-		return worker.Result{}, fmt.Errorf("reload run %s: %w", runID, err)
-	}
+	var result worker.Result
 
 	switch harnessRunner.Phase {
 	case runnerprocess.PhaseAbsent:
-		// The harness runner is absent, so we need to start it.
-		err = w.reconcileHarnessRunnerAbsent(ctx, run)
+		result, err = w.reconcileAbsentRunner(ctx, run)
 	case runnerprocess.PhaseRunning:
-		// The harness runner is running, so we need to check for the events and set the
-		// status up to date and sessionID.
-		err = w.reconcileHarnessRunnerRunning(ctx, run)
+		result, err = w.reconcileRunningRunner(ctx, run)
 	case runnerprocess.PhaseExited:
-		// The harness runner has exited, so we need to finalize the run.
-		err = w.reconcileHarnessRunnerExited(ctx, run)
+		result, err = w.reconcileExitedRunner(ctx, run, harnessRunner.Observation)
 	default:
 		err = fmt.Errorf("run %s: unrecognized harness runner phase %q", run.ID, harnessRunner.Phase)
 	}
-	return worker.Result{}, err
-}
-
-func (w *RunWorker) reconcileSavedEvents(ctx context.Context, runID string, runAttempt int) error {
-	if err := w.reconcileSessionReady(ctx, runID, runAttempt); err != nil {
-		return err
+	if errors.Is(err, errRunnerProtocol) {
+		if failureErr := w.recordProtocolFailure(ctx, run, err); failureErr != nil {
+			return worker.Result{}, failureErr
+		}
+		return worker.Result{Requeue: true}, nil
 	}
-	return w.reconcileExecutionStarted(ctx, runID, runAttempt)
+	return result, err
 }
 
-func (w *RunWorker) reconcileHarnessRunnerAbsent(ctx context.Context, run models.Run) error {
-	if run.Status.Phase == models.RunCompleted {
-		return nil
+func (w *RunWorker) reconcileRunningRunner(ctx context.Context, run models.Run) (worker.Result, error) {
+	if run.Status.IsConditionTrue(models.RunFailedCondition) {
+		return worker.Result{}, w.execution.Stop(ctx, run.ID)
+	}
+	return w.reconcileStartupStatus(ctx, run)
+}
+
+func (w *RunWorker) reconcileExitedRunner(ctx context.Context, run models.Run, observation runnerprocess.Observation) (worker.Result, error) {
+	if run.Status.IsConditionTrue(models.RunCompletedCondition) {
+		return worker.Result{}, nil
+	}
+	if run.Status.IsConditionTrue(models.RunFailedCondition) {
+		if run.Status.Failure != nil {
+			observation.EventError = errors.Join(observation.EventError, errors.New(run.Status.Failure.Message))
+		}
+		return worker.Result{}, w.finalizer.Finalize(ctx, run, observation)
+	}
+	return worker.Result{}, w.finalizer.Finalize(ctx, run, observation)
+}
+
+// Records session.ready and execution.started observations for the current attempt.
+func (w *RunWorker) reconcileStartupStatus(ctx context.Context, run models.Run) (worker.Result, error) {
+	sessionReadyEvent, err := w.events.FirstSessionReadyEvent(ctx, run.ID, run.Status.RunAttempt)
+	if err != nil {
+		return worker.Result{}, fmt.Errorf("read session.ready for run %s: %w", run.ID, err)
+	}
+	if sessionReadyEvent == nil {
+		return worker.Result{RequeueAfter: 30 * time.Second}, nil
+	}
+	if sessionReadyEvent.SessionID == nil {
+		return worker.Result{}, fmt.Errorf("%w: run %s: session.ready has no session ID", errRunnerProtocol, run.ID)
+	}
+	if err := w.service.RecordSessionID(ctx, run.ID, *sessionReadyEvent.SessionID); err != nil {
+		if errors.Is(err, models.ErrInvalidSessionID) || errors.Is(err, models.ErrSessionMismatch) {
+			return worker.Result{}, fmt.Errorf("%w: record session for run %s: %w", errRunnerProtocol, run.ID, err)
+		}
+		return worker.Result{}, fmt.Errorf("record session for run %s: %w", run.ID, err)
+	}
+
+	event, err := w.events.FirstExecutionStartedEvent(ctx, run.ID, run.Status.RunAttempt)
+	if err != nil {
+		return worker.Result{}, fmt.Errorf("read execution.started for run %s: %w", run.ID, err)
+	}
+	if event == nil {
+		return worker.Result{RequeueAfter: 30 * time.Second}, nil
+	}
+	if err := w.service.RecordExecutionStarted(ctx, run.ID, event.Timestamp); err != nil {
+		return worker.Result{}, fmt.Errorf("record execution start for run %s: %w", run.ID, err)
+	}
+	return worker.Result{}, nil
+}
+
+func (w *RunWorker) reconcileAbsentRunner(ctx context.Context, run models.Run) (worker.Result, error) {
+	if run.Status.IsConditionTrue(models.RunCompletedCondition) || run.Status.IsConditionTrue(models.RunFailedCondition) {
+		return worker.Result{}, nil
 	}
 	credentials, found := w.service.Credentials(run.ID)
 	if !found {
-		if err := w.service.MarkAwaitingCredentials(ctx, run.ID); err != nil {
-			return err
+		if err := w.service.RecordCredentialsUnavailable(ctx, run.ID); err != nil {
+			return worker.Result{}, fmt.Errorf("record unavailable credentials for run %s: %w", run.ID, err)
 		}
 		w.logger.WithField("run_id", run.ID).Warn(ctx, "run is waiting for a repeated assignment with credentials")
-		return nil
+		return worker.Result{RequeueAfter: 30 * time.Second}, nil
 	}
-	run, err := w.service.BeginRunAttempt(ctx, run.ID)
+	run, err := w.service.AllocateRunAttempt(ctx, run.ID)
 	if err != nil {
-		return err
+		return worker.Result{}, fmt.Errorf("allocate run attempt for run %s: %w", run.ID, err)
 	}
-	return w.execution.Start(ctx, run, credentials)
+	return worker.Result{}, w.execution.Start(ctx, run, credentials)
 }
 
-func (w *RunWorker) reconcileProtocolFailure(ctx context.Context, run models.Run, child runnerprocess.State, cause error) error {
-	switch child.Phase {
-	case runnerprocess.PhaseRunning:
-		return w.execution.Stop(ctx, run.ID)
-	case runnerprocess.PhaseAbsent, runnerprocess.PhaseExited:
-		observation := child.Observation
-		observation.EventError = errors.Join(observation.EventError, cause)
-		return w.outcome.Finalize(ctx, run, observation)
-	default:
-		return fmt.Errorf("run %s: unrecognized child phase %q", run.ID, child.Phase)
+func (w *RunWorker) recordProtocolFailure(ctx context.Context, run models.Run, cause error) error {
+	failure := models.RunFailure{Code: models.RunFailureRunnerProtocol, Message: cause.Error()}
+	if err := w.service.RecordFailure(ctx, run.ID, run.Status.RunAttempt, failure); err != nil {
+		return fmt.Errorf("record failure for run %s: %w", run.ID, err)
 	}
-}
-
-func (w *RunWorker) reconcileSessionReady(ctx context.Context, runID string, runAttempt int) error {
-	event, err := w.events.FirstSessionReadyEvent(ctx, runID, runAttempt)
-	if err != nil {
-		return fmt.Errorf("read session.ready for run %s: %w", runID, err)
-	}
-	if event == nil {
-		return nil
-	}
-	if event.SessionID == nil {
-		return fmt.Errorf("%w: run %s: session.ready has no session ID", errRunnerProtocol, runID)
-	}
-	if err := w.service.RecordSessionReady(ctx, runID, *event.SessionID); err != nil {
-		if errors.Is(err, models.ErrInvalidSessionID) || errors.Is(err, models.ErrSessionMismatch) || errors.Is(err, stores.ErrInvalidTransition) {
-			return fmt.Errorf("%w: record session for run %s: %w", errRunnerProtocol, runID, err)
-		}
-		return fmt.Errorf("record session for run %s: %w", runID, err)
-	}
-	return nil
-}
-
-func (w *RunWorker) reconcileExecutionStarted(ctx context.Context, runID string, runAttempt int) error {
-	event, err := w.events.FirstExecutionStartedEvent(ctx, runID, runAttempt)
-	if err != nil {
-		return fmt.Errorf("read execution.started for run %s: %w", runID, err)
-	}
-	if event == nil {
-		return nil
-	}
-	if err := w.service.RecordExecutionStarted(ctx, runID, event.Timestamp); err != nil {
-		if errors.Is(err, stores.ErrInvalidTransition) {
-			return fmt.Errorf("%w: record execution start for run %s: %w", errRunnerProtocol, runID, err)
-		}
-		return fmt.Errorf("record execution start for run %s: %w", runID, err)
-	}
+	w.logger.WithField("run_id", run.ID).Error(ctx, "runner protocol failure: %v", cause)
 	return nil
 }

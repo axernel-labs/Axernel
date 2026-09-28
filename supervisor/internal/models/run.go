@@ -16,17 +16,21 @@ type Run struct {
 	Status RunStatus
 }
 
-type RunPhase string
-
-const (
-	RunPreparing RunPhase = "preparing"
-	RunRunning   RunPhase = "running"
-	RunCompleted RunPhase = "completed"
-)
-
 type RunConditionType string
 
-const RunAwaitingCredentials RunConditionType = "AwaitingCredentials"
+const RunAwaitingCredentialsCondition RunConditionType = "AwaitingCredentials"
+const RunCompletedCondition RunConditionType = "Completed"
+const RunFailedCondition RunConditionType = "Failed"
+const RunExecutionStartedCondition RunConditionType = "ExecutionStarted"
+
+type RunFailureCode string
+
+const RunFailureRunnerProtocol RunFailureCode = "RUNNER_PROTOCOL_FAILED"
+
+type RunFailure struct {
+	Code    RunFailureCode `json:"code"`
+	Message string         `json:"message"`
+}
 
 type RunConditionStatus string
 
@@ -54,12 +58,30 @@ func FindStatusCondition(conditions []RunCondition, conditionType RunConditionTy
 	return nil
 }
 
+func SetStatusCondition(conditions *[]RunCondition, condition RunCondition) {
+	existing := FindStatusCondition(*conditions, condition.Type)
+	if existing == nil {
+		*conditions = append(*conditions, condition)
+		return
+	}
+	if existing.Status == condition.Status {
+		condition.LastTransitionTime = existing.LastTransitionTime
+	}
+	*existing = condition
+}
+
 type RunStatus struct {
-	Phase      RunPhase       `json:"phase"`
 	RunAttempt int            `json:"runAttempt"`
 	Conditions []RunCondition `json:"conditions,omitempty"`
 	SessionID  *string        `json:"sessionId,omitempty"`
 	StartedAt  *time.Time     `json:"startedAt,omitempty"`
+	Failure    *RunFailure    `json:"failure,omitempty"`
+}
+
+// IsConditionTrue only considers an observation for the current attempt.
+func (s RunStatus) IsConditionTrue(conditionType RunConditionType) bool {
+	condition := FindStatusCondition(s.Conditions, conditionType)
+	return condition != nil && condition.Status == RunConditionTrue && condition.ObservedRunAttempt == s.RunAttempt
 }
 
 // RunAssignment carries credentials for this attempt; stores only receive RunSpec.

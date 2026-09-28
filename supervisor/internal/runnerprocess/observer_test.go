@@ -84,7 +84,7 @@ var _ = Describe("observing an already-started runner", func() {
 		Expect(err).NotTo(HaveOccurred())
 		DeferCleanup(queryDB.Close)
 		_, created, err := store.Create(ctx, models.Run{
-			ID: "run-1", Status: models.RunStatus{Phase: models.RunPreparing},
+			ID: "run-1", Status: models.RunStatus{},
 		})
 		Expect(err).NotTo(HaveOccurred())
 		Expect(created).To(BeTrue())
@@ -121,7 +121,7 @@ var _ = Describe("observing an already-started runner", func() {
 		Expect(result.TerminalStatus).To(Equal(models.RunnerExecutionCompleted))
 		run, err := store.Get(ctx, "run-1")
 		Expect(err).NotTo(HaveOccurred())
-		Expect(run.Status.Phase).To(Equal(models.RunPreparing))
+		Expect(run.Status.Conditions).To(BeEmpty())
 		var eventCount, auditCount int
 		Expect(queryDB.QueryRowContext(ctx, `SELECT count(*) FROM run_events WHERE run_id = ?`, "run-1").Scan(&eventCount)).To(Succeed())
 		Expect(queryDB.QueryRowContext(ctx, `SELECT count(*) FROM run_audit WHERE run_id = ?`, "run-1").Scan(&auditCount)).To(Succeed())
@@ -142,7 +142,7 @@ var _ = Describe("observing an already-started runner", func() {
 		Expect(result.EventError).To(HaveOccurred())
 		run, err := store.Get(ctx, "run-1")
 		Expect(err).NotTo(HaveOccurred())
-		Expect(run.Status.Phase).To(Equal(models.RunPreparing))
+		Expect(run.Status.Conditions).To(BeEmpty())
 	})
 
 	It("keeps two attempts separate even when their sequence numbers restart", func() {

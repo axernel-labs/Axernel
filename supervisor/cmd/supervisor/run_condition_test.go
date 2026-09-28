@@ -21,7 +21,7 @@ func TestRunCondition(t *testing.T) {
 }
 
 var _ = Describe("reading a run awaiting credentials", func() {
-	It("shows the condition until an identical assignment supplies credentials", func() {
+	It("exposes credential changes and a recorded protocol failure", func() {
 		ctx := context.Background()
 		store, err := sqlite.Open(ctx, filepath.Join(GinkgoT().TempDir(), "supervisor.sqlite"))
 		Expect(err).NotTo(HaveOccurred())
@@ -33,11 +33,11 @@ var _ = Describe("reading a run awaiting credentials", func() {
 			Model: models.ModelSpec{CredentialRef: "model-key"},
 		}
 		_, created, err := store.Create(ctx, models.Run{
-			ID: "run-1", Spec: spec, Status: models.RunStatus{Phase: models.RunPreparing},
+			ID: "run-1", Spec: spec, Status: models.RunStatus{},
 		})
 		Expect(err).NotTo(HaveOccurred())
 		Expect(created).To(BeTrue())
-		Expect(store.MarkAwaitingCredentials(ctx, "run-1")).To(Succeed())
+		Expect(store.RecordCredentialsUnavailable(ctx, "run-1")).To(Succeed())
 
 		service := services.NewRunService(store, routeEnqueuer{})
 		handler, err := newRoutes(service, "backend-token")
@@ -49,9 +49,10 @@ var _ = Describe("reading a run awaiting credentials", func() {
 			Reason             string `json:"reason"`
 		}
 		type runStatus struct {
-			Phase      string      `json:"phase"`
-			RunAttempt int         `json:"runAttempt"`
-			Conditions []condition `json:"conditions"`
+			Phase      string             `json:"phase"`
+			RunAttempt int                `json:"runAttempt"`
+			Conditions []condition        `json:"conditions"`
+			Failure    *models.RunFailure `json:"failure"`
 		}
 		getStatus := func() runStatus {
 			request := httptest.NewRequest(http.MethodGet, "/internal/v1/runs/run-1", nil)
@@ -67,10 +68,10 @@ var _ = Describe("reading a run awaiting credentials", func() {
 		}
 
 		waiting := getStatus()
-		Expect(waiting.Phase).To(Equal(string(models.RunPreparing)))
+		Expect(waiting.Phase).To(Equal("preparing"))
 		Expect(waiting.RunAttempt).To(Equal(0))
 		Expect(waiting.Conditions).To(HaveLen(1))
-		Expect(waiting.Conditions[0].Type).To(Equal(string(models.RunAwaitingCredentials)))
+		Expect(waiting.Conditions[0].Type).To(Equal(string(models.RunAwaitingCredentialsCondition)))
 		Expect(waiting.Conditions[0].Status).To(Equal(string(models.RunConditionTrue)))
 		Expect(waiting.Conditions[0].ObservedRunAttempt).To(Equal(0))
 
@@ -82,5 +83,15 @@ var _ = Describe("reading a run awaiting credentials", func() {
 		ready := getStatus()
 		Expect(ready.Conditions).To(HaveLen(1))
 		Expect(ready.Conditions[0].Status).To(Equal(string(models.RunConditionFalse)))
+
+		failure := models.RunFailure{Code: models.RunFailureRunnerProtocol, Message: "session.ready has no session ID"}
+		Expect(service.RecordFailure(ctx, "run-1", 0, failure)).To(Succeed())
+		failed := getStatus()
+		Expect(failed.Phase).To(Equal("failed"))
+		Expect(failed.Failure).To(Equal(&failure))
+		Expect(failed.Conditions).To(ContainElement(condition{
+			Type: string(models.RunFailedCondition), Status: string(models.RunConditionTrue),
+			ObservedRunAttempt: 0, Reason: string(models.RunFailureRunnerProtocol),
+		}))
 	})
 })

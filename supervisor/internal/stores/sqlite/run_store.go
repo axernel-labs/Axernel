@@ -124,13 +124,18 @@ func (s *Store) Get(ctx context.Context, runID string) (models.Run, error) {
 	return run, err
 }
 
-// ListActiveIDs returns runs that still need reconciliation.
-func (s *Store) ListActiveIDs(ctx context.Context) ([]string, error) {
+// ListUnfinishedRunIDs returns runs that still need reconciliation.
+func (s *Store) ListUnfinishedRunIDs(ctx context.Context) ([]string, error) {
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT id FROM runs
-		WHERE json_extract(status, '$.phase') IN (?, ?)
+		WHERE NOT EXISTS (
+			SELECT 1 FROM json_each(runs.status, '$.conditions') AS condition
+			WHERE json_extract(condition.value, '$.type') = ?
+			AND json_extract(condition.value, '$.status') = ?
+			AND json_extract(condition.value, '$.observedRunAttempt') = json_extract(runs.status, '$.runAttempt')
+		)
 		ORDER BY id
-	`, models.RunPreparing, models.RunRunning)
+	`, models.RunCompletedCondition, models.RunConditionTrue)
 	if err != nil {
 		return nil, err
 	}
@@ -150,61 +155,47 @@ func (s *Store) ListActiveIDs(ctx context.Context) ([]string, error) {
 	return ids, nil
 }
 
-func (s *Store) RecordSessionReady(ctx context.Context, runID, sessionID string) error {
-	var updatedID string
-	err := s.db.QueryRowContext(ctx, `
-		UPDATE runs SET status = json_set(status, '$.sessionId', ?)
-		WHERE id = ? AND json_extract(status, '$.phase') = ?
-		AND json_extract(status, '$.sessionId') IS NULL
-		RETURNING id
-	`, sessionID, runID, models.RunPreparing).Scan(&updatedID)
-	if err == nil {
-		return nil
-	}
-	if !errors.Is(err, sql.ErrNoRows) {
-		return err
-	}
-	run, err := s.Get(ctx, runID)
-	if err != nil {
-		return err
-	}
-	if run.Status.SessionID != nil && *run.Status.SessionID == sessionID {
-		return nil
-	}
-	return stores.ErrInvalidTransition
+func (s *Store) RecordSessionID(ctx context.Context, runID, sessionID string) error {
+	return s.updateStatus(ctx, runID, func(status *models.RunStatus) {
+		status.SessionID = &sessionID
+	})
 }
 
 func (s *Store) RecordExecutionStarted(ctx context.Context, runID string, startedAt time.Time) error {
-	var updatedID string
-	err := s.db.QueryRowContext(ctx, `
-		UPDATE runs SET status = json_set(status, '$.phase', ?, '$.startedAt', ?)
-		WHERE id = ? AND json_extract(status, '$.phase') = ?
-		AND json_extract(status, '$.sessionId') IS NOT NULL
-		RETURNING id
-	`, models.RunRunning, startedAt.Format(time.RFC3339Nano), runID, models.RunPreparing).Scan(&updatedID)
-	if err == nil {
-		return nil
-	}
-	if !errors.Is(err, sql.ErrNoRows) {
-		return err
-	}
-	run, err := s.Get(ctx, runID)
-	if err != nil {
-		return err
-	}
-	if run.Status.Phase == models.RunRunning && run.Status.StartedAt != nil && run.Status.StartedAt.Equal(startedAt) {
-		return nil
-	}
-	return stores.ErrInvalidTransition
+	return s.updateStatus(ctx, runID, func(status *models.RunStatus) {
+		status.StartedAt = &startedAt
+		models.SetStatusCondition(&status.Conditions, models.RunCondition{
+			Type:               models.RunExecutionStartedCondition,
+			Status:             models.RunConditionTrue,
+			ObservedRunAttempt: status.RunAttempt,
+			LastTransitionTime: startedAt,
+			Reason:             string(models.RunExecutionStartedCondition),
+			Message:            "The runner reported execution.started.",
+		})
+	})
 }
 
-func (s *Store) MarkAwaitingCredentials(ctx context.Context, runID string) error {
+func (s *Store) RecordFailure(ctx context.Context, runID string, runAttempt int, failure models.RunFailure) error {
+	return s.updateStatus(ctx, runID, func(status *models.RunStatus) {
+		status.Failure = &failure
+		models.SetStatusCondition(&status.Conditions, models.RunCondition{
+			Type:               models.RunFailedCondition,
+			Status:             models.RunConditionTrue,
+			ObservedRunAttempt: runAttempt,
+			LastTransitionTime: time.Now().UTC(),
+			Reason:             string(failure.Code),
+			Message:            failure.Message,
+		})
+	})
+}
+
+func (s *Store) RecordCredentialsUnavailable(ctx context.Context, runID string) error {
 	return s.updateStatus(ctx, runID, func(status *models.RunStatus) {
 		setAwaitingCredentials(status, models.RunConditionTrue)
 	})
 }
 
-func (s *Store) ClearAwaitingCredentials(ctx context.Context, runID string) error {
+func (s *Store) RecordCredentialsAvailable(ctx context.Context, runID string) error {
 	return s.updateStatus(ctx, runID, func(status *models.RunStatus) {
 		setAwaitingCredentials(status, models.RunConditionFalse)
 	})
@@ -217,20 +208,14 @@ func (s *Store) IncrementRunAttempt(ctx context.Context, runID string) error {
 }
 
 func setAwaitingCredentials(status *models.RunStatus, value models.RunConditionStatus) {
-	if condition := models.FindStatusCondition(status.Conditions, models.RunAwaitingCredentials); condition != nil {
-		if condition.Status != value {
-			condition.LastTransitionTime = time.Now().UTC()
-		}
-		condition.Status = value
-		condition.ObservedRunAttempt = status.RunAttempt
-		condition.Reason, condition.Message = credentialConditionDetails(value)
-		return
-	}
 	reason, message := credentialConditionDetails(value)
-	status.Conditions = append(status.Conditions, models.RunCondition{
-		Type: models.RunAwaitingCredentials, Status: value,
-		ObservedRunAttempt: status.RunAttempt, LastTransitionTime: time.Now().UTC(),
-		Reason: reason, Message: message,
+	models.SetStatusCondition(&status.Conditions, models.RunCondition{
+		Type:               models.RunAwaitingCredentialsCondition,
+		Status:             value,
+		ObservedRunAttempt: status.RunAttempt,
+		LastTransitionTime: time.Now().UTC(),
+		Reason:             reason,
+		Message:            message,
 	})
 }
 

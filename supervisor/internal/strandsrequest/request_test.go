@@ -36,7 +36,7 @@ var _ = Describe("building a Strands runner request", func() {
 				},
 				Limits: models.RunLimits{MaxSteps: 20},
 			},
-			Status: models.RunStatus{Phase: models.RunPreparing, RunAttempt: 2},
+			Status: models.RunStatus{RunAttempt: 2},
 		}
 		runtime = strandsrequest.Runtime{
 			SessionDirectory: "/axernel/sessions", WorkingDirectory: "/workspace",
@@ -272,7 +272,10 @@ var _ = Describe("building a Strands runner request", func() {
 	})
 
 	It("leaves an already-started run to the recovery path", func() {
-		run.Status.Phase = models.RunRunning
+		run.Status.Conditions = []models.RunCondition{{
+			Type: models.RunExecutionStartedCondition, Status: models.RunConditionTrue,
+			ObservedRunAttempt: run.Status.RunAttempt,
+		}}
 		_, err := strandsrequest.Build(run, credentials, runtime)
 		Expect(errors.Is(err, strandsrequest.ErrRecoveryRequired)).To(BeTrue())
 	})

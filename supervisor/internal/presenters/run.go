@@ -2,6 +2,7 @@ package presenters
 
 import (
 	"encoding/json"
+	"time"
 
 	api "github.com/Stackdome/Axernel-Strands/apis/supervisor"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/models"
@@ -13,6 +14,14 @@ func PresentRun(run models.Run) (api.Run, error) {
 		return api.Run{}, err
 	}
 	conditions := make([]api.RunCondition, 0, len(run.Status.Conditions))
+	var failure *api.RunFailure
+	if run.Status.IsConditionTrue(models.RunFailedCondition) && run.Status.Failure != nil {
+		failure = &api.RunFailure{Code: string(run.Status.Failure.Code), Message: run.Status.Failure.Message}
+	}
+	var startedAt *time.Time
+	if run.Status.IsConditionTrue(models.RunExecutionStartedCondition) {
+		startedAt = run.Status.StartedAt
+	}
 	for _, condition := range run.Status.Conditions {
 		conditions = append(conditions, api.RunCondition{
 			Type: string(condition.Type), Status: string(condition.Status),
@@ -24,11 +33,24 @@ func PresentRun(run models.Run) (api.Run, error) {
 	return api.Run{
 		RunId: run.ID, Spec: spec,
 		Status: api.RunStatus{
-			Phase: string(run.Status.Phase), RunAttempt: int32(run.Status.RunAttempt),
-			Conditions: conditions, SessionId: run.Status.SessionID,
-			StartedAt: run.Status.StartedAt, Submissions: []api.SubmissionAttempt{},
+			Phase: presentRunPhase(run.Status), RunAttempt: int32(run.Status.RunAttempt),
+			Conditions: conditions, SessionId: run.Status.SessionID, Failure: failure,
+			StartedAt: startedAt, Submissions: []api.SubmissionAttempt{},
 		},
 	}, nil
+}
+
+func presentRunPhase(status models.RunStatus) string {
+	switch {
+	case status.IsConditionTrue(models.RunFailedCondition):
+		return "failed"
+	case status.IsConditionTrue(models.RunCompletedCondition):
+		return "completed"
+	case status.IsConditionTrue(models.RunExecutionStartedCondition):
+		return "running"
+	default:
+		return "preparing"
+	}
 }
 
 func presentSpec(source models.RunSpec) (api.RunSpec, error) {

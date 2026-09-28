@@ -20,11 +20,12 @@ type RunService interface {
 	Assign(ctx context.Context, runID string, assignment models.RunAssignment) (models.Run, bool, error)
 	Get(ctx context.Context, runID string) (models.Run, error)
 	Credentials(runID string) (map[string]string, bool)
-	RecordSessionReady(ctx context.Context, runID, sessionID string) error
+	RecordSessionID(ctx context.Context, runID, sessionID string) error
 	RecordExecutionStarted(ctx context.Context, runID string, startedAt time.Time) error
-	MarkAwaitingCredentials(ctx context.Context, runID string) error
-	ClearAwaitingCredentials(ctx context.Context, runID string) error
-	BeginRunAttempt(ctx context.Context, runID string) (models.Run, error)
+	RecordCredentialsUnavailable(ctx context.Context, runID string) error
+	RecordCredentialsAvailable(ctx context.Context, runID string) error
+	AllocateRunAttempt(ctx context.Context, runID string) (models.Run, error)
+	RecordFailure(ctx context.Context, runID string, runAttempt int, failure models.RunFailure) error
 }
 
 type RunEnqueuer interface {
@@ -56,7 +57,7 @@ func (s *runService) Assign(ctx context.Context, runID string, assignment models
 	run := models.Run{
 		ID:     runID,
 		Spec:   assignment.Spec,
-		Status: models.RunStatus{Phase: models.RunPreparing},
+		Status: models.RunStatus{},
 	}
 	run, created, err := s.store.Create(ctx, run)
 	if err != nil {
@@ -66,8 +67,7 @@ func (s *runService) Assign(ctx context.Context, runID string, assignment models
 	s.credentials[run.ID] = maps.Clone(assignment.Credentials)
 	s.mu.Unlock()
 
-	// We clear the awaiting credentials status condition.
-	if err := s.store.ClearAwaitingCredentials(ctx, run.ID); err != nil {
+	if err := s.store.RecordCredentialsAvailable(ctx, run.ID); err != nil {
 		return models.Run{}, false, err
 	}
 	run, err = s.store.Get(ctx, run.ID)
@@ -92,7 +92,7 @@ func (s *runService) Credentials(runID string) (map[string]string, bool) {
 	return copy, found
 }
 
-func (s *runService) RecordSessionReady(ctx context.Context, runID, sessionID string) error {
+func (s *runService) RecordSessionID(ctx context.Context, runID, sessionID string) error {
 	if strings.TrimSpace(sessionID) == "" {
 		return models.ErrInvalidSessionID
 	}
@@ -103,26 +103,30 @@ func (s *runService) RecordSessionReady(ctx context.Context, runID, sessionID st
 	if run.Spec.SessionID != nil && *run.Spec.SessionID != sessionID {
 		return models.ErrSessionMismatch
 	}
-	return s.store.RecordSessionReady(ctx, runID, sessionID)
+	return s.store.RecordSessionID(ctx, runID, sessionID)
 }
 
 func (s *runService) RecordExecutionStarted(ctx context.Context, runID string, startedAt time.Time) error {
 	return s.store.RecordExecutionStarted(ctx, runID, startedAt)
 }
 
-func (s *runService) MarkAwaitingCredentials(ctx context.Context, runID string) error {
-	return s.store.MarkAwaitingCredentials(ctx, runID)
+func (s *runService) RecordFailure(ctx context.Context, runID string, runAttempt int, failure models.RunFailure) error {
+	return s.store.RecordFailure(ctx, runID, runAttempt, failure)
 }
 
-func (s *runService) ClearAwaitingCredentials(ctx context.Context, runID string) error {
-	return s.store.ClearAwaitingCredentials(ctx, runID)
+func (s *runService) RecordCredentialsUnavailable(ctx context.Context, runID string) error {
+	return s.store.RecordCredentialsUnavailable(ctx, runID)
 }
 
-func (s *runService) BeginRunAttempt(ctx context.Context, runID string) (models.Run, error) {
+func (s *runService) RecordCredentialsAvailable(ctx context.Context, runID string) error {
+	return s.store.RecordCredentialsAvailable(ctx, runID)
+}
+
+func (s *runService) AllocateRunAttempt(ctx context.Context, runID string) (models.Run, error) {
 	if err := s.store.IncrementRunAttempt(ctx, runID); err != nil {
 		return models.Run{}, err
 	}
-	if err := s.store.ClearAwaitingCredentials(ctx, runID); err != nil {
+	if err := s.store.RecordCredentialsAvailable(ctx, runID); err != nil {
 		return models.Run{}, err
 	}
 	return s.store.Get(ctx, runID)

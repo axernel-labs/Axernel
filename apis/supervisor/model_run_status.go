@@ -17,6 +17,7 @@ import (
 
 // RunStatus completed requires exactly one accepted submission and confirmed cleanup. failed and timed_out require failure. interrupted is eligible for explicit backend retry. AwaitingCredentials=True leaves phase unchanged and asks the backend to repeat the assignment with credentials.
 type RunStatus struct {
+	// Display summary derived from conditions for the current run attempt.
 	Phase string `json:"phase"`
 	// Number of launch attempts allocated by this supervisor sandbox for the run, including failed launches.
 	RunAttempt int32          `json:"runAttempt"`

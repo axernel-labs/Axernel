@@ -13,6 +13,6 @@ type RunExecution interface {
 	Stop(ctx context.Context, runID string) error
 }
 
-type RunOutcome interface {
+type RunFinalizer interface {
 	Finalize(ctx context.Context, run models.Run, observation runnerprocess.Observation) error
 }

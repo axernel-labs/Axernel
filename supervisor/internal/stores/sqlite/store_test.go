@@ -45,7 +45,7 @@ var _ = Describe("storing run status", func() {
 		sessionID := "session-1"
 		input := models.Run{
 			ID: "run-1", Spec: models.RunSpec{},
-			Status: models.RunStatus{Phase: models.RunPreparing, SessionID: &sessionID},
+			Status: models.RunStatus{SessionID: &sessionID},
 		}
 		run, created, err := store.Create(ctx, input)
 		Expect(err).NotTo(HaveOccurred())
@@ -58,9 +58,12 @@ var _ = Describe("storing run status", func() {
 		var status models.RunStatus
 		Expect(json.Unmarshal(statusJSON, &status)).To(Succeed())
 		Expect(status).To(Equal(input.Status))
+		var storedFields map[string]json.RawMessage
+		Expect(json.Unmarshal(statusJSON, &storedFields)).To(Succeed())
+		Expect(storedFields).NotTo(HaveKey("phase"))
 
 		retry := input
-		retry.Status = models.RunStatus{Phase: models.RunPreparing}
+		retry.Status = models.RunStatus{}
 		stored, created, err := store.Create(ctx, retry)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(created).To(BeFalse())
@@ -70,25 +73,33 @@ var _ = Describe("storing run status", func() {
 })
 
 var _ = Describe("listing runs for reconciliation", func() {
-	It("returns preparing and running IDs in order", func() {
+	It("lists runs until the current attempt has completed, including failures awaiting cleanup", func() {
 		ctx := context.Background()
 		store, err := Open(ctx, filepath.Join(GinkgoT().TempDir(), "supervisor.sqlite"))
 		Expect(err).NotTo(HaveOccurred())
 		DeferCleanup(store.Close)
 
+		statusWith := func(kind models.RunConditionType, value models.RunConditionStatus, attempt int) models.RunStatus {
+			return models.RunStatus{RunAttempt: 2, Conditions: []models.RunCondition{
+				{Type: kind, Status: value, ObservedRunAttempt: attempt},
+			}}
+		}
 		for _, run := range []models.Run{
-			{ID: "z-completed", Status: models.RunStatus{Phase: models.RunCompleted}},
-			{ID: "b-preparing", Status: models.RunStatus{Phase: models.RunPreparing}},
-			{ID: "a-running", Status: models.RunStatus{Phase: models.RunRunning}},
+			{ID: "z-completed", Status: statusWith(models.RunCompletedCondition, models.RunConditionTrue, 2)},
+			{ID: "b-preparing", Status: models.RunStatus{}},
+			{ID: "a-running", Status: statusWith(models.RunExecutionStartedCondition, models.RunConditionTrue, 2)},
+			{ID: "c-failed", Status: statusWith(models.RunFailedCondition, models.RunConditionTrue, 2)},
+			{ID: "d-old-completion", Status: statusWith(models.RunCompletedCondition, models.RunConditionTrue, 1)},
+			{ID: "e-not-completed", Status: statusWith(models.RunCompletedCondition, models.RunConditionFalse, 2)},
 		} {
 			_, created, err := store.Create(ctx, run)
 			Expect(err).NotTo(HaveOccurred())
 			Expect(created).To(BeTrue())
 		}
 
-		ids, err := store.ListActiveIDs(ctx)
+		ids, err := store.ListUnfinishedRunIDs(ctx)
 		Expect(err).NotTo(HaveOccurred())
-		Expect(ids).To(Equal([]string{"a-running", "b-preparing"}))
+		Expect(ids).To(Equal([]string{"a-running", "b-preparing", "c-failed", "d-old-completion", "e-not-completed"}))
 	})
 })
 
@@ -113,7 +124,7 @@ var _ = Describe("recording runner startup", func() {
 	createRun := func(sessionID *string) {
 		_, created, err := store.Create(ctx, models.Run{
 			ID: "run-1", Spec: models.RunSpec{SessionID: sessionID},
-			Status: models.RunStatus{Phase: models.RunPreparing},
+			Status: models.RunStatus{},
 		})
 		Expect(err).NotTo(HaveOccurred())
 		Expect(created).To(BeTrue())
@@ -121,12 +132,12 @@ var _ = Describe("recording runner startup", func() {
 
 	It("records the session before marking the run running", func() {
 		createRun(nil)
-		Expect(service.RecordSessionReady(ctx, "run-1", "session-1")).To(Succeed())
+		Expect(service.RecordSessionID(ctx, "run-1", "session-1")).To(Succeed())
 		Expect(service.RecordExecutionStarted(ctx, "run-1", started)).To(Succeed())
 
 		run, err := store.Get(ctx, "run-1")
 		Expect(err).NotTo(HaveOccurred())
-		Expect(run.Status.Phase).To(Equal(models.RunRunning))
+		Expect(run.Status.IsConditionTrue(models.RunExecutionStartedCondition)).To(BeTrue())
 		Expect(run.Status.SessionID).NotTo(BeNil())
 		Expect(*run.Status.SessionID).To(Equal("session-1"))
 		Expect(run.Status.StartedAt).NotTo(BeNil())
@@ -135,38 +146,41 @@ var _ = Describe("recording runner startup", func() {
 
 	It("accepts duplicate startup events without changing the recorded values", func() {
 		createRun(nil)
-		Expect(service.RecordSessionReady(ctx, "run-1", "session-1")).To(Succeed())
+		Expect(service.RecordSessionID(ctx, "run-1", "session-1")).To(Succeed())
 		Expect(service.RecordExecutionStarted(ctx, "run-1", started)).To(Succeed())
-		Expect(service.RecordSessionReady(ctx, "run-1", "session-1")).To(Succeed())
+		Expect(service.RecordSessionID(ctx, "run-1", "session-1")).To(Succeed())
 		Expect(service.RecordExecutionStarted(ctx, "run-1", started)).To(Succeed())
 
 		run, err := store.Get(ctx, "run-1")
 		Expect(err).NotTo(HaveOccurred())
-		Expect(run.Status.Phase).To(Equal(models.RunRunning))
+		Expect(run.Status.IsConditionTrue(models.RunExecutionStartedCondition)).To(BeTrue())
 		Expect(run.Status.SessionID).NotTo(BeNil())
 		Expect(*run.Status.SessionID).To(Equal("session-1"))
 		Expect(run.Status.StartedAt).NotTo(BeNil())
 		Expect(*run.Status.StartedAt).To(BeTemporally("==", started))
 	})
 
-	It("rejects out-of-order or conflicting startup events", func() {
+	It("persists updated startup facts without enforcing phase transitions", func() {
 		createRun(nil)
-		Expect(errors.Is(service.RecordExecutionStarted(ctx, "run-1", started), stores.ErrInvalidTransition)).To(BeTrue())
-		Expect(service.RecordSessionReady(ctx, "run-1", "session-1")).To(Succeed())
-		Expect(errors.Is(service.RecordSessionReady(ctx, "run-1", "session-2"), stores.ErrInvalidTransition)).To(BeTrue())
-		Expect(service.RecordExecutionStarted(ctx, "run-1", started)).To(Succeed())
-		Expect(errors.Is(service.RecordExecutionStarted(ctx, "run-1", started.Add(time.Second)), stores.ErrInvalidTransition)).To(BeTrue())
+		Expect(store.RecordExecutionStarted(ctx, "run-1", started)).To(Succeed())
+		Expect(service.RecordSessionID(ctx, "run-1", "session-1")).To(Succeed())
+		Expect(store.RecordSessionID(ctx, "run-1", "session-2")).To(Succeed())
+		Expect(store.RecordExecutionStarted(ctx, "run-1", started.Add(time.Second))).To(Succeed())
+		run, err := store.Get(ctx, "run-1")
+		Expect(err).NotTo(HaveOccurred())
+		Expect(*run.Status.SessionID).To(Equal("session-2"))
+		Expect(*run.Status.StartedAt).To(BeTemporally("==", started.Add(time.Second)))
 	})
 
 	It("rejects a session ID that differs from the explicit resume ID", func() {
 		resumeID := "session-expected"
 		createRun(&resumeID)
-		Expect(errors.Is(service.RecordSessionReady(ctx, "run-1", "session-other"), models.ErrSessionMismatch)).To(BeTrue())
-		Expect(service.RecordSessionReady(ctx, "run-1", resumeID)).To(Succeed())
+		Expect(errors.Is(service.RecordSessionID(ctx, "run-1", "session-other"), models.ErrSessionMismatch)).To(BeTrue())
+		Expect(service.RecordSessionID(ctx, "run-1", resumeID)).To(Succeed())
 	})
 
-	It("distinguishes an unknown run from an invalid transition", func() {
-		Expect(errors.Is(service.RecordSessionReady(ctx, "missing", "session-1"), stores.ErrNotFound)).To(BeTrue())
+	It("reports an unknown run", func() {
+		Expect(errors.Is(service.RecordSessionID(ctx, "missing", "session-1"), stores.ErrNotFound)).To(BeTrue())
 		Expect(errors.Is(service.RecordExecutionStarted(ctx, "missing", started), stores.ErrNotFound)).To(BeTrue())
 	})
 })
@@ -178,30 +192,30 @@ var _ = Describe("recording an active run's credential wait", func() {
 		Expect(err).NotTo(HaveOccurred())
 		DeferCleanup(store.Close)
 		_, created, err := store.Create(ctx, models.Run{
-			ID: "run-1", Status: models.RunStatus{Phase: models.RunPreparing},
+			ID: "run-1", Status: models.RunStatus{},
 		})
 		Expect(err).NotTo(HaveOccurred())
 		Expect(created).To(BeTrue())
 
-		Expect(store.MarkAwaitingCredentials(ctx, "run-1")).To(Succeed())
+		Expect(store.RecordCredentialsUnavailable(ctx, "run-1")).To(Succeed())
 		run, err := store.Get(ctx, "run-1")
 		Expect(err).NotTo(HaveOccurred())
 		Expect(run.Status.RunAttempt).To(Equal(0))
 		Expect(run.Status.Conditions).To(HaveLen(1))
 		waiting := run.Status.Conditions[0]
-		Expect(waiting.Type).To(Equal(models.RunAwaitingCredentials))
+		Expect(waiting.Type).To(Equal(models.RunAwaitingCredentialsCondition))
 		Expect(waiting.Status).To(Equal(models.RunConditionTrue))
 		Expect(waiting.Reason).To(Equal("CredentialsUnavailable"))
 		Expect(waiting.Message).NotTo(BeEmpty())
 		Expect(waiting.ObservedRunAttempt).To(Equal(0))
 		Expect(waiting.LastTransitionTime.IsZero()).To(BeFalse())
 
-		Expect(store.MarkAwaitingCredentials(ctx, "run-1")).To(Succeed())
+		Expect(store.RecordCredentialsUnavailable(ctx, "run-1")).To(Succeed())
 		run, err = store.Get(ctx, "run-1")
 		Expect(err).NotTo(HaveOccurred())
 		Expect(run.Status.Conditions[0].LastTransitionTime).To(Equal(waiting.LastTransitionTime))
 
-		Expect(store.ClearAwaitingCredentials(ctx, "run-1")).To(Succeed())
+		Expect(store.RecordCredentialsAvailable(ctx, "run-1")).To(Succeed())
 		run, err = store.Get(ctx, "run-1")
 		Expect(err).NotTo(HaveOccurred())
 		ready := run.Status.Conditions[0]
@@ -209,7 +223,7 @@ var _ = Describe("recording an active run's credential wait", func() {
 		Expect(ready.Reason).To(Equal("CredentialsReceived"))
 		Expect(ready.LastTransitionTime).NotTo(Equal(waiting.LastTransitionTime))
 
-		Expect(store.ClearAwaitingCredentials(ctx, "run-1")).To(Succeed())
+		Expect(store.RecordCredentialsAvailable(ctx, "run-1")).To(Succeed())
 		run, err = store.Get(ctx, "run-1")
 		Expect(err).NotTo(HaveOccurred())
 		Expect(run.Status.Conditions[0].LastTransitionTime).To(Equal(ready.LastTransitionTime))
@@ -235,7 +249,7 @@ var _ = Describe("saving runner streams", func() {
 		Expect(err).NotTo(HaveOccurred())
 		DeferCleanup(store.Close)
 		_, created, err := store.Create(ctx, models.Run{
-			ID: "run-1", Status: models.RunStatus{Phase: models.RunPreparing},
+			ID: "run-1", Status: models.RunStatus{},
 		})
 		Expect(err).NotTo(HaveOccurred())
 		Expect(created).To(BeTrue())
@@ -332,7 +346,7 @@ var _ = Describe("reading saved runner events", func() {
 		Expect(err).NotTo(HaveOccurred())
 		DeferCleanup(store.Close)
 		_, _, err = store.Create(ctx, models.Run{
-			ID: "run-1", Status: models.RunStatus{Phase: models.RunPreparing},
+			ID: "run-1", Status: models.RunStatus{},
 		})
 		Expect(err).NotTo(HaveOccurred())
 		events := NewRunEventStore(store)
@@ -367,7 +381,7 @@ var _ = Describe("reading saved runner events", func() {
 
 		run, err := store.Get(ctx, "run-1")
 		Expect(err).NotTo(HaveOccurred())
-		Expect(run.Status.Phase).To(Equal(models.RunPreparing))
+		Expect(run.Status.Conditions).To(BeEmpty())
 	})
 
 	It("rejects an event for a run that does not exist", func() {
