@@ -14,5 +14,5 @@ type RunExecution interface {
 }
 
 type RunFinalizer interface {
-	Finalize(ctx context.Context, run models.Run, observation runnerprocess.Observation) error
+	Finalize(ctx context.Context, run models.Run, observation runnerprocess.ProcessObservation) error
 }

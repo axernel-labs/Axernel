@@ -17,9 +17,9 @@ import (
 	. "github.com/onsi/gomega"
 )
 
-type processObserverFunc func(context.Context, string, int, Process) Observation
+type processObserverFunc func(context.Context, string, int, Process) ProcessObservation
 
-func (f processObserverFunc) Observe(ctx context.Context, runID string, runAttempt int, process Process) Observation {
+func (f processObserverFunc) Observe(ctx context.Context, runID string, runAttempt int, process Process) ProcessObservation {
 	return f(ctx, runID, runAttempt, process)
 }
 
@@ -66,13 +66,13 @@ var _ = Describe("managing runner processes", func() {
 			RunnerConfig: config.RunnerConfig{RunnerExecutable: script, WorkingDirectory: directory, SessionDirectory: directory, ArtifactDirectory: directory},
 			Diagnostics:  io.Discard,
 			Logger:       logger.NewLoggerWithWriter(io.Discard),
-			Observer: processObserverFunc(func(_ context.Context, runID string, attempt int, process Process) Observation {
+			Observer: processObserverFunc(func(_ context.Context, runID string, attempt int, process Process) ProcessObservation {
 				request, stdoutErr := io.ReadAll(process.Stdout())
 				audit, auditErr := io.ReadAll(process.Audit())
 				err := errors.Join(stdoutErr, auditErr, process.Wait())
 				captured <- capturedProcess{runID, attempt, request, audit, err}
 				<-released
-				return Observation{TerminalStatus: models.RunnerExecutionCompleted, ProcessError: err}
+				return ProcessObservation{ExitError: err}
 			}),
 			EnqueueRun: func(runID string) error {
 				state, err := manager.Inspect(ctx, runID)
@@ -109,7 +109,7 @@ var _ = Describe("managing runner processes", func() {
 		Expect(state).To(Equal(State{RunAttempt: 1, Phase: PhaseRunning}))
 		release()
 		Eventually(enqueued).Should(Receive(&state))
-		Expect(state).To(Equal(State{RunAttempt: 1, Phase: PhaseExited, Observation: Observation{TerminalStatus: models.RunnerExecutionCompleted}}))
+		Expect(state).To(Equal(State{RunAttempt: 1, Phase: PhaseExited}))
 	})
 
 	It("launches only one process for concurrent starts of the same run", func() {
@@ -179,7 +179,7 @@ var _ = Describe("managing runner processes", func() {
 		release()
 		Eventually(enqueued).Should(Receive(&state))
 		Expect(state.Phase).To(Equal(PhaseExited))
-		Expect(state.Observation.ProcessError).To(HaveOccurred())
+		Expect(state.Observation.ExitError).To(HaveOccurred())
 		Expect(manager.Stop(ctx, run.ID)).To(Succeed())
 		Expect(enqueued).NotTo(Receive())
 	})
@@ -203,11 +203,11 @@ var _ = Describe("managing runner processes", func() {
 		run.Status.RunAttempt = 2
 		Expect(manager.Start(ctx, run, credentials)).To(Succeed())
 		Eventually(enqueued).Should(Receive())
-		manager.recordExited(run.ID, 1, Observation{ProcessError: errors.New("old exit")})
+		manager.recordExited(run.ID, 1, ProcessObservation{ExitError: errors.New("old exit")})
 		state, err := manager.Inspect(ctx, run.ID)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(state.RunAttempt).To(Equal(2))
 		Expect(state.Phase).To(Equal(PhaseExited))
-		Expect(state.Observation.ProcessError).NotTo(HaveOccurred())
+		Expect(state.Observation.ExitError).NotTo(HaveOccurred())
 	})
 })

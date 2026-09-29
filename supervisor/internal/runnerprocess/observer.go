@@ -25,9 +25,8 @@ func NewObserver(events stores.RunEventStore, audit stores.RunAuditStore) *Obser
 }
 
 // Observe blocks until the child exits. The process owner calls it in a goroutine.
-func (o *Observer) Observe(ctx context.Context, runID string, runAttempt int, process Process) Observation {
+func (o *Observer) Observe(ctx context.Context, runID string, runAttempt int, process Process) ProcessObservation {
 	var (
-		status   models.RunnerExecutionStatus
 		eventErr error
 		auditErr error
 	)
@@ -35,7 +34,7 @@ func (o *Observer) Observe(ctx context.Context, runID string, runAttempt int, pr
 	audit := process.Audit()
 	var readers sync.WaitGroup
 	readers.Go(func() {
-		status, eventErr = readEvents(ctx, runID, runAttempt, stdout, o.events)
+		eventErr = readEvents(ctx, runID, runAttempt, stdout, o.events)
 		// drain the pipe so that the runner can continue running to exit
 		if eventErr != nil {
 			_, _ = io.Copy(io.Discard, stdout)
@@ -51,11 +50,10 @@ func (o *Observer) Observe(ctx context.Context, runID string, runAttempt int, pr
 	readers.Wait()
 	// Wait for the runner to exit
 	processErr := process.Wait()
-	return Observation{
-		TerminalStatus: status,
-		EventError:     eventErr,
-		AuditError:     auditErr,
-		ProcessError:   processErr,
+	return ProcessObservation{
+		EventCaptureError: eventErr,
+		AuditCaptureError: auditErr,
+		ExitError:         processErr,
 	}
 }
 
@@ -88,42 +86,42 @@ func readAudit(ctx context.Context, runID string, runAttempt int, input io.Reade
 	return nil
 }
 
-func readEvents(ctx context.Context, runID string, runAttempt int, stdout io.Reader, records stores.RunEventStore) (models.RunnerExecutionStatus, error) {
+func readEvents(ctx context.Context, runID string, runAttempt int, stdout io.Reader, records stores.RunEventStore) error {
 	scanner := bufio.NewScanner(stdout)
 	scanner.Buffer(make([]byte, 64*1024), models.RunnerRecordMaxBytes+2)
 	nextSequence := uint64(1)
-	terminalStatus := models.RunnerExecutionStatus("")
+	finished := false
 	for scanner.Scan() {
 		if len(scanner.Bytes()) > models.RunnerRecordMaxBytes {
-			return "", fmt.Errorf("runner event exceeds %d bytes", models.RunnerRecordMaxBytes)
+			return fmt.Errorf("runner event exceeds %d bytes", models.RunnerRecordMaxBytes)
 		}
 		record, err := decodeEvent(scanner.Bytes())
 		if err != nil {
-			return "", fmt.Errorf("decode runner event %d: %w", nextSequence, err)
+			return fmt.Errorf("decode runner event %d: %w", nextSequence, err)
 		}
 		envelope := record.Envelope()
 		if envelope.ProtocolVersion != models.RunnerProtocolVersion || envelope.RunID != runID || envelope.RunAttempt != runAttempt ||
-			envelope.Sequence != nextSequence || envelope.Timestamp.IsZero() || terminalStatus != "" {
-			return "", fmt.Errorf("invalid runner event envelope at sequence %d", nextSequence)
+			envelope.Sequence != nextSequence || envelope.Timestamp.IsZero() || finished {
+			return fmt.Errorf("invalid runner event envelope at sequence %d", nextSequence)
 		}
-		if finished, ok := record.(*models.RunnerExecutionFinishedEvent); ok {
-			if finished.Status == "" {
-				return "", fmt.Errorf("%s is missing its status", envelope.Type)
+		if event, ok := record.(*models.RunnerExecutionFinishedEvent); ok {
+			if event.Status == "" {
+				return fmt.Errorf("%s is missing its status", envelope.Type)
 			}
-			terminalStatus = finished.Status
+			finished = true
 		}
 		if err := records.AppendEvent(ctx, record); err != nil {
-			return "", fmt.Errorf("save runner event %d: %w", nextSequence, err)
+			return fmt.Errorf("save runner event %d: %w", nextSequence, err)
 		}
 		nextSequence++
 	}
 	if err := scanner.Err(); err != nil {
-		return "", fmt.Errorf("read runner events: %w", err)
+		return fmt.Errorf("read runner events: %w", err)
 	}
-	if terminalStatus == "" {
-		return "", fmt.Errorf("runner event stream ended without %s", models.RunnerEventExecutionFinished)
+	if !finished {
+		return fmt.Errorf("runner event stream ended without %s", models.RunnerEventExecutionFinished)
 	}
-	return terminalStatus, nil
+	return nil
 }
 
 func decodeEvent(line []byte) (models.RunnerEventRecord, error) {

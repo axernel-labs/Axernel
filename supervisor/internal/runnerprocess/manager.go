@@ -15,7 +15,7 @@ import (
 )
 
 type ProcessObserver interface {
-	Observe(ctx context.Context, runID string, runAttempt int, process Process) Observation
+	Observe(ctx context.Context, runID string, runAttempt int, process Process) ProcessObservation
 }
 
 type ManagerSpec struct {
@@ -122,7 +122,7 @@ func (m *Manager) observe(runID string, runAttempt int, process Process) {
 	}
 }
 
-func (m *Manager) recordExited(runID string, runAttempt int, observation Observation) {
+func (m *Manager) recordExited(runID string, runAttempt int, observation ProcessObservation) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	process, found := m.processes[runID]

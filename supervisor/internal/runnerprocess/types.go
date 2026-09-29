@@ -1,10 +1,6 @@
 package runnerprocess
 
-import (
-	"io"
-
-	"github.com/Stackdome/Axernel-Strands/supervisor/internal/models"
-)
+import "io"
 
 // Process is an already-started runner. The caller owns its creation.
 type Process interface {
@@ -25,13 +21,12 @@ const (
 type State struct {
 	RunAttempt  int
 	Phase       Phase
-	Observation Observation
+	Observation ProcessObservation
 }
 
-// Observation is what the reconciler needs to inspect after the child exits.
-type Observation struct {
-	TerminalStatus models.RunnerExecutionStatus
-	EventError     error
-	AuditError     error
-	ProcessError   error
+// ProcessObservation is what the reconciler needs to inspect after the child exits.
+type ProcessObservation struct {
+	EventCaptureError error
+	AuditCaptureError error
+	ExitError         error
 }

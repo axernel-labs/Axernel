@@ -119,13 +119,13 @@ func (w *RunWorker) reconcileRunningRunner(ctx context.Context, run models.Run) 
 	return w.reconcileStartupStatus(ctx, run)
 }
 
-func (w *RunWorker) reconcileExitedRunner(ctx context.Context, run models.Run, observation runnerprocess.Observation) (worker.Result, error) {
+func (w *RunWorker) reconcileExitedRunner(ctx context.Context, run models.Run, observation runnerprocess.ProcessObservation) (worker.Result, error) {
 	if run.Status.IsConditionTrue(models.RunCompletedCondition) {
 		return worker.Result{}, nil
 	}
 	if run.Status.IsConditionTrue(models.RunFailedCondition) {
 		if run.Status.Failure != nil {
-			observation.EventError = errors.Join(observation.EventError, errors.New(run.Status.Failure.Message))
+			observation.EventCaptureError = errors.Join(observation.EventCaptureError, errors.New(run.Status.Failure.Message))
 		}
 		return worker.Result{}, w.finalizer.Finalize(ctx, run, observation)
 	}

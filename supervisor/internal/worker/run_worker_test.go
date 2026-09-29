@@ -263,17 +263,15 @@ var _ = Describe("reconciling child state", func() {
 
 	It("finalizes an exited child", func() {
 		execution.child.Phase = runnerprocess.PhaseExited
-		execution.child.Observation.TerminalStatus = models.RunnerExecutionCompleted
 		_, err := w.Execute(ctx, runworker.RunOperand{ID: "run-1"})
 		Expect(err).NotTo(HaveOccurred())
 		Expect(execution.started).To(BeEmpty())
 		Expect(finalizer.finalized).To(HaveLen(1))
-		Expect(finalizer.finalized[0].TerminalStatus).To(Equal(models.RunnerExecutionCompleted))
+		Expect(finalizer.finalized[0]).To(Equal(runnerprocess.ProcessObservation{}))
 	})
 
 	It("finalizes an exited child without replaying startup events", func() {
 		execution.child.Phase = runnerprocess.PhaseExited
-		execution.child.Observation.TerminalStatus = models.RunnerExecutionCompleted
 		sessionID := "session-1"
 		at := time.Now().UTC()
 		for _, eventType := range []models.RunnerEventType{models.RunnerEventSessionReady, models.RunnerEventExecutionStarted} {
@@ -443,7 +441,7 @@ var _ = Describe("reconciling child state", func() {
 		_, err = w.Execute(ctx, runworker.RunOperand{ID: "run-1"})
 		Expect(err).NotTo(HaveOccurred())
 		Expect(finalizer.finalized).To(HaveLen(1))
-		Expect(finalizer.finalized[0].EventError).To(MatchError(ContainSubstring("session.ready has no session ID")))
+		Expect(finalizer.finalized[0].EventCaptureError).To(MatchError(ContainSubstring("session.ready has no session ID")))
 	})
 })
 
@@ -484,11 +482,11 @@ func (p *executionProbe) Stop(_ context.Context, runID string) error {
 }
 
 type finalizerProbe struct {
-	finalized  []runnerprocess.Observation
+	finalized  []runnerprocess.ProcessObservation
 	onFinalize func(models.Run)
 }
 
-func (p *finalizerProbe) Finalize(_ context.Context, run models.Run, observation runnerprocess.Observation) error {
+func (p *finalizerProbe) Finalize(_ context.Context, run models.Run, observation runnerprocess.ProcessObservation) error {
 	p.finalized = append(p.finalized, observation)
 	if p.onFinalize != nil {
 		p.onFinalize(run)

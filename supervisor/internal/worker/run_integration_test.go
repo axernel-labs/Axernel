@@ -135,7 +135,7 @@ var _ = Describe("running an assignment through the supervisor components", func
 		queue.Stop()
 		Expect(finalizedRun.ID).To(Equal("integration-run"))
 		Expect(finalizedRun.Status.RunAttempt).To(Equal(1))
-		Expect(finalizer.finalized).To(Equal([]runnerprocess.Observation{{TerminalStatus: models.RunnerExecutionCompleted}}))
+		Expect(finalizer.finalized).To(Equal([]runnerprocess.ProcessObservation{{}}))
 
 		By("checking that both streams were saved before finalization")
 		var eventCount, auditCount int
