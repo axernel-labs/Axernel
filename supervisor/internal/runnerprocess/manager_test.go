@@ -11,8 +11,8 @@ import (
 	"time"
 
 	"github.com/Stackdome/Axernel-Strands/pkg/logger"
+	"github.com/Stackdome/Axernel-Strands/supervisor/internal/config"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/models"
-	"github.com/Stackdome/Axernel-Strands/supervisor/internal/strandsrequest"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 )
@@ -63,10 +63,9 @@ var _ = Describe("managing runner processes", func() {
 		cancelSupervisor = cancel
 		DeferCleanup(func() { cancelSupervisor(); release() })
 		manager = NewManager(supervisorCtx, ManagerSpec{
-			Executable:  script,
-			Runtime:     strandsrequest.Runtime{WorkingDirectory: directory, SessionDirectory: directory, ArtifactDirectory: directory},
-			Diagnostics: io.Discard,
-			Logger:      logger.NewLoggerWithWriter(io.Discard),
+			RunnerConfig: config.RunnerConfig{RunnerExecutable: script, WorkingDirectory: directory, SessionDirectory: directory, ArtifactDirectory: directory},
+			Diagnostics:  io.Discard,
+			Logger:       logger.NewLoggerWithWriter(io.Discard),
 			Observer: processObserverFunc(func(_ context.Context, runID string, attempt int, process Process) Observation {
 				request, stdoutErr := io.ReadAll(process.Stdout())
 				audit, auditErr := io.ReadAll(process.Audit())
@@ -132,7 +131,7 @@ var _ = Describe("managing runner processes", func() {
 	})
 
 	It("leaves the run absent when launch fails", func() {
-		manager.executable = filepath.Join(GinkgoT().TempDir(), "missing-runner")
+		manager.runnerConfig.RunnerExecutable = filepath.Join(GinkgoT().TempDir(), "missing-runner")
 		Expect(manager.Start(ctx, run, credentials)).To(MatchError(ContainSubstring("start runner")))
 		state, err := manager.Inspect(ctx, run.ID)
 		Expect(err).NotTo(HaveOccurred())

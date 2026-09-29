@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"slices"
 
+	"github.com/Stackdome/Axernel-Strands/supervisor/internal/config"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/models"
 )
 
@@ -27,16 +28,6 @@ var (
 	ErrEnvironmentCredentialMissing = errors.New("tool environment credential is unavailable")
 	ErrInvalidEnvironmentVariable   = errors.New("invalid tool environment variable name")
 )
-
-// Runtime contains supervisor-owned paths and the allowlisted runner environment.
-type Runtime struct {
-	SessionDirectory  string
-	WorkingDirectory  string
-	ArtifactDirectory string
-	RuntimeExecutable string
-	SupervisorURL     string
-	BaseEnvironment   map[string]string
-}
 
 type Prepared struct {
 	Request     []byte   // One JSON line for runner stdin.
@@ -108,7 +99,7 @@ type preparedCredentials struct {
 
 // Build prepares an initial invocation; resuming a previous attempt needs a
 // separate decision based on the session state that is actually available.
-func Build(run models.Run, credentials map[string]string, runtime Runtime) (Prepared, error) {
+func Build(run models.Run, credentials map[string]string, runnerConfig config.RunnerConfig) (Prepared, error) {
 	if run.Status.SessionID != nil ||
 		run.Status.IsConditionTrue(models.RunExecutionStartedCondition) ||
 		run.Status.IsConditionTrue(models.RunFailedCondition) ||
@@ -136,8 +127,8 @@ func Build(run models.Run, credentials map[string]string, runtime Runtime) (Prep
 		RunID:                      run.ID,
 		RunAttempt:                 run.Status.RunAttempt,
 		SessionID:                  spec.SessionID,
-		SessionDirectory:           runtime.SessionDirectory,
-		WorkingDirectory:           runtime.WorkingDirectory,
+		SessionDirectory:           runnerConfig.SessionDirectory,
+		WorkingDirectory:           runnerConfig.WorkingDirectory,
 		SecretEnvironmentVariables: resolvedCredentials.toolSecretNames,
 		Configuration: configuration{
 			Instructions:     spec.Agent.Instructions,
@@ -146,11 +137,11 @@ func Build(run models.Run, credentials map[string]string, runtime Runtime) (Prep
 			EnvironmentTools: spec.Agent.EnvironmentTools,
 		},
 		Submission: submission{
-			RuntimeExecutable: runtime.RuntimeExecutable,
-			SupervisorURL:     runtime.SupervisorURL,
+			RuntimeExecutable: runnerConfig.SubmissionMCPExecutable,
+			SupervisorURL:     runnerConfig.SupervisorURL,
 		},
 		Artifacts: artifacts{
-			Directory:    runtime.ArtifactDirectory,
+			Directory:    runnerConfig.ArtifactDirectory,
 			Requirements: append([]models.ArtifactRequirement{}, spec.Artifacts...),
 		},
 		Input: input,
@@ -170,7 +161,7 @@ func Build(run models.Run, credentials map[string]string, runtime Runtime) (Prep
 	}
 	return Prepared{
 		Request:     append(encoded, '\n'),
-		Environment: buildEnvironment(runtime.BaseEnvironment, resolvedCredentials.variables),
+		Environment: buildEnvironment(runnerConfig.BaseEnvironment, resolvedCredentials.variables),
 	}, nil
 }
 

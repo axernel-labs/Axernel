@@ -7,6 +7,7 @@ import (
 	"sync"
 
 	"github.com/Stackdome/Axernel-Strands/pkg/logger"
+	"github.com/Stackdome/Axernel-Strands/supervisor/internal/config"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/models"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/strandsrequest"
 )
@@ -16,24 +17,22 @@ type ProcessObserver interface {
 }
 
 type ManagerSpec struct {
-	Executable  string
-	Runtime     strandsrequest.Runtime
-	Observer    ProcessObserver
-	Diagnostics io.Writer
-	Logger      logger.Logger
-	EnqueueRun  func(runID string) error
+	RunnerConfig config.RunnerConfig
+	Observer     ProcessObserver
+	Diagnostics  io.Writer
+	Logger       logger.Logger
+	EnqueueRun   func(runID string) error
 }
 
 type Manager struct {
-	ctx         context.Context
-	executable  string
-	runtime     strandsrequest.Runtime
-	observer    ProcessObserver
-	diagnostics io.Writer
-	logger      logger.Logger
-	enqueueRun  func(runID string) error
-	mu          sync.Mutex
-	processes   map[string]*managedProcess
+	ctx          context.Context
+	runnerConfig config.RunnerConfig
+	observer     ProcessObserver
+	diagnostics  io.Writer
+	logger       logger.Logger
+	enqueueRun   func(runID string) error
+	mu           sync.Mutex
+	processes    map[string]*managedProcess
 }
 
 type managedProcess struct {
@@ -43,14 +42,13 @@ type managedProcess struct {
 
 func NewManager(ctx context.Context, spec ManagerSpec) *Manager {
 	return &Manager{
-		ctx:         ctx,
-		executable:  spec.Executable,
-		runtime:     spec.Runtime,
-		observer:    spec.Observer,
-		diagnostics: spec.Diagnostics,
-		logger:      spec.Logger,
-		enqueueRun:  spec.EnqueueRun,
-		processes:   make(map[string]*managedProcess),
+		ctx:          ctx,
+		runnerConfig: spec.RunnerConfig,
+		observer:     spec.Observer,
+		diagnostics:  spec.Diagnostics,
+		logger:       spec.Logger,
+		enqueueRun:   spec.EnqueueRun,
+		processes:    make(map[string]*managedProcess),
 	}
 }
 
@@ -68,7 +66,7 @@ func (m *Manager) Start(ctx context.Context, run models.Run, credentials map[str
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	prepared, err := strandsrequest.Build(run, credentials, m.runtime)
+	prepared, err := strandsrequest.Build(run, credentials, m.runnerConfig)
 	if err != nil {
 		return fmt.Errorf("build request for run %s: %w", run.ID, err)
 	}
@@ -79,7 +77,7 @@ func (m *Manager) Start(ctx context.Context, run models.Run, credentials map[str
 		return fmt.Errorf("runner process for run %s is already running", run.ID)
 	}
 	process, err := Launch(m.ctx, LaunchSpec{
-		Executable: m.executable, Request: prepared.Request,
+		Executable: m.runnerConfig.RunnerExecutable, Request: prepared.Request,
 		Environment: prepared.Environment, Diagnostics: m.diagnostics,
 	})
 	if err != nil {
