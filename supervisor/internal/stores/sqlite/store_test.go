@@ -395,3 +395,68 @@ var _ = Describe("reading saved runner events", func() {
 		Expect(err).To(HaveOccurred())
 	})
 })
+
+var _ = Describe("reading a saved terminal event", func() {
+	var ctx context.Context
+	var events *RunEventStore
+	var store *Store
+
+	BeforeEach(func() {
+		ctx = context.Background()
+		var err error
+		store, err = Open(ctx, filepath.Join(GinkgoT().TempDir(), "supervisor.sqlite"))
+		Expect(err).NotTo(HaveOccurred())
+		DeferCleanup(store.Close)
+		for _, id := range []string{"run-1", "run-2"} {
+			_, _, err := store.Create(ctx, models.Run{ID: id})
+			Expect(err).NotTo(HaveOccurred())
+		}
+		events = NewRunEventStore(store)
+	})
+
+	It("returns the typed terminal event for only the requested run and attempt", func() {
+		sessionID := "session-1"
+		expected := models.RunnerExecutionFinishedEvent{
+			RunnerEventEnvelope: models.RunnerEventEnvelope{
+				ProtocolVersion: models.RunnerProtocolVersion, RunID: "run-1", RunAttempt: 2,
+				Sequence: 3, Timestamp: time.Date(2026, 9, 30, 8, 0, 0, 0, time.UTC),
+				Type: models.RunnerEventExecutionFinished,
+			},
+			SessionID: &sessionID, Status: models.RunnerExecutionFailed,
+			Error: &models.RunnerFailure{Code: "STEP_LIMIT_REACHED", Message: "Step limit reached"},
+		}
+		previousAttempt := expected
+		previousAttempt.RunAttempt = 1
+		otherRun := expected
+		otherRun.RunID = "run-2"
+		Expect(events.AppendEvent(ctx, previousAttempt)).To(Succeed())
+		Expect(events.AppendEvent(ctx, otherRun)).To(Succeed())
+		Expect(events.AppendEvent(ctx, models.RunnerProgressEvent{RunnerEventEnvelope: models.RunnerEventEnvelope{
+			RunID: "run-1", RunAttempt: 2, Type: models.RunnerEventExecutionStarted,
+		}})).To(Succeed())
+		Expect(events.AppendEvent(ctx, expected)).To(Succeed())
+
+		event, err := events.ExecutionFinishedEvent(ctx, "run-1", 2)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(event).To(Equal(&expected))
+		run, err := store.Get(ctx, "run-1")
+		Expect(err).NotTo(HaveOccurred())
+		Expect(run.Status.Conditions).To(BeEmpty())
+	})
+
+	It("returns nil when the attempt has only startup events", func() {
+		Expect(events.AppendEvent(ctx, models.RunnerProgressEvent{RunnerEventEnvelope: models.RunnerEventEnvelope{
+			RunID: "run-1", RunAttempt: 2, Type: models.RunnerEventExecutionStarted,
+		}})).To(Succeed())
+		Expect(events.AppendEvent(ctx, models.RunnerExecutionFinishedEvent{
+			RunnerEventEnvelope: models.RunnerEventEnvelope{
+				RunID: "run-1", RunAttempt: 1, Type: models.RunnerEventExecutionFinished,
+			},
+			Status: models.RunnerExecutionCompleted,
+		})).To(Succeed())
+
+		event, err := events.ExecutionFinishedEvent(ctx, "run-1", 2)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(event).To(BeNil())
+	})
+})

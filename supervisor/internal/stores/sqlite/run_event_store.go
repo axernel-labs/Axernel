@@ -40,6 +40,28 @@ func (s *RunEventStore) FirstExecutionStartedEvent(ctx context.Context, runID st
 	return s.firstProgressEvent(ctx, runID, runAttempt, models.RunnerEventExecutionStarted)
 }
 
+// ExecutionFinishedEvent returns nil when the attempt has no saved terminal event.
+func (s *RunEventStore) ExecutionFinishedEvent(ctx context.Context, runID string, runAttempt int) (*models.RunnerExecutionFinishedEvent, error) {
+	var encoded []byte
+	err := s.db.QueryRowContext(ctx, `
+		SELECT record FROM run_events
+		WHERE run_id = ? AND json_extract(record, '$.type') = ?
+		AND json_extract(record, '$.runAttempt') = ?
+		ORDER BY id LIMIT 1
+	`, runID, models.RunnerEventExecutionFinished, runAttempt).Scan(&encoded)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var event models.RunnerExecutionFinishedEvent
+	if err := json.Unmarshal(encoded, &event); err != nil {
+		return nil, err
+	}
+	return &event, nil
+}
+
 func (s *RunEventStore) firstProgressEvent(ctx context.Context, runID string, runAttempt int, eventType models.RunnerEventType) (*models.RunnerProgressEvent, error) {
 	var encoded []byte
 	err := s.db.QueryRowContext(ctx, `

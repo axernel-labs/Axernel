@@ -11,4 +11,5 @@ type RunEventStore interface {
 	AppendEvent(context.Context, models.RunnerEventRecord) error
 	FirstSessionReadyEvent(ctx context.Context, runID string, runAttempt int) (*models.RunnerProgressEvent, error)
 	FirstExecutionStartedEvent(ctx context.Context, runID string, runAttempt int) (*models.RunnerProgressEvent, error)
+	ExecutionFinishedEvent(ctx context.Context, runID string, runAttempt int) (*models.RunnerExecutionFinishedEvent, error)
 }
