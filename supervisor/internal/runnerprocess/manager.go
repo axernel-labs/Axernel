@@ -2,8 +2,10 @@ package runnerprocess
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
+	"os"
 	"sync"
 
 	"github.com/Stackdome/Axernel-Strands/pkg/logger"
@@ -25,14 +27,14 @@ type ManagerSpec struct {
 }
 
 type Manager struct {
-	ctx          context.Context
-	runnerConfig config.RunnerConfig
-	observer     ProcessObserver
-	diagnostics  io.Writer
-	logger       logger.Logger
-	enqueueRun   func(runID string) error
-	mu           sync.Mutex
-	processes    map[string]*managedProcess
+	supervisorCtx context.Context
+	runnerConfig  config.RunnerConfig
+	observer      ProcessObserver
+	diagnostics   io.Writer
+	logger        logger.Logger
+	enqueueRun    func(runID string) error
+	mu            sync.Mutex
+	processes     map[string]*managedProcess
 }
 
 type managedProcess struct {
@@ -40,15 +42,15 @@ type managedProcess struct {
 	state   State
 }
 
-func NewManager(ctx context.Context, spec ManagerSpec) *Manager {
+func NewManager(supervisorCtx context.Context, spec ManagerSpec) *Manager {
 	return &Manager{
-		ctx:          ctx,
-		runnerConfig: spec.RunnerConfig,
-		observer:     spec.Observer,
-		diagnostics:  spec.Diagnostics,
-		logger:       spec.Logger,
-		enqueueRun:   spec.EnqueueRun,
-		processes:    make(map[string]*managedProcess),
+		supervisorCtx: supervisorCtx,
+		runnerConfig:  spec.RunnerConfig,
+		observer:      spec.Observer,
+		diagnostics:   spec.Diagnostics,
+		logger:        spec.Logger,
+		enqueueRun:    spec.EnqueueRun,
+		processes:     make(map[string]*managedProcess),
 	}
 }
 
@@ -76,7 +78,7 @@ func (m *Manager) Start(ctx context.Context, run models.Run, credentials map[str
 	if existing, found := m.processes[run.ID]; found && existing.state.Phase == PhaseRunning {
 		return fmt.Errorf("runner process for run %s is already running", run.ID)
 	}
-	process, err := Launch(m.ctx, LaunchSpec{
+	process, err := Launch(m.supervisorCtx, LaunchSpec{
 		Executable: m.runnerConfig.RunnerExecutable, Request: prepared.Request,
 		Environment: prepared.Environment, Diagnostics: m.diagnostics,
 	})
@@ -91,11 +93,32 @@ func (m *Manager) Start(ctx context.Context, run models.Run, credentials map[str
 	return nil
 }
 
+// Stop requests termination; the observer records exit after capture finishes.
+func (m *Manager) Stop(ctx context.Context, runID string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+
+	m.mu.Lock()
+	tracked, found := m.processes[runID]
+	if !found || tracked.state.Phase == PhaseExited {
+		m.mu.Unlock()
+		return nil
+	}
+	process := tracked.process
+	m.mu.Unlock()
+
+	if err := process.Kill(); err != nil && !errors.Is(err, os.ErrProcessDone) {
+		return fmt.Errorf("stop runner for run %s: %w", runID, err)
+	}
+	return nil
+}
+
 func (m *Manager) observe(runID string, runAttempt int, process Process) {
-	observation := m.observer.Observe(m.ctx, runID, runAttempt, process)
+	observation := m.observer.Observe(m.supervisorCtx, runID, runAttempt, process)
 	m.recordExited(runID, runAttempt, observation)
 	if err := m.enqueueRun(runID); err != nil {
-		m.logger.WithField("run_id", runID).Error(m.ctx, "enqueue exited runner: %v", err)
+		m.logger.WithField("run_id", runID).Error(m.supervisorCtx, "enqueue exited runner: %v", err)
 	}
 }
 

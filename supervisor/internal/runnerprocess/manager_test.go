@@ -156,6 +156,46 @@ var _ = Describe("managing runner processes", func() {
 		Eventually(enqueued).Should(Receive())
 	})
 
+	It("does nothing when stopping an absent process", func() {
+		Expect(manager.Stop(ctx, run.ID)).To(Succeed())
+		Expect(enqueued).NotTo(Receive())
+	})
+
+	It("stops a live child and lets observation finish before reporting exit", func() {
+		Expect(os.WriteFile(script, []byte("#!/bin/sh\nexec /bin/sleep 30\n"), 0700)).To(Succeed())
+		Expect(manager.Start(ctx, run, credentials)).To(Succeed())
+		Expect(manager.Stop(ctx, run.ID)).To(Succeed())
+
+		var capture capturedProcess
+		Eventually(captured).Should(Receive(&capture))
+		Expect(capture.err).To(HaveOccurred())
+		// The process has been reaped, but the observer has not returned yet.
+		Expect(manager.Stop(ctx, run.ID)).To(Succeed())
+		state, err := manager.Inspect(ctx, run.ID)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(state.Phase).To(Equal(PhaseRunning))
+		Expect(enqueued).NotTo(Receive())
+
+		release()
+		Eventually(enqueued).Should(Receive(&state))
+		Expect(state.Phase).To(Equal(PhaseExited))
+		Expect(state.Observation.ProcessError).To(HaveOccurred())
+		Expect(manager.Stop(ctx, run.ID)).To(Succeed())
+		Expect(enqueued).NotTo(Receive())
+	})
+
+	It("honors a cancelled stop context without terminating the child", func() {
+		Expect(os.WriteFile(script, []byte("#!/bin/sh\nexec /bin/sleep 30\n"), 0700)).To(Succeed())
+		Expect(manager.Start(ctx, run, credentials)).To(Succeed())
+		stopCtx, cancel := context.WithCancel(ctx)
+		cancel()
+		Expect(manager.Stop(stopCtx, run.ID)).To(MatchError(context.Canceled))
+		Consistently(captured, 100*time.Millisecond).ShouldNot(Receive())
+		Expect(manager.Stop(ctx, run.ID)).To(Succeed())
+		release()
+		Eventually(enqueued).Should(Receive())
+	})
+
 	It("allows a replacement and ignores an earlier attempt's exit", func() {
 		Expect(manager.Start(ctx, run, credentials)).To(Succeed())
 		release()

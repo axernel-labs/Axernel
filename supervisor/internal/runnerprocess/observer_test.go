@@ -45,6 +45,10 @@ func (p *testProcess) Audit() io.Reader {
 	}
 	return p.audit
 }
+func (p *testProcess) Kill() error {
+	panic("observer must not kill the process")
+}
+
 func (p *testProcess) Wait() error {
 	p.waited = true
 	return p.waitErr

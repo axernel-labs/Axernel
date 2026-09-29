@@ -11,6 +11,7 @@ type Process interface {
 	Stdout() io.Reader
 	Audit() io.Reader
 	Wait() error
+	Kill() error
 }
 
 type Phase string

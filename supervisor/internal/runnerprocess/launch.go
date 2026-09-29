@@ -53,6 +53,10 @@ func Launch(ctx context.Context, spec LaunchSpec) (Process, error) {
 func (p *startedProcess) Stdout() io.Reader { return p.stdout }
 func (p *startedProcess) Audit() io.Reader  { return p.audit }
 
+func (p *startedProcess) Kill() error {
+	return p.command.Process.Kill()
+}
+
 func (p *startedProcess) Wait() error {
 	err := p.command.Wait()
 	_ = p.stdout.Close()
