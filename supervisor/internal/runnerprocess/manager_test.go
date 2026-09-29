@@ -1,0 +1,174 @@
+package runnerprocess
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"os"
+	"path/filepath"
+	"sync"
+	"time"
+
+	"github.com/Stackdome/Axernel-Strands/pkg/logger"
+	"github.com/Stackdome/Axernel-Strands/supervisor/internal/models"
+	"github.com/Stackdome/Axernel-Strands/supervisor/internal/strandsrequest"
+	. "github.com/onsi/ginkgo/v2"
+	. "github.com/onsi/gomega"
+)
+
+type processObserverFunc func(context.Context, string, int, Process) Observation
+
+func (f processObserverFunc) Observe(ctx context.Context, runID string, runAttempt int, process Process) Observation {
+	return f(ctx, runID, runAttempt, process)
+}
+
+type capturedProcess struct {
+	runID   string
+	attempt int
+	request []byte
+	audit   []byte
+	err     error
+}
+
+var _ = Describe("managing runner processes", func() {
+	var manager *Manager
+	var run models.Run
+	var credentials map[string]string
+	var captured chan capturedProcess
+	var enqueued chan State
+	var release func()
+	var cancelSupervisor context.CancelFunc
+	var script string
+	ctx := context.Background()
+
+	BeforeEach(func() {
+		directory := GinkgoT().TempDir()
+		script = filepath.Join(directory, "runner")
+		Expect(os.WriteFile(script, []byte("#!/bin/sh\nIFS= read -r request\nprintf '%s\\n' \"$request\"\nprintf '%s' \"$AXERNEL_MODEL_API_KEY\" >&3\n"), 0700)).To(Succeed())
+		run = models.Run{
+			ID: "run-1", Status: models.RunStatus{RunAttempt: 1},
+			Spec: models.RunSpec{
+				Input: models.RunInput{Data: json.RawMessage(`{"task":"write a note"}`)},
+				Agent: models.AgentSpec{OutputSchema: json.RawMessage(`{"type":"object"}`)},
+				Model: models.ModelSpec{CredentialRef: "model-key"},
+			},
+		}
+		credentials = map[string]string{"model-key": "test-secret"}
+		captured = make(chan capturedProcess, 2)
+		enqueued = make(chan State, 2)
+		released := make(chan struct{})
+		release = sync.OnceFunc(func() { close(released) })
+		supervisorCtx, cancel := context.WithCancel(ctx)
+		cancelSupervisor = cancel
+		DeferCleanup(func() { cancelSupervisor(); release() })
+		manager = NewManager(supervisorCtx, ManagerSpec{
+			Executable:  script,
+			Runtime:     strandsrequest.Runtime{WorkingDirectory: directory, SessionDirectory: directory, ArtifactDirectory: directory},
+			Diagnostics: io.Discard,
+			Logger:      logger.NewLoggerWithWriter(io.Discard),
+			Observer: processObserverFunc(func(_ context.Context, runID string, attempt int, process Process) Observation {
+				request, stdoutErr := io.ReadAll(process.Stdout())
+				audit, auditErr := io.ReadAll(process.Audit())
+				err := errors.Join(stdoutErr, auditErr, process.Wait())
+				captured <- capturedProcess{runID, attempt, request, audit, err}
+				<-released
+				return Observation{TerminalStatus: models.RunnerExecutionCompleted, ProcessError: err}
+			}),
+			EnqueueRun: func(runID string) error {
+				state, err := manager.Inspect(ctx, runID)
+				enqueued <- state
+				return err
+			},
+		})
+	})
+
+	It("reports an unknown run as absent", func() {
+		state, err := manager.Inspect(ctx, run.ID)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(state).To(Equal(State{Phase: PhaseAbsent}))
+	})
+
+	It("launches the prepared request and records exit before enqueueing", func() {
+		Expect(manager.Start(ctx, run, credentials)).To(Succeed())
+		var capture capturedProcess
+		Eventually(captured).Should(Receive(&capture))
+		Expect(capture.runID).To(Equal(run.ID))
+		Expect(capture.attempt).To(Equal(1))
+		Expect(capture.err).NotTo(HaveOccurred())
+		Expect(string(capture.audit)).To(Equal("test-secret"))
+		var request struct {
+			RunID      string `json:"runId"`
+			RunAttempt int    `json:"runAttempt"`
+		}
+		Expect(json.Unmarshal(capture.request, &request)).To(Succeed())
+		Expect(request.RunID).To(Equal(run.ID))
+		Expect(request.RunAttempt).To(Equal(1))
+		Expect(string(capture.request)).NotTo(ContainSubstring("test-secret"))
+		state, err := manager.Inspect(ctx, run.ID)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(state).To(Equal(State{RunAttempt: 1, Phase: PhaseRunning}))
+		release()
+		Eventually(enqueued).Should(Receive(&state))
+		Expect(state).To(Equal(State{RunAttempt: 1, Phase: PhaseExited, Observation: Observation{TerminalStatus: models.RunnerExecutionCompleted}}))
+	})
+
+	It("launches only one process for concurrent starts of the same run", func() {
+		results := make(chan error, 2)
+		var starts sync.WaitGroup
+		for range 2 {
+			starts.Go(func() { results <- manager.Start(ctx, run, credentials) })
+		}
+		starts.Wait()
+		first, second := <-results, <-results
+		if first == nil {
+			Expect(second).To(MatchError(ContainSubstring("already running")))
+		} else {
+			Expect(first).To(MatchError(ContainSubstring("already running")))
+			Expect(second).To(Succeed())
+		}
+		release()
+		Eventually(enqueued).Should(Receive())
+	})
+
+	It("leaves the run absent when launch fails", func() {
+		manager.executable = filepath.Join(GinkgoT().TempDir(), "missing-runner")
+		Expect(manager.Start(ctx, run, credentials)).To(MatchError(ContainSubstring("start runner")))
+		state, err := manager.Inspect(ctx, run.ID)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(state.Phase).To(Equal(PhaseAbsent))
+		Expect(enqueued).NotTo(Receive())
+	})
+
+	It("uses the supervisor lifetime rather than the reconciliation lifetime", func() {
+		marker := filepath.Join(GinkgoT().TempDir(), "started")
+		Expect(os.WriteFile(script, []byte("#!/bin/sh\nIFS= read -r request\ntouch '"+marker+"'\nexec /bin/sleep 30\n"), 0700)).To(Succeed())
+		reconcileCtx, cancelReconcile := context.WithCancel(ctx)
+		defer cancelReconcile()
+		Expect(manager.Start(reconcileCtx, run, credentials)).To(Succeed())
+		Eventually(func() bool { _, err := os.Stat(marker); return err == nil }).Should(BeTrue())
+		cancelReconcile()
+		Consistently(captured, 100*time.Millisecond).ShouldNot(Receive())
+		cancelSupervisor()
+		var capture capturedProcess
+		Eventually(captured).Should(Receive(&capture))
+		Expect(capture.err).To(HaveOccurred())
+		release()
+		Eventually(enqueued).Should(Receive())
+	})
+
+	It("allows a replacement and ignores an earlier attempt's exit", func() {
+		Expect(manager.Start(ctx, run, credentials)).To(Succeed())
+		release()
+		Eventually(enqueued).Should(Receive())
+		run.Status.RunAttempt = 2
+		Expect(manager.Start(ctx, run, credentials)).To(Succeed())
+		Eventually(enqueued).Should(Receive())
+		manager.recordExited(run.ID, 1, Observation{ProcessError: errors.New("old exit")})
+		state, err := manager.Inspect(ctx, run.ID)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(state.RunAttempt).To(Equal(2))
+		Expect(state.Phase).To(Equal(PhaseExited))
+		Expect(state.Observation.ProcessError).NotTo(HaveOccurred())
+	})
+})

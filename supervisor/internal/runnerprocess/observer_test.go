@@ -70,7 +70,6 @@ var _ = Describe("observing an already-started runner", func() {
 		queryDB  *sql.DB
 		observer *runnerprocess.Observer
 		result   runnerprocess.Observation
-		calls    int
 	)
 
 	BeforeEach(func() {
@@ -88,12 +87,7 @@ var _ = Describe("observing an already-started runner", func() {
 		})
 		Expect(err).NotTo(HaveOccurred())
 		Expect(created).To(BeTrue())
-		calls = 0
-		observer = runnerprocess.NewObserver(sqlite.NewRunEventStore(store), sqlite.NewRunAuditStore(store), func(runID string, observed runnerprocess.Observation) {
-			Expect(runID).To(Equal("run-1"))
-			calls++
-			result = observed
-		})
+		observer = runnerprocess.NewObserver(sqlite.NewRunEventStore(store), sqlite.NewRunAuditStore(store))
 	})
 
 	It("records startup events and reports the terminal status after process exit", func() {
@@ -111,9 +105,8 @@ var _ = Describe("observing an already-started runner", func() {
 			),
 		}
 
-		observer.Observe(ctx, "run-1", 1, process)
+		result = observer.Observe(ctx, "run-1", 1, process)
 
-		Expect(calls).To(Equal(1))
 		Expect(process.waited).To(BeTrue())
 		Expect(result.EventError).NotTo(HaveOccurred())
 		Expect(result.AuditError).NotTo(HaveOccurred())
@@ -135,9 +128,8 @@ var _ = Describe("observing an already-started runner", func() {
 				event(3, models.RunnerEventExecutionStarted, ""),
 		)}
 
-		observer.Observe(ctx, "run-1", 1, process)
+		result = observer.Observe(ctx, "run-1", 1, process)
 
-		Expect(calls).To(Equal(1))
 		Expect(process.waited).To(BeTrue())
 		Expect(result.EventError).To(HaveOccurred())
 		run, err := store.Get(ctx, "run-1")
@@ -165,7 +157,7 @@ var _ = Describe("observing an already-started runner", func() {
 					audit(1, models.RunnerAuditToolInput, ""), `"runAttempt":1`, attemptField,
 				)),
 			}
-			observer.Observe(ctx, "run-1", attempt, process)
+			result = observer.Observe(ctx, "run-1", attempt, process)
 			Expect(result.EventError).NotTo(HaveOccurred())
 			Expect(result.AuditError).NotTo(HaveOccurred())
 
@@ -193,7 +185,7 @@ var _ = Describe("observing an already-started runner", func() {
 			stdout: strings.NewReader(event(1, models.RunnerEventExecutionFinished, `,"status":"completed","sessionId":"session-1"`)),
 			audit:  strings.NewReader(audit(1, models.RunnerAuditToolInput, "")),
 		}
-		observer.Observe(ctx, "run-1", 2, process)
+		result = observer.Observe(ctx, "run-1", 2, process)
 		Expect(result.EventError).To(HaveOccurred())
 		Expect(result.AuditError).To(HaveOccurred())
 		Expect(process.waited).To(BeTrue())
@@ -208,28 +200,26 @@ var _ = Describe("observing an already-started runner", func() {
 		stdout := strings.Replace(event(1, models.RunnerEventSessionReady, `,"sessionId":"session-1","mode":"fresh"`), "run-1", "run-other", 1)
 		process := &testProcess{stdout: strings.NewReader(stdout)}
 
-		observer.Observe(ctx, "run-1", 1, process)
+		result = observer.Observe(ctx, "run-1", 1, process)
 
 		Expect(process.waited).To(BeTrue())
 		Expect(result.EventError).To(HaveOccurred())
-		Expect(calls).To(Equal(1))
 	})
 
 	It("reports malformed JSON", func() {
 		process := &testProcess{stdout: strings.NewReader("{bad json}\n")}
 
-		observer.Observe(ctx, "run-1", 1, process)
+		result = observer.Observe(ctx, "run-1", 1, process)
 
 		Expect(process.waited).To(BeTrue())
 		Expect(result.EventError).To(HaveOccurred())
-		Expect(calls).To(Equal(1))
 	})
 
 	It("drains stdout after a malformed record", func() {
 		stdout := &oneByteReader{Reader: strings.NewReader("{bad json}\n" + event(2, models.RunnerEventExecutionStarted, ""))}
 		process := &testProcess{stdout: stdout}
 
-		observer.Observe(ctx, "run-1", 1, process)
+		result = observer.Observe(ctx, "run-1", 1, process)
 
 		Expect(result.EventError).To(HaveOccurred())
 		Expect(stdout.Len()).To(BeZero())
@@ -242,11 +232,10 @@ var _ = Describe("observing an already-started runner", func() {
 			audit:  strings.NewReader(audit(2, models.RunnerAuditToolInput, "")),
 		}
 
-		observer.Observe(ctx, "run-1", 1, process)
+		result = observer.Observe(ctx, "run-1", 1, process)
 
 		Expect(process.waited).To(BeTrue())
 		Expect(result.AuditError).To(HaveOccurred())
-		Expect(calls).To(Equal(1))
 	})
 
 	It("reports a missing terminal event", func() {
@@ -254,7 +243,7 @@ var _ = Describe("observing an already-started runner", func() {
 			event(1, models.RunnerEventSessionReady, `,"sessionId":"session-1","mode":"fresh"`),
 		)}
 
-		observer.Observe(ctx, "run-1", 1, process)
+		result = observer.Observe(ctx, "run-1", 1, process)
 
 		Expect(process.waited).To(BeTrue())
 		Expect(result.EventError).To(HaveOccurred())
@@ -268,7 +257,7 @@ var _ = Describe("observing an already-started runner", func() {
 			waitErr: exitErr,
 		}
 
-		observer.Observe(ctx, "run-1", 1, process)
+		result = observer.Observe(ctx, "run-1", 1, process)
 
 		Expect(process.waited).To(BeTrue())
 		Expect(result.TerminalStatus).To(Equal(models.RunnerExecutionFailed))

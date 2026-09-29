@@ -8,7 +8,7 @@ import (
 	"os/exec"
 )
 
-type StartSpec struct {
+type LaunchSpec struct {
 	Executable  string
 	Request     []byte
 	Environment []string
@@ -21,7 +21,7 @@ type startedProcess struct {
 	audit   *os.File
 }
 
-func Start(ctx context.Context, spec StartSpec) (Process, error) {
+func Launch(ctx context.Context, spec LaunchSpec) (Process, error) {
 	auditRead, auditWrite, err := os.Pipe()
 	if err != nil {
 		return nil, err

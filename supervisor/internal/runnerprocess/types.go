@@ -22,6 +22,7 @@ const (
 )
 
 type State struct {
+	RunAttempt  int
 	Phase       Phase
 	Observation Observation
 }

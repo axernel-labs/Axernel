@@ -27,7 +27,7 @@ exit 7
 		Expect(err).NotTo(HaveOccurred())
 
 		var diagnostics bytes.Buffer
-		process, err := runnerprocess.Start(context.Background(), runnerprocess.StartSpec{
+		process, err := runnerprocess.Launch(context.Background(), runnerprocess.LaunchSpec{
 			Executable:  script,
 			Request:     []byte("{\"runId\":\"run-1\"}\n"),
 			Environment: []string{"TEST_VALUE=fixture"},
