@@ -484,10 +484,14 @@ func (p *executionProbe) Stop(_ context.Context, runID string) error {
 }
 
 type finalizerProbe struct {
-	finalized []runnerprocess.Observation
+	finalized  []runnerprocess.Observation
+	onFinalize func(models.Run)
 }
 
-func (p *finalizerProbe) Finalize(_ context.Context, _ models.Run, observation runnerprocess.Observation) error {
+func (p *finalizerProbe) Finalize(_ context.Context, run models.Run, observation runnerprocess.Observation) error {
 	p.finalized = append(p.finalized, observation)
+	if p.onFinalize != nil {
+		p.onFinalize(run)
+	}
 	return nil
 }

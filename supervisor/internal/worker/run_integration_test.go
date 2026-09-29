@@ -1,0 +1,147 @@
+package runworker_test
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"io"
+	"os"
+	"path/filepath"
+	"time"
+
+	"github.com/Stackdome/Axernel-Strands/pkg/logger"
+	"github.com/Stackdome/Axernel-Strands/pkg/worker/workermanager"
+	"github.com/Stackdome/Axernel-Strands/supervisor/internal/config"
+	"github.com/Stackdome/Axernel-Strands/supervisor/internal/models"
+	"github.com/Stackdome/Axernel-Strands/supervisor/internal/runnerprocess"
+	"github.com/Stackdome/Axernel-Strands/supervisor/internal/services"
+	"github.com/Stackdome/Axernel-Strands/supervisor/internal/stores/sqlite"
+	runworker "github.com/Stackdome/Axernel-Strands/supervisor/internal/worker"
+	. "github.com/onsi/ginkgo/v2"
+	. "github.com/onsi/gomega"
+)
+
+var _ = Describe("running an assignment through the supervisor components", func() {
+	It("launches, persists streams, reconciles startup, and finalizes after exit", func() {
+		ctx := context.Background()
+		directory := GinkgoT().TempDir()
+		databasePath := filepath.Join(directory, "supervisor.sqlite")
+		store, err := sqlite.Open(ctx, databasePath)
+		Expect(err).NotTo(HaveOccurred())
+		DeferCleanup(store.Close)
+		database, err := sql.Open("sqlite", databasePath)
+		Expect(err).NotTo(HaveOccurred())
+		DeferCleanup(database.Close)
+
+		script, err := os.ReadFile("testdata/runner.sh")
+		Expect(err).NotTo(HaveOccurred())
+		executable := filepath.Join(directory, "runner")
+		Expect(os.WriteFile(executable, script, 0700)).To(Succeed())
+		requestFile := filepath.Join(directory, "request.json")
+		finishFile := filepath.Join(directory, "finish")
+
+		log := logger.NewLoggerWithWriter(GinkgoWriter)
+		queue := workermanager.NewWorkerManager(workermanager.WorkerManagerSpec{
+			MaxConcurrentReconciles: 1, Logger: log,
+		})
+		service := services.NewRunService(store, queue)
+		events := sqlite.NewRunEventStore(store)
+		audit := sqlite.NewRunAuditStore(store)
+		supervisorCtx, cancelSupervisor := context.WithCancel(ctx)
+		exitEnqueued := make(chan error, 1)
+		processes := runnerprocess.NewManager(supervisorCtx, runnerprocess.ManagerSpec{
+			RunnerConfig: config.RunnerConfig{
+				RunnerExecutable: executable, SubmissionMCPExecutable: "/unused/agent-runtime",
+				SessionDirectory: directory, WorkingDirectory: directory, ArtifactDirectory: directory,
+				SupervisorURL:   "http://127.0.0.1:8080",
+				BaseEnvironment: map[string]string{"REQUEST_FILE": requestFile, "FINISH_FILE": finishFile},
+			},
+			Observer: runnerprocess.NewObserver(events, audit), Diagnostics: io.Discard, Logger: log,
+			EnqueueRun: func(runID string) error {
+				err := queue.Enqueue(runworker.RunOperand{ID: runID})
+				exitEnqueued <- err
+				return err
+			},
+		})
+		finalized := make(chan models.Run, 1)
+		finalizer := &finalizerProbe{onFinalize: func(run models.Run) { finalized <- run }}
+		w := runworker.NewRunWorker(runworker.RunWorkerSpec{
+			RunsStore: store, Events: events, Service: service,
+			Execution: processes, Finalizer: finalizer, Logger: log,
+		})
+		Expect(queue.RegisterWorker(w, runworker.RunOperand{})).To(Succeed())
+		Expect(queue.Start()).To(Succeed())
+		// Stop the worker before closing its store, including on assertion failures.
+		DeferCleanup(func() {
+			cancelSupervisor()
+			queue.Stop()
+			Eventually(func() runnerprocess.Phase {
+				state, _ := processes.Inspect(ctx, "integration-run")
+				return state.Phase
+			}, 5*time.Second).ShouldNot(Equal(runnerprocess.PhaseRunning))
+		})
+
+		By("assigning the run through the real service and queue")
+		_, created, err := service.Assign(ctx, "integration-run", models.RunAssignment{
+			Spec: models.RunSpec{
+				Input:  models.RunInput{Data: json.RawMessage(`{"task":"write a note"}`)},
+				Agent:  models.AgentSpec{OutputSchema: json.RawMessage(`{"type":"object"}`)},
+				Model:  models.ModelSpec{CredentialRef: "model-key"},
+				Limits: models.RunLimits{MaxSteps: 20},
+			},
+			Credentials: map[string]string{"model-key": "fixture-secret"},
+		})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(created).To(BeTrue())
+
+		By("waiting for the observer to persist startup events")
+		Eventually(func(g Gomega) {
+			event, err := events.FirstExecutionStartedEvent(ctx, "integration-run", 1)
+			g.Expect(err).NotTo(HaveOccurred())
+			g.Expect(event).NotTo(BeNil())
+		}, 5*time.Second).Should(Succeed())
+		requestBytes, err := os.ReadFile(requestFile)
+		Expect(err).NotTo(HaveOccurred())
+		var request struct {
+			RunID      string          `json:"runId"`
+			RunAttempt int             `json:"runAttempt"`
+			Input      models.RunInput `json:"input"`
+		}
+		Expect(json.Unmarshal(requestBytes, &request)).To(Succeed())
+		Expect(request.RunID).To(Equal("integration-run"))
+		Expect(request.RunAttempt).To(Equal(1))
+		Expect(request.Input.Data).To(MatchJSON(`{"task":"write a note"}`))
+		Expect(string(requestBytes)).NotTo(ContainSubstring("fixture-secret"))
+
+		By("enqueueing startup reconciliation after the events are saved")
+		// Startup-event hooks are not wired yet; provide that edge explicitly.
+		Expect(queue.Enqueue(runworker.RunOperand{ID: "integration-run"})).To(Succeed())
+		Eventually(func(g Gomega) {
+			run, err := service.Get(ctx, "integration-run")
+			g.Expect(err).NotTo(HaveOccurred())
+			g.Expect(run.Status.RunAttempt).To(Equal(1))
+			g.Expect(run.Status.SessionID).To(HaveValue(Equal("session-1")))
+			g.Expect(run.Status.IsConditionTrue(models.RunExecutionStartedCondition)).To(BeTrue())
+			g.Expect(run.Status.StartedAt).To(HaveValue(BeTemporally("==", time.Date(2026, 9, 30, 8, 0, 1, 0, time.UTC))))
+		}, 5*time.Second).Should(Succeed())
+
+		By("letting process exit enqueue the final reconciliation")
+		Expect(os.WriteFile(finishFile, nil, 0600)).To(Succeed())
+		var enqueueErr error
+		Eventually(exitEnqueued, 5*time.Second).Should(Receive(&enqueueErr))
+		Expect(enqueueErr).NotTo(HaveOccurred())
+		var finalizedRun models.Run
+		Eventually(finalized, 5*time.Second).Should(Receive(&finalizedRun))
+		queue.Stop()
+		Expect(finalizedRun.ID).To(Equal("integration-run"))
+		Expect(finalizedRun.Status.RunAttempt).To(Equal(1))
+		Expect(finalizer.finalized).To(Equal([]runnerprocess.Observation{{TerminalStatus: models.RunnerExecutionCompleted}}))
+
+		By("checking that both streams were saved before finalization")
+		var eventCount, auditCount int
+		Expect(database.QueryRowContext(ctx, "SELECT count(*) FROM run_events WHERE run_id = ?", "integration-run").Scan(&eventCount)).To(Succeed())
+		Expect(database.QueryRowContext(ctx, "SELECT count(*) FROM run_audit WHERE run_id = ?", "integration-run").Scan(&auditCount)).To(Succeed())
+		Expect(eventCount).To(Equal(3))
+		Expect(auditCount).To(Equal(1))
+	})
+})
