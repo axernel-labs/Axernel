@@ -26,6 +26,8 @@ const RunExecutionStartedCondition RunConditionType = "ExecutionStarted"
 type RunFailureCode string
 
 const RunFailureRunnerProtocol RunFailureCode = "RUNNER_PROTOCOL_FAILED"
+const RunFailureEventCapture RunFailureCode = "EVENT_CAPTURE_FAILED"
+const RunFailureAuditCapture RunFailureCode = "AUDIT_CAPTURE_FAILED"
 
 type RunFailure struct {
 	Code    RunFailureCode `json:"code"`
