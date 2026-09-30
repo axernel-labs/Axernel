@@ -32,7 +32,8 @@ var _ = Describe("deriving a run phase from current-attempt conditions", func() 
 				},
 				Status: models.RunStatus{
 					RunAttempt: 2, Conditions: conditions, StartedAt: &at,
-					Failure: &models.RunFailure{Code: models.RunFailureRunnerProtocol, Message: "invalid event"},
+					SubmissionAttempts: 3,
+					Failure:            &models.RunFailure{Code: models.RunFailureRunnerProtocol, Message: "invalid event"},
 				},
 			}
 			before, err := json.Marshal(run.Status)
@@ -40,6 +41,7 @@ var _ = Describe("deriving a run phase from current-attempt conditions", func() 
 			response, err := presenters.PresentRun(run)
 			Expect(err).NotTo(HaveOccurred())
 			Expect(response.Status.Phase).To(Equal(phase))
+			Expect(response.Status.SubmissionAttempts).To(Equal(int32(3)))
 			if phase == "failed" {
 				Expect(response.Status.Failure).NotTo(BeNil())
 			} else {

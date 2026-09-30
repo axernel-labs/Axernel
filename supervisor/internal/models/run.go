@@ -73,11 +73,12 @@ func SetStatusCondition(conditions *[]RunCondition, condition RunCondition) {
 }
 
 type RunStatus struct {
-	RunAttempt int            `json:"runAttempt"`
-	Conditions []RunCondition `json:"conditions,omitempty"`
-	SessionID  *string        `json:"sessionId,omitempty"`
-	StartedAt  *time.Time     `json:"startedAt,omitempty"`
-	Failure    *RunFailure    `json:"failure,omitempty"`
+	SubmissionAttempts int            `json:"submissionAttempts"`
+	RunAttempt         int            `json:"runAttempt"`
+	Conditions         []RunCondition `json:"conditions,omitempty"`
+	SessionID          *string        `json:"sessionId,omitempty"`
+	StartedAt          *time.Time     `json:"startedAt,omitempty"`
+	Failure            *RunFailure    `json:"failure,omitempty"`
 }
 
 // IsConditionTrue only considers an observation for the current attempt.

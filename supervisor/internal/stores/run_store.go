@@ -19,6 +19,7 @@ type RunStore interface {
 	RecordExecutionStarted(ctx context.Context, runID string, startedAt time.Time) error
 	RecordCredentialsUnavailable(ctx context.Context, runID string) error
 	RecordCredentialsAvailable(ctx context.Context, runID string) error
+	IncrementSubmissionAttempts(ctx context.Context, runID string) error
 	IncrementRunAttempt(ctx context.Context, runID string) error
 	RecordFailure(ctx context.Context, runID string, runAttempt int, failure models.RunFailure) error
 }

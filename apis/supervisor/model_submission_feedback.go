@@ -14,8 +14,8 @@ import (
 	"encoding/json"
 )
 
-// SubmissionAttempt struct for SubmissionAttempt
-type SubmissionAttempt struct {
+// SubmissionFeedback struct for SubmissionFeedback
+type SubmissionFeedback struct {
 	Attempt           int32               `json:"attempt"`
 	Accepted          bool                `json:"accepted"`
 	Errors            []string            `json:"errors"`
@@ -23,12 +23,12 @@ type SubmissionAttempt struct {
 	Submission        *AcceptedSubmission `json:"submission,omitempty"`
 }
 
-// NewSubmissionAttempt instantiates a new SubmissionAttempt object
+// NewSubmissionFeedback instantiates a new SubmissionFeedback object
 // This constructor will assign default values to properties that have it defined,
 // and makes sure properties required by API are set, but the set of arguments
 // will change when the set of required properties is changed
-func NewSubmissionAttempt(attempt int32, accepted bool, errors []string, attemptsRemaining int32) *SubmissionAttempt {
-	this := SubmissionAttempt{}
+func NewSubmissionFeedback(attempt int32, accepted bool, errors []string, attemptsRemaining int32) *SubmissionFeedback {
+	this := SubmissionFeedback{}
 	this.Attempt = attempt
 	this.Accepted = accepted
 	this.Errors = errors
@@ -36,16 +36,16 @@ func NewSubmissionAttempt(attempt int32, accepted bool, errors []string, attempt
 	return &this
 }
 
-// NewSubmissionAttemptWithDefaults instantiates a new SubmissionAttempt object
+// NewSubmissionFeedbackWithDefaults instantiates a new SubmissionFeedback object
 // This constructor will only assign default values to properties that have it defined,
 // but it doesn't guarantee that properties required by API are set
-func NewSubmissionAttemptWithDefaults() *SubmissionAttempt {
-	this := SubmissionAttempt{}
+func NewSubmissionFeedbackWithDefaults() *SubmissionFeedback {
+	this := SubmissionFeedback{}
 	return &this
 }
 
 // GetAttempt returns the Attempt field value
-func (o *SubmissionAttempt) GetAttempt() int32 {
+func (o *SubmissionFeedback) GetAttempt() int32 {
 	if o == nil {
 		var ret int32
 		return ret
@@ -56,7 +56,7 @@ func (o *SubmissionAttempt) GetAttempt() int32 {
 
 // GetAttemptOk returns a tuple with the Attempt field value
 // and a boolean to check if the value has been set.
-func (o *SubmissionAttempt) GetAttemptOk() (*int32, bool) {
+func (o *SubmissionFeedback) GetAttemptOk() (*int32, bool) {
 	if o == nil {
 		return nil, false
 	}
@@ -64,12 +64,12 @@ func (o *SubmissionAttempt) GetAttemptOk() (*int32, bool) {
 }
 
 // SetAttempt sets field value
-func (o *SubmissionAttempt) SetAttempt(v int32) {
+func (o *SubmissionFeedback) SetAttempt(v int32) {
 	o.Attempt = v
 }
 
 // GetAccepted returns the Accepted field value
-func (o *SubmissionAttempt) GetAccepted() bool {
+func (o *SubmissionFeedback) GetAccepted() bool {
 	if o == nil {
 		var ret bool
 		return ret
@@ -80,7 +80,7 @@ func (o *SubmissionAttempt) GetAccepted() bool {
 
 // GetAcceptedOk returns a tuple with the Accepted field value
 // and a boolean to check if the value has been set.
-func (o *SubmissionAttempt) GetAcceptedOk() (*bool, bool) {
+func (o *SubmissionFeedback) GetAcceptedOk() (*bool, bool) {
 	if o == nil {
 		return nil, false
 	}
@@ -88,12 +88,12 @@ func (o *SubmissionAttempt) GetAcceptedOk() (*bool, bool) {
 }
 
 // SetAccepted sets field value
-func (o *SubmissionAttempt) SetAccepted(v bool) {
+func (o *SubmissionFeedback) SetAccepted(v bool) {
 	o.Accepted = v
 }
 
 // GetErrors returns the Errors field value
-func (o *SubmissionAttempt) GetErrors() []string {
+func (o *SubmissionFeedback) GetErrors() []string {
 	if o == nil {
 		var ret []string
 		return ret
@@ -104,7 +104,7 @@ func (o *SubmissionAttempt) GetErrors() []string {
 
 // GetErrorsOk returns a tuple with the Errors field value
 // and a boolean to check if the value has been set.
-func (o *SubmissionAttempt) GetErrorsOk() ([]string, bool) {
+func (o *SubmissionFeedback) GetErrorsOk() ([]string, bool) {
 	if o == nil {
 		return nil, false
 	}
@@ -112,12 +112,12 @@ func (o *SubmissionAttempt) GetErrorsOk() ([]string, bool) {
 }
 
 // SetErrors sets field value
-func (o *SubmissionAttempt) SetErrors(v []string) {
+func (o *SubmissionFeedback) SetErrors(v []string) {
 	o.Errors = v
 }
 
 // GetAttemptsRemaining returns the AttemptsRemaining field value
-func (o *SubmissionAttempt) GetAttemptsRemaining() int32 {
+func (o *SubmissionFeedback) GetAttemptsRemaining() int32 {
 	if o == nil {
 		var ret int32
 		return ret
@@ -128,7 +128,7 @@ func (o *SubmissionAttempt) GetAttemptsRemaining() int32 {
 
 // GetAttemptsRemainingOk returns a tuple with the AttemptsRemaining field value
 // and a boolean to check if the value has been set.
-func (o *SubmissionAttempt) GetAttemptsRemainingOk() (*int32, bool) {
+func (o *SubmissionFeedback) GetAttemptsRemainingOk() (*int32, bool) {
 	if o == nil {
 		return nil, false
 	}
@@ -136,12 +136,12 @@ func (o *SubmissionAttempt) GetAttemptsRemainingOk() (*int32, bool) {
 }
 
 // SetAttemptsRemaining sets field value
-func (o *SubmissionAttempt) SetAttemptsRemaining(v int32) {
+func (o *SubmissionFeedback) SetAttemptsRemaining(v int32) {
 	o.AttemptsRemaining = v
 }
 
 // GetSubmission returns the Submission field value if set, zero value otherwise.
-func (o *SubmissionAttempt) GetSubmission() AcceptedSubmission {
+func (o *SubmissionFeedback) GetSubmission() AcceptedSubmission {
 	if o == nil || o.Submission == nil {
 		var ret AcceptedSubmission
 		return ret
@@ -151,7 +151,7 @@ func (o *SubmissionAttempt) GetSubmission() AcceptedSubmission {
 
 // GetSubmissionOk returns a tuple with the Submission field value if set, nil otherwise
 // and a boolean to check if the value has been set.
-func (o *SubmissionAttempt) GetSubmissionOk() (*AcceptedSubmission, bool) {
+func (o *SubmissionFeedback) GetSubmissionOk() (*AcceptedSubmission, bool) {
 	if o == nil || o.Submission == nil {
 		return nil, false
 	}
@@ -159,7 +159,7 @@ func (o *SubmissionAttempt) GetSubmissionOk() (*AcceptedSubmission, bool) {
 }
 
 // HasSubmission returns a boolean if a field has been set.
-func (o *SubmissionAttempt) HasSubmission() bool {
+func (o *SubmissionFeedback) HasSubmission() bool {
 	if o != nil && o.Submission != nil {
 		return true
 	}
@@ -168,11 +168,11 @@ func (o *SubmissionAttempt) HasSubmission() bool {
 }
 
 // SetSubmission gets a reference to the given AcceptedSubmission and assigns it to the Submission field.
-func (o *SubmissionAttempt) SetSubmission(v AcceptedSubmission) {
+func (o *SubmissionFeedback) SetSubmission(v AcceptedSubmission) {
 	o.Submission = &v
 }
 
-func (o SubmissionAttempt) MarshalJSON() ([]byte, error) {
+func (o SubmissionFeedback) MarshalJSON() ([]byte, error) {
 	toSerialize := map[string]interface{}{}
 	if true {
 		toSerialize["attempt"] = o.Attempt
@@ -192,38 +192,38 @@ func (o SubmissionAttempt) MarshalJSON() ([]byte, error) {
 	return json.Marshal(toSerialize)
 }
 
-type NullableSubmissionAttempt struct {
-	value *SubmissionAttempt
+type NullableSubmissionFeedback struct {
+	value *SubmissionFeedback
 	isSet bool
 }
 
-func (v NullableSubmissionAttempt) Get() *SubmissionAttempt {
+func (v NullableSubmissionFeedback) Get() *SubmissionFeedback {
 	return v.value
 }
 
-func (v *NullableSubmissionAttempt) Set(val *SubmissionAttempt) {
+func (v *NullableSubmissionFeedback) Set(val *SubmissionFeedback) {
 	v.value = val
 	v.isSet = true
 }
 
-func (v NullableSubmissionAttempt) IsSet() bool {
+func (v NullableSubmissionFeedback) IsSet() bool {
 	return v.isSet
 }
 
-func (v *NullableSubmissionAttempt) Unset() {
+func (v *NullableSubmissionFeedback) Unset() {
 	v.value = nil
 	v.isSet = false
 }
 
-func NewNullableSubmissionAttempt(val *SubmissionAttempt) *NullableSubmissionAttempt {
-	return &NullableSubmissionAttempt{value: val, isSet: true}
+func NewNullableSubmissionFeedback(val *SubmissionFeedback) *NullableSubmissionFeedback {
+	return &NullableSubmissionFeedback{value: val, isSet: true}
 }
 
-func (v NullableSubmissionAttempt) MarshalJSON() ([]byte, error) {
+func (v NullableSubmissionFeedback) MarshalJSON() ([]byte, error) {
 	return json.Marshal(v.value)
 }
 
-func (v *NullableSubmissionAttempt) UnmarshalJSON(src []byte) error {
+func (v *NullableSubmissionFeedback) UnmarshalJSON(src []byte) error {
 	v.isSet = true
 	return json.Unmarshal(src, &v.value)
 }

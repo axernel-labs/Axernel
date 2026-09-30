@@ -460,3 +460,109 @@ var _ = Describe("reading a saved terminal event", func() {
 		Expect(event).To(BeNil())
 	})
 })
+
+var _ = Describe("storing submissions", func() {
+	var ctx context.Context
+	var submissions *RunSubmissionStore
+	var runStore *Store
+
+	BeforeEach(func() {
+		ctx = context.Background()
+		store, err := Open(ctx, filepath.Join(GinkgoT().TempDir(), "supervisor.sqlite"))
+		Expect(err).NotTo(HaveOccurred())
+		DeferCleanup(store.Close)
+		for _, id := range []string{"run-1", "run-2"} {
+			_, _, err := store.Create(ctx, models.Run{ID: id})
+			Expect(err).NotTo(HaveOccurred())
+		}
+		runStore = store
+		submissions = NewRunSubmissionStore(store)
+	})
+
+	DescribeTable("round-trips an accepted outcome",
+		func(outcome models.AcceptedSubmission) {
+			saved, err := submissions.Create(ctx, models.RunSubmission{
+				RunID: "run-1", RunAttempt: 1,
+				Submission: outcome,
+			})
+			Expect(err).NotTo(HaveOccurred())
+			Expect(saved.ID).To(BeNumerically(">", 0))
+			accepted, err := submissions.Get(ctx, "run-1", 1)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(accepted).To(Equal(&saved))
+		},
+		Entry("result", models.AcceptedSubmission{
+			Result: &models.AcceptedResult{
+				Value:             json.RawMessage(`{"summary":"Done"}`),
+				VerifiedArtifacts: []models.VerifiedArtifact{{Name: "report", FileName: "report.md", MediaType: "text/markdown"}},
+			},
+		}),
+		Entry("needs input", models.AcceptedSubmission{
+			NeedsInput: &models.NeedsInputSubmission{
+				Questions: []models.SubmissionQuestion{{ID: "repository", Prompt: "Which repository?"}},
+			},
+		}),
+		Entry("unable to complete", models.AcceptedSubmission{
+			UnableToComplete: &models.UnableToCompleteSubmission{Reason: "The required resource is unavailable."},
+		}),
+	)
+
+	It("isolates accepted submissions by run and execution", func() {
+		for _, key := range []struct {
+			runID   string
+			attempt int
+			reason  string
+		}{
+			{"run-1", 1, "First execution"},
+			{"run-1", 2, "Second execution"},
+			{"run-2", 1, "Another run"},
+		} {
+			saved, err := submissions.Create(ctx, models.RunSubmission{
+				RunID: key.runID, RunAttempt: key.attempt,
+				Submission: models.AcceptedSubmission{UnableToComplete: &models.UnableToCompleteSubmission{Reason: key.reason}},
+			})
+			Expect(err).NotTo(HaveOccurred())
+			got, err := submissions.Get(ctx, key.runID, key.attempt)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(got).To(Equal(&saved))
+		}
+		got, err := submissions.Get(ctx, "run-1", 1)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(got.Submission.UnableToComplete.Reason).To(Equal("First execution"))
+	})
+
+	It("allows only one accepted submission per execution", func() {
+		row := models.RunSubmission{
+			RunID: "run-1", RunAttempt: 1,
+			Submission: models.AcceptedSubmission{Result: &models.AcceptedResult{Value: json.RawMessage(`{}`)}},
+		}
+		_, err := submissions.Create(ctx, row)
+		Expect(err).NotTo(HaveOccurred())
+		_, err = submissions.Create(ctx, row)
+		Expect(err).To(HaveOccurred())
+	})
+
+	It("returns nil when no accepted submission was saved", func() {
+		got, err := submissions.Get(ctx, "run-1", 1)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(got).To(BeNil())
+	})
+
+	It("counts submissions in status and resets the count for a new execution", func() {
+		Expect(runStore.IncrementRunAttempt(ctx, "run-1")).To(Succeed())
+		Expect(runStore.IncrementSubmissionAttempts(ctx, "run-1")).To(Succeed())
+		Expect(runStore.IncrementSubmissionAttempts(ctx, "run-1")).To(Succeed())
+		run, err := runStore.Get(ctx, "run-1")
+		Expect(err).NotTo(HaveOccurred())
+		Expect(run.Status.RunAttempt).To(Equal(1))
+		Expect(run.Status.SubmissionAttempts).To(Equal(2))
+		accepted, err := submissions.Get(ctx, "run-1", 1)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(accepted).To(BeNil())
+		Expect(runStore.IncrementRunAttempt(ctx, "run-1")).To(Succeed())
+		run, err = runStore.Get(ctx, "run-1")
+		Expect(err).NotTo(HaveOccurred())
+		Expect(run.Status.RunAttempt).To(Equal(2))
+		Expect(run.Status.SubmissionAttempts).To(BeZero())
+	})
+})

@@ -106,14 +106,14 @@ func TestAssignmentIsTypedIdempotentAndSurvivesRestart(t *testing.T) {
 			} `json:"artifacts"`
 		} `json:"spec"`
 		Status struct {
-			Phase       string            `json:"phase"`
-			Submissions []json.RawMessage `json:"submissions"`
+			Phase              string `json:"phase"`
+			SubmissionAttempts *int32 `json:"submissionAttempts"`
 		} `json:"status"`
 	}
 	if err := json.Unmarshal(created.Body.Bytes(), &response); err != nil {
 		t.Fatal(err)
 	}
-	if response.Status.Phase != "preparing" || response.Status.Submissions == nil ||
+	if response.Status.Phase != "preparing" || response.Status.SubmissionAttempts == nil || *response.Status.SubmissionAttempts != 0 ||
 		len(response.Spec.Agent.Skills) != 1 || response.Spec.Agent.Skills[0].Name != "review" ||
 		len(response.Spec.Artifacts) != 1 || response.Spec.Artifacts[0].FileName != "report.md" {
 		t.Fatalf("mapped run: %+v", response)

@@ -711,6 +711,142 @@ func (a *DefaultApiService) GetRunExecute(r ApiGetRunRequest) (*Run, *http.Respo
 	return localVarReturnValue, localVarHTTPResponse, nil
 }
 
+type ApiGetSubmissionRequest struct {
+	ctx        context.Context
+	ApiService *DefaultApiService
+	runId      string
+}
+
+func (r ApiGetSubmissionRequest) Execute() (*SubmissionState, *http.Response, error) {
+	return r.ApiService.GetSubmissionExecute(r)
+}
+
+/*
+GetSubmission Read the active run's output contract and accepted submission
+
+Unauthenticated endpoint for the run-scoped Go submission MCP. Available only while this run is active. It contains no credentials or supervisor control fields.
+
+	@param ctx context.Context - for authentication, logging, cancellation, deadlines, tracing, etc. Passed from http.Request or context.Background().
+	@param runId Backend-assigned immutable run identifier.
+	@return ApiGetSubmissionRequest
+*/
+func (a *DefaultApiService) GetSubmission(ctx context.Context, runId string) ApiGetSubmissionRequest {
+	return ApiGetSubmissionRequest{
+		ApiService: a,
+		ctx:        ctx,
+		runId:      runId,
+	}
+}
+
+// Execute executes the request
+//
+//	@return SubmissionState
+func (a *DefaultApiService) GetSubmissionExecute(r ApiGetSubmissionRequest) (*SubmissionState, *http.Response, error) {
+	var (
+		localVarHTTPMethod  = http.MethodGet
+		localVarPostBody    interface{}
+		formFiles           []formFile
+		localVarReturnValue *SubmissionState
+	)
+
+	localBasePath, err := a.client.cfg.ServerURLWithContext(r.ctx, "DefaultApiService.GetSubmission")
+	if err != nil {
+		return localVarReturnValue, nil, &GenericOpenAPIError{error: err.Error()}
+	}
+
+	localVarPath := localBasePath + "/internal/v1/runs/{runId}/submissions"
+	localVarPath = strings.Replace(localVarPath, "{"+"runId"+"}", url.PathEscape(parameterToString(r.runId, "")), -1)
+
+	localVarHeaderParams := make(map[string]string)
+	localVarQueryParams := url.Values{}
+	localVarFormParams := url.Values{}
+	if strlen(r.runId) < 1 {
+		return localVarReturnValue, nil, reportError("runId must have at least 1 elements")
+	}
+
+	// to determine the Content-Type header
+	localVarHTTPContentTypes := []string{}
+
+	// set Content-Type header
+	localVarHTTPContentType := selectHeaderContentType(localVarHTTPContentTypes)
+	if localVarHTTPContentType != "" {
+		localVarHeaderParams["Content-Type"] = localVarHTTPContentType
+	}
+
+	// to determine the Accept header
+	localVarHTTPHeaderAccepts := []string{"application/json"}
+
+	// set Accept header
+	localVarHTTPHeaderAccept := selectHeaderAccept(localVarHTTPHeaderAccepts)
+	if localVarHTTPHeaderAccept != "" {
+		localVarHeaderParams["Accept"] = localVarHTTPHeaderAccept
+	}
+	req, err := a.client.prepareRequest(r.ctx, localVarPath, localVarHTTPMethod, localVarPostBody, localVarHeaderParams, localVarQueryParams, localVarFormParams, formFiles)
+	if err != nil {
+		return localVarReturnValue, nil, err
+	}
+
+	localVarHTTPResponse, err := a.client.callAPI(req)
+	if err != nil || localVarHTTPResponse == nil {
+		return localVarReturnValue, localVarHTTPResponse, err
+	}
+
+	localVarBody, err := ioutil.ReadAll(localVarHTTPResponse.Body)
+	localVarHTTPResponse.Body.Close()
+	localVarHTTPResponse.Body = ioutil.NopCloser(bytes.NewBuffer(localVarBody))
+	if err != nil {
+		return localVarReturnValue, localVarHTTPResponse, err
+	}
+
+	if localVarHTTPResponse.StatusCode >= 300 {
+		newErr := &GenericOpenAPIError{
+			body:  localVarBody,
+			error: localVarHTTPResponse.Status,
+		}
+		if localVarHTTPResponse.StatusCode == 404 {
+			var v APIError
+			err = a.client.decode(&v, localVarBody, localVarHTTPResponse.Header.Get("Content-Type"))
+			if err != nil {
+				newErr.error = err.Error()
+				return localVarReturnValue, localVarHTTPResponse, newErr
+			}
+			newErr.model = v
+			return localVarReturnValue, localVarHTTPResponse, newErr
+		}
+		if localVarHTTPResponse.StatusCode == 409 {
+			var v APIError
+			err = a.client.decode(&v, localVarBody, localVarHTTPResponse.Header.Get("Content-Type"))
+			if err != nil {
+				newErr.error = err.Error()
+				return localVarReturnValue, localVarHTTPResponse, newErr
+			}
+			newErr.model = v
+			return localVarReturnValue, localVarHTTPResponse, newErr
+		}
+		if localVarHTTPResponse.StatusCode == 503 {
+			var v APIError
+			err = a.client.decode(&v, localVarBody, localVarHTTPResponse.Header.Get("Content-Type"))
+			if err != nil {
+				newErr.error = err.Error()
+				return localVarReturnValue, localVarHTTPResponse, newErr
+			}
+			newErr.model = v
+		}
+		return localVarReturnValue, localVarHTTPResponse, newErr
+	}
+
+	err = a.client.decode(&localVarReturnValue, localVarBody, localVarHTTPResponse.Header.Get("Content-Type"))
+	if err != nil {
+		newErr := &GenericOpenAPIError{
+			body:  localVarBody,
+			error: err.Error(),
+		}
+		return localVarReturnValue, localVarHTTPResponse, newErr
+	}
+
+	return localVarReturnValue, localVarHTTPResponse, nil
+}
+
 type ApiGetSupervisorStatusRequest struct {
 	ctx        context.Context
 	ApiService *DefaultApiService
@@ -795,142 +931,6 @@ func (a *DefaultApiService) GetSupervisorStatusExecute(r ApiGetSupervisorStatusR
 			error: localVarHTTPResponse.Status,
 		}
 		if localVarHTTPResponse.StatusCode == 401 {
-			var v APIError
-			err = a.client.decode(&v, localVarBody, localVarHTTPResponse.Header.Get("Content-Type"))
-			if err != nil {
-				newErr.error = err.Error()
-				return localVarReturnValue, localVarHTTPResponse, newErr
-			}
-			newErr.model = v
-			return localVarReturnValue, localVarHTTPResponse, newErr
-		}
-		if localVarHTTPResponse.StatusCode == 503 {
-			var v APIError
-			err = a.client.decode(&v, localVarBody, localVarHTTPResponse.Header.Get("Content-Type"))
-			if err != nil {
-				newErr.error = err.Error()
-				return localVarReturnValue, localVarHTTPResponse, newErr
-			}
-			newErr.model = v
-		}
-		return localVarReturnValue, localVarHTTPResponse, newErr
-	}
-
-	err = a.client.decode(&localVarReturnValue, localVarBody, localVarHTTPResponse.Header.Get("Content-Type"))
-	if err != nil {
-		newErr := &GenericOpenAPIError{
-			body:  localVarBody,
-			error: err.Error(),
-		}
-		return localVarReturnValue, localVarHTTPResponse, newErr
-	}
-
-	return localVarReturnValue, localVarHTTPResponse, nil
-}
-
-type ApiListSubmissionsRequest struct {
-	ctx        context.Context
-	ApiService *DefaultApiService
-	runId      string
-}
-
-func (r ApiListSubmissionsRequest) Execute() (*SubmissionList, *http.Response, error) {
-	return r.ApiService.ListSubmissionsExecute(r)
-}
-
-/*
-ListSubmissions Read the active run's output contract and submission attempts
-
-Unauthenticated endpoint for the run-scoped Go submission MCP. Available only while this run is active. It contains no credentials or supervisor control fields.
-
-	@param ctx context.Context - for authentication, logging, cancellation, deadlines, tracing, etc. Passed from http.Request or context.Background().
-	@param runId Backend-assigned immutable run identifier.
-	@return ApiListSubmissionsRequest
-*/
-func (a *DefaultApiService) ListSubmissions(ctx context.Context, runId string) ApiListSubmissionsRequest {
-	return ApiListSubmissionsRequest{
-		ApiService: a,
-		ctx:        ctx,
-		runId:      runId,
-	}
-}
-
-// Execute executes the request
-//
-//	@return SubmissionList
-func (a *DefaultApiService) ListSubmissionsExecute(r ApiListSubmissionsRequest) (*SubmissionList, *http.Response, error) {
-	var (
-		localVarHTTPMethod  = http.MethodGet
-		localVarPostBody    interface{}
-		formFiles           []formFile
-		localVarReturnValue *SubmissionList
-	)
-
-	localBasePath, err := a.client.cfg.ServerURLWithContext(r.ctx, "DefaultApiService.ListSubmissions")
-	if err != nil {
-		return localVarReturnValue, nil, &GenericOpenAPIError{error: err.Error()}
-	}
-
-	localVarPath := localBasePath + "/internal/v1/runs/{runId}/submissions"
-	localVarPath = strings.Replace(localVarPath, "{"+"runId"+"}", url.PathEscape(parameterToString(r.runId, "")), -1)
-
-	localVarHeaderParams := make(map[string]string)
-	localVarQueryParams := url.Values{}
-	localVarFormParams := url.Values{}
-	if strlen(r.runId) < 1 {
-		return localVarReturnValue, nil, reportError("runId must have at least 1 elements")
-	}
-
-	// to determine the Content-Type header
-	localVarHTTPContentTypes := []string{}
-
-	// set Content-Type header
-	localVarHTTPContentType := selectHeaderContentType(localVarHTTPContentTypes)
-	if localVarHTTPContentType != "" {
-		localVarHeaderParams["Content-Type"] = localVarHTTPContentType
-	}
-
-	// to determine the Accept header
-	localVarHTTPHeaderAccepts := []string{"application/json"}
-
-	// set Accept header
-	localVarHTTPHeaderAccept := selectHeaderAccept(localVarHTTPHeaderAccepts)
-	if localVarHTTPHeaderAccept != "" {
-		localVarHeaderParams["Accept"] = localVarHTTPHeaderAccept
-	}
-	req, err := a.client.prepareRequest(r.ctx, localVarPath, localVarHTTPMethod, localVarPostBody, localVarHeaderParams, localVarQueryParams, localVarFormParams, formFiles)
-	if err != nil {
-		return localVarReturnValue, nil, err
-	}
-
-	localVarHTTPResponse, err := a.client.callAPI(req)
-	if err != nil || localVarHTTPResponse == nil {
-		return localVarReturnValue, localVarHTTPResponse, err
-	}
-
-	localVarBody, err := ioutil.ReadAll(localVarHTTPResponse.Body)
-	localVarHTTPResponse.Body.Close()
-	localVarHTTPResponse.Body = ioutil.NopCloser(bytes.NewBuffer(localVarBody))
-	if err != nil {
-		return localVarReturnValue, localVarHTTPResponse, err
-	}
-
-	if localVarHTTPResponse.StatusCode >= 300 {
-		newErr := &GenericOpenAPIError{
-			body:  localVarBody,
-			error: localVarHTTPResponse.Status,
-		}
-		if localVarHTTPResponse.StatusCode == 404 {
-			var v APIError
-			err = a.client.decode(&v, localVarBody, localVarHTTPResponse.Header.Get("Content-Type"))
-			if err != nil {
-				newErr.error = err.Error()
-				return localVarReturnValue, localVarHTTPResponse, newErr
-			}
-			newErr.model = v
-			return localVarReturnValue, localVarHTTPResponse, newErr
-		}
-		if localVarHTTPResponse.StatusCode == 409 {
 			var v APIError
 			err = a.client.decode(&v, localVarBody, localVarHTTPResponse.Header.Get("Content-Type"))
 			if err != nil {
@@ -1288,14 +1288,14 @@ func (r ApiSubmitResponseRequest) SubmissionCandidate(submissionCandidate Submis
 	return r
 }
 
-func (r ApiSubmitResponseRequest) Execute() (*SubmissionAttempt, *http.Response, error) {
+func (r ApiSubmitResponseRequest) Execute() (*SubmissionFeedback, *http.Response, error) {
 	return r.ApiService.SubmitResponseExecute(r)
 }
 
 /*
 SubmitResponse Submit an agent outcome through the run-scoped MCP
 
-The supervisor validates the outcome and required artifact files while the runner is still alive. It journals accepted and rejected attempts. Rejection feedback is returned to the MCP so the agent can repair its submission. Only one submission can be accepted per run.
+The supervisor validates the outcome and required artifact files while the runner is still alive. Only accepted submissions are stored. Rejection feedback is returned to the MCP so the agent can repair its submission. Only one submission can be accepted per run attempt.
 
 	@param ctx context.Context - for authentication, logging, cancellation, deadlines, tracing, etc. Passed from http.Request or context.Background().
 	@param runId Backend-assigned immutable run identifier.
@@ -1311,13 +1311,13 @@ func (a *DefaultApiService) SubmitResponse(ctx context.Context, runId string) Ap
 
 // Execute executes the request
 //
-//	@return SubmissionAttempt
-func (a *DefaultApiService) SubmitResponseExecute(r ApiSubmitResponseRequest) (*SubmissionAttempt, *http.Response, error) {
+//	@return SubmissionFeedback
+func (a *DefaultApiService) SubmitResponseExecute(r ApiSubmitResponseRequest) (*SubmissionFeedback, *http.Response, error) {
 	var (
 		localVarHTTPMethod  = http.MethodPost
 		localVarPostBody    interface{}
 		formFiles           []formFile
-		localVarReturnValue *SubmissionAttempt
+		localVarReturnValue *SubmissionFeedback
 	)
 
 	localBasePath, err := a.client.cfg.ServerURLWithContext(r.ctx, "DefaultApiService.SubmitResponse")

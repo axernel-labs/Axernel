@@ -35,7 +35,7 @@ func PresentRun(run models.Run) (api.Run, error) {
 		Status: api.RunStatus{
 			Phase: presentRunPhase(run.Status), RunAttempt: int32(run.Status.RunAttempt),
 			Conditions: conditions, SessionId: run.Status.SessionID, Failure: failure,
-			StartedAt: startedAt, Submissions: []api.SubmissionAttempt{},
+			StartedAt: startedAt, SubmissionAttempts: int32(run.Status.SubmissionAttempts),
 		},
 	}, nil
 }

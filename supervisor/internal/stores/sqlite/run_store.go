@@ -70,10 +70,17 @@ func Open(ctx context.Context, path string) (*Store, error) {
 			run_id TEXT NOT NULL REFERENCES runs(id),
 			record BLOB NOT NULL CHECK (json_valid(record))
 		)`,
+		`CREATE TABLE IF NOT EXISTS run_submissions (
+			id INTEGER PRIMARY KEY,
+			run_id TEXT NOT NULL REFERENCES runs(id),
+			run_attempt INTEGER NOT NULL,
+			submission BLOB NOT NULL,
+			UNIQUE (run_id, run_attempt)
+		)`,
 	} {
 		if _, err := db.ExecContext(ctx, statement); err != nil {
 			_ = db.Close()
-			return nil, fmt.Errorf("initialize run streams: %w", err)
+			return nil, fmt.Errorf("initialize run records: %w", err)
 		}
 	}
 	return &Store{db: db}, nil
@@ -201,9 +208,16 @@ func (s *Store) RecordCredentialsAvailable(ctx context.Context, runID string) er
 	})
 }
 
+func (s *Store) IncrementSubmissionAttempts(ctx context.Context, runID string) error {
+	return s.updateStatus(ctx, runID, func(status *models.RunStatus) {
+		status.SubmissionAttempts++
+	})
+}
+
 func (s *Store) IncrementRunAttempt(ctx context.Context, runID string) error {
 	return s.updateStatus(ctx, runID, func(status *models.RunStatus) {
 		status.RunAttempt++
+		status.SubmissionAttempts = 0
 	})
 }
 
