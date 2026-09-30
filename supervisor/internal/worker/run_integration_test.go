@@ -51,7 +51,7 @@ var _ = Describe("running an assignment through the supervisor components", func
 		exitEnqueued := make(chan error, 1)
 		processes := runnerprocess.NewManager(supervisorCtx, runnerprocess.ManagerSpec{
 			RunnerConfig: config.RunnerConfig{
-				RunnerExecutable: executable, SubmissionMCPExecutable: "/unused/agent-runtime",
+				RunnerExecutable: executable,
 				SessionDirectory: directory, WorkingDirectory: directory, ArtifactDirectory: directory,
 				SupervisorURL:   "http://127.0.0.1:8080",
 				BaseEnvironment: map[string]string{"REQUEST_FILE": requestFile, "FINISH_FILE": finishFile},

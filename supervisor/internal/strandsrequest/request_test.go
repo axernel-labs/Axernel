@@ -41,10 +41,35 @@ var _ = Describe("building a Strands runner request", func() {
 		}
 		runnerConfig = config.RunnerConfig{
 			SessionDirectory: "/axernel/sessions", WorkingDirectory: "/workspace",
-			ArtifactDirectory: "/workspace/artifacts", SubmissionMCPExecutable: "/axernel/agent-runtime",
-			SupervisorURL: "http://127.0.0.1:8080", BaseEnvironment: map[string]string{"PATH": "/usr/bin:/bin"},
+			ArtifactDirectory: "/workspace/artifacts",
+			SupervisorURL:     "http://127.0.0.1:8080", BaseEnvironment: map[string]string{"PATH": "/usr/bin:/bin"},
 		}
 		credentials = map[string]string{"model-key": "test-secret"}
+	})
+
+	DescribeTable("constructs the submission endpoint for the run attempt",
+		func(baseURL, runID string, attempt int, expected string) {
+			runnerConfig.SupervisorURL = baseURL
+			run.ID = runID
+			run.Status.RunAttempt = attempt
+			prepared, err := strandsrequest.Build(run, credentials, runnerConfig)
+			Expect(err).NotTo(HaveOccurred())
+			var request struct {
+				Submission struct {
+					URL string `json:"url"`
+				} `json:"submission"`
+			}
+			Expect(json.Unmarshal(prepared.Request, &request)).To(Succeed())
+			Expect(request.Submission.URL).To(Equal(expected))
+		},
+		Entry("trailing slash", "http://127.0.0.1:8080/", "run-1", 3, "http://127.0.0.1:8080/internal/v1/runs/run-1/attempts/3/mcp"),
+		Entry("escaped run ID", "http://127.0.0.1:8080", "run/a b?", 7, "http://127.0.0.1:8080/internal/v1/runs/run%2Fa%20b%3F/attempts/7/mcp"),
+	)
+
+	It("reports an invalid supervisor URL", func() {
+		runnerConfig.SupervisorURL = "http://[invalid"
+		_, err := strandsrequest.Build(run, credentials, runnerConfig)
+		Expect(err).To(MatchError(ContainSubstring("build submission MCP URL")))
 	})
 
 	It("puts the model key only in the child environment", func() {
@@ -69,8 +94,7 @@ var _ = Describe("building a Strands runner request", func() {
 				"mcpServers":{}
 			},
 			"submission":{
-				"runtimeExecutable":"/axernel/agent-runtime",
-				"supervisorUrl":"http://127.0.0.1:8080"
+				"url":"http://127.0.0.1:8080/internal/v1/runs/run-1/attempts/2/mcp"
 			},
 			"artifacts":{"directory":"/workspace/artifacts","requirements":[]},
 			"input":{"data":{"task":"write a note"}},

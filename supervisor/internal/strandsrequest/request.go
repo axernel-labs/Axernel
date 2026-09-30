@@ -3,9 +3,12 @@ package strandsrequest
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"maps"
+	"net/url"
 	"regexp"
 	"slices"
+	"strconv"
 
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/config"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/models"
@@ -65,8 +68,7 @@ type mcpServer struct {
 }
 
 type submission struct {
-	RuntimeExecutable string `json:"runtimeExecutable"`
-	SupervisorURL     string `json:"supervisorUrl"`
+	URL string `json:"url"`
 }
 
 type artifacts struct {
@@ -122,6 +124,11 @@ func Build(run models.Run, credentials map[string]string, runnerConfig config.Ru
 		return Prepared{}, err
 	}
 
+	submissionURL, err := buildSubmissionURL(runnerConfig.SupervisorURL, run.ID, run.Status.RunAttempt)
+	if err != nil {
+		return Prepared{}, fmt.Errorf("build submission MCP URL: %w", err)
+	}
+
 	value := runnerRequest{
 		ProtocolVersion:            models.RunnerProtocolVersion,
 		RunID:                      run.ID,
@@ -137,8 +144,7 @@ func Build(run models.Run, credentials map[string]string, runnerConfig config.Ru
 			EnvironmentTools: spec.Agent.EnvironmentTools,
 		},
 		Submission: submission{
-			RuntimeExecutable: runnerConfig.SubmissionMCPExecutable,
-			SupervisorURL:     runnerConfig.SupervisorURL,
+			URL: submissionURL,
 		},
 		Artifacts: artifacts{
 			Directory:    runnerConfig.ArtifactDirectory,
@@ -223,4 +229,11 @@ func buildEnvironment(base, runVariables map[string]string) []string {
 		environment = append(environment, name+"="+values[name])
 	}
 	return environment
+}
+
+func buildSubmissionURL(supervisorURL string, runID string, runAttempt int) (string, error) {
+	return url.JoinPath(supervisorURL,
+		"internal", "v1", "runs", url.PathEscape(runID),
+		"attempts", strconv.Itoa(runAttempt), "mcp",
+	)
 }
