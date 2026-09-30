@@ -2,7 +2,6 @@ package runnerprocess
 
 import "io"
 
-// Process is an already-started runner. The caller owns its creation.
 type Process interface {
 	Stdout() io.Reader
 	Audit() io.Reader
