@@ -2,6 +2,12 @@ package models
 
 import "encoding/json"
 
+const (
+	SubmissionKindResult           = "result"
+	SubmissionKindNeedsInput       = "needs_input"
+	SubmissionKindUnableToComplete = "unable_to_complete"
+)
+
 type SubmissionCandidate struct {
 	Result           *ResultCandidate
 	NeedsInput       *NeedsInputSubmission

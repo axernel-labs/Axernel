@@ -14,34 +14,34 @@ import (
 	"encoding/json"
 )
 
-// ArtifactCandidate struct for ArtifactCandidate
-type ArtifactCandidate struct {
+// VerifiedArtifact Supervisor-verified file metadata; mediaType is copied from the artifact requirement.
+type VerifiedArtifact struct {
 	Name      string  `json:"name"`
 	FileName  string  `json:"fileName"`
 	MediaType *string `json:"mediaType,omitempty"`
 }
 
-// NewArtifactCandidate instantiates a new ArtifactCandidate object
+// NewVerifiedArtifact instantiates a new VerifiedArtifact object
 // This constructor will assign default values to properties that have it defined,
 // and makes sure properties required by API are set, but the set of arguments
 // will change when the set of required properties is changed
-func NewArtifactCandidate(name string, fileName string) *ArtifactCandidate {
-	this := ArtifactCandidate{}
+func NewVerifiedArtifact(name string, fileName string) *VerifiedArtifact {
+	this := VerifiedArtifact{}
 	this.Name = name
 	this.FileName = fileName
 	return &this
 }
 
-// NewArtifactCandidateWithDefaults instantiates a new ArtifactCandidate object
+// NewVerifiedArtifactWithDefaults instantiates a new VerifiedArtifact object
 // This constructor will only assign default values to properties that have it defined,
 // but it doesn't guarantee that properties required by API are set
-func NewArtifactCandidateWithDefaults() *ArtifactCandidate {
-	this := ArtifactCandidate{}
+func NewVerifiedArtifactWithDefaults() *VerifiedArtifact {
+	this := VerifiedArtifact{}
 	return &this
 }
 
 // GetName returns the Name field value
-func (o *ArtifactCandidate) GetName() string {
+func (o *VerifiedArtifact) GetName() string {
 	if o == nil {
 		var ret string
 		return ret
@@ -52,7 +52,7 @@ func (o *ArtifactCandidate) GetName() string {
 
 // GetNameOk returns a tuple with the Name field value
 // and a boolean to check if the value has been set.
-func (o *ArtifactCandidate) GetNameOk() (*string, bool) {
+func (o *VerifiedArtifact) GetNameOk() (*string, bool) {
 	if o == nil {
 		return nil, false
 	}
@@ -60,12 +60,12 @@ func (o *ArtifactCandidate) GetNameOk() (*string, bool) {
 }
 
 // SetName sets field value
-func (o *ArtifactCandidate) SetName(v string) {
+func (o *VerifiedArtifact) SetName(v string) {
 	o.Name = v
 }
 
 // GetFileName returns the FileName field value
-func (o *ArtifactCandidate) GetFileName() string {
+func (o *VerifiedArtifact) GetFileName() string {
 	if o == nil {
 		var ret string
 		return ret
@@ -76,7 +76,7 @@ func (o *ArtifactCandidate) GetFileName() string {
 
 // GetFileNameOk returns a tuple with the FileName field value
 // and a boolean to check if the value has been set.
-func (o *ArtifactCandidate) GetFileNameOk() (*string, bool) {
+func (o *VerifiedArtifact) GetFileNameOk() (*string, bool) {
 	if o == nil {
 		return nil, false
 	}
@@ -84,12 +84,12 @@ func (o *ArtifactCandidate) GetFileNameOk() (*string, bool) {
 }
 
 // SetFileName sets field value
-func (o *ArtifactCandidate) SetFileName(v string) {
+func (o *VerifiedArtifact) SetFileName(v string) {
 	o.FileName = v
 }
 
 // GetMediaType returns the MediaType field value if set, zero value otherwise.
-func (o *ArtifactCandidate) GetMediaType() string {
+func (o *VerifiedArtifact) GetMediaType() string {
 	if o == nil || o.MediaType == nil {
 		var ret string
 		return ret
@@ -99,7 +99,7 @@ func (o *ArtifactCandidate) GetMediaType() string {
 
 // GetMediaTypeOk returns a tuple with the MediaType field value if set, nil otherwise
 // and a boolean to check if the value has been set.
-func (o *ArtifactCandidate) GetMediaTypeOk() (*string, bool) {
+func (o *VerifiedArtifact) GetMediaTypeOk() (*string, bool) {
 	if o == nil || o.MediaType == nil {
 		return nil, false
 	}
@@ -107,7 +107,7 @@ func (o *ArtifactCandidate) GetMediaTypeOk() (*string, bool) {
 }
 
 // HasMediaType returns a boolean if a field has been set.
-func (o *ArtifactCandidate) HasMediaType() bool {
+func (o *VerifiedArtifact) HasMediaType() bool {
 	if o != nil && o.MediaType != nil {
 		return true
 	}
@@ -116,11 +116,11 @@ func (o *ArtifactCandidate) HasMediaType() bool {
 }
 
 // SetMediaType gets a reference to the given string and assigns it to the MediaType field.
-func (o *ArtifactCandidate) SetMediaType(v string) {
+func (o *VerifiedArtifact) SetMediaType(v string) {
 	o.MediaType = &v
 }
 
-func (o ArtifactCandidate) MarshalJSON() ([]byte, error) {
+func (o VerifiedArtifact) MarshalJSON() ([]byte, error) {
 	toSerialize := map[string]interface{}{}
 	if true {
 		toSerialize["name"] = o.Name
@@ -134,38 +134,38 @@ func (o ArtifactCandidate) MarshalJSON() ([]byte, error) {
 	return json.Marshal(toSerialize)
 }
 
-type NullableArtifactCandidate struct {
-	value *ArtifactCandidate
+type NullableVerifiedArtifact struct {
+	value *VerifiedArtifact
 	isSet bool
 }
 
-func (v NullableArtifactCandidate) Get() *ArtifactCandidate {
+func (v NullableVerifiedArtifact) Get() *VerifiedArtifact {
 	return v.value
 }
 
-func (v *NullableArtifactCandidate) Set(val *ArtifactCandidate) {
+func (v *NullableVerifiedArtifact) Set(val *VerifiedArtifact) {
 	v.value = val
 	v.isSet = true
 }
 
-func (v NullableArtifactCandidate) IsSet() bool {
+func (v NullableVerifiedArtifact) IsSet() bool {
 	return v.isSet
 }
 
-func (v *NullableArtifactCandidate) Unset() {
+func (v *NullableVerifiedArtifact) Unset() {
 	v.value = nil
 	v.isSet = false
 }
 
-func NewNullableArtifactCandidate(val *ArtifactCandidate) *NullableArtifactCandidate {
-	return &NullableArtifactCandidate{value: val, isSet: true}
+func NewNullableVerifiedArtifact(val *VerifiedArtifact) *NullableVerifiedArtifact {
+	return &NullableVerifiedArtifact{value: val, isSet: true}
 }
 
-func (v NullableArtifactCandidate) MarshalJSON() ([]byte, error) {
+func (v NullableVerifiedArtifact) MarshalJSON() ([]byte, error) {
 	return json.Marshal(v.value)
 }
 
-func (v *NullableArtifactCandidate) UnmarshalJSON(src []byte) error {
+func (v *NullableVerifiedArtifact) UnmarshalJSON(src []byte) error {
 	v.isSet = true
 	return json.Unmarshal(src, &v.value)
 }

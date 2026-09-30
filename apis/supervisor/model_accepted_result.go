@@ -18,15 +18,15 @@ import (
 type AcceptedResult struct {
 	Kind string `json:"kind"`
 	// Accepted JSON result value.
-	Value     interface{}         `json:"value"`
-	Artifacts []ArtifactCandidate `json:"artifacts"`
+	Value     interface{}        `json:"value"`
+	Artifacts []VerifiedArtifact `json:"artifacts"`
 }
 
 // NewAcceptedResult instantiates a new AcceptedResult object
 // This constructor will assign default values to properties that have it defined,
 // and makes sure properties required by API are set, but the set of arguments
 // will change when the set of required properties is changed
-func NewAcceptedResult(kind string, value interface{}, artifacts []ArtifactCandidate) *AcceptedResult {
+func NewAcceptedResult(kind string, value interface{}, artifacts []VerifiedArtifact) *AcceptedResult {
 	this := AcceptedResult{}
 	this.Kind = kind
 	this.Value = value
@@ -93,9 +93,9 @@ func (o *AcceptedResult) SetValue(v interface{}) {
 }
 
 // GetArtifacts returns the Artifacts field value
-func (o *AcceptedResult) GetArtifacts() []ArtifactCandidate {
+func (o *AcceptedResult) GetArtifacts() []VerifiedArtifact {
 	if o == nil {
-		var ret []ArtifactCandidate
+		var ret []VerifiedArtifact
 		return ret
 	}
 
@@ -104,7 +104,7 @@ func (o *AcceptedResult) GetArtifacts() []ArtifactCandidate {
 
 // GetArtifactsOk returns a tuple with the Artifacts field value
 // and a boolean to check if the value has been set.
-func (o *AcceptedResult) GetArtifactsOk() ([]ArtifactCandidate, bool) {
+func (o *AcceptedResult) GetArtifactsOk() ([]VerifiedArtifact, bool) {
 	if o == nil {
 		return nil, false
 	}
@@ -112,7 +112,7 @@ func (o *AcceptedResult) GetArtifactsOk() ([]ArtifactCandidate, bool) {
 }
 
 // SetArtifacts sets field value
-func (o *AcceptedResult) SetArtifacts(v []ArtifactCandidate) {
+func (o *AcceptedResult) SetArtifacts(v []VerifiedArtifact) {
 	o.Artifacts = v
 }
 

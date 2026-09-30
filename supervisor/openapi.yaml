@@ -729,7 +729,7 @@ components:
         artifacts:
           type: array
           items:
-            $ref: '#/components/schemas/ArtifactCandidate'
+            $ref: '#/components/schemas/VerifiedArtifact'
     NeedsInputCandidate:
       type: object
       additionalProperties: false
@@ -767,7 +767,8 @@ components:
         prompt:
           type: string
           minLength: 1
-    ArtifactCandidate:
+    VerifiedArtifact:
+      description: Supervisor-verified file metadata; mediaType is copied from the artifact requirement.
       type: object
       additionalProperties: false
       required: [name, fileName]
