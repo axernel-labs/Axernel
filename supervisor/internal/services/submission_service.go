@@ -71,7 +71,7 @@ func (s *submissionService) Submit(ctx context.Context, runID string, runAttempt
 	}
 
 	// A bad configured schema is a supervisor error, not an agent mistake.
-	validator, err := NewSubmissionValidator(run.Spec.Agent.OutputSchema)
+	validator, err := NewSubmissionValidator(run.Spec.Agent.OutputSchema, s.artifactVerifier)
 	if err != nil {
 		return nil, submissionAttempt, nil, fmt.Errorf("prepare submission validation for run %s: %w", runID, err)
 	}
@@ -79,20 +79,17 @@ func (s *submissionService) Submit(ctx context.Context, runID string, runAttempt
 		return nil, submissionAttempt, nil, fmt.Errorf("count submission for run %s: %w", runID, err)
 	}
 	submissionAttempt++
-	if problems := validator.Validate(candidate); len(problems) > 0 {
+	verified, problems, err := validator.Validate(candidate, run.Spec.Artifacts)
+	if err != nil {
+		return nil, submissionAttempt, nil, fmt.Errorf("validate submission for run %s: %w", runID, err)
+	}
+	if len(problems) > 0 {
 		return nil, submissionAttempt, problems, nil
 	}
 
 	var accepted models.AcceptedSubmission
 	switch {
 	case candidate.Result != nil:
-		verified, problems, err := s.artifactVerifier.VerifyArtifacts(run.Spec.Artifacts)
-		if err != nil {
-			return nil, submissionAttempt, nil, fmt.Errorf("verify artifacts for run %s: %w", runID, err)
-		}
-		if len(problems) > 0 {
-			return nil, submissionAttempt, problems, nil
-		}
 		accepted.Result = &models.AcceptedResult{
 			Value: candidate.Result.Value, VerifiedArtifacts: verified,
 		}

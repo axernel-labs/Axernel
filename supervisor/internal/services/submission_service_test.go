@@ -193,7 +193,7 @@ var _ = Describe("submitting an agent outcome", func() {
 			Runs: runStore, Submissions: submissionStore, Artifacts: artifacts.NewFilesystemVerifier(path),
 		})
 		accepted, attempt, problems, err := service.Submit(ctx, run.ID, 1, result)
-		Expect(err).To(MatchError(ContainSubstring("verify artifacts for run run-1")))
+		Expect(err).To(MatchError(ContainSubstring("validate submission for run run-1")))
 		Expect(accepted).To(BeNil())
 		Expect(problems).To(BeEmpty())
 		Expect(attempt).To(Equal(1))

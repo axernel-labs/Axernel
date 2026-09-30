@@ -7,6 +7,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/Stackdome/Axernel-Strands/supervisor/internal/artifacts"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/models"
 	"github.com/santhosh-tekuri/jsonschema/v6"
 )
@@ -18,10 +19,11 @@ const (
 )
 
 type SubmissionValidator struct {
-	outputSchema *jsonschema.Schema
+	outputSchema     *jsonschema.Schema
+	artifactVerifier artifacts.ArtifactVerifier
 }
 
-func NewSubmissionValidator(outputSchema json.RawMessage) (*SubmissionValidator, error) {
+func NewSubmissionValidator(outputSchema json.RawMessage, artifactVerifier artifacts.ArtifactVerifier) (*SubmissionValidator, error) {
 	document, err := jsonschema.UnmarshalJSON(bytes.NewReader(outputSchema))
 	if err != nil {
 		return nil, fmt.Errorf("decode output schema: %w", err)
@@ -38,11 +40,15 @@ func NewSubmissionValidator(outputSchema json.RawMessage) (*SubmissionValidator,
 	if err != nil {
 		return nil, fmt.Errorf("compile output schema: %w", err)
 	}
-	return &SubmissionValidator{outputSchema: schema}, nil
+	return &SubmissionValidator{outputSchema: schema, artifactVerifier: artifactVerifier}, nil
 }
 
-// Validate returns agent-facing problems. It does not accept the submission.
-func (v *SubmissionValidator) Validate(candidate models.SubmissionCandidate) []string {
+// Validate checks content and artifacts. It does not accept or store the submission.
+func (v *SubmissionValidator) Validate(candidate models.SubmissionCandidate, requirements []models.ArtifactRequirement) (
+	verified []models.VerifiedArtifact,
+	problems []string,
+	err error,
+) {
 	variants := 0
 	for _, present := range []bool{
 		candidate.Result != nil,
@@ -54,18 +60,21 @@ func (v *SubmissionValidator) Validate(candidate models.SubmissionCandidate) []s
 		}
 	}
 	if variants != 1 {
-		return []string{"Submit exactly one outcome."}
+		return nil, []string{"Submit exactly one outcome."}, nil
 	}
 
 	switch {
 	case candidate.Result != nil:
-		return v.validateResult(*candidate.Result)
+		if problems := v.validateResult(*candidate.Result); len(problems) > 0 {
+			return nil, problems, nil
+		}
+		return v.artifactVerifier.VerifyArtifacts(requirements)
 	case candidate.NeedsInput != nil:
-		return v.validateQuestions(candidate.NeedsInput.Questions)
+		return nil, v.validateQuestions(candidate.NeedsInput.Questions), nil
 	case candidate.UnableToComplete != nil:
-		return v.validateUnableToComplete(candidate.UnableToComplete.Reason)
+		return nil, v.validateUnableToComplete(candidate.UnableToComplete.Reason), nil
 	default:
-		return nil
+		return nil, nil, nil
 	}
 }
 
