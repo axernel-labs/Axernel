@@ -1,0 +1,128 @@
+package services_test
+
+import (
+	"encoding/json"
+	"fmt"
+	"strings"
+	"testing"
+
+	"github.com/Stackdome/Axernel-Strands/supervisor/internal/models"
+	"github.com/Stackdome/Axernel-Strands/supervisor/internal/services"
+	. "github.com/onsi/ginkgo/v2"
+	. "github.com/onsi/gomega"
+)
+
+func TestServices(t *testing.T) {
+	RegisterFailHandler(Fail)
+	RunSpecs(t, "Supervisor Services")
+}
+
+var _ = Describe("validating submission candidates", func() {
+	var validator *services.SubmissionValidator
+	BeforeEach(func() {
+		var err error
+		validator, err = services.NewSubmissionValidator(json.RawMessage(`{
+   "type":"object", "properties":{"summary":{"type":"string"}},
+   "required":["summary"], "additionalProperties":false
+  }`))
+		Expect(err).NotTo(HaveOccurred())
+	})
+
+	DescribeTable("validates result.value against the configured schema",
+		func(value string, valid bool) {
+			problems := validator.Validate(models.SubmissionCandidate{Result: &models.ResultCandidate{Value: json.RawMessage(value)}})
+			if valid {
+				Expect(problems).To(BeEmpty())
+			} else {
+				Expect(problems).NotTo(BeEmpty())
+			}
+		},
+		Entry("valid result", `{"summary":"Done"}`, true),
+		Entry("wrong type", `{"summary":42}`, false),
+		Entry("required field missing", `{}`, false),
+		Entry("additional field", `{"summary":"Done","extra":true}`, false),
+		Entry("malformed JSON", `{`, false),
+		Entry("missing value", ``, false),
+		Entry("null violates the object schema", `null`, false),
+	)
+
+	It("returns schema feedback identifying the invalid field", func() {
+		problems := validator.Validate(models.SubmissionCandidate{Result: &models.ResultCandidate{Value: json.RawMessage(`{"summary":42}`)}})
+		Expect(problems).To(HaveLen(1))
+		Expect(problems[0]).To(ContainSubstring("summary"))
+		Expect(problems[0]).To(ContainSubstring("string"))
+	})
+
+	It("requires exactly one candidate variant", func() {
+		Expect(validator.Validate(models.SubmissionCandidate{})).To(Equal([]string{"Submit exactly one outcome."}))
+		Expect(validator.Validate(models.SubmissionCandidate{
+			Result:           &models.ResultCandidate{Value: json.RawMessage(`{"summary":"Done"}`)},
+			UnableToComplete: &models.UnableToCompleteSubmission{Reason: "Unavailable"},
+		})).To(Equal([]string{"Submit exactly one outcome."}))
+	})
+
+	DescribeTable("validates questions",
+		func(questions []models.SubmissionQuestion, expected []string) {
+			problems := validator.Validate(models.SubmissionCandidate{NeedsInput: &models.NeedsInputSubmission{Questions: questions}})
+			Expect(problems).To(Equal(expected))
+		},
+		Entry("valid question", []models.SubmissionQuestion{{ID: "repo", Prompt: "Which repository?"}}, nil),
+		Entry("no questions", nil, []string{"needs_input must contain between 1 and 10 questions."}),
+		Entry("blank fields", []models.SubmissionQuestion{{ID: " ", Prompt: "\t"}}, []string{"Question 1 needs an ID.", "Question 1 needs a prompt."}),
+		Entry("duplicate IDs", []models.SubmissionQuestion{{ID: "repo", Prompt: "Which repository?"}, {ID: "repo", Prompt: "Which branch?"}}, []string{`Question ID "repo" is duplicated.`}),
+	)
+
+	It("allows ten questions and rejects eleven", func() {
+		questions := make([]models.SubmissionQuestion, 11)
+		for i := range questions {
+			questions[i] = models.SubmissionQuestion{ID: fmt.Sprintf("question-%d", i), Prompt: "Which value?"}
+		}
+		Expect(validator.Validate(models.SubmissionCandidate{NeedsInput: &models.NeedsInputSubmission{Questions: questions[:10]}})).To(BeEmpty())
+		Expect(validator.Validate(models.SubmissionCandidate{NeedsInput: &models.NeedsInputSubmission{Questions: questions}})).To(Equal([]string{"needs_input must contain between 1 and 10 questions."}))
+	})
+
+	DescribeTable("validates the unable-to-complete reason by character count",
+		func(reason string, valid bool) {
+			problems := validator.Validate(models.SubmissionCandidate{UnableToComplete: &models.UnableToCompleteSubmission{Reason: reason}})
+			if valid {
+				Expect(problems).To(BeEmpty())
+			} else {
+				Expect(problems).NotTo(BeEmpty())
+			}
+		},
+		Entry("valid reason", "The required resource is unavailable.", true),
+		Entry("blank reason", " \n", false),
+		Entry("Unicode at the limit", strings.Repeat("界", 4096), true),
+		Entry("over the limit", strings.Repeat("界", 4097), false),
+	)
+})
+
+var _ = Describe("compiling a submission output schema", func() {
+	DescribeTable("rejects an invalid or externally referenced schema",
+		func(schema string) {
+			validator, err := services.NewSubmissionValidator(json.RawMessage(schema))
+			Expect(err).To(HaveOccurred())
+			Expect(validator).To(BeNil())
+		},
+		Entry("invalid JSON", `{`),
+		Entry("invalid type keyword", `{"type":42}`),
+		Entry("external URL", `{"$ref":"https://example.invalid/schema.json"}`),
+		Entry("external file", `{"$ref":"file:///tmp/schema.json"}`),
+	)
+
+	It("resolves definitions inside the supplied schema", func() {
+		validator, err := services.NewSubmissionValidator(json.RawMessage(`{
+   "$defs":{"summary":{"type":"string"}},
+   "type":"object", "properties":{"summary":{"$ref":"#/$defs/summary"}}, "required":["summary"]
+  }`))
+		Expect(err).NotTo(HaveOccurred())
+		Expect(validator.Validate(models.SubmissionCandidate{Result: &models.ResultCandidate{Value: json.RawMessage(`{"summary":"Done"}`)}})).To(BeEmpty())
+		Expect(validator.Validate(models.SubmissionCandidate{Result: &models.ResultCandidate{Value: json.RawMessage(`{"summary":42}`)}})).NotTo(BeEmpty())
+	})
+
+	It("permits null when the schema allows it", func() {
+		validator, err := services.NewSubmissionValidator(json.RawMessage(`{"type":"null"}`))
+		Expect(err).NotTo(HaveOccurred())
+		Expect(validator.Validate(models.SubmissionCandidate{Result: &models.ResultCandidate{Value: json.RawMessage(`null`)}})).To(BeEmpty())
+	})
+})

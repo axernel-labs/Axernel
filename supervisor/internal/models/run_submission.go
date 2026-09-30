@@ -2,6 +2,12 @@ package models
 
 import "encoding/json"
 
+type SubmissionCandidate struct {
+	Result           *ResultCandidate
+	NeedsInput       *NeedsInputSubmission
+	UnableToComplete *UnableToCompleteSubmission
+}
+
 // ResultCandidate is supplied by the agent through the submission MCP.
 type ResultCandidate struct {
 	Value json.RawMessage `json:"value"`

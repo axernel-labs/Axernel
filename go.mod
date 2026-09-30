@@ -6,6 +6,7 @@ require (
 	github.com/getkin/kin-openapi v0.126.0
 	github.com/onsi/ginkgo/v2 v2.27.5
 	github.com/onsi/gomega v1.39.0
+	github.com/santhosh-tekuri/jsonschema/v6 v6.0.3
 	github.com/sirupsen/logrus v1.9.4
 	golang.org/x/oauth2 v0.37.0
 	k8s.io/client-go v0.35.2
