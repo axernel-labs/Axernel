@@ -9,6 +9,7 @@ import (
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/converters"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/presenters"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/services"
+	"github.com/Stackdome/Axernel-Strands/supervisor/internal/submissionmcp"
 )
 
 const SubmissionRunAttemptHeader = "X-Axernel-Run-Attempt"
@@ -58,4 +59,31 @@ func (h *SubmissionHandler) Submit(w http.ResponseWriter, r *http.Request) {
 	}
 	response := presenters.PresentSubmissionFeedback(acceptedSubmission, attempt, problems)
 	writeJSON(w, http.StatusOK, response)
+}
+
+func (h *SubmissionHandler) MCP(w http.ResponseWriter, r *http.Request) {
+	runID := r.PathValue("runId")
+	runAttempt, err := strconv.Atoi(r.PathValue("runAttempt"))
+	if err != nil || runAttempt < 1 {
+		writeError(w, http.StatusBadRequest, "invalid_request", "A positive run attempt is required")
+		return
+	}
+	run, _, err := h.service.Get(r.Context(), runID)
+	if err != nil {
+		writeSubmissionError(w, err)
+		return
+	}
+	if run.Status.RunAttempt != runAttempt {
+		writeSubmissionError(w, services.ErrRunAttemptMismatch)
+		return
+	}
+	handler, err := submissionmcp.NewHandler(submissionmcp.HandlerSpec{
+		RunID: runID, RunAttempt: runAttempt,
+		OutputSchema: run.Spec.Agent.OutputSchema, Service: h.service,
+	})
+	if err != nil {
+		writeSubmissionError(w, err)
+		return
+	}
+	handler.ServeHTTP(w, r)
 }

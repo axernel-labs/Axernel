@@ -45,6 +45,7 @@ func newRoutes(runService services.RunService, submissionService services.Submis
 		writeJSON(w, http.StatusOK, map[string]string{"state": "ready"})
 	})
 	mux := http.NewServeMux()
+	mux.HandleFunc("/internal/v1/runs/{runId}/attempts/{runAttempt}/mcp", submissions.MCP)
 	mux.Handle("GET /internal/v1/runs/{runId}/submissions", validate(validator, http.HandlerFunc(submissions.Get)))
 	mux.Handle("POST /internal/v1/runs/{runId}/submissions", validate(validator, http.HandlerFunc(submissions.Submit)))
 	mux.Handle("/", authenticate(validate(validator, protected), backendToken))
