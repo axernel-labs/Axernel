@@ -284,8 +284,7 @@ class Configuration(WireModel):
 
 
 class Submission(WireModel):
-    runtime_executable: AbsolutePath
-    supervisor_url: Endpoint
+    url: Endpoint
 
 
 class ModelSettings(WireModel):

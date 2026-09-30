@@ -28,8 +28,7 @@ def valid_request() -> dict[str, object]:
         "secretEnvironmentVariables": ["GH_TOKEN"],
         "configuration": valid_configuration(),
         "submission": {
-            "runtimeExecutable": "/opt/axernel/agent-runtime",
-            "supervisorUrl": "http://127.0.0.1:8081",
+            "url": "http://127.0.0.1:8081/internal/v1/runs/run-123/attempts/1/mcp",
         },
         "artifacts": {
             "directory": "/workspace/artifacts/run-123",

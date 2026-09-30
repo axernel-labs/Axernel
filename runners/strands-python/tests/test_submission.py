@@ -144,14 +144,12 @@ def observer() -> HookObserver:
     )
 
 
-def test_go_submission_server_is_run_scoped_and_receives_no_tool_secrets() -> None:
+def test_submission_connects_to_run_scoped_http_mcp_without_tool_secrets() -> None:
     request = RunRequest.model_validate(valid_request())
     assert build_submission_server(request) == {
         "submission": {
-            "command": "/opt/axernel/agent-runtime",
-            "args": ["submit", "http://127.0.0.1:8081", "run-123"],
-            "env": {},
-            "transport": "stdio",
+            "transport": "streamable-http",
+            "url": "http://127.0.0.1:8081/internal/v1/runs/run-123/attempts/1/mcp",
             "continue_on_error": False,
             "prefix": "submission",
         }

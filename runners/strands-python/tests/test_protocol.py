@@ -214,3 +214,30 @@ def test_audit_contract_checks_payload_and_size() -> None:
         parse_audit_record(
             {**record, "payload": {"text": "x" * (64 * 1024 + 1), "truncated": False}}
         )
+
+
+def test_submission_uses_the_supplied_http_endpoint() -> None:
+    url = "http://127.0.0.1:9090/internal/v1/runs/run-123/attempts/7/mcp"
+    request = {**valid_request(), "submission": {"url": url}}
+    decoded = decode_run_request(json.dumps(request))
+    assert isinstance(decoded, ValidRequest)
+    assert decoded.request.submission.url == url
+
+
+@pytest.mark.parametrize(
+    "submission",
+    [
+        {},
+        {"url": "file:///tmp/submission"},
+        {
+            "runtimeExecutable": "/opt/axernel/agent-runtime",
+            "supervisorUrl": "http://127.0.0.1:8081",
+        },
+        {"url": "http://127.0.0.1:8081/mcp", "runtimeExecutable": "/opt/axernel/agent-runtime"},
+    ],
+)
+def test_submission_rejects_invalid_or_executable_configuration(
+    submission: dict[str, str],
+) -> None:
+    request = {**valid_request(), "submission": submission}
+    assert isinstance(decode_run_request(json.dumps(request)), InvalidRequest)
