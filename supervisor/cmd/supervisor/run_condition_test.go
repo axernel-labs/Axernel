@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/Stackdome/Axernel-Strands/supervisor/internal/artifacts"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/models"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/services"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/stores/sqlite"
@@ -40,7 +41,7 @@ var _ = Describe("reading a run awaiting credentials", func() {
 		Expect(store.RecordCredentialsUnavailable(ctx, "run-1")).To(Succeed())
 
 		service := services.NewRunService(store, routeEnqueuer{})
-		handler, err := newRoutes(service, "backend-token")
+		handler, err := newRoutes(service, services.NewSubmissionService(services.SubmissionServiceSpec{Runs: store, Submissions: sqlite.NewRunSubmissionStore(store), Artifacts: artifacts.NewFilesystemVerifier(GinkgoT().TempDir())}), "backend-token")
 		Expect(err).NotTo(HaveOccurred())
 		type condition struct {
 			Type               string `json:"type"`

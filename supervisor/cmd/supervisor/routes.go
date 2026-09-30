@@ -17,10 +17,10 @@ import (
 	"github.com/getkin/kin-openapi/routers/gorillamux"
 )
 
-// newRoutes wires only the assignment API. Runner reconciliation follows in a later slice.
-func newRoutes(service services.RunService, backendToken string) (http.Handler, error) {
-	if service == nil || backendToken == "" {
-		return nil, errors.New("run service and backend token are required")
+// newRoutes exposes submission POST without backend credentials; other routes require them.
+func newRoutes(runService services.RunService, submissionService services.SubmissionService, backendToken string) (http.Handler, error) {
+	if runService == nil || submissionService == nil || backendToken == "" {
+		return nil, errors.New("run service, submission service, and backend token are required")
 	}
 	document, err := openapi3.NewLoader().LoadFromData(contract.OpenAPI)
 	if err != nil {
@@ -34,17 +34,21 @@ func newRoutes(service services.RunService, backendToken string) (http.Handler, 
 	if err != nil {
 		return nil, err
 	}
-	runs := handlers.NewRunHandler(service)
-	mux := http.NewServeMux()
-	mux.HandleFunc("PUT /internal/v1/runs/{runId}", runs.Assign)
-	mux.HandleFunc("GET /internal/v1/runs/{runId}", runs.Get)
-	mux.HandleFunc("GET /internal/v1/health", func(w http.ResponseWriter, _ *http.Request) {
+	runs := handlers.NewRunHandler(runService)
+	submissions := handlers.NewSubmissionHandler(submissionService)
+	protected := http.NewServeMux()
+	protected.HandleFunc("PUT /internal/v1/runs/{runId}", runs.Assign)
+	protected.HandleFunc("GET /internal/v1/runs/{runId}", runs.Get)
+	protected.HandleFunc("GET /internal/v1/health", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]bool{"ready": true})
 	})
-	mux.HandleFunc("GET /internal/v1/status", func(w http.ResponseWriter, _ *http.Request) {
+	protected.HandleFunc("GET /internal/v1/status", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{"state": "ready"})
 	})
-	return authenticate(validate(validator, mux), backendToken), nil
+	mux := http.NewServeMux()
+	mux.Handle("POST /internal/v1/runs/{runId}/submissions", validate(validator, http.HandlerFunc(submissions.Submit)))
+	mux.Handle("/", authenticate(validate(validator, protected), backendToken))
+	return mux, nil
 }
 
 func authenticate(next http.Handler, token string) http.Handler {

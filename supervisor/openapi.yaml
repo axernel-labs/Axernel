@@ -183,6 +183,14 @@ paths:
           $ref: '#/components/responses/Unavailable'
     post:
       operationId: submitResponse
+      parameters:
+        - name: X-Axernel-Run-Attempt
+          in: header
+          required: true
+          description: Runner execution attempt, supplied internally by the submission MCP.
+          schema:
+            type: integer
+            minimum: 1
       summary: Submit an agent outcome through the run-scoped MCP
       description: >-
         The supervisor validates the outcome and required artifact files while the

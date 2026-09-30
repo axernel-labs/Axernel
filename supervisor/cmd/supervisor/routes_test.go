@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/Stackdome/Axernel-Strands/pkg/worker"
+	"github.com/Stackdome/Axernel-Strands/supervisor/internal/artifacts"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/services"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/stores/sqlite"
 )
@@ -71,7 +72,7 @@ func openRoutes(t *testing.T, path string) (http.Handler, func()) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	handler, err := newRoutes(services.NewRunService(store, routeEnqueuer{}), "backend-token")
+	handler, err := newRoutes(services.NewRunService(store, routeEnqueuer{}), services.NewSubmissionService(services.SubmissionServiceSpec{Runs: store, Submissions: sqlite.NewRunSubmissionStore(store), Artifacts: artifacts.NewFilesystemVerifier(t.TempDir())}), "backend-token")
 	if err != nil {
 		store.Close()
 		t.Fatal(err)

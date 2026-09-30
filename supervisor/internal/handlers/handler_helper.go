@@ -23,6 +23,17 @@ func writeRunError(w http.ResponseWriter, err error) {
 	}
 }
 
+func writeSubmissionError(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, services.ErrRunAttemptMismatch):
+		writeError(w, http.StatusConflict, "conflict", "Submission does not belong to the current run attempt")
+	case errors.Is(err, stores.ErrNotFound):
+		writeError(w, http.StatusNotFound, "not_found", "Run not found")
+	default:
+		writeError(w, http.StatusServiceUnavailable, "unavailable", "Submission could not be processed")
+	}
+}
+
 func writeJSON(w http.ResponseWriter, status int, value any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)

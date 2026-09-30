@@ -1280,7 +1280,14 @@ type ApiSubmitResponseRequest struct {
 	ctx                 context.Context
 	ApiService          *DefaultApiService
 	runId               string
+	xAxernelRunAttempt  *int32
 	submissionCandidate *SubmissionCandidate
+}
+
+// Runner execution attempt, supplied internally by the submission MCP.
+func (r ApiSubmitResponseRequest) XAxernelRunAttempt(xAxernelRunAttempt int32) ApiSubmitResponseRequest {
+	r.xAxernelRunAttempt = &xAxernelRunAttempt
+	return r
 }
 
 func (r ApiSubmitResponseRequest) SubmissionCandidate(submissionCandidate SubmissionCandidate) ApiSubmitResponseRequest {
@@ -1334,6 +1341,12 @@ func (a *DefaultApiService) SubmitResponseExecute(r ApiSubmitResponseRequest) (*
 	if strlen(r.runId) < 1 {
 		return localVarReturnValue, nil, reportError("runId must have at least 1 elements")
 	}
+	if r.xAxernelRunAttempt == nil {
+		return localVarReturnValue, nil, reportError("xAxernelRunAttempt is required and must be specified")
+	}
+	if *r.xAxernelRunAttempt < 1 {
+		return localVarReturnValue, nil, reportError("xAxernelRunAttempt must be greater than 1")
+	}
 	if r.submissionCandidate == nil {
 		return localVarReturnValue, nil, reportError("submissionCandidate is required and must be specified")
 	}
@@ -1355,6 +1368,7 @@ func (a *DefaultApiService) SubmitResponseExecute(r ApiSubmitResponseRequest) (*
 	if localVarHTTPHeaderAccept != "" {
 		localVarHeaderParams["Accept"] = localVarHTTPHeaderAccept
 	}
+	localVarHeaderParams["X-Axernel-Run-Attempt"] = parameterToString(*r.xAxernelRunAttempt, "")
 	// body params
 	localVarPostBody = r.submissionCandidate
 	req, err := a.client.prepareRequest(r.ctx, localVarPath, localVarHTTPMethod, localVarPostBody, localVarHeaderParams, localVarQueryParams, localVarFormParams, formFiles)
