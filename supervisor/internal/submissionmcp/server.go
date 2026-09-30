@@ -34,19 +34,23 @@ type submissionTool struct {
 	service    services.SubmissionService
 }
 
-func NewHandler(spec HandlerSpec) http.Handler {
+func NewHandler(spec HandlerSpec) (http.Handler, error) {
+	schema, err := buildInputSchema(spec.OutputSchema)
+	if err != nil {
+		return nil, err
+	}
 	tool := &submissionTool{runID: spec.RunID, runAttempt: spec.RunAttempt, service: spec.Service}
 	server := mcp.NewServer(&mcp.Implementation{Name: serverName, Version: serverVersion}, nil)
 	server.AddTool(&mcp.Tool{
 		Name:        toolName,
 		Description: submissionDescription,
-		InputSchema: buildInputSchema(spec.OutputSchema),
+		InputSchema: schema,
 	}, tool.submit)
 
 	return mcp.NewStreamableHTTPHandler(
 		func(*http.Request) *mcp.Server { return server },
 		&mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true},
-	)
+	), nil
 }
 
 func (t *submissionTool) submit(ctx context.Context, request *mcp.CallToolRequest) (*mcp.CallToolResult, error) {

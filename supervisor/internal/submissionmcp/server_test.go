@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/models"
+	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -37,12 +38,13 @@ var _ = Describe("Submission MCP over HTTP", func() {
 
 	BeforeEach(func() {
 		service = &fakeSubmissionService{}
-		server := httptest.NewServer(NewHandler(HandlerSpec{
+		handler, err := NewHandler(HandlerSpec{
 			RunID: "run-123", RunAttempt: 2, OutputSchema: outputSchema, Service: service,
-		}))
+		})
+		Expect(err).NotTo(HaveOccurred())
+		server := httptest.NewServer(handler)
 		DeferCleanup(server.Close)
 		client := mcp.NewClient(&mcp.Implementation{Name: "test-runner", Version: "1"}, nil)
-		var err error
 		session, err = client.Connect(context.Background(), &mcp.StreamableClientTransport{Endpoint: server.URL}, nil)
 		Expect(err).NotTo(HaveOccurred())
 		DeferCleanup(func() { Expect(session.Close()).To(Succeed()) })
@@ -69,10 +71,21 @@ var _ = Describe("Submission MCP over HTTP", func() {
 		Expect(result.Tools[0].Name).To(Equal(toolName))
 		encoded, err := json.Marshal(result.Tools[0].InputSchema)
 		Expect(err).NotTo(HaveOccurred())
-		var schema submissionInputSchema
+		var schema openapi3.Schema
 		Expect(json.Unmarshal(encoded, &schema)).To(Succeed())
 		Expect(schema.OneOf).To(HaveLen(3))
-		Expect(schema.OneOf[0].Properties.Value).To(MatchJSON(outputSchema))
+		value, err := json.Marshal(schema.OneOf[0].Value.Properties["value"])
+		Expect(err).NotTo(HaveOccurred())
+		Expect(value).To(MatchJSON(outputSchema))
+		Expect(string(encoded)).NotTo(ContainSubstring("#/components/"))
+		questions := schema.OneOf[1].Value.Properties["questions"].Value
+		Expect(questions.MinItems).To(Equal(uint64(1)))
+		Expect(*questions.MaxItems).To(Equal(uint64(10)))
+		Expect(questions.Items.Value.Required).To(ConsistOf("id", "prompt"))
+		reason := schema.OneOf[2].Value.Properties["reason"].Value
+		Expect(reason.MinLength).To(Equal(uint64(1)))
+		Expect(*reason.MaxLength).To(Equal(uint64(4096)))
+
 	})
 
 	DescribeTable("forwards the candidate and binds the run identity",
@@ -134,5 +147,21 @@ var _ = Describe("Submission MCP over HTTP", func() {
 		result := call(`{"kind":"unknown"}`)
 		Expect(result.IsError).To(BeTrue())
 		Expect(result.Content[0].(*mcp.TextContent).Text).To(ContainSubstring("unsupported submission kind"))
+	})
+})
+
+var _ = Describe("Run-specific tool schemas", func() {
+	It("preserves the raw output schema without changing subsequent runs", func() {
+		first := json.RawMessage(`{"type":"integer","minimum":9007199254740993}`)
+		firstSchema, err := buildInputSchema(first)
+		Expect(err).NotTo(HaveOccurred())
+		secondSchema, err := buildInputSchema(json.RawMessage(`{"type":"string"}`))
+		Expect(err).NotTo(HaveOccurred())
+		firstJSON, err := json.Marshal(firstSchema)
+		Expect(err).NotTo(HaveOccurred())
+		secondJSON, err := json.Marshal(secondSchema)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(string(firstJSON)).To(ContainSubstring(`"minimum":9007199254740993`))
+		Expect(string(secondJSON)).NotTo(ContainSubstring("minimum"))
 	})
 })
