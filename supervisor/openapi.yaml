@@ -162,7 +162,7 @@ paths:
       - $ref: '#/components/parameters/RunId'
     get:
       operationId: getSubmission
-      summary: Read the active run's output contract and accepted submission
+      summary: Read the run's current output contract and accepted submission
       description: >-
         Unauthenticated endpoint for the run-scoped Go submission MCP. Available
         only while this run is active. It contains no credentials or supervisor

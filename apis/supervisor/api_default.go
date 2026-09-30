@@ -722,7 +722,7 @@ func (r ApiGetSubmissionRequest) Execute() (*SubmissionState, *http.Response, er
 }
 
 /*
-GetSubmission Read the active run's output contract and accepted submission
+GetSubmission Read the run's current output contract and accepted submission
 
 Unauthenticated endpoint for the run-scoped Go submission MCP. Available only while this run is active. It contains no credentials or supervisor control fields.
 

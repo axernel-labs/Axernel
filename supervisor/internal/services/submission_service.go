@@ -15,6 +15,7 @@ const MaxSubmissionAttempts = 20
 var ErrRunAttemptMismatch = errors.New("submission does not belong to the current run attempt")
 
 type SubmissionService interface {
+	Get(ctx context.Context, runID string) (run models.Run, submission *models.AcceptedSubmission, err error)
 	Submit(ctx context.Context, runID string, runAttempt int, candidate models.SubmissionCandidate) (
 		submission *models.AcceptedSubmission,
 		attempt int,
@@ -41,6 +42,21 @@ func NewSubmissionService(spec SubmissionServiceSpec) SubmissionService {
 		submissionStore:  spec.Submissions,
 		artifactVerifier: spec.Artifacts,
 	}
+}
+
+func (s *submissionService) Get(ctx context.Context, runID string) (models.Run, *models.AcceptedSubmission, error) {
+	run, err := s.runStore.Get(ctx, runID)
+	if err != nil {
+		return models.Run{}, nil, fmt.Errorf("load run %s for submission state: %w", runID, err)
+	}
+	saved, err := s.submissionStore.Get(ctx, runID, run.Status.RunAttempt)
+	if err != nil {
+		return models.Run{}, nil, fmt.Errorf("read accepted submission for run %s: %w", runID, err)
+	}
+	if saved == nil {
+		return run, nil, nil
+	}
+	return run, &saved.Submission, nil
 }
 
 func (s *submissionService) Submit(ctx context.Context, runID string, runAttempt int, candidate models.SubmissionCandidate) (

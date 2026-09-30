@@ -17,7 +17,6 @@ import (
 	"github.com/getkin/kin-openapi/routers/gorillamux"
 )
 
-// newRoutes exposes submission POST without backend credentials; other routes require them.
 func newRoutes(runService services.RunService, submissionService services.SubmissionService, backendToken string) (http.Handler, error) {
 	if runService == nil || submissionService == nil || backendToken == "" {
 		return nil, errors.New("run service, submission service, and backend token are required")
@@ -46,6 +45,7 @@ func newRoutes(runService services.RunService, submissionService services.Submis
 		writeJSON(w, http.StatusOK, map[string]string{"state": "ready"})
 	})
 	mux := http.NewServeMux()
+	mux.Handle("GET /internal/v1/runs/{runId}/submissions", validate(validator, http.HandlerFunc(submissions.Get)))
 	mux.Handle("POST /internal/v1/runs/{runId}/submissions", validate(validator, http.HandlerFunc(submissions.Submit)))
 	mux.Handle("/", authenticate(validate(validator, protected), backendToken))
 	return mux, nil

@@ -19,7 +19,7 @@ import (
 	. "github.com/onsi/gomega"
 )
 
-var _ = Describe("posting submissions through the supervisor API", func() {
+var _ = Describe("submission HTTP endpoints", func() {
 	var handler http.Handler
 	var store *sqlite.Store
 	var submissions *sqlite.RunSubmissionStore
@@ -60,6 +60,76 @@ var _ = Describe("posting submissions through the supervisor API", func() {
 		handler.ServeHTTP(response, req)
 		return response
 	}
+
+	get := func(url string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodGet, url, nil)
+		response := httptest.NewRecorder()
+		handler.ServeHTTP(response, req)
+		return response
+	}
+
+	It("reads the output contract without credentials or changing the counter", func() {
+		for range 2 {
+			response := get(path)
+			Expect(response.Code).To(Equal(http.StatusOK), response.Body.String())
+			Expect(response.Body.Bytes()).To(MatchJSON(`{
+    "outputSchema":{"type":"object","properties":{"summary":{"type":"string"}},"required":["summary"],"additionalProperties":false},
+    "maxAttempts":20,"submissionAttempts":0
+   }`))
+		}
+		run, err := store.Get(ctx, "run-1")
+		Expect(err).NotTo(HaveOccurred())
+		Expect(run.Status.SubmissionAttempts).To(BeZero())
+	})
+
+	It("returns the counter after rejection and the stored outcome after acceptance", func() {
+		Expect(post(path, result, "1").Code).To(Equal(http.StatusOK))
+		response := get(path)
+		Expect(response.Code).To(Equal(http.StatusOK), response.Body.String())
+		var state api.SubmissionState
+		Expect(json.Unmarshal(response.Body.Bytes(), &state)).To(Succeed())
+		Expect(state.SubmissionAttempts).To(Equal(int32(1)))
+		Expect(state.Submission).To(BeNil())
+		Expect(response.Body.String()).NotTo(ContainSubstring(`"errors"`))
+
+		Expect(os.WriteFile(filepath.Join(artifactDirectory, "report.md"), nil, 0600)).To(Succeed())
+		Expect(post(path, result, "1").Code).To(Equal(http.StatusOK))
+		for range 2 {
+			response = get(path)
+			Expect(response.Code).To(Equal(http.StatusOK), response.Body.String())
+			Expect(json.Unmarshal(response.Body.Bytes(), &state)).To(Succeed())
+			Expect(state.SubmissionAttempts).To(Equal(int32(2)))
+			Expect(state.Submission).NotTo(BeNil())
+			encoded, err := json.Marshal(state.Submission)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(encoded).To(MatchJSON(`{"kind":"result","value":{"summary":"Done"},"artifacts":[{"name":"report","fileName":"report.md"}]}`))
+		}
+		run, err := store.Get(ctx, "run-1")
+		Expect(err).NotTo(HaveOccurred())
+		Expect(run.Status.SubmissionAttempts).To(Equal(2))
+	})
+
+	It("does not return an earlier attempt's accepted outcome", func() {
+		Expect(post(path, `{"kind":"unable_to_complete","reason":"Unavailable"}`, "1").Code).To(Equal(http.StatusOK))
+		Expect(store.IncrementRunAttempt(ctx, "run-1")).To(Succeed())
+		response := get(path)
+		Expect(response.Code).To(Equal(http.StatusOK))
+		var state api.SubmissionState
+		Expect(json.Unmarshal(response.Body.Bytes(), &state)).To(Succeed())
+		Expect(state.Submission).To(BeNil())
+		Expect(state.SubmissionAttempts).To(BeZero())
+	})
+
+	It("returns not found when reading an unknown run", func() {
+		Expect(get("/internal/v1/runs/missing/submissions").Code).To(Equal(http.StatusNotFound))
+	})
+
+	It("returns unavailable when submission state cannot be read", func() {
+		Expect(store.Close()).To(Succeed())
+		response := get(path)
+		Expect(response.Code).To(Equal(http.StatusServiceUnavailable))
+		Expect(response.Body.Bytes()).To(MatchJSON(`{"code":"unavailable","message":"Submission could not be processed"}`))
+	})
 
 	It("returns artifact rejection feedback, then accepts a repair without backend authentication", func() {
 		response := post(path, result, "1")
@@ -159,7 +229,6 @@ var _ = Describe("posting submissions through the supervisor API", func() {
 		Entry("assign run", http.MethodPut, "/internal/v1/runs/run-1"),
 		Entry("health", http.MethodGet, "/internal/v1/health"),
 		Entry("status", http.MethodGet, "/internal/v1/status"),
-		Entry("unwired submission GET", http.MethodGet, path),
 		Entry("submission DELETE", http.MethodDelete, path),
 	)
 })

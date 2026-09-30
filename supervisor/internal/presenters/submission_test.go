@@ -73,3 +73,23 @@ var _ = Describe("presenting submission feedback", func() {
 		Entry("unable to complete", models.AcceptedSubmission{UnableToComplete: &models.UnableToCompleteSubmission{Reason: "Unavailable"}}, `{"kind":"unable_to_complete","reason":"Unavailable"}`),
 	)
 })
+
+var _ = Describe("presenting submission state", func() {
+	It("omits an absent submission and exposes the schema and counter", func() {
+		state, err := presenters.PresentSubmissionState(models.Run{
+			Spec:   models.RunSpec{Agent: models.AgentSpec{OutputSchema: json.RawMessage(`{"type":"object"}`)}},
+			Status: models.RunStatus{SubmissionAttempts: 3},
+		}, nil)
+		Expect(err).NotTo(HaveOccurred())
+		encoded, err := json.Marshal(state)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(encoded).To(MatchJSON(`{"outputSchema":{"type":"object"},"maxAttempts":20,"submissionAttempts":3}`))
+	})
+
+	It("reports an invalid stored schema as a presentation error", func() {
+		_, err := presenters.PresentSubmissionState(models.Run{
+			ID: "run-1", Spec: models.RunSpec{Agent: models.AgentSpec{OutputSchema: json.RawMessage(`{`)}},
+		}, nil)
+		Expect(err).To(MatchError(ContainSubstring("decode output schema for run run-1")))
+	})
+})

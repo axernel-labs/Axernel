@@ -1,10 +1,29 @@
 package presenters
 
 import (
+	"encoding/json"
+	"fmt"
+
 	api "github.com/Stackdome/Axernel-Strands/apis/supervisor"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/models"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/services"
 )
+
+func PresentSubmissionState(run models.Run, submission *models.AcceptedSubmission) (api.SubmissionState, error) {
+	var outputSchema map[string]any
+	if err := json.Unmarshal(run.Spec.Agent.OutputSchema, &outputSchema); err != nil {
+		return api.SubmissionState{}, fmt.Errorf("decode output schema for run %s: %w", run.ID, err)
+	}
+	response := api.SubmissionState{
+		OutputSchema: outputSchema, MaxAttempts: services.MaxSubmissionAttempts,
+		SubmissionAttempts: int32(run.Status.SubmissionAttempts),
+	}
+	if submission != nil {
+		accepted := PresentAcceptedSubmission(*submission)
+		response.Submission = &accepted
+	}
+	return response, nil
+}
 
 func PresentSubmissionFeedback(submission *models.AcceptedSubmission, attempt int, problems []string) api.SubmissionFeedback {
 	feedback := api.SubmissionFeedback{

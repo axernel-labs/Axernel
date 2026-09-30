@@ -21,6 +21,20 @@ func NewSubmissionHandler(service services.SubmissionService) *SubmissionHandler
 	return &SubmissionHandler{service: service}
 }
 
+func (h *SubmissionHandler) Get(w http.ResponseWriter, r *http.Request) {
+	run, submission, err := h.service.Get(r.Context(), r.PathValue("runId"))
+	if err != nil {
+		writeSubmissionError(w, err)
+		return
+	}
+	response, err := presenters.PresentSubmissionState(run, submission)
+	if err != nil {
+		writeSubmissionError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, response)
+}
+
 func (h *SubmissionHandler) Submit(w http.ResponseWriter, r *http.Request) {
 	runAttempt, err := strconv.Atoi(r.Header.Get(SubmissionRunAttemptHeader))
 	if err != nil || runAttempt < 1 {
