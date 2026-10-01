@@ -30,3 +30,30 @@ This is the intended recovery contract. The current Go supervisor has a runner
 launcher, stream observer, and initial-run request builder. The builder rejects
 unmapped capabilities and runs requiring a recovery decision. The recovery
 reconciler and checkpoint handling are still to be built.
+
+## Container image
+
+Build from the repository root:
+
+```sh
+docker build -f supervisor/Dockerfile -t axernel-supervisor:local .
+```
+
+The image contains `/axernel/bin/supervisor` and the PyInstaller-packaged
+`/axernel/bin/strands-runner`. Submission MCP is served by the supervisor;
+no separate MCP executable or system Python installation is needed.
+
+Set `AXERNEL_SUPERVISOR_TOKEN` in your shell, then start the image:
+
+```sh
+docker run --rm --name axernel-supervisor \
+  -p 127.0.0.1:8080:8080 \
+  -e AXERNEL_SUPERVISOR_TOKEN \
+  -v axernel-state:/axernel/state \
+  -v axernel-workspace:/workspace \
+  axernel-supervisor:local
+```
+
+The default command starts `supervisor serve` on port 8080, with the workspace
+at `/workspace`, artifacts at `/workspace/artifacts`, and SQLite and sessions
+under `/axernel/state`. Build the image for the target OS/CPU architecture.
