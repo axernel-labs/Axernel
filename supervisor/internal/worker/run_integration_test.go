@@ -11,8 +11,10 @@ import (
 
 	"github.com/Stackdome/Axernel-Strands/pkg/logger"
 	"github.com/Stackdome/Axernel-Strands/pkg/worker/workermanager"
+	"github.com/Stackdome/Axernel-Strands/supervisor/internal/artifacts"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/config"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/models"
+	"github.com/Stackdome/Axernel-Strands/supervisor/internal/runfinalizer"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/runnerprocess"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/services"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/stores/sqlite"
@@ -63,8 +65,13 @@ var _ = Describe("running an assignment through the supervisor components", func
 				return err
 			},
 		})
-		finalized := make(chan models.Run, 1)
-		finalizer := &finalizerProbe{onFinalize: func(run models.Run) { finalized <- run }}
+		submissions := sqlite.NewRunSubmissionStore(store)
+		finalizer := runfinalizer.NewFinalizer(runfinalizer.FinalizerSpec{
+			Events: events, Submissions: submissions, Status: service,
+		})
+		submissionService := services.NewSubmissionService(services.SubmissionServiceSpec{
+			Runs: store, Submissions: submissions, Artifacts: artifacts.NewFilesystemVerifier(directory),
+		})
 		w := runworker.NewRunWorker(runworker.RunWorkerSpec{
 			RunsStore: store, Events: events, Service: service,
 			Execution: processes, Finalizer: finalizer, Logger: log,
@@ -125,17 +132,30 @@ var _ = Describe("running an assignment through the supervisor components", func
 			g.Expect(run.Status.StartedAt).To(HaveValue(BeTemporally("==", time.Date(2026, 9, 30, 8, 0, 1, 0, time.UTC))))
 		}, 5*time.Second).Should(Succeed())
 
+		By("accepting a result before the runner exits")
+		accepted, _, problems, err := submissionService.Submit(ctx, "integration-run", 1, models.SubmissionCandidate{
+			Result: &models.ResultCandidate{Value: json.RawMessage(`{"summary":"Done"}`)},
+		})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(problems).To(BeEmpty())
+		Expect(accepted).NotTo(BeNil())
+
 		By("letting process exit enqueue the final reconciliation")
 		Expect(os.WriteFile(finishFile, nil, 0600)).To(Succeed())
 		var enqueueErr error
 		Eventually(exitEnqueued, 5*time.Second).Should(Receive(&enqueueErr))
 		Expect(enqueueErr).NotTo(HaveOccurred())
-		var finalizedRun models.Run
-		Eventually(finalized, 5*time.Second).Should(Receive(&finalizedRun))
+		Eventually(func(g Gomega) {
+			run, err := service.Get(ctx, "integration-run")
+			g.Expect(err).NotTo(HaveOccurred())
+			g.Expect(run.Status.RunAttempt).To(Equal(1))
+			g.Expect(run.Status.IsConditionTrue(models.RunCompletedCondition)).To(BeTrue())
+			g.Expect(run.Status.IsConditionTrue(models.RunFailedCondition)).To(BeFalse())
+		}, 5*time.Second).Should(Succeed())
+		unfinished, err := store.ListUnfinishedRunIDs(ctx)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(unfinished).To(BeEmpty())
 		queue.Stop()
-		Expect(finalizedRun.ID).To(Equal("integration-run"))
-		Expect(finalizedRun.Status.RunAttempt).To(Equal(1))
-		Expect(finalizer.finalized).To(Equal([]runnerprocess.ProcessObservation{{}}))
 
 		By("checking that both streams were saved before finalization")
 		var eventCount, auditCount int
