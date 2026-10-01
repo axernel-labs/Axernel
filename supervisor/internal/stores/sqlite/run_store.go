@@ -285,3 +285,14 @@ func get(ctx context.Context, reader rowReader, runID string) (models.Run, []byt
 	}
 	return models.Run{ID: runID, Spec: spec, Status: status}, specJSON, nil
 }
+
+func (s *Store) UpdateStatus(ctx context.Context, runID string, update models.RunStatusUpdate) error {
+	return s.updateStatus(ctx, runID, func(status *models.RunStatus) {
+		for _, condition := range update.Conditions {
+			models.SetStatusCondition(&status.Conditions, condition)
+		}
+		if update.Failure != nil {
+			status.Failure = update.Failure
+		}
+	})
+}

@@ -19,6 +19,7 @@ type Run struct {
 type RunConditionType string
 
 const RunAwaitingCredentialsCondition RunConditionType = "AwaitingCredentials"
+const RunInterruptedCondition RunConditionType = "Interrupted"
 const RunCompletedCondition RunConditionType = "Completed"
 const RunFailedCondition RunConditionType = "Failed"
 const RunExecutionStartedCondition RunConditionType = "ExecutionStarted"
@@ -79,6 +80,12 @@ type RunStatus struct {
 	SessionID          *string        `json:"sessionId,omitempty"`
 	StartedAt          *time.Time     `json:"startedAt,omitempty"`
 	Failure            *RunFailure    `json:"failure,omitempty"`
+}
+
+// RunStatusUpdate merges conditions and, when non-nil, replaces failure details.
+type RunStatusUpdate struct {
+	Conditions []RunCondition
+	Failure    *RunFailure
 }
 
 // IsConditionTrue only considers an observation for the current attempt.

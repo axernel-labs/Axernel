@@ -19,7 +19,7 @@ var _ = Describe("deciding how to finalize a run", func() {
 	DescribeTable("requires submission verification after a clean exit",
 		func(status models.RunnerExecutionStatus) {
 			result := decide(&models.RunnerExecutionFinishedEvent{Status: status}, runnerprocess.ProcessObservation{})
-			Expect(result).To(Equal(decision{Kind: decisionVerifyAcceptedSubmission, ExecutionStatus: status}))
+			Expect(result).To(Equal(decision{Kind: decisionVerifyAcceptedSubmission}))
 		},
 		Entry("result", models.RunnerExecutionCompleted),
 		Entry("needs input", models.RunnerExecutionNeedsInput),

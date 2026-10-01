@@ -44,6 +44,8 @@ func presentRunPhase(status models.RunStatus) string {
 	switch {
 	case status.IsConditionTrue(models.RunFailedCondition):
 		return "failed"
+	case status.IsConditionTrue(models.RunInterruptedCondition):
+		return "interrupted"
 	case status.IsConditionTrue(models.RunCompletedCondition):
 		return "completed"
 	case status.IsConditionTrue(models.RunExecutionStartedCondition):

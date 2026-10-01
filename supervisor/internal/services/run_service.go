@@ -26,6 +26,9 @@ type RunService interface {
 	RecordCredentialsAvailable(ctx context.Context, runID string) error
 	AllocateRunAttempt(ctx context.Context, runID string) (models.Run, error)
 	RecordFailure(ctx context.Context, runID string, runAttempt int, failure models.RunFailure) error
+	RecordCompleted(ctx context.Context, runID string, runAttempt int) error
+	RecordFailed(ctx context.Context, runID string, runAttempt int, failure models.RunFailure) error
+	RecordInterrupted(ctx context.Context, runID string, runAttempt int, reason string) error
 }
 
 type RunEnqueuer interface {
@@ -146,4 +149,47 @@ func credentialsPresent(assignment models.RunAssignment) bool {
 		return false
 	}
 	return true
+}
+
+func (s *runService) RecordCompleted(ctx context.Context, runID string, runAttempt int) error {
+	return s.store.UpdateStatus(ctx, runID, models.RunStatusUpdate{
+		Conditions: []models.RunCondition{completedCondition(runAttempt, time.Now().UTC())},
+	})
+}
+
+func (s *runService) RecordFailed(ctx context.Context, runID string, runAttempt int, failure models.RunFailure) error {
+	now := time.Now().UTC()
+	return s.store.UpdateStatus(ctx, runID, models.RunStatusUpdate{
+		Failure: &failure,
+		Conditions: []models.RunCondition{
+			{
+				Type: models.RunFailedCondition, Status: models.RunConditionTrue,
+				ObservedRunAttempt: runAttempt, LastTransitionTime: now,
+				Reason: string(failure.Code), Message: failure.Message,
+			},
+			completedCondition(runAttempt, now),
+		},
+	})
+}
+
+func (s *runService) RecordInterrupted(ctx context.Context, runID string, runAttempt int, reason string) error {
+	now := time.Now().UTC()
+	return s.store.UpdateStatus(ctx, runID, models.RunStatusUpdate{
+		Conditions: []models.RunCondition{
+			{
+				Type: models.RunInterruptedCondition, Status: models.RunConditionTrue,
+				ObservedRunAttempt: runAttempt, LastTransitionTime: now,
+				Reason: "RunnerInterrupted", Message: reason,
+			},
+			completedCondition(runAttempt, now),
+		},
+	})
+}
+
+func completedCondition(runAttempt int, now time.Time) models.RunCondition {
+	return models.RunCondition{
+		Type: models.RunCompletedCondition, Status: models.RunConditionTrue,
+		ObservedRunAttempt: runAttempt, LastTransitionTime: now,
+		Reason: "FinalizationCompleted", Message: "Supervisor processing has finished for this run attempt.",
+	}
 }

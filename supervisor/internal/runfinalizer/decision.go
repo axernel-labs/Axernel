@@ -15,10 +15,9 @@ const (
 
 // decision describes the next finalization action, not a persisted run status.
 type decision struct {
-	Kind            decisionKind
-	ExecutionStatus models.RunnerExecutionStatus
-	Failure         *models.RunFailure
-	Reason          string
+	Kind    decisionKind
+	Failure *models.RunFailure
+	Reason  string
 }
 
 func decide(event *models.RunnerExecutionFinishedEvent, process runnerprocess.ProcessObservation) decision {
@@ -49,7 +48,7 @@ func decide(event *models.RunnerExecutionFinishedEvent, process runnerprocess.Pr
 		if process.ExitError != nil {
 			return failed(models.RunFailureRunnerProtocol, process.ExitError.Error())
 		}
-		return decision{Kind: decisionVerifyAcceptedSubmission, ExecutionStatus: event.Status}
+		return decision{Kind: decisionVerifyAcceptedSubmission}
 
 	default:
 		return failed(models.RunFailureRunnerProtocol, "Runner reported an unsupported execution status.")

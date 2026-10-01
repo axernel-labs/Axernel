@@ -22,4 +22,5 @@ type RunStore interface {
 	IncrementSubmissionAttempts(ctx context.Context, runID string) error
 	IncrementRunAttempt(ctx context.Context, runID string) error
 	RecordFailure(ctx context.Context, runID string, runAttempt int, failure models.RunFailure) error
+	UpdateStatus(ctx context.Context, runID string, update models.RunStatusUpdate) error
 }
