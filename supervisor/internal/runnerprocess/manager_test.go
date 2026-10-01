@@ -24,11 +24,12 @@ func (f processObserverFunc) Observe(ctx context.Context, runID string, runAttem
 }
 
 type capturedProcess struct {
-	runID   string
-	attempt int
-	request []byte
-	audit   []byte
-	err     error
+	runID         string
+	attempt       int
+	request       []byte
+	audit         []byte
+	err           error
+	observerError error
 }
 
 var _ = Describe("managing runner processes", func() {
@@ -66,11 +67,11 @@ var _ = Describe("managing runner processes", func() {
 			RunnerConfig: config.RunnerConfig{RunnerExecutable: script, WorkingDirectory: directory, SessionDirectory: directory, ArtifactDirectory: directory},
 			Diagnostics:  io.Discard,
 			Logger:       logger.NewLoggerWithWriter(io.Discard),
-			Observer: processObserverFunc(func(_ context.Context, runID string, attempt int, process Process) ProcessObservation {
+			Observer: processObserverFunc(func(observerCtx context.Context, runID string, attempt int, process Process) ProcessObservation {
 				request, stdoutErr := io.ReadAll(process.Stdout())
 				audit, auditErr := io.ReadAll(process.Audit())
 				err := errors.Join(stdoutErr, auditErr, process.Wait())
-				captured <- capturedProcess{runID, attempt, request, audit, err}
+				captured <- capturedProcess{runID, attempt, request, audit, err, observerCtx.Err()}
 				<-released
 				return ProcessObservation{ExitError: err}
 			}),
@@ -194,6 +195,62 @@ var _ = Describe("managing runner processes", func() {
 		Expect(manager.Stop(ctx, run.ID)).To(Succeed())
 		release()
 		Eventually(enqueued).Should(Receive())
+	})
+
+	It("shuts down an empty manager and rejects later starts", func() {
+		Expect(manager.Shutdown(ctx)).To(Succeed())
+		Expect(manager.Shutdown(ctx)).To(Succeed())
+		Expect(manager.Start(ctx, run, credentials)).To(MatchError(ContainSubstring("shutting down")))
+	})
+
+	It("terminates all runners and waits for their observers", func() {
+		Expect(os.WriteFile(script, []byte("#!/bin/sh\nexec /bin/sleep 30\n"), 0700)).To(Succeed())
+		Expect(manager.Start(ctx, run, credentials)).To(Succeed())
+		second := run
+		second.ID = "run-2"
+		Expect(manager.Start(ctx, second, credentials)).To(Succeed())
+		shutdown := make(chan error, 1)
+		go func() { shutdown <- manager.Shutdown(ctx) }()
+		for range 2 {
+			var capture capturedProcess
+			Eventually(captured).Should(Receive(&capture))
+			Expect(capture.err).To(HaveOccurred())
+		}
+		Consistently(shutdown, 100*time.Millisecond).ShouldNot(Receive())
+		Expect(manager.Start(ctx, run, credentials)).To(MatchError(ContainSubstring("shutting down")))
+		release()
+		Eventually(shutdown).Should(Receive(BeNil()))
+		for _, runID := range []string{run.ID, second.ID} {
+			state, err := manager.Inspect(ctx, runID)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(state.Phase).To(Equal(PhaseExited))
+		}
+		Expect(manager.Shutdown(ctx)).To(Succeed())
+	})
+
+	It("cancels observation with the supervisor", func() {
+		Expect(os.WriteFile(script, []byte("#!/bin/sh\nexec /bin/sleep 30\n"), 0700)).To(Succeed())
+		Expect(manager.Start(ctx, run, credentials)).To(Succeed())
+		cancelSupervisor()
+		var capture capturedProcess
+		Eventually(captured).Should(Receive(&capture))
+		Expect(capture.err).To(HaveOccurred())
+		Expect(capture.observerError).To(MatchError(context.Canceled))
+		release()
+		Expect(manager.Shutdown(ctx)).To(Succeed())
+	})
+
+	It("returns a deadline error if observation has not finished", func() {
+		Expect(manager.Start(ctx, run, credentials)).To(Succeed())
+		Eventually(captured).Should(Receive())
+		shutdownCtx, cancel := context.WithTimeout(ctx, 50*time.Millisecond)
+		defer cancel()
+		Expect(manager.Shutdown(shutdownCtx)).To(MatchError(context.DeadlineExceeded))
+		state, err := manager.Inspect(ctx, run.ID)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(state.Phase).To(Equal(PhaseRunning))
+		release()
+		Expect(manager.Shutdown(ctx)).To(Succeed())
 	})
 
 	It("allows a replacement and ignores an earlier attempt's exit", func() {

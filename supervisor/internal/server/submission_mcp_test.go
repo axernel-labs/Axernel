@@ -1,4 +1,4 @@
-package main
+package server
 
 import (
 	"context"
@@ -37,7 +37,7 @@ var _ = Describe("submission MCP route", func() {
 		service := services.NewSubmissionService(services.SubmissionServiceSpec{
 			Runs: store, Submissions: submissions, Artifacts: artifacts.NewFilesystemVerifier(GinkgoT().TempDir()),
 		})
-		handler, err = newRoutes(services.NewRunService(store, routeEnqueuer{}), service, "backend-token")
+		handler, err = NewServer(ServerSpec{RunService: services.NewRunService(store, routeEnqueuer{}), SubmissionService: service, APIToken: "backend-token"})
 		Expect(err).NotTo(HaveOccurred())
 	})
 

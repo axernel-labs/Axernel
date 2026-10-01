@@ -1,4 +1,4 @@
-package main
+package server
 
 import (
 	"context"
@@ -16,9 +16,9 @@ import (
 	. "github.com/onsi/gomega"
 )
 
-func TestRunCondition(t *testing.T) {
+func TestServer(t *testing.T) {
 	RegisterFailHandler(Fail)
-	RunSpecs(t, "Run Condition")
+	RunSpecs(t, "Supervisor HTTP Server")
 }
 
 var _ = Describe("reading a run awaiting credentials", func() {
@@ -41,7 +41,7 @@ var _ = Describe("reading a run awaiting credentials", func() {
 		Expect(store.RecordCredentialsUnavailable(ctx, "run-1")).To(Succeed())
 
 		service := services.NewRunService(store, routeEnqueuer{})
-		handler, err := newRoutes(service, services.NewSubmissionService(services.SubmissionServiceSpec{Runs: store, Submissions: sqlite.NewRunSubmissionStore(store), Artifacts: artifacts.NewFilesystemVerifier(GinkgoT().TempDir())}), "backend-token")
+		handler, err := NewServer(ServerSpec{RunService: service, SubmissionService: services.NewSubmissionService(services.SubmissionServiceSpec{Runs: store, Submissions: sqlite.NewRunSubmissionStore(store), Artifacts: artifacts.NewFilesystemVerifier(GinkgoT().TempDir())}), APIToken: "backend-token"})
 		Expect(err).NotTo(HaveOccurred())
 		type condition struct {
 			Type               string `json:"type"`

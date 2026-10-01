@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"sync"
 
@@ -35,11 +36,13 @@ type Manager struct {
 	enqueueRun    func(runID string) error
 	mu            sync.Mutex
 	processes     map[string]*managedProcess
+	shuttingDown  bool
 }
 
 type managedProcess struct {
 	process Process
 	state   State
+	done    chan struct{}
 }
 
 func NewManager(supervisorCtx context.Context, spec ManagerSpec) *Manager {
@@ -75,6 +78,9 @@ func (m *Manager) Start(ctx context.Context, run models.Run, credentials map[str
 	// Keep the duplicate check, launch, and registration together.
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if m.shuttingDown {
+		return errors.New("runner process manager is shutting down")
+	}
 	if existing, found := m.processes[run.ID]; found && existing.state.Phase == PhaseRunning {
 		return fmt.Errorf("runner process for run %s is already running", run.ID)
 	}
@@ -85,11 +91,16 @@ func (m *Manager) Start(ctx context.Context, run models.Run, credentials map[str
 	if err != nil {
 		return fmt.Errorf("start runner for run %s: %w", run.ID, err)
 	}
-	m.processes[run.ID] = &managedProcess{
+	tracked := &managedProcess{
 		process: process,
+		done:    make(chan struct{}),
 		state:   State{RunAttempt: run.Status.RunAttempt, Phase: PhaseRunning},
 	}
-	go m.observe(run.ID, run.Status.RunAttempt, process)
+	m.processes[run.ID] = tracked
+	go func() {
+		defer close(tracked.done)
+		m.observe(run.ID, run.Status.RunAttempt, process)
+	}()
 	return nil
 }
 
@@ -131,4 +142,31 @@ func (m *Manager) recordExited(runID string, runAttempt int, observation Process
 	}
 	process.state.Phase = PhaseExited
 	process.state.Observation = observation
+}
+
+// Shutdown rejects new starts, terminates children, and waits for observation.
+// A nil error confirms that observers no longer need the database.
+func (m *Manager) Shutdown(ctx context.Context) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	m.mu.Lock()
+	m.shuttingDown = true
+	processes := maps.Clone(m.processes)
+	m.mu.Unlock()
+
+	var shutdownErr error
+	for runID, tracked := range processes {
+		if err := tracked.process.Kill(); err != nil && !errors.Is(err, os.ErrProcessDone) {
+			shutdownErr = errors.Join(shutdownErr, fmt.Errorf("stop runner for run %s: %w", runID, err))
+		}
+	}
+	for _, tracked := range processes {
+		select {
+		case <-tracked.done:
+		case <-ctx.Done():
+			return errors.Join(shutdownErr, ctx.Err())
+		}
+	}
+	return shutdownErr
 }

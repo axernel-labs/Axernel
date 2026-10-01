@@ -1,0 +1,100 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"time"
+
+	"github.com/Stackdome/Axernel-Strands/pkg/logger"
+	"github.com/Stackdome/Axernel-Strands/pkg/worker/workermanager"
+	"github.com/Stackdome/Axernel-Strands/supervisor/internal/artifacts"
+	"github.com/Stackdome/Axernel-Strands/supervisor/internal/config"
+	"github.com/Stackdome/Axernel-Strands/supervisor/internal/runfinalizer"
+	"github.com/Stackdome/Axernel-Strands/supervisor/internal/runnerprocess"
+	"github.com/Stackdome/Axernel-Strands/supervisor/internal/server"
+	"github.com/Stackdome/Axernel-Strands/supervisor/internal/services"
+	"github.com/Stackdome/Axernel-Strands/supervisor/internal/stores/sqlite"
+	runworker "github.com/Stackdome/Axernel-Strands/supervisor/internal/worker"
+)
+
+const shutdownTimeout = 10 * time.Second
+
+func run(ctx context.Context, cfg config.SupervisorConfig, log logger.Logger) (runErr error) {
+	store, err := sqlite.Open(ctx, cfg.DatabasePath)
+	if err != nil {
+		return fmt.Errorf("open supervisor database: %w", err)
+	}
+	events := sqlite.NewRunEventStore(store)
+	audit := sqlite.NewRunAuditStore(store)
+	submissions := sqlite.NewRunSubmissionStore(store)
+	workerMgr := workermanager.NewWorkerManager(workermanager.WorkerManagerSpec{
+		MaxConcurrentReconciles: cfg.MaxConcurrentReconciles, Logger: log,
+	})
+	runService := services.NewRunService(store, workerMgr)
+	submissionService := services.NewSubmissionService(services.SubmissionServiceSpec{
+		Runs: store, Submissions: submissions,
+		Artifacts: artifacts.NewFilesystemVerifier(cfg.Runner.ArtifactDirectory),
+	})
+
+	// Also stop runners when startup or HTTP serving fails without a signal.
+	runnerCtx, stopRunners := context.WithCancel(ctx)
+	defer stopRunners()
+	processes := runnerprocess.NewManager(runnerCtx, runnerprocess.ManagerSpec{
+		RunnerConfig: cfg.Runner, Observer: runnerprocess.NewObserver(events, audit),
+		Diagnostics: os.Stderr, Logger: log,
+		EnqueueRun: func(runID string) error { return workerMgr.Enqueue(runworker.RunOperand{ID: runID}) },
+	})
+	finalizer := runfinalizer.NewFinalizer(runfinalizer.FinalizerSpec{
+		Events: events, Submissions: submissions, Status: runService,
+	})
+	worker := runworker.NewRunWorker(runworker.RunWorkerSpec{
+		RunsStore: store, Events: events, Service: runService, Execution: processes, Finalizer: finalizer, Logger: log,
+	})
+	if err := workerMgr.RegisterWorker(worker, runworker.RunOperand{}); err != nil {
+		return errors.Join(err, store.Close())
+	}
+	apiServer, err := server.NewServer(server.ServerSpec{
+		ListenAddress: cfg.ListenAddress, APIToken: cfg.APIToken,
+		RunService: runService, SubmissionService: submissionService,
+	})
+	if err != nil {
+		return errors.Join(err, store.Close())
+	}
+	listener, err := apiServer.Listen()
+	if err != nil {
+		return errors.Join(fmt.Errorf("listen for supervisor requests: %w", err), store.Close())
+	}
+	defer listener.Close()
+
+	defer func() {
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
+		defer cancel()
+		httpErr := apiServer.Shutdown(shutdownCtx)
+		if httpErr != nil {
+			httpErr = errors.Join(httpErr, apiServer.Close())
+		}
+		workerMgr.Stop()
+		stopRunners()
+		processErr := processes.Shutdown(shutdownCtx)
+		if shutdownErr := errors.Join(httpErr, processErr); shutdownErr != nil {
+			runErr = errors.Join(runErr, shutdownErr)
+			return
+		}
+		runErr = errors.Join(runErr, store.Close())
+	}()
+
+	httpFinished := make(chan error, 1)
+	go func() { httpFinished <- apiServer.Serve(listener) }()
+	if err := workerMgr.Start(); err != nil {
+		return fmt.Errorf("start supervisor workers: %w", err)
+	}
+	log.Info(ctx, "supervisor listening on %s", listener.Addr())
+	select {
+	case <-ctx.Done():
+		return nil
+	case err := <-httpFinished:
+		return err
+	}
+}

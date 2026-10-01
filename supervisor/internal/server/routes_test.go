@@ -1,4 +1,4 @@
-package main
+package server
 
 import (
 	"bytes"
@@ -72,7 +72,7 @@ func openRoutes(t *testing.T, path string) (http.Handler, func()) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	handler, err := newRoutes(services.NewRunService(store, routeEnqueuer{}), services.NewSubmissionService(services.SubmissionServiceSpec{Runs: store, Submissions: sqlite.NewRunSubmissionStore(store), Artifacts: artifacts.NewFilesystemVerifier(t.TempDir())}), "backend-token")
+	handler, err := NewServer(ServerSpec{RunService: services.NewRunService(store, routeEnqueuer{}), SubmissionService: services.NewSubmissionService(services.SubmissionServiceSpec{Runs: store, Submissions: sqlite.NewRunSubmissionStore(store), Artifacts: artifacts.NewFilesystemVerifier(t.TempDir())}), APIToken: "backend-token"})
 	if err != nil {
 		store.Close()
 		t.Fatal(err)
