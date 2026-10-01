@@ -116,7 +116,14 @@ func (w *RunWorker) reconcileRunningRunner(ctx context.Context, run models.Run) 
 	if run.Status.IsConditionTrue(models.RunFailedCondition) {
 		return worker.Result{}, w.execution.Stop(ctx, run.ID)
 	}
-	return w.reconcileStartupStatus(ctx, run)
+	startupRecorded, err := w.recordSavedStartupFacts(ctx, run)
+	if err != nil {
+		return worker.Result{}, err
+	}
+	if !startupRecorded {
+		return worker.Result{RequeueAfter: 30 * time.Second}, nil
+	}
+	return worker.Result{}, nil
 }
 
 func (w *RunWorker) reconcileExitedRunner(ctx context.Context, run models.Run, observation runnerprocess.ProcessObservation) (worker.Result, error) {
@@ -129,39 +136,45 @@ func (w *RunWorker) reconcileExitedRunner(ctx context.Context, run models.Run, o
 		}
 		return worker.Result{}, w.finalizer.Finalize(ctx, run, observation)
 	}
+	// If the runner process exits before the startup facts are recorded, we need to record it before finalizing
+	// so that the run has the session ID in the status.
+	if _, err := w.recordSavedStartupFacts(ctx, run); err != nil {
+		return worker.Result{}, err
+	}
+	run, err := w.service.Get(ctx, run.ID)
+	if err != nil {
+		return worker.Result{}, fmt.Errorf("reload run %s before finalizing: %w", run.ID, err)
+	}
 	return worker.Result{}, w.finalizer.Finalize(ctx, run, observation)
 }
 
-// Records session.ready and execution.started observations for the current attempt.
-func (w *RunWorker) reconcileStartupStatus(ctx context.Context, run models.Run) (worker.Result, error) {
-	sessionReadyEvent, err := w.events.FirstSessionReadyEvent(ctx, run.ID, run.Status.RunAttempt)
+// Records available startup facts; the result says whether both events were present.
+func (w *RunWorker) recordSavedStartupFacts(ctx context.Context, run models.Run) (bool, error) {
+	sessionReady, err := w.events.FirstSessionReadyEvent(ctx, run.ID, run.Status.RunAttempt)
 	if err != nil {
-		return worker.Result{}, fmt.Errorf("read session.ready for run %s: %w", run.ID, err)
+		return false, fmt.Errorf("read session.ready for run %s: %w", run.ID, err)
 	}
-	if sessionReadyEvent == nil {
-		return worker.Result{RequeueAfter: 30 * time.Second}, nil
-	}
-	if sessionReadyEvent.SessionID == nil {
-		return worker.Result{}, fmt.Errorf("%w: run %s: session.ready has no session ID", errRunnerProtocol, run.ID)
-	}
-	if err := w.service.RecordSessionID(ctx, run.ID, *sessionReadyEvent.SessionID); err != nil {
-		if errors.Is(err, models.ErrInvalidSessionID) || errors.Is(err, models.ErrSessionMismatch) {
-			return worker.Result{}, fmt.Errorf("%w: record session for run %s: %w", errRunnerProtocol, run.ID, err)
+	if sessionReady != nil {
+		if sessionReady.SessionID == nil {
+			return false, fmt.Errorf("%w: run %s: session.ready has no session ID", errRunnerProtocol, run.ID)
 		}
-		return worker.Result{}, fmt.Errorf("record session for run %s: %w", run.ID, err)
+		if err := w.service.RecordSessionID(ctx, run.ID, *sessionReady.SessionID); err != nil {
+			if errors.Is(err, models.ErrInvalidSessionID) || errors.Is(err, models.ErrSessionMismatch) {
+				return false, fmt.Errorf("%w: record session for run %s: %w", errRunnerProtocol, run.ID, err)
+			}
+			return false, fmt.Errorf("record session for run %s: %w", run.ID, err)
+		}
 	}
-
-	event, err := w.events.FirstExecutionStartedEvent(ctx, run.ID, run.Status.RunAttempt)
+	started, err := w.events.FirstExecutionStartedEvent(ctx, run.ID, run.Status.RunAttempt)
 	if err != nil {
-		return worker.Result{}, fmt.Errorf("read execution.started for run %s: %w", run.ID, err)
+		return false, fmt.Errorf("read execution.started for run %s: %w", run.ID, err)
 	}
-	if event == nil {
-		return worker.Result{RequeueAfter: 30 * time.Second}, nil
+	if started != nil {
+		if err := w.service.RecordExecutionStarted(ctx, run.ID, started.Timestamp); err != nil {
+			return false, fmt.Errorf("record execution start for run %s: %w", run.ID, err)
+		}
 	}
-	if err := w.service.RecordExecutionStarted(ctx, run.ID, event.Timestamp); err != nil {
-		return worker.Result{}, fmt.Errorf("record execution start for run %s: %w", run.ID, err)
-	}
-	return worker.Result{}, nil
+	return sessionReady != nil && started != nil, nil
 }
 
 func (w *RunWorker) reconcileAbsentRunner(ctx context.Context, run models.Run) (worker.Result, error) {

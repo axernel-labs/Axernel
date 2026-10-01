@@ -261,17 +261,21 @@ var _ = Describe("reconciling child state", func() {
 		Expect(execution.started[0].Status.RunAttempt).To(Equal(1))
 	})
 
-	It("finalizes an exited child", func() {
+	It("finalizes an exited child with no startup events without waiting", func() {
 		execution.child.Phase = runnerprocess.PhaseExited
-		_, err := w.Execute(ctx, runworker.RunOperand{ID: "run-1"})
+		result, err := w.Execute(ctx, runworker.RunOperand{ID: "run-1"})
 		Expect(err).NotTo(HaveOccurred())
+		Expect(result.Requeue).To(BeFalse())
+		Expect(result.RequeueAfter).To(BeZero())
 		Expect(execution.started).To(BeEmpty())
 		Expect(finalizer.finalized).To(HaveLen(1))
 		Expect(finalizer.finalized[0]).To(Equal(runnerprocess.ProcessObservation{}))
 	})
 
-	It("finalizes an exited child without replaying startup events", func() {
+	It("records saved startup facts before finalizing a fast child", func() {
 		execution.child.Phase = runnerprocess.PhaseExited
+		var finalizedRun models.Run
+		finalizer.onFinalize = func(run models.Run) { finalizedRun = run }
 		sessionID := "session-1"
 		at := time.Now().UTC()
 		for _, eventType := range []models.RunnerEventType{models.RunnerEventSessionReady, models.RunnerEventExecutionStarted} {
@@ -285,8 +289,9 @@ var _ = Describe("reconciling child state", func() {
 		Expect(finalizer.finalized).To(HaveLen(1))
 		run, err := store.Get(ctx, "run-1")
 		Expect(err).NotTo(HaveOccurred())
-		Expect(run.Status.SessionID).To(BeNil())
-		Expect(run.Status.StartedAt).To(BeNil())
+		Expect(run.Status.SessionID).To(HaveValue(Equal(sessionID)))
+		Expect(run.Status.StartedAt).To(HaveValue(BeTemporally("==", at)))
+		Expect(finalizedRun.Status).To(Equal(run.Status))
 	})
 
 	It("returns a persistence error so a permanent failure can be recorded on retry", func() {
