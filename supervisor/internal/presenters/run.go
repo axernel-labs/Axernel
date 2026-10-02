@@ -8,6 +8,18 @@ import (
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/models"
 )
 
+func PresentRunDetails(details models.RunDetails) (api.Run, error) {
+	response, err := PresentRun(details.Run)
+	if err != nil {
+		return api.Run{}, err
+	}
+	if details.Submission != nil {
+		submission := PresentAcceptedSubmission(*details.Submission)
+		response.Status.Submission = &submission
+	}
+	return response, nil
+}
+
 func PresentRun(run models.Run) (api.Run, error) {
 	spec, err := presentSpec(run.Spec)
 	if err != nil {

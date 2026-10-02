@@ -16,6 +16,12 @@ type Run struct {
 	Status RunStatus
 }
 
+// RunDetails combines the run row with its current attempt's accepted submission.
+type RunDetails struct {
+	Run        Run
+	Submission *AcceptedSubmission
+}
+
 type RunConditionType string
 
 const RunAwaitingCredentialsCondition RunConditionType = "AwaitingCredentials"

@@ -42,7 +42,7 @@ var _ = Describe("finalizing saved runner outcomes", func() {
 		queue := workermanager.NewWorkerManager(workermanager.WorkerManagerSpec{
 			MaxConcurrentReconciles: 1, Logger: logger.NewLoggerWithWriter(GinkgoWriter),
 		})
-		service := services.NewRunService(store, queue)
+		service := services.NewRunService(services.RunServiceSpec{Runs: store, Submissions: sqlite.NewRunSubmissionStore(store), Queue: queue})
 		subject = NewFinalizer(FinalizerSpec{Events: events, Submissions: submissions, Status: service})
 	})
 

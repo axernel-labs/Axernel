@@ -19,6 +19,7 @@ var ErrInvalidAssignment = errors.New("invalid run assignment")
 type RunService interface {
 	Assign(ctx context.Context, runID string, assignment models.RunAssignment) (models.Run, bool, error)
 	Get(ctx context.Context, runID string) (models.Run, error)
+	GetDetails(ctx context.Context, runID string) (models.RunDetails, error)
 	Credentials(runID string) (map[string]string, bool)
 	RecordSessionID(ctx context.Context, runID, sessionID string) error
 	RecordExecutionStarted(ctx context.Context, runID string, startedAt time.Time) error
@@ -37,15 +38,23 @@ type RunEnqueuer interface {
 
 type runService struct {
 	store       stores.RunStore
+	submissions stores.RunSubmissionStore
 	queue       RunEnqueuer
 	mu          sync.RWMutex
 	credentials map[string]map[string]string
 }
 
-func NewRunService(store stores.RunStore, queue RunEnqueuer) RunService {
+type RunServiceSpec struct {
+	Runs        stores.RunStore
+	Submissions stores.RunSubmissionStore
+	Queue       RunEnqueuer
+}
+
+func NewRunService(spec RunServiceSpec) RunService {
 	return &runService{
-		store:       store,
-		queue:       queue,
+		store:       spec.Runs,
+		submissions: spec.Submissions,
+		queue:       spec.Queue,
 		credentials: make(map[string]map[string]string),
 	}
 }
@@ -85,6 +94,22 @@ func (s *runService) Assign(ctx context.Context, runID string, assignment models
 
 func (s *runService) Get(ctx context.Context, runID string) (models.Run, error) {
 	return s.store.Get(ctx, runID)
+}
+
+func (s *runService) GetDetails(ctx context.Context, runID string) (models.RunDetails, error) {
+	run, err := s.store.Get(ctx, runID)
+	if err != nil {
+		return models.RunDetails{}, err
+	}
+	saved, err := s.submissions.Get(ctx, runID, run.Status.RunAttempt)
+	if err != nil {
+		return models.RunDetails{}, err
+	}
+	details := models.RunDetails{Run: run}
+	if saved != nil {
+		details.Submission = &saved.Submission
+	}
+	return details, nil
 }
 
 func (s *runService) Credentials(runID string) (map[string]string, bool) {

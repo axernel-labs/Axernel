@@ -47,12 +47,12 @@ func (h *RunHandler) Assign(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *RunHandler) Get(w http.ResponseWriter, r *http.Request) {
-	run, err := h.service.Get(r.Context(), r.PathValue("runId"))
+	details, err := h.service.GetDetails(r.Context(), r.PathValue("runId"))
 	if err != nil {
 		writeRunError(w, err)
 		return
 	}
-	response, err := presenters.PresentRun(run)
+	response, err := presenters.PresentRunDetails(details)
 	if err != nil {
 		writeRunError(w, err)
 		return

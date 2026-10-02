@@ -46,7 +46,7 @@ var _ = Describe("running an assignment through the supervisor components", func
 		queue := workermanager.NewWorkerManager(workermanager.WorkerManagerSpec{
 			MaxConcurrentReconciles: 1, Logger: log,
 		})
-		service := services.NewRunService(store, queue)
+		service := services.NewRunService(services.RunServiceSpec{Runs: store, Submissions: sqlite.NewRunSubmissionStore(store), Queue: queue})
 		events := sqlite.NewRunEventStore(store)
 		audit := sqlite.NewRunAuditStore(store)
 		supervisorCtx, cancelSupervisor := context.WithCancel(ctx)

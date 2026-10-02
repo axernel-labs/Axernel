@@ -117,7 +117,7 @@ var _ = Describe("recording runner startup", func() {
 		store, err = Open(ctx, filepath.Join(GinkgoT().TempDir(), "supervisor.sqlite"))
 		Expect(err).NotTo(HaveOccurred())
 		DeferCleanup(store.Close)
-		service = services.NewRunService(store, workermanager.NewWorkerManager(workermanager.WorkerManagerSpec{}))
+		service = services.NewRunService(services.RunServiceSpec{Runs: store, Submissions: NewRunSubmissionStore(store), Queue: workermanager.NewWorkerManager(workermanager.WorkerManagerSpec{})})
 		started = time.Date(2026, 9, 27, 8, 0, 0, 123, time.UTC)
 	})
 

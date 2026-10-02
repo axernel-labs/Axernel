@@ -57,7 +57,7 @@ var _ = Describe("reconciling saved startup events", func() {
 		manager := workermanager.NewWorkerManager(workermanager.WorkerManagerSpec{
 			MaxConcurrentReconciles: 1, Logger: logger.NewLoggerWithWriter(io.Discard),
 		})
-		service := services.NewRunService(store, manager)
+		service := services.NewRunService(services.RunServiceSpec{Runs: store, Submissions: sqlite.NewRunSubmissionStore(store), Queue: manager})
 		w := runworker.NewRunWorker(runworker.RunWorkerSpec{
 			RunsStore: store, Events: events, Service: service,
 			Execution: &executionProbe{child: runnerprocess.State{Phase: runnerprocess.PhaseRunning}},
@@ -120,7 +120,7 @@ var _ = Describe("reconciling child state", func() {
 			MaxConcurrentReconciles: 1, Logger: logger.NewLoggerWithWriter(io.Discard),
 		})
 		DeferCleanup(manager.Stop)
-		service = services.NewRunService(store, manager)
+		service = services.NewRunService(services.RunServiceSpec{Runs: store, Submissions: sqlite.NewRunSubmissionStore(store), Queue: manager})
 		workerLog = &bytes.Buffer{}
 		w = runworker.NewRunWorker(runworker.RunWorkerSpec{
 			RunsStore: store, Events: events, Service: service,

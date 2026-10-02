@@ -33,7 +33,7 @@ func run(ctx context.Context, cfg config.SupervisorConfig, log logger.Logger) (r
 	workerMgr := workermanager.NewWorkerManager(workermanager.WorkerManagerSpec{
 		MaxConcurrentReconciles: cfg.MaxConcurrentReconciles, Logger: log,
 	})
-	runService := services.NewRunService(store, workerMgr)
+	runService := services.NewRunService(services.RunServiceSpec{Runs: store, Submissions: submissions, Queue: workerMgr})
 	submissionService := services.NewSubmissionService(services.SubmissionServiceSpec{
 		Runs: store, Submissions: submissions,
 		Artifacts: artifacts.NewFilesystemVerifier(cfg.Runner.ArtifactDirectory),
