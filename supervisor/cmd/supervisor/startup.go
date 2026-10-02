@@ -63,6 +63,7 @@ func run(ctx context.Context, cfg config.SupervisorConfig, log logger.Logger) (r
 	})
 	finalizer := runfinalizer.NewFinalizer(runfinalizer.FinalizerSpec{
 		Events: events, Submissions: submissions, Status: runService,
+		Logger: log,
 	})
 	worker := runworker.NewRunWorker(runworker.RunWorkerSpec{
 		RunsStore: store, Events: events, Service: runService, Execution: processes, Finalizer: finalizer, Logger: log,

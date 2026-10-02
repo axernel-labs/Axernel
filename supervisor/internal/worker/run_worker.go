@@ -14,21 +14,7 @@ import (
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/strandsrequest"
 )
 
-var errRunnerProtocol = errors.New("runner protocol failure")
-
-type RunOperand struct {
-	ID string
-}
-
-type RunService interface {
-	Get(ctx context.Context, runID string) (models.Run, error)
-	Credentials(runID string) (map[string]string, bool)
-	RecordSessionID(ctx context.Context, runID, sessionID string) error
-	RecordExecutionStarted(ctx context.Context, runID string, startedAt time.Time) error
-	RecordCredentialsUnavailable(ctx context.Context, runID string) error
-	AllocateRunAttempt(ctx context.Context, runID string) (models.Run, error)
-	RecordFailure(ctx context.Context, runID string, runAttempt int, failure models.RunFailure) error
-}
+const maxRunAttempts = 5
 
 type RunWorkerSpec struct {
 	RunsStore stores.RunStore
@@ -87,7 +73,7 @@ func (w *RunWorker) Execute(ctx context.Context, operand worker.Operand) (worker
 	if err != nil {
 		return worker.Result{}, fmt.Errorf("load run %s: %w", runID, err)
 	}
-	harnessRunner, err := w.execution.Inspect(ctx, run.ID)
+	harnessRunner, err := w.execution.Inspect(ctx, run.ID, run.Status.RunAttempt)
 	if err != nil {
 		return worker.Result{}, fmt.Errorf("inspect child for run %s: %w", run.ID, err)
 	}
@@ -132,10 +118,8 @@ func (w *RunWorker) reconcileExitedRunner(ctx context.Context, run models.Run, o
 		return worker.Result{}, nil
 	}
 	if run.Status.IsConditionTrue(models.RunFailedCondition) {
-		if run.Status.Failure != nil {
-			observation.EventCaptureError = errors.Join(observation.EventCaptureError, errors.New(run.Status.Failure.Message))
-		}
-		return worker.Result{}, w.finalizer.Finalize(ctx, run, observation)
+		_, err := w.finalizer.Finalize(ctx, run, observation)
+		return worker.Result{}, err
 	}
 	// If the runner process exits before the startup facts are recorded, we need to record it before finalizing
 	// so that the run has the session ID in the status.
@@ -146,7 +130,14 @@ func (w *RunWorker) reconcileExitedRunner(ctx context.Context, run models.Run, o
 	if err != nil {
 		return worker.Result{}, fmt.Errorf("reload run %s before finalizing: %w", run.ID, err)
 	}
-	return worker.Result{}, w.finalizer.Finalize(ctx, run, observation)
+	retry, err := w.finalizer.Finalize(ctx, run, observation)
+	if err != nil {
+		return worker.Result{}, err
+	}
+	if retry {
+		return w.startNextAttempt(ctx, run)
+	}
+	return worker.Result{}, nil
 }
 
 // Records available startup facts; the result says whether both events were present.
@@ -182,6 +173,18 @@ func (w *RunWorker) reconcileAbsentRunner(ctx context.Context, run models.Run) (
 	if run.Status.IsConditionTrue(models.RunCompletedCondition) || run.Status.IsConditionTrue(models.RunFailedCondition) {
 		return worker.Result{}, nil
 	}
+	return w.startNextAttempt(ctx, run)
+}
+
+func (w *RunWorker) startNextAttempt(ctx context.Context, run models.Run) (worker.Result, error) {
+	if run.Status.RunAttempt >= maxRunAttempts {
+		failure := models.RunFailure{
+			Code:    models.RunFailureAttemptsExhausted,
+			Message: fmt.Sprintf("Run exhausted its limit of %d attempts.", maxRunAttempts),
+		}
+		return worker.Result{}, w.service.RecordCompletedWithFailure(ctx, run.ID, run.Status.RunAttempt, failure)
+	}
+
 	credentials, found := w.service.Credentials(run.ID)
 	if !found {
 		if err := w.service.RecordCredentialsUnavailable(ctx, run.ID); err != nil {

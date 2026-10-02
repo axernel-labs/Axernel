@@ -27,9 +27,12 @@ type RunService interface {
 	RecordCredentialsAvailable(ctx context.Context, runID string) error
 	AllocateRunAttempt(ctx context.Context, runID string) (models.Run, error)
 	RecordFailure(ctx context.Context, runID string, runAttempt int, failure models.RunFailure) error
-	RecordCompleted(ctx context.Context, runID string, runAttempt int) error
-	RecordFailed(ctx context.Context, runID string, runAttempt int, failure models.RunFailure) error
-	RecordInterrupted(ctx context.Context, runID string, runAttempt int, reason string) error
+	// RecordProcessingCompleted adds Completed while preserving the existing outcome.
+	RecordProcessingCompleted(ctx context.Context, runID string, runAttempt int) error
+	// RecordCompletedWithFailure adds Failed and Completed with the failure details.
+	RecordCompletedWithFailure(ctx context.Context, runID string, runAttempt int, failure models.RunFailure) error
+	// RecordCompletedWithInterruption adds Interrupted and Completed with the interruption reason.
+	RecordCompletedWithInterruption(ctx context.Context, runID string, runAttempt int, reason string) error
 }
 
 type RunEnqueuer interface {
@@ -176,13 +179,13 @@ func credentialsPresent(assignment models.RunAssignment) bool {
 	return true
 }
 
-func (s *runService) RecordCompleted(ctx context.Context, runID string, runAttempt int) error {
+func (s *runService) RecordProcessingCompleted(ctx context.Context, runID string, runAttempt int) error {
 	return s.store.UpdateStatus(ctx, runID, models.RunStatusUpdate{
 		Conditions: []models.RunCondition{completedCondition(runAttempt, time.Now().UTC())},
 	})
 }
 
-func (s *runService) RecordFailed(ctx context.Context, runID string, runAttempt int, failure models.RunFailure) error {
+func (s *runService) RecordCompletedWithFailure(ctx context.Context, runID string, runAttempt int, failure models.RunFailure) error {
 	now := time.Now().UTC()
 	return s.store.UpdateStatus(ctx, runID, models.RunStatusUpdate{
 		Failure: &failure,
@@ -197,7 +200,7 @@ func (s *runService) RecordFailed(ctx context.Context, runID string, runAttempt 
 	})
 }
 
-func (s *runService) RecordInterrupted(ctx context.Context, runID string, runAttempt int, reason string) error {
+func (s *runService) RecordCompletedWithInterruption(ctx context.Context, runID string, runAttempt int, reason string) error {
 	now := time.Now().UTC()
 	return s.store.UpdateStatus(ctx, runID, models.RunStatusUpdate{
 		Conditions: []models.RunCondition{

@@ -26,14 +26,12 @@ var _ = Describe("deciding how to finalize a run", func() {
 		Entry("unable to complete", models.RunnerExecutionUnableToComplete),
 	)
 
-	DescribeTable("rejects a successful outcome followed by an unsuccessful process exit",
+	DescribeTable("verifies submission despite an unsuccessful process exit",
 		func(status models.RunnerExecutionStatus) {
 			result := decide(&models.RunnerExecutionFinishedEvent{Status: status}, runnerprocess.ProcessObservation{
 				ExitError: errors.New("exit status 1"),
 			})
-			Expect(result).To(Equal(decision{Kind: decisionFailed, Failure: &models.RunFailure{
-				Code: models.RunFailureRunnerProtocol, Message: "exit status 1",
-			}}))
+			Expect(result).To(Equal(decision{Kind: decisionVerifyAcceptedSubmission}))
 		},
 		Entry("result", models.RunnerExecutionCompleted),
 		Entry("needs input", models.RunnerExecutionNeedsInput),
@@ -89,13 +87,16 @@ var _ = Describe("deciding how to finalize a run", func() {
 		Expect(result).To(Equal(decision{Kind: decisionInterrupted, Reason: "Runner reported cancellation."}))
 	})
 
+	It("checks for an accepted submission when no final event exists", func() {
+		Expect(decide(nil, runnerprocess.ProcessObservation{ExitError: errors.New("killed")})).To(Equal(decision{Kind: decisionVerifyAcceptedSubmission}))
+	})
+
 	DescribeTable("reports missing or unsupported terminal information as a protocol failure",
 		func(event *models.RunnerExecutionFinishedEvent, message string) {
 			Expect(decide(event, runnerprocess.ProcessObservation{})).To(Equal(decision{
 				Kind: decisionFailed, Failure: &models.RunFailure{Code: models.RunFailureRunnerProtocol, Message: message},
 			}))
 		},
-		Entry("no saved event", nil, "Runner exited without a saved execution.finished event."),
 		Entry("failure without details", &models.RunnerExecutionFinishedEvent{Status: models.RunnerExecutionFailed}, "Runner reported failed without failure details."),
 		Entry("unsupported outcome", &models.RunnerExecutionFinishedEvent{Status: models.RunnerExecutionStatus("unsupported")}, "Runner reported an unsupported execution status."),
 	)

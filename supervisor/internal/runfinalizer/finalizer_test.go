@@ -43,7 +43,7 @@ var _ = Describe("finalizing saved runner outcomes", func() {
 			MaxConcurrentReconciles: 1, Logger: logger.NewLoggerWithWriter(GinkgoWriter),
 		})
 		service := services.NewRunService(services.RunServiceSpec{Runs: store, Submissions: sqlite.NewRunSubmissionStore(store), Queue: queue})
-		subject = NewFinalizer(FinalizerSpec{Events: events, Submissions: submissions, Status: service})
+		subject = NewFinalizer(FinalizerSpec{Events: events, Submissions: submissions, Status: service, Logger: logger.NewLoggerWithWriter(GinkgoWriter)})
 	})
 
 	saveEvent := func(status models.RunnerExecutionStatus) {
@@ -83,7 +83,7 @@ var _ = Describe("finalizing saved runner outcomes", func() {
 		func(status models.RunnerExecutionStatus) {
 			saveEvent(status)
 			saveSubmission(2)
-			Expect(subject.Finalize(ctx, run, runnerprocess.ProcessObservation{})).To(Succeed())
+			Expect(subject.Finalize(ctx, run, runnerprocess.ProcessObservation{})).To(BeFalse())
 			expectTerminal("completed")
 			Expect(savedRun().Status.Failure).To(BeNil())
 		},
@@ -92,10 +92,46 @@ var _ = Describe("finalizing saved runner outcomes", func() {
 		Entry("unable to complete", models.RunnerExecutionUnableToComplete),
 	)
 
+	DescribeTable("completes an accepted submission despite a process exit error",
+		func(withFinalEvent bool) {
+			saveSubmission(2)
+			if withFinalEvent {
+				saveEvent(models.RunnerExecutionCompleted)
+			}
+			retry, err := subject.Finalize(ctx, run, runnerprocess.ProcessObservation{ExitError: errors.New("signal: killed")})
+			Expect(err).NotTo(HaveOccurred())
+			Expect(retry).To(BeFalse())
+			expectTerminal("completed")
+		},
+		Entry("with a final event", true),
+		Entry("without a final event", false),
+	)
+
+	It("requests retry without marking the attempt completed when both outcome records are missing", func() {
+		saveSubmission(1)
+		before := savedRun().Status
+		retry, err := subject.Finalize(ctx, run, runnerprocess.ProcessObservation{ExitError: errors.New("signal: killed")})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(retry).To(BeTrue())
+		Expect(savedRun().Status).To(Equal(before))
+		unfinished, err := store.ListUnfinishedRunIDs(ctx)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(unfinished).To(ContainElement(run.ID))
+	})
+
+	It("keeps capture failure terminal even with an accepted submission", func() {
+		saveSubmission(2)
+		retry, err := subject.Finalize(ctx, run, runnerprocess.ProcessObservation{EventCaptureError: errors.New("database write failed")})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(retry).To(BeFalse())
+		expectTerminal("failed")
+		Expect(savedRun().Status.Failure.Code).To(Equal(models.RunFailureEventCapture))
+	})
+
 	It("fails when this attempt has no accepted submission", func() {
 		saveEvent(models.RunnerExecutionCompleted)
 		saveSubmission(1)
-		Expect(subject.Finalize(ctx, run, runnerprocess.ProcessObservation{})).To(Succeed())
+		Expect(subject.Finalize(ctx, run, runnerprocess.ProcessObservation{})).To(BeFalse())
 		expectTerminal("failed")
 		Expect(savedRun().Status.Failure).To(Equal(&models.RunFailure{
 			Code: models.RunFailureRunnerProtocol, Message: "Runner reported success without an accepted submission.",
@@ -107,20 +143,23 @@ var _ = Describe("finalizing saved runner outcomes", func() {
 		Expect(store.RecordFailure(ctx, run.ID, 2, failure)).To(Succeed())
 		run = savedRun()
 		Expect(run.Status.IsConditionTrue(models.RunCompletedCondition)).To(BeFalse())
-		Expect(subject.Finalize(ctx, run, runnerprocess.ProcessObservation{EventCaptureError: errors.New("capture stopped")})).To(Succeed())
+		Expect(subject.Finalize(ctx, run, runnerprocess.ProcessObservation{EventCaptureError: errors.New("capture stopped")})).To(BeFalse())
 		expectTerminal("failed")
 		Expect(savedRun().Status.Failure).To(Equal(&failure))
+		Expect(models.FindStatusCondition(savedRun().Status.Conditions, models.RunFailedCondition)).To(Equal(
+			models.FindStatusCondition(run.Status.Conditions, models.RunFailedCondition),
+		))
 	})
 
 	It("records stream capture failure", func() {
-		Expect(subject.Finalize(ctx, run, runnerprocess.ProcessObservation{AuditCaptureError: errors.New("audit unavailable")})).To(Succeed())
+		Expect(subject.Finalize(ctx, run, runnerprocess.ProcessObservation{AuditCaptureError: errors.New("audit unavailable")})).To(BeFalse())
 		expectTerminal("failed")
 		Expect(savedRun().Status.Failure.Code).To(Equal(models.RunFailureAuditCapture))
 	})
 
 	It("records interruption as finished supervisor processing", func() {
 		saveEvent(models.RunnerExecutionCancelled)
-		Expect(subject.Finalize(ctx, run, runnerprocess.ProcessObservation{})).To(Succeed())
+		Expect(subject.Finalize(ctx, run, runnerprocess.ProcessObservation{})).To(BeFalse())
 		expectTerminal("interrupted")
 		status := savedRun().Status
 		Expect(status.IsConditionTrue(models.RunInterruptedCondition)).To(BeTrue())
@@ -131,9 +170,9 @@ var _ = Describe("finalizing saved runner outcomes", func() {
 		func(status models.RunnerExecutionStatus) {
 			saveEvent(status)
 			saveSubmission(2)
-			Expect(subject.Finalize(ctx, run, runnerprocess.ProcessObservation{})).To(Succeed())
+			Expect(subject.Finalize(ctx, run, runnerprocess.ProcessObservation{})).To(BeFalse())
 			first := savedRun()
-			Expect(subject.Finalize(ctx, first, runnerprocess.ProcessObservation{})).To(Succeed())
+			Expect(subject.Finalize(ctx, first, runnerprocess.ProcessObservation{})).To(BeFalse())
 			Expect(savedRun().Status).To(Equal(first.Status))
 		},
 		Entry("completed", models.RunnerExecutionCompleted),
@@ -148,7 +187,7 @@ var _ = Describe("finalizing saved runner outcomes", func() {
 		Expect(store.RecordExecutionStarted(ctx, run.ID, time.Now().UTC())).To(Succeed())
 		Expect(store.IncrementSubmissionAttempts(ctx, run.ID)).To(Succeed())
 		before := savedRun().Status
-		Expect(subject.Finalize(ctx, run, runnerprocess.ProcessObservation{})).To(Succeed())
+		Expect(subject.Finalize(ctx, run, runnerprocess.ProcessObservation{})).To(BeFalse())
 		after := savedRun().Status
 		Expect(after.SessionID).To(Equal(before.SessionID))
 		Expect(after.StartedAt).To(Equal(before.StartedAt))
@@ -159,6 +198,8 @@ var _ = Describe("finalizing saved runner outcomes", func() {
 
 	It("returns storage errors for the worker to retry", func() {
 		Expect(store.Close()).To(Succeed())
-		Expect(subject.Finalize(ctx, run, runnerprocess.ProcessObservation{})).To(MatchError(ContainSubstring("read final event for run run-1")))
+		retry, err := subject.Finalize(ctx, run, runnerprocess.ProcessObservation{})
+		Expect(retry).To(BeFalse())
+		Expect(err).To(MatchError(ContainSubstring("read final event for run run-1")))
 	})
 })

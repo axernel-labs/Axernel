@@ -77,7 +77,7 @@ var _ = Describe("managing runner processes", func() {
 				return ProcessObservation{ExitError: err}
 			}),
 			EnqueueRun: func(runID string) error {
-				state, err := manager.Inspect(ctx, runID)
+				state, err := manager.Inspect(ctx, runID, 1)
 				enqueued <- state
 				return err
 			},
@@ -85,7 +85,7 @@ var _ = Describe("managing runner processes", func() {
 	})
 
 	It("reports an unknown run as absent", func() {
-		state, err := manager.Inspect(ctx, run.ID)
+		state, err := manager.Inspect(ctx, run.ID, run.Status.RunAttempt)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(state).To(Equal(State{Phase: PhaseAbsent}))
 	})
@@ -113,7 +113,7 @@ var _ = Describe("managing runner processes", func() {
 		Expect(request.ResumeInterrupted).To(BeTrue())
 		Expect(request.RunAttempt).To(Equal(1))
 		Expect(string(capture.request)).NotTo(ContainSubstring("test-secret"))
-		state, err := manager.Inspect(ctx, run.ID)
+		state, err := manager.Inspect(ctx, run.ID, run.Status.RunAttempt)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(state).To(Equal(State{RunAttempt: 1, Phase: PhaseRunning}))
 		release()
@@ -142,7 +142,7 @@ var _ = Describe("managing runner processes", func() {
 	It("leaves the run absent when launch fails", func() {
 		manager.runnerConfig.RunnerExecutable = filepath.Join(GinkgoT().TempDir(), "missing-runner")
 		Expect(manager.Start(ctx, run, credentials, strandsrequest.Session{})).To(MatchError(ContainSubstring("start runner")))
-		state, err := manager.Inspect(ctx, run.ID)
+		state, err := manager.Inspect(ctx, run.ID, run.Status.RunAttempt)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(state.Phase).To(Equal(PhaseAbsent))
 		Expect(enqueued).NotTo(Receive())
@@ -180,7 +180,7 @@ var _ = Describe("managing runner processes", func() {
 		Expect(capture.err).To(HaveOccurred())
 		// The process has been reaped, but the observer has not returned yet.
 		Expect(manager.Stop(ctx, run.ID)).To(Succeed())
-		state, err := manager.Inspect(ctx, run.ID)
+		state, err := manager.Inspect(ctx, run.ID, run.Status.RunAttempt)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(state.Phase).To(Equal(PhaseRunning))
 		Expect(enqueued).NotTo(Receive())
@@ -229,7 +229,7 @@ var _ = Describe("managing runner processes", func() {
 		release()
 		Eventually(shutdown).Should(Receive(BeNil()))
 		for _, runID := range []string{run.ID, second.ID} {
-			state, err := manager.Inspect(ctx, runID)
+			state, err := manager.Inspect(ctx, runID, 1)
 			Expect(err).NotTo(HaveOccurred())
 			Expect(state.Phase).To(Equal(PhaseExited))
 		}
@@ -254,11 +254,35 @@ var _ = Describe("managing runner processes", func() {
 		shutdownCtx, cancel := context.WithTimeout(ctx, 50*time.Millisecond)
 		defer cancel()
 		Expect(manager.Shutdown(shutdownCtx)).To(MatchError(context.DeadlineExceeded))
-		state, err := manager.Inspect(ctx, run.ID)
+		state, err := manager.Inspect(ctx, run.ID, run.Status.RunAttempt)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(state.Phase).To(Equal(PhaseRunning))
 		release()
 		Expect(manager.Shutdown(ctx)).To(Succeed())
+	})
+
+	It("reports an older exited attempt as absent without losing its observation", func() {
+		Expect(manager.Start(ctx, run, credentials, strandsrequest.Session{})).To(Succeed())
+		release()
+		Eventually(enqueued).Should(Receive())
+
+		next, err := manager.Inspect(ctx, run.ID, 2)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(next.Phase).To(Equal(PhaseAbsent))
+		previous, err := manager.Inspect(ctx, run.ID, 1)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(previous.Phase).To(Equal(PhaseExited))
+		Expect(previous.RunAttempt).To(Equal(1))
+	})
+
+	It("keeps an older running process visible to prevent duplicate launches", func() {
+		Expect(manager.Start(ctx, run, credentials, strandsrequest.Session{})).To(Succeed())
+		state, err := manager.Inspect(ctx, run.ID, 2)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(state.Phase).To(Equal(PhaseRunning))
+		Expect(state.RunAttempt).To(Equal(1))
+		run.Status.RunAttempt = 2
+		Expect(manager.Start(ctx, run, credentials, strandsrequest.Session{})).To(MatchError(ContainSubstring("already running")))
 	})
 
 	It("allows a replacement and ignores an earlier attempt's exit", func() {
@@ -269,7 +293,7 @@ var _ = Describe("managing runner processes", func() {
 		Expect(manager.Start(ctx, run, credentials, strandsrequest.Session{})).To(Succeed())
 		Eventually(enqueued).Should(Receive())
 		manager.recordExited(run.ID, 1, ProcessObservation{ExitError: errors.New("old exit")})
-		state, err := manager.Inspect(ctx, run.ID)
+		state, err := manager.Inspect(ctx, run.ID, run.Status.RunAttempt)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(state.RunAttempt).To(Equal(2))
 		Expect(state.Phase).To(Equal(PhaseExited))

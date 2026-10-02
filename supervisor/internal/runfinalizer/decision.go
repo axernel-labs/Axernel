@@ -27,7 +27,8 @@ func decide(event *models.RunnerExecutionFinishedEvent, process runnerprocess.Pr
 	case process.AuditCaptureError != nil:
 		return failed(models.RunFailureAuditCapture, process.AuditCaptureError.Error())
 	case event == nil:
-		return failed(models.RunFailureRunnerProtocol, "Runner exited without a saved execution.finished event.")
+		// The process may have exited after its submission was accepted.
+		return decision{Kind: decisionVerifyAcceptedSubmission}
 	}
 
 	switch event.Status {
@@ -45,9 +46,6 @@ func decide(event *models.RunnerExecutionFinishedEvent, process runnerprocess.Pr
 		return decision{Kind: decisionInterrupted, Reason: reason}
 
 	case models.RunnerExecutionCompleted, models.RunnerExecutionNeedsInput, models.RunnerExecutionUnableToComplete:
-		if process.ExitError != nil {
-			return failed(models.RunFailureRunnerProtocol, process.ExitError.Error())
-		}
 		return decision{Kind: decisionVerifyAcceptedSubmission}
 
 	default:

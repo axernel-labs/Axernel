@@ -77,7 +77,7 @@ var _ = Describe("running an assignment through the supervisor components", func
 		})
 		submissions := sqlite.NewRunSubmissionStore(store)
 		finalizer := runfinalizer.NewFinalizer(runfinalizer.FinalizerSpec{
-			Events: events, Submissions: submissions, Status: service,
+			Events: events, Submissions: submissions, Status: service, Logger: log,
 		})
 		submissionService := services.NewSubmissionService(services.SubmissionServiceSpec{
 			Runs: store, Submissions: submissions, Artifacts: artifacts.NewFilesystemVerifier(directory),
@@ -93,7 +93,7 @@ var _ = Describe("running an assignment through the supervisor components", func
 			cancelSupervisor()
 			queue.Stop()
 			Eventually(func() runnerprocess.Phase {
-				state, _ := processes.Inspect(ctx, "integration-run")
+				state, _ := processes.Inspect(ctx, "integration-run", 1)
 				return state.Phase
 			}, 5*time.Second).ShouldNot(Equal(runnerprocess.PhaseRunning))
 		})

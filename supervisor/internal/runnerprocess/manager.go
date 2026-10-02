@@ -57,11 +57,14 @@ func NewManager(supervisorCtx context.Context, spec ManagerSpec) *Manager {
 	}
 }
 
-func (m *Manager) Inspect(_ context.Context, runID string) (State, error) {
+func (m *Manager) Inspect(_ context.Context, runID string, runAttempt int) (State, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	process, found := m.processes[runID]
 	if !found {
+		return State{Phase: PhaseAbsent}, nil
+	}
+	if process.state.Phase == PhaseExited && process.state.RunAttempt < runAttempt {
 		return State{Phase: PhaseAbsent}, nil
 	}
 	return process.state, nil
