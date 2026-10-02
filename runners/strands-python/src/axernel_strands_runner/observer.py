@@ -52,6 +52,7 @@ class HookObserver:
     def __init__(self, context: ProcessContext, redactor: SecretRedactor) -> None:
         self._context = context
         self._redactor = redactor
+        self._execution_started = False
         self._active_tools: dict[str, str] = {}
         self._cancelled_tools: dict[str, str] = {}
         self._retrying_tools: set[str] = set()
@@ -62,8 +63,17 @@ class HookObserver:
         text, truncated = _bounded_text(serialized)
         return AuditPayload(text=text, truncated=truncated)
 
+    def execution_started(self) -> None:
+        if self._execution_started:
+            return
+        self._context.execution_started()
+        self._execution_started = True
+
     def message_added(self, event: MessageAddedEvent) -> None:
         message = event.message
+        if message["role"] == "user":
+            self.execution_started()
+            return
         if message["role"] != "assistant":
             return
         reasoning = "".join(

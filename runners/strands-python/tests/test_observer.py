@@ -49,13 +49,21 @@ def test_completed_assistant_text_and_reasoning_are_separate_redacted_events() -
 
     assert records(output) == [
         {
+            "type": "execution.started",
+            "protocolVersion": 2,
+            "runId": "run-123",
+            "runAttempt": 1,
+            "sequence": 1,
+            "timestamp": "2026-09-25T00:00:00.000Z",
+        },
+        {
             "type": "assistant.reasoning",
             "text": "Thinking: [REDACTED]",
             "truncated": False,
             "protocolVersion": 2,
             "runId": "run-123",
             "runAttempt": 1,
-            "sequence": 1,
+            "sequence": 2,
             "timestamp": "2026-09-25T00:00:00.000Z",
         },
         {
@@ -65,7 +73,7 @@ def test_completed_assistant_text_and_reasoning_are_separate_redacted_events() -
             "protocolVersion": 2,
             "runId": "run-123",
             "runAttempt": 1,
-            "sequence": 2,
+            "sequence": 3,
             "timestamp": "2026-09-25T00:00:00.000Z",
         },
     ]

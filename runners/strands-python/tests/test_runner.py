@@ -10,6 +10,7 @@ from typing import Any
 import pytest
 from strands import Agent, tool
 from strands.models.model import Model
+from strands.storage import LocalFileStorage
 from strands.tools.executors import SequentialToolExecutor
 from strands.types.content import Message
 from strands.types.streaming import StreamEvent
@@ -19,7 +20,7 @@ from axernel_strands_runner import runner
 from axernel_strands_runner.agent_runtime import PreparedAgent
 from axernel_strands_runner.redaction import SecretRedactor
 from axernel_strands_runner.sessions import PreparedSession
-from axernel_strands_runner.transport import run_process
+from axernel_strands_runner.transport import EventWriter, run_process
 
 from .fixtures import valid_request
 
@@ -246,6 +247,8 @@ def test_retry_of_same_run_uses_saved_task_without_adding_it_again(
 
     assert code == 0
     assert events[0]["mode"] == "resumed"
+    assert [event["type"] for event in events].count("execution.started") == 1
+    assert events[1]["type"] == "execution.started"
     assert events[-1]["status"] == "completed"
     assert json.dumps(model.observed_messages[0]).count("Complete this.") == 1
 
@@ -284,3 +287,49 @@ def test_explicit_resume_with_corrupt_native_snapshot_fails(
 
     assert code == 1
     assert events[-1]["error"]["code"] == "SESSION_CORRUPT"
+
+
+@pytest.mark.parametrize("with_reply", [False, True])
+def test_execution_started_acknowledges_saved_input(
+    tmp_path: Path, monkeypatch: Any, with_reply: bool
+) -> None:
+    wire = request(tmp_path)
+    expected_input = "Complete this."
+    if with_reply:
+        _, first = run(wire, OutcomeModel("needs_input"), monkeypatch)
+        wire = request(tmp_path, session_id=first[-1]["sessionId"])
+        expected_input = "The answer is alpha."
+
+    model = OutcomeModel("result")
+    saved_inputs: list[str] = []
+    emit_started = EventWriter.execution_started
+
+    def check_saved_input(writer: EventWriter) -> None:
+        (snapshot,) = (tmp_path / "sessions").rglob("snapshot_latest.json")
+        saved_inputs.append(snapshot.read_text())
+        assert expected_input in saved_inputs[-1]
+        assert model.calls == 0
+        emit_started(writer)
+
+    monkeypatch.setattr(EventWriter, "execution_started", check_saved_input)
+    code, events = run(wire, model, monkeypatch)
+
+    assert code == 0
+    assert len(saved_inputs) == 1
+    assert [event["type"] for event in events].count("execution.started") == 1
+
+
+def test_snapshot_write_failure_does_not_acknowledge_execution(
+    tmp_path: Path, monkeypatch: Any
+) -> None:
+    async def fail_write(storage: LocalFileStorage, *args: Any, **kwargs: Any) -> None:
+        raise OSError("Snapshot storage unavailable")
+
+    monkeypatch.setattr(LocalFileStorage, "write", fail_write)
+    model = OutcomeModel("result")
+    code, events = run(request(tmp_path), model, monkeypatch)
+
+    assert code == 1
+    assert model.calls == 0
+    assert [event["type"] for event in events] == ["session.ready", "execution.finished"]
+    assert events[-1]["status"] == "failed"

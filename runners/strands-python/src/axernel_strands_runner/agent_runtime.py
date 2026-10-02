@@ -145,6 +145,7 @@ def invoke_agent(
 
     if submission is not None:
         submission.install(agent)
+    # Acknowledge input only after the session manager has saved its message.
     agent.add_hook(observer.message_added, order=float("inf"))
     agent.add_hook(observer.before_tool_call, order=float("inf"))
     agent.add_hook(observer.after_tool_call, order=float("inf"))

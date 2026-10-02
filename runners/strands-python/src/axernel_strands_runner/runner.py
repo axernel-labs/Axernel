@@ -53,10 +53,12 @@ def execute_run(request: RunRequest, context: ProcessContext) -> RunOutcome:
             return _cancelled(session.session_id)
 
         prepared = create_agent(request, os.environ, session)
-        context.execution_started()
-        invocation_started = True
         submission = SubmissionMonitor(prepared.submission_tool)
         observer = HookObserver(context, prepared.redactor)
+        if request.resume_interrupted:
+            # Agent creation has restored the existing snapshot.
+            observer.execution_started()
+        invocation_started = True
         result = invoke_agent(
             prepared.agent,
             None if request.resume_interrupted else build_user_prompt(request),

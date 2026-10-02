@@ -144,11 +144,12 @@ def test_real_agent_hooks_emit_tool_start_completion_and_audit() -> None:
     events = [json.loads(line) for line in output.getvalue().splitlines()]
     audits = [json.loads(line) for line in audit.getvalue().splitlines()]
     assert [event["type"] for event in events] == [
+        "execution.started",
         "tool.started",
         "tool.completed",
         "assistant.message",
     ]
-    assert events[1]["status"] == "succeeded"
+    assert events[2]["status"] == "succeeded"
     assert [event["type"] for event in audits] == ["tool.input", "tool.output"]
     assert audits[0]["payload"]["text"] == '{"value":"hello"}'
     assert audits[1]["payload"]["text"] == '{"content":[{"text":"hello"}]}'
