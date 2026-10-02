@@ -131,9 +131,6 @@ func (o *Observer) readEvents(ctx context.Context, runID string, runAttempt int,
 	if err := scanner.Err(); err != nil {
 		return fmt.Errorf("read runner events: %w", err)
 	}
-	if !finished {
-		return fmt.Errorf("runner event stream ended without %s", models.RunnerEventExecutionFinished)
-	}
 	return nil
 }
 

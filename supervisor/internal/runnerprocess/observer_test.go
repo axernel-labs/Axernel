@@ -304,7 +304,7 @@ var _ = Describe("observing an already-started runner", func() {
 		Expect(result.AuditCaptureError).To(HaveOccurred())
 	})
 
-	It("reports a missing terminal event", func() {
+	It("accepts EOF without a terminal event", func() {
 		process := &testProcess{stdout: strings.NewReader(
 			event(1, models.RunnerEventSessionReady, `,"sessionId":"session-1","mode":"fresh"`),
 		)}
@@ -312,7 +312,7 @@ var _ = Describe("observing an already-started runner", func() {
 		result = observer.Observe(ctx, "run-1", 1, process)
 
 		Expect(process.waited).To(BeTrue())
-		Expect(result.EventCaptureError).To(HaveOccurred())
+		Expect(result.EventCaptureError).NotTo(HaveOccurred())
 	})
 
 	It("reports a process failure after a valid terminal event", func() {
