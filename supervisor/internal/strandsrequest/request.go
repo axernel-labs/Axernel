@@ -23,7 +23,6 @@ const (
 var environmentName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 
 var (
-	ErrRecoveryRequired             = errors.New("run requires a recovery decision")
 	ErrCapabilityNotMapped          = errors.New("run capability is not yet mapped to Strands")
 	ErrInvalidInput                 = errors.New("run input must contain exactly one of data or reply")
 	ErrModelCredentialMissing       = errors.New("model credential is unavailable")
@@ -31,6 +30,11 @@ var (
 	ErrEnvironmentCredentialMissing = errors.New("tool environment credential is unavailable")
 	ErrInvalidEnvironmentVariable   = errors.New("invalid tool environment variable name")
 )
+
+type Session struct {
+	ID                *string
+	ResumeInterrupted bool
+}
 
 type Prepared struct {
 	Request     []byte   // One JSON line for runner stdin.
@@ -42,6 +46,7 @@ type runnerRequest struct {
 	RunID                      string        `json:"runId"`
 	RunAttempt                 int           `json:"runAttempt"`
 	SessionID                  *string       `json:"sessionId,omitempty"`
+	ResumeInterrupted          bool          `json:"resumeInterrupted,omitempty"`
 	SessionDirectory           string        `json:"sessionDirectory"`
 	WorkingDirectory           string        `json:"workingDirectory"`
 	SecretEnvironmentVariables []string      `json:"secretEnvironmentVariables"`
@@ -99,16 +104,8 @@ type preparedCredentials struct {
 	mcpServers      map[string]mcpServer
 }
 
-// Build prepares an initial invocation; resuming a previous attempt needs a
-// separate decision based on the session state that is actually available.
-func Build(run models.Run, credentials map[string]string, runnerConfig config.RunnerConfig) (Prepared, error) {
-	if run.Status.SessionID != nil ||
-		run.Status.IsConditionTrue(models.RunExecutionStartedCondition) ||
-		run.Status.IsConditionTrue(models.RunFailedCondition) ||
-		run.Status.IsConditionTrue(models.RunCompletedCondition) {
-		return Prepared{}, ErrRecoveryRequired
-	}
-
+// Build maps the assignment and selected session into a runner request.
+func Build(run models.Run, credentials map[string]string, runnerConfig config.RunnerConfig, session Session) (Prepared, error) {
 	spec := run.Spec
 	if len(spec.Agent.Skills) > 0 ||
 		len(spec.Input.Attachments) > 0 {
@@ -133,7 +130,8 @@ func Build(run models.Run, credentials map[string]string, runnerConfig config.Ru
 		ProtocolVersion:            models.RunnerProtocolVersion,
 		RunID:                      run.ID,
 		RunAttempt:                 run.Status.RunAttempt,
-		SessionID:                  spec.SessionID,
+		SessionID:                  session.ID,
+		ResumeInterrupted:          session.ResumeInterrupted,
 		SessionDirectory:           runnerConfig.SessionDirectory,
 		WorkingDirectory:           runnerConfig.WorkingDirectory,
 		SecretEnvironmentVariables: resolvedCredentials.toolSecretNames,

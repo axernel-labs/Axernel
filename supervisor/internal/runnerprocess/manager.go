@@ -67,11 +67,11 @@ func (m *Manager) Inspect(_ context.Context, runID string) (State, error) {
 	return process.state, nil
 }
 
-func (m *Manager) Start(ctx context.Context, run models.Run, credentials map[string]string) error {
+func (m *Manager) Start(ctx context.Context, run models.Run, credentials map[string]string, session strandsrequest.Session) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	prepared, err := strandsrequest.Build(run, credentials, m.runnerConfig)
+	prepared, err := strandsrequest.Build(run, credentials, m.runnerConfig, session)
 	if err != nil {
 		return fmt.Errorf("build request for run %s: %w", run.ID, err)
 	}

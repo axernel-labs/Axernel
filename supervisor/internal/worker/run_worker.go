@@ -11,6 +11,7 @@ import (
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/models"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/runnerprocess"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/stores"
+	"github.com/Stackdome/Axernel-Strands/supervisor/internal/strandsrequest"
 )
 
 var errRunnerProtocol = errors.New("runner protocol failure")
@@ -189,11 +190,15 @@ func (w *RunWorker) reconcileAbsentRunner(ctx context.Context, run models.Run) (
 		w.logger.WithField("run_id", run.ID).Warn(ctx, "run is waiting for a repeated assignment with credentials")
 		return worker.Result{RequeueAfter: 30 * time.Second}, nil
 	}
-	run, err := w.service.AllocateRunAttempt(ctx, run.ID)
+	session, err := sessionForRun(run)
+	if err != nil {
+		return worker.Result{}, err
+	}
+	run, err = w.service.AllocateRunAttempt(ctx, run.ID)
 	if err != nil {
 		return worker.Result{}, fmt.Errorf("allocate run attempt for run %s: %w", run.ID, err)
 	}
-	return worker.Result{}, w.execution.Start(ctx, run, credentials)
+	return worker.Result{}, w.execution.Start(ctx, run, credentials, session)
 }
 
 func (w *RunWorker) recordProtocolFailure(ctx context.Context, run models.Run, cause error) error {
@@ -203,4 +208,31 @@ func (w *RunWorker) recordProtocolFailure(ctx context.Context, run models.Run, c
 	}
 	w.logger.WithField("run_id", run.ID).Error(ctx, "runner protocol failure: %v", cause)
 	return nil
+}
+
+func sessionForRun(run models.Run) (strandsrequest.Session, error) {
+	if !hasAcknowledgedExecution(run.Status) {
+		return strandsrequest.Session{
+			ID:                run.Spec.SessionID,
+			ResumeInterrupted: false,
+		}, nil
+	}
+	// If execution was acknowledged, but the session ID is missing, its an inconsistent state.
+	if run.Status.SessionID == nil {
+		return strandsrequest.Session{}, fmt.Errorf(
+			"%w: run %s acknowledged execution without a session ID",
+			errRunnerProtocol, run.ID,
+		)
+	}
+	// If execution was acknowledged, and the session ID is present, we can resume the run.
+	return strandsrequest.Session{
+		ID:                run.Status.SessionID,
+		ResumeInterrupted: true,
+	}, nil
+}
+
+// An earlier attempt's acknowledgment remains valid.
+func hasAcknowledgedExecution(status models.RunStatus) bool {
+	condition := models.FindStatusCondition(status.Conditions, models.RunExecutionStartedCondition)
+	return condition != nil && condition.Status == models.RunConditionTrue
 }

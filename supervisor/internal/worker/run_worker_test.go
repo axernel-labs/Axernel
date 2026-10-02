@@ -15,6 +15,7 @@ import (
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/runnerprocess"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/services"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/stores/sqlite"
+	"github.com/Stackdome/Axernel-Strands/supervisor/internal/strandsrequest"
 	runworker "github.com/Stackdome/Axernel-Strands/supervisor/internal/worker"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -199,6 +200,88 @@ var _ = Describe("reconciling child state", func() {
 		Expect(run.Status.RunAttempt).To(Equal(1))
 		Expect(w.WorkQueue().Len()).To(Equal(1))
 		Expect(finalizer.finalized).To(BeEmpty())
+	})
+
+	DescribeTable("selects the session before allocating an attempt",
+		func(existingSession bool, reply bool, reportedSession bool, acknowledged bool) {
+			spec := models.RunSpec{Model: models.ModelSpec{CredentialRef: "model-key"}}
+			sessionID := "session-1"
+			if existingSession {
+				spec.SessionID = &sessionID
+			}
+			if reply {
+				spec.Input.Reply = &models.Reply{ToRunID: "previous-run"}
+			}
+			_, _, err := service.Assign(ctx, "session-run", models.RunAssignment{
+				Spec: spec, Credentials: map[string]string{"model-key": "secret"},
+			})
+			Expect(err).NotTo(HaveOccurred())
+			if reportedSession {
+				Expect(service.RecordSessionID(ctx, "session-run", sessionID)).To(Succeed())
+			}
+			if acknowledged {
+				Expect(service.RecordExecutionStarted(ctx, "session-run", time.Now())).To(Succeed())
+			}
+			execution.child.Phase = runnerprocess.PhaseAbsent
+
+			_, err = w.Execute(ctx, runworker.RunOperand{ID: "session-run"})
+
+			Expect(err).NotTo(HaveOccurred())
+			Expect(execution.started).To(HaveLen(1))
+			Expect(execution.started[0].Status.RunAttempt).To(Equal(1))
+			selected := execution.sessions[0]
+			Expect(selected.ResumeInterrupted).To(Equal(acknowledged))
+			if existingSession || acknowledged {
+				Expect(selected.ID).To(HaveValue(Equal(sessionID)))
+			} else {
+				Expect(selected.ID).To(BeNil())
+			}
+		},
+		Entry("fresh task", false, false, false, false),
+		Entry("new task in an existing conversation", true, false, false, false),
+		Entry("reply in an existing conversation", true, true, false, false),
+		Entry("generated session without acknowledged input", false, false, true, false),
+		Entry("existing session without acknowledged input", true, false, true, false),
+		Entry("acknowledged execution", false, false, true, true),
+	)
+
+	It("keeps resuming saved work after a recovery launch fails", func() {
+		assign(map[string]string{"model-key": "secret"})
+		Expect(service.RecordSessionID(ctx, "run-1", "saved-session")).To(Succeed())
+		Expect(service.RecordExecutionStarted(ctx, "run-1", time.Now())).To(Succeed())
+		execution.child.Phase = runnerprocess.PhaseAbsent
+		execution.startErr = errors.New("launch failed")
+
+		_, err := w.Execute(ctx, runworker.RunOperand{ID: "run-1"})
+		Expect(err).To(MatchError(execution.startErr))
+		execution.startErr = nil
+		_, err = w.Execute(ctx, runworker.RunOperand{ID: "run-1"})
+		Expect(err).NotTo(HaveOccurred())
+
+		Expect(execution.sessions).To(HaveLen(2))
+		for _, session := range execution.sessions {
+			Expect(session.ID).To(HaveValue(Equal("saved-session")))
+			Expect(session.ResumeInterrupted).To(BeTrue())
+		}
+		Expect(execution.started[0].Status.RunAttempt).To(Equal(1))
+		Expect(execution.started[1].Status.RunAttempt).To(Equal(2))
+	})
+
+	It("records protocol failure when acknowledged execution has no session ID", func() {
+		assign(map[string]string{"model-key": "secret"})
+		Expect(service.RecordExecutionStarted(ctx, "run-1", time.Now())).To(Succeed())
+		execution.child.Phase = runnerprocess.PhaseAbsent
+
+		result, err := w.Execute(ctx, runworker.RunOperand{ID: "run-1"})
+
+		Expect(err).NotTo(HaveOccurred())
+		Expect(result.Requeue).To(BeTrue())
+		Expect(execution.started).To(BeEmpty())
+		run, err := store.Get(ctx, "run-1")
+		Expect(err).NotTo(HaveOccurred())
+		Expect(run.Status.RunAttempt).To(Equal(0))
+		Expect(run.Status.IsConditionTrue(models.RunFailedCondition)).To(BeTrue())
+		Expect(run.Status.Failure.Code).To(Equal(models.RunFailureRunnerProtocol))
 	})
 
 	It("uses refreshed credentials from an identical assignment", func() {
@@ -451,6 +534,7 @@ var _ = Describe("reconciling child state", func() {
 })
 
 type executionProbe struct {
+	sessions    []strandsrequest.Session
 	child       runnerprocess.State
 	startErr    error
 	stopErr     error
@@ -475,8 +559,9 @@ func (p *executionProbe) Inspect(context.Context, string) (runnerprocess.State, 
 	return p.child, nil
 }
 
-func (p *executionProbe) Start(_ context.Context, run models.Run, credentials map[string]string) error {
+func (p *executionProbe) Start(_ context.Context, run models.Run, credentials map[string]string, session strandsrequest.Session) error {
 	p.started = append(p.started, run)
+	p.sessions = append(p.sessions, session)
 	p.credentials = append(p.credentials, credentials)
 	return p.startErr
 }

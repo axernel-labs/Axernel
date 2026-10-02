@@ -13,6 +13,7 @@ import (
 	"github.com/Stackdome/Axernel-Strands/pkg/logger"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/config"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/models"
+	"github.com/Stackdome/Axernel-Strands/supervisor/internal/strandsrequest"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 )
@@ -90,7 +91,10 @@ var _ = Describe("managing runner processes", func() {
 	})
 
 	It("launches the prepared request and records exit before enqueueing", func() {
-		Expect(manager.Start(ctx, run, credentials)).To(Succeed())
+		sessionID := "saved-session"
+		Expect(manager.Start(ctx, run, credentials, strandsrequest.Session{
+			ID: &sessionID, ResumeInterrupted: true,
+		})).To(Succeed())
 		var capture capturedProcess
 		Eventually(captured).Should(Receive(&capture))
 		Expect(capture.runID).To(Equal(run.ID))
@@ -98,11 +102,15 @@ var _ = Describe("managing runner processes", func() {
 		Expect(capture.err).NotTo(HaveOccurred())
 		Expect(string(capture.audit)).To(Equal("test-secret"))
 		var request struct {
-			RunID      string `json:"runId"`
-			RunAttempt int    `json:"runAttempt"`
+			RunID             string `json:"runId"`
+			SessionID         string `json:"sessionId"`
+			ResumeInterrupted bool   `json:"resumeInterrupted"`
+			RunAttempt        int    `json:"runAttempt"`
 		}
 		Expect(json.Unmarshal(capture.request, &request)).To(Succeed())
 		Expect(request.RunID).To(Equal(run.ID))
+		Expect(request.SessionID).To(Equal(sessionID))
+		Expect(request.ResumeInterrupted).To(BeTrue())
 		Expect(request.RunAttempt).To(Equal(1))
 		Expect(string(capture.request)).NotTo(ContainSubstring("test-secret"))
 		state, err := manager.Inspect(ctx, run.ID)
@@ -117,7 +125,7 @@ var _ = Describe("managing runner processes", func() {
 		results := make(chan error, 2)
 		var starts sync.WaitGroup
 		for range 2 {
-			starts.Go(func() { results <- manager.Start(ctx, run, credentials) })
+			starts.Go(func() { results <- manager.Start(ctx, run, credentials, strandsrequest.Session{}) })
 		}
 		starts.Wait()
 		first, second := <-results, <-results
@@ -133,7 +141,7 @@ var _ = Describe("managing runner processes", func() {
 
 	It("leaves the run absent when launch fails", func() {
 		manager.runnerConfig.RunnerExecutable = filepath.Join(GinkgoT().TempDir(), "missing-runner")
-		Expect(manager.Start(ctx, run, credentials)).To(MatchError(ContainSubstring("start runner")))
+		Expect(manager.Start(ctx, run, credentials, strandsrequest.Session{})).To(MatchError(ContainSubstring("start runner")))
 		state, err := manager.Inspect(ctx, run.ID)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(state.Phase).To(Equal(PhaseAbsent))
@@ -145,7 +153,7 @@ var _ = Describe("managing runner processes", func() {
 		Expect(os.WriteFile(script, []byte("#!/bin/sh\nIFS= read -r request\ntouch '"+marker+"'\nexec /bin/sleep 30\n"), 0700)).To(Succeed())
 		reconcileCtx, cancelReconcile := context.WithCancel(ctx)
 		defer cancelReconcile()
-		Expect(manager.Start(reconcileCtx, run, credentials)).To(Succeed())
+		Expect(manager.Start(reconcileCtx, run, credentials, strandsrequest.Session{})).To(Succeed())
 		Eventually(func() bool { _, err := os.Stat(marker); return err == nil }).Should(BeTrue())
 		cancelReconcile()
 		Consistently(captured, 100*time.Millisecond).ShouldNot(Receive())
@@ -164,7 +172,7 @@ var _ = Describe("managing runner processes", func() {
 
 	It("stops a live child and lets observation finish before reporting exit", func() {
 		Expect(os.WriteFile(script, []byte("#!/bin/sh\nexec /bin/sleep 30\n"), 0700)).To(Succeed())
-		Expect(manager.Start(ctx, run, credentials)).To(Succeed())
+		Expect(manager.Start(ctx, run, credentials, strandsrequest.Session{})).To(Succeed())
 		Expect(manager.Stop(ctx, run.ID)).To(Succeed())
 
 		var capture capturedProcess
@@ -187,7 +195,7 @@ var _ = Describe("managing runner processes", func() {
 
 	It("honors a cancelled stop context without terminating the child", func() {
 		Expect(os.WriteFile(script, []byte("#!/bin/sh\nexec /bin/sleep 30\n"), 0700)).To(Succeed())
-		Expect(manager.Start(ctx, run, credentials)).To(Succeed())
+		Expect(manager.Start(ctx, run, credentials, strandsrequest.Session{})).To(Succeed())
 		stopCtx, cancel := context.WithCancel(ctx)
 		cancel()
 		Expect(manager.Stop(stopCtx, run.ID)).To(MatchError(context.Canceled))
@@ -200,15 +208,15 @@ var _ = Describe("managing runner processes", func() {
 	It("shuts down an empty manager and rejects later starts", func() {
 		Expect(manager.Shutdown(ctx)).To(Succeed())
 		Expect(manager.Shutdown(ctx)).To(Succeed())
-		Expect(manager.Start(ctx, run, credentials)).To(MatchError(ContainSubstring("shutting down")))
+		Expect(manager.Start(ctx, run, credentials, strandsrequest.Session{})).To(MatchError(ContainSubstring("shutting down")))
 	})
 
 	It("terminates all runners and waits for their observers", func() {
 		Expect(os.WriteFile(script, []byte("#!/bin/sh\nexec /bin/sleep 30\n"), 0700)).To(Succeed())
-		Expect(manager.Start(ctx, run, credentials)).To(Succeed())
+		Expect(manager.Start(ctx, run, credentials, strandsrequest.Session{})).To(Succeed())
 		second := run
 		second.ID = "run-2"
-		Expect(manager.Start(ctx, second, credentials)).To(Succeed())
+		Expect(manager.Start(ctx, second, credentials, strandsrequest.Session{})).To(Succeed())
 		shutdown := make(chan error, 1)
 		go func() { shutdown <- manager.Shutdown(ctx) }()
 		for range 2 {
@@ -217,7 +225,7 @@ var _ = Describe("managing runner processes", func() {
 			Expect(capture.err).To(HaveOccurred())
 		}
 		Consistently(shutdown, 100*time.Millisecond).ShouldNot(Receive())
-		Expect(manager.Start(ctx, run, credentials)).To(MatchError(ContainSubstring("shutting down")))
+		Expect(manager.Start(ctx, run, credentials, strandsrequest.Session{})).To(MatchError(ContainSubstring("shutting down")))
 		release()
 		Eventually(shutdown).Should(Receive(BeNil()))
 		for _, runID := range []string{run.ID, second.ID} {
@@ -230,7 +238,7 @@ var _ = Describe("managing runner processes", func() {
 
 	It("cancels observation with the supervisor", func() {
 		Expect(os.WriteFile(script, []byte("#!/bin/sh\nexec /bin/sleep 30\n"), 0700)).To(Succeed())
-		Expect(manager.Start(ctx, run, credentials)).To(Succeed())
+		Expect(manager.Start(ctx, run, credentials, strandsrequest.Session{})).To(Succeed())
 		cancelSupervisor()
 		var capture capturedProcess
 		Eventually(captured).Should(Receive(&capture))
@@ -241,7 +249,7 @@ var _ = Describe("managing runner processes", func() {
 	})
 
 	It("returns a deadline error if observation has not finished", func() {
-		Expect(manager.Start(ctx, run, credentials)).To(Succeed())
+		Expect(manager.Start(ctx, run, credentials, strandsrequest.Session{})).To(Succeed())
 		Eventually(captured).Should(Receive())
 		shutdownCtx, cancel := context.WithTimeout(ctx, 50*time.Millisecond)
 		defer cancel()
@@ -254,11 +262,11 @@ var _ = Describe("managing runner processes", func() {
 	})
 
 	It("allows a replacement and ignores an earlier attempt's exit", func() {
-		Expect(manager.Start(ctx, run, credentials)).To(Succeed())
+		Expect(manager.Start(ctx, run, credentials, strandsrequest.Session{})).To(Succeed())
 		release()
 		Eventually(enqueued).Should(Receive())
 		run.Status.RunAttempt = 2
-		Expect(manager.Start(ctx, run, credentials)).To(Succeed())
+		Expect(manager.Start(ctx, run, credentials, strandsrequest.Session{})).To(Succeed())
 		Eventually(enqueued).Should(Receive())
 		manager.recordExited(run.ID, 1, ProcessObservation{ExitError: errors.New("old exit")})
 		state, err := manager.Inspect(ctx, run.ID)
