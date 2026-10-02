@@ -12,6 +12,7 @@ import (
 	"github.com/Stackdome/Axernel-Strands/supervisor/cmd/server"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/artifacts"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/config"
+	"github.com/Stackdome/Axernel-Strands/supervisor/internal/models"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/runfinalizer"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/runnerprocess"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/services"
@@ -41,10 +42,24 @@ func run(ctx context.Context, cfg config.SupervisorConfig, log logger.Logger) (r
 	// Also stop runners when startup or HTTP serving fails without a signal.
 	runnerCtx, stopRunners := context.WithCancel(ctx)
 	defer stopRunners()
+
+	// callbacks from runner observer to enqueue the run
+	enqueueRun := func(runID string) error { return workerMgr.Enqueue(runworker.RunOperand{ID: runID}) }
+	observer := runnerprocess.NewObserver(runnerprocess.ObserverSpec{
+		Events: events, Audit: audit, Logger: log,
+		OnEventSaved: func(_ context.Context, runID string, eventType models.RunnerEventType) error {
+			switch eventType {
+			case models.RunnerEventSessionReady, models.RunnerEventExecutionStarted:
+				return enqueueRun(runID)
+			default:
+				return nil
+			}
+		},
+	})
 	processes := runnerprocess.NewManager(runnerCtx, runnerprocess.ManagerSpec{
-		RunnerConfig: cfg.Runner, Observer: runnerprocess.NewObserver(events, audit),
+		RunnerConfig: cfg.Runner, Observer: observer,
 		Diagnostics: os.Stderr, Logger: log,
-		EnqueueRun: func(runID string) error { return workerMgr.Enqueue(runworker.RunOperand{ID: runID}) },
+		EnqueueRun: enqueueRun,
 	})
 	finalizer := runfinalizer.NewFinalizer(runfinalizer.FinalizerSpec{
 		Events: events, Submissions: submissions, Status: runService,

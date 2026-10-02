@@ -1,6 +1,7 @@
 package runnerprocess_test
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"errors"
@@ -10,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Stackdome/Axernel-Strands/pkg/logger"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/models"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/runnerprocess"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/stores/sqlite"
@@ -69,11 +71,13 @@ func audit(sequence int, auditType models.RunnerAuditType, fields string) string
 
 var _ = Describe("observing an already-started runner", func() {
 	var (
-		ctx      context.Context
-		store    *sqlite.Store
-		queryDB  *sql.DB
-		observer *runnerprocess.Observer
-		result   runnerprocess.ProcessObservation
+		ctx          context.Context
+		store        *sqlite.Store
+		queryDB      *sql.DB
+		observer     *runnerprocess.Observer
+		result       runnerprocess.ProcessObservation
+		notification func(context.Context, string, models.RunnerEventType) error
+		observerLog  bytes.Buffer
 	)
 
 	BeforeEach(func() {
@@ -91,7 +95,62 @@ var _ = Describe("observing an already-started runner", func() {
 		})
 		Expect(err).NotTo(HaveOccurred())
 		Expect(created).To(BeTrue())
-		observer = runnerprocess.NewObserver(sqlite.NewRunEventStore(store), sqlite.NewRunAuditStore(store))
+		observerLog.Reset()
+		notification = func(context.Context, string, models.RunnerEventType) error { return nil }
+		observer = runnerprocess.NewObserver(runnerprocess.ObserverSpec{
+			Events: sqlite.NewRunEventStore(store), Audit: sqlite.NewRunAuditStore(store),
+			Logger: logger.NewLoggerWithWriter(&observerLog),
+			OnEventSaved: func(ctx context.Context, runID string, eventType models.RunnerEventType) error {
+				return notification(ctx, runID, eventType)
+			},
+		})
+	})
+
+	It("notifies only after the event is persisted", func() {
+		var notified []models.RunnerEventType
+		notification = func(ctx context.Context, runID string, eventType models.RunnerEventType) error {
+			var count int
+			if err := queryDB.QueryRowContext(ctx, "SELECT count(*) FROM run_events WHERE run_id = ? AND json_extract(record, '$.type') = ?", runID, eventType).Scan(&count); err != nil {
+				return err
+			}
+			if count != 1 {
+				return fmt.Errorf("event was not saved before notification")
+			}
+			notified = append(notified, eventType)
+			return nil
+		}
+		process := &testProcess{stdout: strings.NewReader(
+			event(1, models.RunnerEventExecutionStarted, "") +
+				event(2, models.RunnerEventExecutionFinished, `,"status":"completed"`),
+		)}
+		result := observer.Observe(ctx, "run-1", 1, process)
+		Expect(result.EventCaptureError).NotTo(HaveOccurred())
+		Expect(notified).To(Equal([]models.RunnerEventType{models.RunnerEventExecutionStarted, models.RunnerEventExecutionFinished}))
+		Expect(observerLog.String()).To(BeEmpty())
+	})
+
+	It("logs notification failures and continues capturing events", func() {
+		notification = func(context.Context, string, models.RunnerEventType) error { return errors.New("queue unavailable") }
+		process := &testProcess{stdout: strings.NewReader(
+			event(1, models.RunnerEventExecutionStarted, "") +
+				event(2, models.RunnerEventExecutionFinished, `,"status":"completed"`),
+		)}
+		result := observer.Observe(ctx, "run-1", 1, process)
+		Expect(result.EventCaptureError).NotTo(HaveOccurred())
+		finished, err := sqlite.NewRunEventStore(store).ExecutionFinishedEvent(ctx, "run-1", 1)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(finished).NotTo(BeNil())
+		Expect(observerLog.String()).To(ContainSubstring("queue unavailable"))
+	})
+
+	It("does not notify when persistence fails", func() {
+		notified := false
+		notification = func(context.Context, string, models.RunnerEventType) error { notified = true; return nil }
+		Expect(store.Close()).To(Succeed())
+		process := &testProcess{stdout: strings.NewReader(event(1, models.RunnerEventExecutionFinished, `,"status":"completed"`))}
+		result := observer.Observe(ctx, "run-1", 1, process)
+		Expect(result.EventCaptureError).To(MatchError(ContainSubstring("save runner event")))
+		Expect(notified).To(BeFalse())
 	})
 
 	It("records startup and terminal events without changing run status", func() {

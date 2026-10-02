@@ -58,7 +58,17 @@ var _ = Describe("running an assignment through the supervisor components", func
 				SupervisorURL:   "http://127.0.0.1:8080",
 				BaseEnvironment: map[string]string{"REQUEST_FILE": requestFile, "FINISH_FILE": finishFile},
 			},
-			Observer: runnerprocess.NewObserver(events, audit), Diagnostics: io.Discard, Logger: log,
+			Observer: runnerprocess.NewObserver(runnerprocess.ObserverSpec{
+				Events: events, Audit: audit, Logger: log,
+				OnEventSaved: func(_ context.Context, runID string, eventType models.RunnerEventType) error {
+					switch eventType {
+					case models.RunnerEventSessionReady, models.RunnerEventExecutionStarted:
+						return queue.Enqueue(runworker.RunOperand{ID: runID})
+					default:
+						return nil
+					}
+				},
+			}), Diagnostics: io.Discard, Logger: log,
 			EnqueueRun: func(runID string) error {
 				err := queue.Enqueue(runworker.RunOperand{ID: runID})
 				exitEnqueued <- err
@@ -120,9 +130,7 @@ var _ = Describe("running an assignment through the supervisor components", func
 		Expect(request.Input.Data).To(MatchJSON(`{"task":"write a note"}`))
 		Expect(string(requestBytes)).NotTo(ContainSubstring("fixture-secret"))
 
-		By("enqueueing startup reconciliation after the events are saved")
-		// Startup-event hooks are not wired yet; provide that edge explicitly.
-		Expect(queue.Enqueue(runworker.RunOperand{ID: "integration-run"})).To(Succeed())
+		By("observing startup status updated through saved-event notifications")
 		Eventually(func(g Gomega) {
 			run, err := service.Get(ctx, "integration-run")
 			g.Expect(err).NotTo(HaveOccurred())

@@ -9,19 +9,29 @@ import (
 	"io"
 	"sync"
 
+	"github.com/Stackdome/Axernel-Strands/pkg/logger"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/models"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/stores"
 )
 
+type ObserverSpec struct {
+	Events       stores.RunEventStore
+	Audit        stores.RunAuditStore
+	Logger       logger.Logger
+	OnEventSaved func(ctx context.Context, runID string, eventType models.RunnerEventType) error
+}
+
 type Observer struct {
-	events stores.RunEventStore
-	audit  stores.RunAuditStore
+	events       stores.RunEventStore
+	audit        stores.RunAuditStore
+	logger       logger.Logger
+	onEventSaved func(ctx context.Context, runID string, eventType models.RunnerEventType) error
 }
 
 var _ ProcessObserver = (*Observer)(nil)
 
-func NewObserver(events stores.RunEventStore, audit stores.RunAuditStore) *Observer {
-	return &Observer{events: events, audit: audit}
+func NewObserver(spec ObserverSpec) *Observer {
+	return &Observer{events: spec.Events, audit: spec.Audit, logger: spec.Logger, onEventSaved: spec.OnEventSaved}
 }
 
 // Observe blocks until the child exits. The process owner calls it in a goroutine.
@@ -34,14 +44,14 @@ func (o *Observer) Observe(ctx context.Context, runID string, runAttempt int, pr
 	audit := process.Audit()
 	var readers sync.WaitGroup
 	readers.Go(func() {
-		eventErr = readEvents(ctx, runID, runAttempt, stdout, o.events)
+		eventErr = o.readEvents(ctx, runID, runAttempt, stdout)
 		// drain the pipe so that the runner can continue running to exit
 		if eventErr != nil {
 			_, _ = io.Copy(io.Discard, stdout)
 		}
 	})
 	readers.Go(func() {
-		auditErr = readAudit(ctx, runID, runAttempt, audit, o.audit)
+		auditErr = o.readAudit(ctx, runID, runAttempt, audit, o.audit)
 		// drain the pipe so that the runner can continue running to exit
 		if auditErr != nil {
 			_, _ = io.Copy(io.Discard, audit)
@@ -57,7 +67,7 @@ func (o *Observer) Observe(ctx context.Context, runID string, runAttempt int, pr
 	}
 }
 
-func readAudit(ctx context.Context, runID string, runAttempt int, input io.Reader, records stores.RunAuditStore) error {
+func (o *Observer) readAudit(ctx context.Context, runID string, runAttempt int, input io.Reader, records stores.RunAuditStore) error {
 	scanner := bufio.NewScanner(input)
 	scanner.Buffer(make([]byte, 64*1024), models.RunnerRecordMaxBytes+2)
 	nextSequence := uint64(1)
@@ -86,7 +96,7 @@ func readAudit(ctx context.Context, runID string, runAttempt int, input io.Reade
 	return nil
 }
 
-func readEvents(ctx context.Context, runID string, runAttempt int, stdout io.Reader, records stores.RunEventStore) error {
+func (o *Observer) readEvents(ctx context.Context, runID string, runAttempt int, stdout io.Reader) error {
 	scanner := bufio.NewScanner(stdout)
 	scanner.Buffer(make([]byte, 64*1024), models.RunnerRecordMaxBytes+2)
 	nextSequence := uint64(1)
@@ -110,8 +120,11 @@ func readEvents(ctx context.Context, runID string, runAttempt int, stdout io.Rea
 			}
 			finished = true
 		}
-		if err := records.AppendEvent(ctx, record); err != nil {
+		if err := o.events.AppendEvent(ctx, record); err != nil {
 			return fmt.Errorf("save runner event %d: %w", nextSequence, err)
+		}
+		if err := o.onEventSaved(ctx, runID, envelope.Type); err != nil {
+			o.logger.WithField("run_id", runID).Error(ctx, "notify saved runner event %s: %v", envelope.Type, err)
 		}
 		nextSequence++
 	}
