@@ -51,6 +51,9 @@ var _ = Describe("skill source contract", func() {
 		Entry("archive", archive, models.SkillSource{Archive: &models.SkillArchive{
 			Path: "/axernel/skill-bundles/uploaded-skills.zip", SHA256: strings.Repeat("a", 64),
 		}}),
+		Entry("archive without hash", `{"archive":{"path":"/axernel/skill-bundles/skills.zip"}}`, models.SkillSource{Archive: &models.SkillArchive{
+			Path: "/axernel/skill-bundles/skills.zip",
+		}}),
 		Entry("Git branch and subdirectory", `{"git":{"url":"https://github.com/acme/skills.git","ref":"main","path":"skills"}}`, models.SkillSource{Git: &models.GitSkillSource{
 			URL: "https://github.com/acme/skills.git", Ref: "main", Path: "skills",
 		}}),
@@ -69,7 +72,7 @@ var _ = Describe("skill source contract", func() {
 		Entry("relative archive path", strings.Replace(archive, "/axernel/skill-bundles/uploaded-skills.zip", "uploaded-skills.zip", 1)),
 		Entry("both sources", strings.TrimSuffix(archive, "}")+`,"git":{"url":"https://github.com/acme/skills.git","ref":"main"}}`),
 		Entry("redundant skill name", strings.TrimSuffix(archive, "}")+`,"name":"review"}`),
-		Entry("missing archive hash", `{"archive":{"path":"/axernel/skill-bundles/skills.zip"}}`),
+		Entry("empty archive hash", `{"archive":{"path":"/axernel/skill-bundles/skills.zip","sha256":""}}`),
 		Entry("missing Git ref", `{"git":{"url":"https://github.com/acme/skills.git"}}`),
 		Entry("non-HTTPS Git URL", `{"git":{"url":"http://github.com/acme/skills.git","ref":"main"}}`),
 		Entry("empty Git path", `{"git":{"url":"https://github.com/acme/skills.git","ref":"main","path":""}}`),

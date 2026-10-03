@@ -98,7 +98,10 @@ func presentSpec(source models.RunSpec) (api.RunSpec, error) {
 		var selected api.SkillSource
 		if archive := skill.Archive; archive != nil {
 			selected.ArchiveSkillSource = &api.ArchiveSkillSource{
-				Archive: api.SkillArchive{Path: archive.Path, Sha256: archive.SHA256},
+				Archive: api.SkillArchive{Path: archive.Path},
+			}
+			if archive.SHA256 != "" {
+				selected.ArchiveSkillSource.Archive.Sha256 = &archive.SHA256
 			}
 		}
 		if git := skill.Git; git != nil {

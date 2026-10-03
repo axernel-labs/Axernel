@@ -41,7 +41,7 @@ func runSpecParameters(source api.RunSpec) (models.RunSpec, error) {
 		var selected models.SkillSource
 		if source := skill.ArchiveSkillSource; source != nil {
 			selected.Archive = &models.SkillArchive{
-				Path: source.Archive.Path, SHA256: source.Archive.Sha256,
+				Path: source.Archive.Path, SHA256: source.Archive.GetSha256(),
 			}
 		}
 		if source := skill.RepositorySkillSource; source != nil {

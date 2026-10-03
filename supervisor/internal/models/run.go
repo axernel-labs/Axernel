@@ -165,7 +165,7 @@ type GitSkillSource struct {
 
 type SkillArchive struct {
 	Path   string `json:"path"`
-	SHA256 string `json:"sha256"`
+	SHA256 string `json:"sha256,omitempty"`
 }
 
 type EnvironmentTool struct {

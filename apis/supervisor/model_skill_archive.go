@@ -18,18 +18,17 @@ import (
 type SkillArchive struct {
 	// Absolute sandbox filesystem path. The standard staging directory is /axernel/skill-bundles.
 	Path string `json:"path"`
-	// SHA-256 of the exact staged archive bytes.
-	Sha256 string `json:"sha256"`
+	// Optional SHA-256 of the exact staged archive bytes. When omitted, hash verification is skipped.
+	Sha256 *string `json:"sha256,omitempty"`
 }
 
 // NewSkillArchive instantiates a new SkillArchive object
 // This constructor will assign default values to properties that have it defined,
 // and makes sure properties required by API are set, but the set of arguments
 // will change when the set of required properties is changed
-func NewSkillArchive(path string, sha256 string) *SkillArchive {
+func NewSkillArchive(path string) *SkillArchive {
 	this := SkillArchive{}
 	this.Path = path
-	this.Sha256 = sha256
 	return &this
 }
 
@@ -65,28 +64,36 @@ func (o *SkillArchive) SetPath(v string) {
 	o.Path = v
 }
 
-// GetSha256 returns the Sha256 field value
+// GetSha256 returns the Sha256 field value if set, zero value otherwise.
 func (o *SkillArchive) GetSha256() string {
-	if o == nil {
+	if o == nil || o.Sha256 == nil {
 		var ret string
 		return ret
 	}
-
-	return o.Sha256
+	return *o.Sha256
 }
 
-// GetSha256Ok returns a tuple with the Sha256 field value
+// GetSha256Ok returns a tuple with the Sha256 field value if set, nil otherwise
 // and a boolean to check if the value has been set.
 func (o *SkillArchive) GetSha256Ok() (*string, bool) {
-	if o == nil {
+	if o == nil || o.Sha256 == nil {
 		return nil, false
 	}
-	return &o.Sha256, true
+	return o.Sha256, true
 }
 
-// SetSha256 sets field value
+// HasSha256 returns a boolean if a field has been set.
+func (o *SkillArchive) HasSha256() bool {
+	if o != nil && o.Sha256 != nil {
+		return true
+	}
+
+	return false
+}
+
+// SetSha256 gets a reference to the given string and assigns it to the Sha256 field.
 func (o *SkillArchive) SetSha256(v string) {
-	o.Sha256 = v
+	o.Sha256 = &v
 }
 
 func (o SkillArchive) MarshalJSON() ([]byte, error) {
@@ -94,7 +101,7 @@ func (o SkillArchive) MarshalJSON() ([]byte, error) {
 	if true {
 		toSerialize["path"] = o.Path
 	}
-	if true {
+	if o.Sha256 != nil {
 		toSerialize["sha256"] = o.Sha256
 	}
 	return json.Marshal(toSerialize)

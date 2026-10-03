@@ -542,7 +542,7 @@ components:
     SkillArchive:
       type: object
       additionalProperties: false
-      required: [path, sha256]
+      required: [path]
       description: Archive already staged by the backend inside the sandbox. May contain multiple skills. The supervisor verifies and extracts it before installation.
       properties:
         path:
@@ -554,7 +554,7 @@ components:
         sha256:
           type: string
           pattern: '^[a-f0-9]{64}$'
-          description: SHA-256 of the exact staged archive bytes.
+          description: Optional SHA-256 of the exact staged archive bytes. When omitted, hash verification is skipped.
     GitSkillSource:
       type: object
       additionalProperties: false

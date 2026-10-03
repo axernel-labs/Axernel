@@ -97,6 +97,15 @@ var _ = Describe("extracting skill archives", func() {
 		Entry("ZIP", ".zip"), Entry("TAR.GZ", ".tar.gz"), Entry("TGZ", ".tgz"),
 	)
 
+	It("extracts without hash verification when the hash is omitted", func() {
+		source := writeArchive(filepath.Join(directory, "skills.zip"), []archiveEntry{{name: "file", content: "content", mode: 0644}})
+		source.SHA256 = ""
+		Expect(skills.ExtractArchive(context.Background(), source, destination)).To(Succeed())
+		contents, err := os.ReadFile(filepath.Join(destination, "file"))
+		Expect(err).NotTo(HaveOccurred())
+		Expect(string(contents)).To(Equal("content"))
+	})
+
 	It("rejects a mismatched hash before writing files", func() {
 		source := writeArchive(filepath.Join(directory, "skills.zip"), []archiveEntry{{name: "file", content: "content", mode: 0644}})
 		source.SHA256 = strings.Repeat("0", 64)
