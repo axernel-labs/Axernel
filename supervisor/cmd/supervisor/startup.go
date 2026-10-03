@@ -23,6 +23,10 @@ import (
 const shutdownTimeout = 10 * time.Second
 
 func run(ctx context.Context, cfg config.SupervisorConfig, log logger.Logger) (runErr error) {
+	if err := prepareDirectories(cfg); err != nil {
+		return err
+	}
+
 	store, err := sqlite.Open(ctx, cfg.DatabasePath)
 	if err != nil {
 		return fmt.Errorf("open supervisor database: %w", err)
