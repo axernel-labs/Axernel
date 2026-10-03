@@ -18,7 +18,7 @@ COPY runners/strands-python/scripts/build-executable.sh ./scripts/build-executab
 RUN uv sync --frozen --no-dev --group build && ./scripts/build-executable.sh
 
 FROM debian:bookworm-slim
-RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates \
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates util-linux \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd --gid 10001 runner \
     && useradd --uid 10001 --gid runner --home-dir /workspace --no-create-home --shell /usr/sbin/nologin runner \

@@ -27,7 +27,17 @@ func Launch(ctx context.Context, spec LaunchSpec) (Process, error) {
 		return nil, err
 	}
 
-	command := exec.CommandContext(ctx, spec.Executable)
+	command := exec.CommandContext(ctx, "/usr/bin/setpriv",
+		"--reuid=runner",
+		"--regid=runner",
+		"--clear-groups",
+		"--inh-caps=-all",
+		"--ambient-caps=-all",
+		"--bounding-set=-all",
+		"--no-new-privs",
+		"--",
+		spec.Executable,
+	)
 	command.Stdin = bytes.NewReader(spec.Request)
 	command.Stderr = spec.Diagnostics
 	command.Env = append([]string{}, spec.Environment...)

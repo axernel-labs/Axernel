@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"time"
 
 	"github.com/Stackdome/Axernel-Strands/pkg/logger"
@@ -25,8 +26,15 @@ import (
 
 var _ = Describe("running an assignment through the supervisor components", func() {
 	It("launches, persists streams, reconciles startup, and finalizes after exit", func() {
+		if runtime.GOOS != "linux" || os.Geteuid() != 0 {
+			Skip("requires the Linux sandbox image running as root with the runner account")
+		}
 		ctx := context.Background()
-		directory := GinkgoT().TempDir()
+		directory, err := os.MkdirTemp("", "run-integration-")
+		Expect(err).NotTo(HaveOccurred())
+		DeferCleanup(func() { Expect(os.RemoveAll(directory)).To(Succeed()) })
+		Expect(os.Chown(directory, 10001, 10001)).To(Succeed())
+		Expect(os.Chmod(directory, 0755)).To(Succeed())
 		databasePath := filepath.Join(directory, "supervisor.sqlite")
 		store, err := sqlite.Open(ctx, databasePath)
 		Expect(err).NotTo(HaveOccurred())
@@ -38,7 +46,7 @@ var _ = Describe("running an assignment through the supervisor components", func
 		script, err := os.ReadFile("testdata/runner.sh")
 		Expect(err).NotTo(HaveOccurred())
 		executable := filepath.Join(directory, "runner")
-		Expect(os.WriteFile(executable, script, 0700)).To(Succeed())
+		Expect(os.WriteFile(executable, script, 0755)).To(Succeed())
 		requestFile := filepath.Join(directory, "request.json")
 		finishFile := filepath.Join(directory, "finish")
 

@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sync"
 	"time"
 
@@ -45,9 +46,16 @@ var _ = Describe("managing runner processes", func() {
 	ctx := context.Background()
 
 	BeforeEach(func() {
-		directory := GinkgoT().TempDir()
+		if runtime.GOOS != "linux" || os.Geteuid() != 0 {
+			Skip("requires the Linux sandbox image running as root with the runner account")
+		}
+		directory, err := os.MkdirTemp("", "runner-manager-")
+		Expect(err).NotTo(HaveOccurred())
+		DeferCleanup(func() { Expect(os.RemoveAll(directory)).To(Succeed()) })
+		Expect(os.Chown(directory, 10001, 10001)).To(Succeed())
+		Expect(os.Chmod(directory, 0755)).To(Succeed())
 		script = filepath.Join(directory, "runner")
-		Expect(os.WriteFile(script, []byte("#!/bin/sh\nIFS= read -r request\nprintf '%s\\n' \"$request\"\nprintf '%s' \"$AXERNEL_MODEL_API_KEY\" >&3\n"), 0700)).To(Succeed())
+		Expect(os.WriteFile(script, []byte("#!/bin/sh\nIFS= read -r request\nprintf '%s\\n' \"$request\"\nprintf '%s' \"$AXERNEL_MODEL_API_KEY\" >&3\n"), 0755)).To(Succeed())
 		run = models.Run{
 			ID: "run-1", Status: models.RunStatus{RunAttempt: 1},
 			Spec: models.RunSpec{
@@ -139,18 +147,22 @@ var _ = Describe("managing runner processes", func() {
 		Eventually(enqueued).Should(Receive())
 	})
 
-	It("leaves the run absent when launch fails", func() {
-		manager.runnerConfig.RunnerExecutable = filepath.Join(GinkgoT().TempDir(), "missing-runner")
-		Expect(manager.Start(ctx, run, credentials, strandsrequest.Session{})).To(MatchError(ContainSubstring("start runner")))
-		state, err := manager.Inspect(ctx, run.ID, run.Status.RunAttempt)
-		Expect(err).NotTo(HaveOccurred())
-		Expect(state.Phase).To(Equal(PhaseAbsent))
-		Expect(enqueued).NotTo(Receive())
+	It("records an exit error when setpriv cannot execute the runner", func() {
+		manager.runnerConfig.RunnerExecutable = filepath.Join(filepath.Dir(script), "missing-runner")
+		Expect(manager.Start(ctx, run, credentials, strandsrequest.Session{})).To(Succeed())
+		var capture capturedProcess
+		Eventually(captured).Should(Receive(&capture))
+		Expect(capture.err).To(HaveOccurred())
+		release()
+		var state State
+		Eventually(enqueued).Should(Receive(&state))
+		Expect(state.Phase).To(Equal(PhaseExited))
+		Expect(state.Observation.ExitError).To(HaveOccurred())
 	})
 
 	It("uses the supervisor lifetime rather than the reconciliation lifetime", func() {
-		marker := filepath.Join(GinkgoT().TempDir(), "started")
-		Expect(os.WriteFile(script, []byte("#!/bin/sh\nIFS= read -r request\ntouch '"+marker+"'\nexec /bin/sleep 30\n"), 0700)).To(Succeed())
+		marker := filepath.Join(filepath.Dir(script), "started")
+		Expect(os.WriteFile(script, []byte("#!/bin/sh\nIFS= read -r request\ntouch '"+marker+"'\nexec /bin/sleep 30\n"), 0755)).To(Succeed())
 		reconcileCtx, cancelReconcile := context.WithCancel(ctx)
 		defer cancelReconcile()
 		Expect(manager.Start(reconcileCtx, run, credentials, strandsrequest.Session{})).To(Succeed())
@@ -171,7 +183,7 @@ var _ = Describe("managing runner processes", func() {
 	})
 
 	It("stops a live child and lets observation finish before reporting exit", func() {
-		Expect(os.WriteFile(script, []byte("#!/bin/sh\nexec /bin/sleep 30\n"), 0700)).To(Succeed())
+		Expect(os.WriteFile(script, []byte("#!/bin/sh\nexec /bin/sleep 30\n"), 0755)).To(Succeed())
 		Expect(manager.Start(ctx, run, credentials, strandsrequest.Session{})).To(Succeed())
 		Expect(manager.Stop(ctx, run.ID)).To(Succeed())
 
@@ -194,7 +206,7 @@ var _ = Describe("managing runner processes", func() {
 	})
 
 	It("honors a cancelled stop context without terminating the child", func() {
-		Expect(os.WriteFile(script, []byte("#!/bin/sh\nexec /bin/sleep 30\n"), 0700)).To(Succeed())
+		Expect(os.WriteFile(script, []byte("#!/bin/sh\nexec /bin/sleep 30\n"), 0755)).To(Succeed())
 		Expect(manager.Start(ctx, run, credentials, strandsrequest.Session{})).To(Succeed())
 		stopCtx, cancel := context.WithCancel(ctx)
 		cancel()
@@ -212,7 +224,7 @@ var _ = Describe("managing runner processes", func() {
 	})
 
 	It("terminates all runners and waits for their observers", func() {
-		Expect(os.WriteFile(script, []byte("#!/bin/sh\nexec /bin/sleep 30\n"), 0700)).To(Succeed())
+		Expect(os.WriteFile(script, []byte("#!/bin/sh\nexec /bin/sleep 30\n"), 0755)).To(Succeed())
 		Expect(manager.Start(ctx, run, credentials, strandsrequest.Session{})).To(Succeed())
 		second := run
 		second.ID = "run-2"
@@ -237,7 +249,7 @@ var _ = Describe("managing runner processes", func() {
 	})
 
 	It("cancels observation with the supervisor", func() {
-		Expect(os.WriteFile(script, []byte("#!/bin/sh\nexec /bin/sleep 30\n"), 0700)).To(Succeed())
+		Expect(os.WriteFile(script, []byte("#!/bin/sh\nexec /bin/sleep 30\n"), 0755)).To(Succeed())
 		Expect(manager.Start(ctx, run, credentials, strandsrequest.Session{})).To(Succeed())
 		cancelSupervisor()
 		var capture capturedProcess
