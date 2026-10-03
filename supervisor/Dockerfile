@@ -20,7 +20,12 @@ RUN uv sync --frozen --no-dev --group build && ./scripts/build-executable.sh
 FROM debian:bookworm-slim
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates \
     && rm -rf /var/lib/apt/lists/* \
-    && mkdir -p /axernel/state/sessions /workspace/artifacts
+    && groupadd --gid 10001 runner \
+    && useradd --uid 10001 --gid runner --home-dir /workspace --no-create-home --shell /usr/sbin/nologin runner \
+    && install -d -m 0755 /axernel/bin /axernel/state \
+    && install -d -m 0700 /axernel/state/supervisor /axernel/skill-bundles \
+    && install -d -o runner -g runner -m 0700 /axernel/state/sessions \
+    && install -d -o runner -g runner -m 0755 /workspace /workspace/artifacts
 COPY --from=supervisor-builder /out/supervisor /axernel/bin/supervisor
 COPY --from=runner-builder /src/dist/axernel-strands-runner /axernel/bin/strands-runner
 WORKDIR /workspace
@@ -28,7 +33,7 @@ EXPOSE 8080
 ENTRYPOINT ["/axernel/bin/supervisor", "serve"]
 CMD ["--listen-address=0.0.0.0:8080", \
      "--supervisor-url=http://127.0.0.1:8080", \
-     "--database-path=/axernel/state/supervisor.sqlite", \
+     "--database-path=/axernel/state/supervisor/supervisor.sqlite", \
      "--runner-executable=/axernel/bin/strands-runner", \
      "--working-directory=/workspace", \
      "--session-directory=/axernel/state/sessions", \
