@@ -31,8 +31,8 @@ func assignment(t *testing.T) []byte {
 				"instructions": "Complete the task",
 				"outputSchema": map[string]any{"type": "object"},
 				"skills": []any{map[string]any{
-					"name": "review", "archive": map[string]any{
-						"relativePath": ".axernel/skill-bundles/review.zip", "sha256": strings.Repeat("a", 64),
+					"archive": map[string]any{
+						"path": "/axernel/skill-bundles/review.zip", "sha256": strings.Repeat("a", 64),
 					},
 				}},
 			},
@@ -99,7 +99,9 @@ func TestAssignmentIsTypedIdempotentAndSurvivesRestart(t *testing.T) {
 		Spec struct {
 			Agent struct {
 				Skills []struct {
-					Name string `json:"name"`
+					Archive struct {
+						Path string `json:"path"`
+					} `json:"archive"`
 				} `json:"skills"`
 			} `json:"agent"`
 			Artifacts []struct {
@@ -115,7 +117,7 @@ func TestAssignmentIsTypedIdempotentAndSurvivesRestart(t *testing.T) {
 		t.Fatal(err)
 	}
 	if response.Status.Phase != "preparing" || response.Status.SubmissionAttempts == nil || *response.Status.SubmissionAttempts != 0 ||
-		len(response.Spec.Agent.Skills) != 1 || response.Spec.Agent.Skills[0].Name != "review" ||
+		len(response.Spec.Agent.Skills) != 1 || response.Spec.Agent.Skills[0].Archive.Path != "/axernel/skill-bundles/review.zip" ||
 		len(response.Spec.Artifacts) != 1 || response.Spec.Artifacts[0].FileName != "report.md" {
 		t.Fatalf("mapped run: %+v", response)
 	}

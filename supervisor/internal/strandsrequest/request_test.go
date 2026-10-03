@@ -314,7 +314,7 @@ var _ = Describe("building a Strands runner request", func() {
 	})
 
 	It("rejects capabilities that are not mapped yet", func() {
-		run.Spec.Agent.Skills = []models.SelectedSkill{{}}
+		run.Spec.Agent.Skills = []models.SkillSource{{}}
 		_, err := strandsrequest.Build(run, credentials, runnerConfig, strandsrequest.Session{ID: run.Spec.SessionID})
 		Expect(errors.Is(err, strandsrequest.ErrCapabilityNotMapped)).To(BeTrue())
 	})

@@ -509,44 +509,73 @@ components:
           additionalProperties: true
         skills:
           type: array
-          description: Selected skill bundles staged by the backend before assignment. Omission means no skills. The supervisor verifies each archive, extracts it under /axernel/skills, and passes the skill directories to the runner.
+          description: Session skill sources. Discover all skills from SKILL.md metadata and install them under /workspace/.axernel/skills. Resume reuses installed workspace files without fetching or extracting again. Omission means no skills.
           uniqueItems: true
           maxItems: 64
           items:
-            $ref: '#/components/schemas/SelectedSkill'
+            $ref: '#/components/schemas/SkillSource'
         environmentTools:
           type: array
           description: Curated commands available in the selected sandbox image; passed to the runner as agent context. Does not contain secrets.
           maxItems: 64
           items:
             $ref: '#/components/schemas/EnvironmentTool'
-    SelectedSkill:
+    SkillSource:
+      description: Exactly one source. Skill names come from discovered SKILL.md metadata; duplicate names fail preparation.
+      oneOf:
+        - $ref: '#/components/schemas/ArchiveSkillSource'
+        - $ref: '#/components/schemas/RepositorySkillSource'
+    ArchiveSkillSource:
       type: object
       additionalProperties: false
-      required: [name, archive]
+      required: [archive]
       properties:
-        name:
-          type: string
-          minLength: 1
-          maxLength: 64
-          pattern: '^[a-z0-9]+(-[a-z0-9]+)*$'
-          description: Must match the archive's top-level directory and SKILL.md name. Names must be unique within a run.
         archive:
           $ref: '#/components/schemas/SkillArchive'
+    RepositorySkillSource:
+      type: object
+      additionalProperties: false
+      required: [git]
+      properties:
+        git:
+          $ref: '#/components/schemas/GitSkillSource'
     SkillArchive:
       type: object
       additionalProperties: false
-      required: [relativePath, sha256]
-      description: ZIP file staged under the supervisor workspace root before the run is assigned. The supervisor rejects unsafe paths, mismatched hashes, and unsafe archive entries.
+      required: [path, sha256]
+      description: Archive already staged by the backend inside the sandbox. May contain multiple skills. The supervisor verifies and extracts it before installation.
       properties:
-        relativePath:
+        path:
           type: string
           minLength: 1
-          description: Safe path relative to the supervisor workspace root, such as .axernel/skill-bundles/review.zip.
+          pattern: '^/'
+          description: Absolute sandbox filesystem path. The standard staging directory is /axernel/skill-bundles.
+          example: /axernel/skill-bundles/uploaded-skills.zip
         sha256:
           type: string
           pattern: '^[a-f0-9]{64}$'
-          description: Hash of the exact ZIP bytes; pins the skill contents for this immutable run and recovery.
+          description: SHA-256 of the exact staged archive bytes.
+    GitSkillSource:
+      type: object
+      additionalProperties: false
+      required: [url, ref]
+      description: Public HTTPS Git repository fetched inside the sandbox as the runner user before skill installation.
+      properties:
+        url:
+          type: string
+          format: uri
+          pattern: '^https://'
+          example: https://github.com/acme/agent-skills.git
+        ref:
+          type: string
+          minLength: 1
+          description: Branch or tag to fetch during initial installation. Commit-SHA inputs are not supported.
+          example: main
+        path:
+          type: string
+          minLength: 1
+          description: Safe repository-relative directory to discover skills in. Omission selects the repository root.
+          example: skills
     EnvironmentTool:
       type: object
       additionalProperties: false

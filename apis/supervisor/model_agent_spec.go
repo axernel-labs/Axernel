@@ -19,8 +19,8 @@ type AgentSpec struct {
 	Instructions string `json:"instructions"`
 	// JSON Schema for result.value; passed through as one JSON document.
 	OutputSchema map[string]interface{} `json:"outputSchema"`
-	// Selected skill bundles staged by the backend before assignment. Omission means no skills. The supervisor verifies each archive, extracts it under /axernel/skills, and passes the skill directories to the runner.
-	Skills []SelectedSkill `json:"skills,omitempty"`
+	// Session skill sources. Discover all skills from SKILL.md metadata and install them under /workspace/.axernel/skills. Resume reuses installed workspace files without fetching or extracting again. Omission means no skills.
+	Skills []SkillSource `json:"skills,omitempty"`
 	// Curated commands available in the selected sandbox image; passed to the runner as agent context. Does not contain secrets.
 	EnvironmentTools []EnvironmentTool `json:"environmentTools,omitempty"`
 }
@@ -93,9 +93,9 @@ func (o *AgentSpec) SetOutputSchema(v map[string]interface{}) {
 }
 
 // GetSkills returns the Skills field value if set, zero value otherwise.
-func (o *AgentSpec) GetSkills() []SelectedSkill {
+func (o *AgentSpec) GetSkills() []SkillSource {
 	if o == nil || o.Skills == nil {
-		var ret []SelectedSkill
+		var ret []SkillSource
 		return ret
 	}
 	return o.Skills
@@ -103,7 +103,7 @@ func (o *AgentSpec) GetSkills() []SelectedSkill {
 
 // GetSkillsOk returns a tuple with the Skills field value if set, nil otherwise
 // and a boolean to check if the value has been set.
-func (o *AgentSpec) GetSkillsOk() ([]SelectedSkill, bool) {
+func (o *AgentSpec) GetSkillsOk() ([]SkillSource, bool) {
 	if o == nil || o.Skills == nil {
 		return nil, false
 	}
@@ -119,8 +119,8 @@ func (o *AgentSpec) HasSkills() bool {
 	return false
 }
 
-// SetSkills gets a reference to the given []SelectedSkill and assigns it to the Skills field.
-func (o *AgentSpec) SetSkills(v []SelectedSkill) {
+// SetSkills gets a reference to the given []SkillSource and assigns it to the Skills field.
+func (o *AgentSpec) SetSkills(v []SkillSource) {
 	o.Skills = v
 }
 

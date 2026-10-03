@@ -95,9 +95,20 @@ func presentSpec(source models.RunSpec) (api.RunSpec, error) {
 		spec.McpGateway = &api.MCPGateway{Url: gateway.URL, CredentialRef: gateway.CredentialRef}
 	}
 	for _, skill := range source.Agent.Skills {
-		spec.Agent.Skills = append(spec.Agent.Skills, api.SelectedSkill{
-			Name: skill.Name, Archive: api.SkillArchive{RelativePath: skill.Archive.RelativePath, Sha256: skill.Archive.SHA256},
-		})
+		var selected api.SkillSource
+		if archive := skill.Archive; archive != nil {
+			selected.ArchiveSkillSource = &api.ArchiveSkillSource{
+				Archive: api.SkillArchive{Path: archive.Path, Sha256: archive.SHA256},
+			}
+		}
+		if git := skill.Git; git != nil {
+			source := api.GitSkillSource{Url: git.URL, Ref: git.Ref}
+			if git.Path != "" {
+				source.Path = &git.Path
+			}
+			selected.RepositorySkillSource = &api.RepositorySkillSource{Git: source}
+		}
+		spec.Agent.Skills = append(spec.Agent.Skills, selected)
 	}
 	for _, tool := range source.Agent.EnvironmentTools {
 		spec.Agent.EnvironmentTools = append(spec.Agent.EnvironmentTools, api.EnvironmentTool{Name: tool.Name, Description: tool.Description})

@@ -38,10 +38,18 @@ func runSpecParameters(source api.RunSpec) (models.RunSpec, error) {
 		Limits:                 models.RunLimits{MaxSteps: source.Limits.MaxSteps, DeadlineAt: source.Limits.DeadlineAt.UTC()},
 	}
 	for _, skill := range source.Agent.Skills {
-		spec.Agent.Skills = append(spec.Agent.Skills, models.SelectedSkill{
-			Name:    skill.Name,
-			Archive: models.SkillArchive{RelativePath: skill.Archive.RelativePath, SHA256: skill.Archive.Sha256},
-		})
+		var selected models.SkillSource
+		if source := skill.ArchiveSkillSource; source != nil {
+			selected.Archive = &models.SkillArchive{
+				Path: source.Archive.Path, SHA256: source.Archive.Sha256,
+			}
+		}
+		if source := skill.RepositorySkillSource; source != nil {
+			selected.Git = &models.GitSkillSource{
+				URL: source.Git.Url, Ref: source.Git.Ref, Path: source.Git.GetPath(),
+			}
+		}
+		spec.Agent.Skills = append(spec.Agent.Skills, selected)
 	}
 	for _, tool := range source.Agent.EnvironmentTools {
 		spec.Agent.EnvironmentTools = append(spec.Agent.EnvironmentTools, models.EnvironmentTool{Name: tool.Name, Description: tool.Description})

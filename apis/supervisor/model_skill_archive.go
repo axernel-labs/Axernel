@@ -14,11 +14,11 @@ import (
 	"encoding/json"
 )
 
-// SkillArchive ZIP file staged under the supervisor workspace root before the run is assigned. The supervisor rejects unsafe paths, mismatched hashes, and unsafe archive entries.
+// SkillArchive Archive already staged by the backend inside the sandbox. May contain multiple skills. The supervisor verifies and extracts it before installation.
 type SkillArchive struct {
-	// Safe path relative to the supervisor workspace root, such as .axernel/skill-bundles/review.zip.
-	RelativePath string `json:"relativePath"`
-	// Hash of the exact ZIP bytes; pins the skill contents for this immutable run and recovery.
+	// Absolute sandbox filesystem path. The standard staging directory is /axernel/skill-bundles.
+	Path string `json:"path"`
+	// SHA-256 of the exact staged archive bytes.
 	Sha256 string `json:"sha256"`
 }
 
@@ -26,9 +26,9 @@ type SkillArchive struct {
 // This constructor will assign default values to properties that have it defined,
 // and makes sure properties required by API are set, but the set of arguments
 // will change when the set of required properties is changed
-func NewSkillArchive(relativePath string, sha256 string) *SkillArchive {
+func NewSkillArchive(path string, sha256 string) *SkillArchive {
 	this := SkillArchive{}
-	this.RelativePath = relativePath
+	this.Path = path
 	this.Sha256 = sha256
 	return &this
 }
@@ -41,28 +41,28 @@ func NewSkillArchiveWithDefaults() *SkillArchive {
 	return &this
 }
 
-// GetRelativePath returns the RelativePath field value
-func (o *SkillArchive) GetRelativePath() string {
+// GetPath returns the Path field value
+func (o *SkillArchive) GetPath() string {
 	if o == nil {
 		var ret string
 		return ret
 	}
 
-	return o.RelativePath
+	return o.Path
 }
 
-// GetRelativePathOk returns a tuple with the RelativePath field value
+// GetPathOk returns a tuple with the Path field value
 // and a boolean to check if the value has been set.
-func (o *SkillArchive) GetRelativePathOk() (*string, bool) {
+func (o *SkillArchive) GetPathOk() (*string, bool) {
 	if o == nil {
 		return nil, false
 	}
-	return &o.RelativePath, true
+	return &o.Path, true
 }
 
-// SetRelativePath sets field value
-func (o *SkillArchive) SetRelativePath(v string) {
-	o.RelativePath = v
+// SetPath sets field value
+func (o *SkillArchive) SetPath(v string) {
+	o.Path = v
 }
 
 // GetSha256 returns the Sha256 field value
@@ -92,7 +92,7 @@ func (o *SkillArchive) SetSha256(v string) {
 func (o SkillArchive) MarshalJSON() ([]byte, error) {
 	toSerialize := map[string]interface{}{}
 	if true {
-		toSerialize["relativePath"] = o.RelativePath
+		toSerialize["path"] = o.Path
 	}
 	if true {
 		toSerialize["sha256"] = o.Sha256

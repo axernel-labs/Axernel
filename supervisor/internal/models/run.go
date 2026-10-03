@@ -148,18 +148,24 @@ type PreparedAttachment struct {
 type AgentSpec struct {
 	Instructions     string            `json:"instructions"`
 	OutputSchema     json.RawMessage   `json:"outputSchema"`
-	Skills           []SelectedSkill   `json:"skills,omitempty"`
+	Skills           []SkillSource     `json:"skills,omitempty"`
 	EnvironmentTools []EnvironmentTool `json:"environmentTools,omitempty"`
 }
 
-type SelectedSkill struct {
-	Name    string       `json:"name"`
-	Archive SkillArchive `json:"archive"`
+type SkillSource struct {
+	Archive *SkillArchive   `json:"archive,omitempty"`
+	Git     *GitSkillSource `json:"git,omitempty"`
+}
+
+type GitSkillSource struct {
+	URL  string `json:"url"`
+	Ref  string `json:"ref"`
+	Path string `json:"path,omitempty"`
 }
 
 type SkillArchive struct {
-	RelativePath string `json:"relativePath"`
-	SHA256       string `json:"sha256"`
+	Path   string `json:"path"`
+	SHA256 string `json:"sha256"`
 }
 
 type EnvironmentTool struct {
