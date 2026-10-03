@@ -36,6 +36,7 @@ const RunFailureRunnerProtocol RunFailureCode = "RUNNER_PROTOCOL_FAILED"
 const RunFailureEventCapture RunFailureCode = "EVENT_CAPTURE_FAILED"
 const RunFailureAuditCapture RunFailureCode = "AUDIT_CAPTURE_FAILED"
 const RunFailureAttemptsExhausted RunFailureCode = "RUN_ATTEMPTS_EXHAUSTED"
+const RunFailureDeadlineExceeded RunFailureCode = "DEADLINE_EXCEEDED"
 
 type RunFailure struct {
 	Code    RunFailureCode `json:"code"`

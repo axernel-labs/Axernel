@@ -104,7 +104,7 @@ var _ = Describe("running an assignment through the supervisor components", func
 				Input:  models.RunInput{Data: json.RawMessage(`{"task":"write a note"}`)},
 				Agent:  models.AgentSpec{OutputSchema: json.RawMessage(`{"type":"object"}`)},
 				Model:  models.ModelSpec{CredentialRef: "model-key"},
-				Limits: models.RunLimits{MaxSteps: 20},
+				Limits: models.RunLimits{MaxSteps: 20, DeadlineAt: time.Now().Add(time.Minute)},
 			},
 			Credentials: map[string]string{"model-key": "fixture-secret"},
 		})

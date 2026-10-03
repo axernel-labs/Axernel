@@ -33,7 +33,7 @@ var _ = Describe("reconciling saved startup events", func() {
 		Expect(err).NotTo(HaveOccurred())
 		DeferCleanup(store.Close)
 		_, created, err := store.Create(ctx, models.Run{
-			ID: "run-1", Status: models.RunStatus{},
+			ID: "run-1", Status: models.RunStatus{}, Spec: models.RunSpec{Limits: models.RunLimits{DeadlineAt: time.Now().Add(time.Hour)}},
 		})
 		Expect(err).NotTo(HaveOccurred())
 		Expect(created).To(BeTrue())
@@ -99,17 +99,19 @@ var _ = Describe("reconciling child state", func() {
 		service   services.RunService
 		manager   *workermanager.WorkerManager
 		workerLog *bytes.Buffer
+		deadline  time.Time
 		w         *runworker.RunWorker
 	)
 
 	BeforeEach(func() {
 		ctx = context.Background()
+		deadline = time.Now().Add(time.Hour)
 		var err error
 		store, err = sqlite.Open(ctx, filepath.Join(GinkgoT().TempDir(), "supervisor.sqlite"))
 		Expect(err).NotTo(HaveOccurred())
 		DeferCleanup(store.Close)
 		_, created, err := store.Create(ctx, models.Run{
-			ID: "run-1", Spec: models.RunSpec{Model: models.ModelSpec{CredentialRef: "model-key"}},
+			ID: "run-1", Spec: models.RunSpec{Model: models.ModelSpec{CredentialRef: "model-key"}, Limits: models.RunLimits{DeadlineAt: deadline}},
 			Status: models.RunStatus{},
 		})
 		Expect(err).NotTo(HaveOccurred())
@@ -133,11 +135,125 @@ var _ = Describe("reconciling child state", func() {
 
 	assign := func(credentials map[string]string) {
 		_, _, err := service.Assign(ctx, "run-1", models.RunAssignment{
-			Spec:        models.RunSpec{Model: models.ModelSpec{CredentialRef: "model-key"}},
+			Spec:        models.RunSpec{Model: models.ModelSpec{CredentialRef: "model-key"}, Limits: models.RunLimits{DeadlineAt: deadline}},
 			Credentials: credentials,
 		})
 		Expect(err).NotTo(HaveOccurred())
 	}
+
+	deadlineRun := func(deadlineAt time.Time, withCredentials bool) {
+		spec := models.RunSpec{
+			Model:  models.ModelSpec{CredentialRef: "model-key"},
+			Limits: models.RunLimits{DeadlineAt: deadlineAt},
+		}
+		_, _, err := store.Create(ctx, models.Run{ID: "deadline-run", Spec: spec})
+		Expect(err).NotTo(HaveOccurred())
+		if withCredentials {
+			_, _, err = service.Assign(ctx, "deadline-run", models.RunAssignment{
+				Spec: spec, Credentials: map[string]string{"model-key": "secret"},
+			})
+			Expect(err).NotTo(HaveOccurred())
+		}
+	}
+
+	DescribeTable("enforces an expired deadline before launching or recovering",
+		func(phase runnerprocess.Phase, withCredentials bool) {
+			deadlineRun(time.Now().Add(-time.Minute), withCredentials)
+			execution.child.Phase = phase
+			finalizer.retry = true
+
+			result, err := w.Execute(ctx, runworker.RunOperand{ID: "deadline-run"})
+
+			Expect(err).NotTo(HaveOccurred())
+			Expect(result.Requeue).To(BeFalse())
+			Expect(result.RequeueAfter).To(BeZero())
+			Expect(execution.started).To(BeEmpty())
+			run, err := store.Get(ctx, "deadline-run")
+			Expect(err).NotTo(HaveOccurred())
+			Expect(run.Status.RunAttempt).To(BeZero())
+			Expect(run.Status.Failure.Code).To(Equal(models.RunFailureDeadlineExceeded))
+			Expect(run.Status.IsConditionTrue(models.RunCompletedCondition)).To(BeTrue())
+		},
+		Entry("before the first launch", runnerprocess.PhaseAbsent, true),
+		Entry("while waiting for credentials", runnerprocess.PhaseAbsent, false),
+		Entry("before recovering an exited runner", runnerprocess.PhaseExited, true),
+	)
+
+	It("records deadline failure before stopping and completes processing only after exit", func() {
+		deadlineRun(time.Now().Add(-time.Minute), true)
+		execution.child.Phase = runnerprocess.PhaseRunning
+		execution.stopErr = errors.New("stop unavailable")
+
+		_, err := w.Execute(ctx, runworker.RunOperand{ID: "deadline-run"})
+
+		Expect(err).To(MatchError(execution.stopErr))
+		run, err := store.Get(ctx, "deadline-run")
+		Expect(err).NotTo(HaveOccurred())
+		Expect(run.Status.Failure.Code).To(Equal(models.RunFailureDeadlineExceeded))
+		Expect(run.Status.IsConditionTrue(models.RunFailedCondition)).To(BeTrue())
+		Expect(run.Status.IsConditionTrue(models.RunCompletedCondition)).To(BeFalse())
+		failure := run.Status.Failure
+		execution.stopErr = nil
+		_, err = w.Execute(ctx, runworker.RunOperand{ID: "deadline-run"})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(execution.stopped).To(Equal([]string{"deadline-run", "deadline-run"}))
+		Expect(finalizer.finalized).To(BeEmpty())
+		finalizer.onFinalize = func(run models.Run) {
+			Expect(run.Status.Failure).To(Equal(failure))
+			Expect(service.RecordProcessingCompleted(ctx, run.ID, run.Status.RunAttempt)).To(Succeed())
+		}
+		execution.child.Phase = runnerprocess.PhaseExited
+		_, err = w.Execute(ctx, runworker.RunOperand{ID: "deadline-run"})
+		Expect(err).NotTo(HaveOccurred())
+		run, err = store.Get(ctx, "deadline-run")
+		Expect(err).NotTo(HaveOccurred())
+		Expect(run.Status.IsConditionTrue(models.RunCompletedCondition)).To(BeTrue())
+		Expect(execution.started).To(BeEmpty())
+	})
+
+	DescribeTable("schedules a deadline check",
+		func(phase runnerprocess.Phase, withCredentials, startupReady bool) {
+			deadlineAt := time.Now().Add(10 * time.Second)
+			deadlineRun(deadlineAt, withCredentials)
+			execution.child.Phase = phase
+			if startupReady {
+				sessionID := "session-deadline"
+				for _, kind := range []models.RunnerEventType{models.RunnerEventSessionReady, models.RunnerEventExecutionStarted} {
+					Expect(events.AppendEvent(ctx, models.RunnerProgressEvent{
+						RunnerEventEnvelope: models.RunnerEventEnvelope{RunID: "deadline-run", Type: kind, Timestamp: time.Now()},
+						SessionID:           &sessionID,
+					})).To(Succeed())
+				}
+			}
+			before := time.Now()
+
+			result, err := w.Execute(ctx, runworker.RunOperand{ID: "deadline-run"})
+
+			Expect(err).NotTo(HaveOccurred())
+			Expect(result.RequeueAfter).To(BeNumerically(">", 0))
+			Expect(result.RequeueAfter).To(BeNumerically("<=", deadlineAt.Sub(before)))
+			Expect(result.RequeueAfter).To(BeNumerically(">=", time.Until(deadlineAt)))
+		},
+		Entry("after launch", runnerprocess.PhaseAbsent, true, false),
+		Entry("while waiting for credentials", runnerprocess.PhaseAbsent, false, false),
+		Entry("while waiting for startup events", runnerprocess.PhaseRunning, true, false),
+		Entry("after startup events are recorded", runnerprocess.PhaseRunning, true, true),
+	)
+
+	It("finalizes an already-exited outcome even when reconciliation occurs after the deadline", func() {
+		deadlineRun(time.Now().Add(-time.Minute), true)
+		execution.child.Phase = runnerprocess.PhaseExited
+		finalizer.onFinalize = func(run models.Run) {
+			Expect(service.RecordProcessingCompleted(ctx, run.ID, run.Status.RunAttempt)).To(Succeed())
+		}
+		_, err := w.Execute(ctx, runworker.RunOperand{ID: "deadline-run"})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(finalizer.finalized).To(HaveLen(1))
+		run, err := store.Get(ctx, "deadline-run")
+		Expect(err).NotTo(HaveOccurred())
+		Expect(run.Status.IsConditionTrue(models.RunCompletedCondition)).To(BeTrue())
+		Expect(run.Status.Failure).To(BeNil())
+	})
 
 	It("waits for credentials when the child is absent", func() {
 		execution.child.Phase = runnerprocess.PhaseAbsent
@@ -204,7 +320,7 @@ var _ = Describe("reconciling child state", func() {
 
 	DescribeTable("selects the session before allocating an attempt",
 		func(existingSession bool, reply bool, reportedSession bool, acknowledged bool) {
-			spec := models.RunSpec{Model: models.ModelSpec{CredentialRef: "model-key"}}
+			spec := models.RunSpec{Model: models.ModelSpec{CredentialRef: "model-key"}, Limits: models.RunLimits{DeadlineAt: deadline}}
 			sessionID := "session-1"
 			if existingSession {
 				spec.SessionID = &sessionID
@@ -319,7 +435,7 @@ var _ = Describe("reconciling child state", func() {
 	It("reports a stopped manager so the backend can retry the assignment", func() {
 		manager.Stop()
 		_, _, err := service.Assign(ctx, "run-1", models.RunAssignment{
-			Spec:        models.RunSpec{Model: models.ModelSpec{CredentialRef: "model-key"}},
+			Spec:        models.RunSpec{Model: models.ModelSpec{CredentialRef: "model-key"}, Limits: models.RunLimits{DeadlineAt: deadline}},
 			Credentials: map[string]string{"model-key": "secret"},
 		})
 		Expect(err).To(MatchError("worker manager is stopped"))

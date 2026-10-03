@@ -103,14 +103,20 @@ func (w *RunWorker) reconcileRunningRunner(ctx context.Context, run models.Run) 
 	if run.Status.IsConditionTrue(models.RunFailedCondition) {
 		return worker.Result{}, w.execution.Stop(ctx, run.ID)
 	}
+	if isDeadlineExceeded(run) {
+		if err := w.service.RecordFailure(ctx, run.ID, run.Status.RunAttempt, deadlineFailure(run)); err != nil {
+			return worker.Result{}, err
+		}
+		return worker.Result{}, w.execution.Stop(ctx, run.ID)
+	}
 	startupRecorded, err := w.recordSavedStartupFacts(ctx, run)
 	if err != nil {
 		return worker.Result{}, err
 	}
 	if !startupRecorded {
-		return worker.Result{RequeueAfter: 30 * time.Second}, nil
+		return worker.Result{RequeueAfter: retryDelayBeforeDeadline(run, 30*time.Second)}, nil
 	}
-	return worker.Result{}, nil
+	return worker.Result{RequeueAfter: delayUntilDeadline(run)}, nil
 }
 
 func (w *RunWorker) reconcileExitedRunner(ctx context.Context, run models.Run, observation runnerprocess.ProcessObservation) (worker.Result, error) {
@@ -177,6 +183,10 @@ func (w *RunWorker) reconcileAbsentRunner(ctx context.Context, run models.Run) (
 }
 
 func (w *RunWorker) startNextAttempt(ctx context.Context, run models.Run) (worker.Result, error) {
+	if isDeadlineExceeded(run) {
+		return worker.Result{}, w.service.RecordCompletedWithFailure(ctx, run.ID, run.Status.RunAttempt, deadlineFailure(run))
+	}
+
 	if run.Status.RunAttempt >= maxRunAttempts {
 		failure := models.RunFailure{
 			Code:    models.RunFailureAttemptsExhausted,
@@ -191,7 +201,7 @@ func (w *RunWorker) startNextAttempt(ctx context.Context, run models.Run) (worke
 			return worker.Result{}, fmt.Errorf("record unavailable credentials for run %s: %w", run.ID, err)
 		}
 		w.logger.WithField("run_id", run.ID).Warn(ctx, "run is waiting for a repeated assignment with credentials")
-		return worker.Result{RequeueAfter: 30 * time.Second}, nil
+		return worker.Result{RequeueAfter: retryDelayBeforeDeadline(run, 30*time.Second)}, nil
 	}
 	session, err := sessionForRun(run)
 	if err != nil {
@@ -201,7 +211,10 @@ func (w *RunWorker) startNextAttempt(ctx context.Context, run models.Run) (worke
 	if err != nil {
 		return worker.Result{}, fmt.Errorf("allocate run attempt for run %s: %w", run.ID, err)
 	}
-	return worker.Result{}, w.execution.Start(ctx, run, credentials, session)
+	if err := w.execution.Start(ctx, run, credentials, session); err != nil {
+		return worker.Result{}, err
+	}
+	return worker.Result{RequeueAfter: delayUntilDeadline(run)}, nil
 }
 
 func (w *RunWorker) recordProtocolFailure(ctx context.Context, run models.Run, cause error) error {
@@ -238,4 +251,23 @@ func sessionForRun(run models.Run) (strandsrequest.Session, error) {
 func hasAcknowledgedExecution(status models.RunStatus) bool {
 	condition := models.FindStatusCondition(status.Conditions, models.RunExecutionStartedCondition)
 	return condition != nil && condition.Status == models.RunConditionTrue
+}
+
+func deadlineFailure(run models.Run) models.RunFailure {
+	return models.RunFailure{
+		Code:    models.RunFailureDeadlineExceeded,
+		Message: fmt.Sprintf("Run exceeded its deadline of %s.", run.Spec.Limits.DeadlineAt.Format(time.RFC3339)),
+	}
+}
+
+func isDeadlineExceeded(run models.Run) bool {
+	return !time.Now().Before(run.Spec.Limits.DeadlineAt)
+}
+
+func retryDelayBeforeDeadline(run models.Run, interval time.Duration) time.Duration {
+	return min(delayUntilDeadline(run), interval)
+}
+
+func delayUntilDeadline(run models.Run) time.Duration {
+	return max(time.Until(run.Spec.Limits.DeadlineAt), time.Nanosecond)
 }
