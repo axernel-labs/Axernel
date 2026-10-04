@@ -6,6 +6,7 @@ import (
 	"compress/gzip"
 	"context"
 	"crypto/sha256"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -109,16 +110,49 @@ var _ = Describe("extracting skill archives", func() {
 	It("rejects a mismatched hash before writing files", func() {
 		source := writeArchive(filepath.Join(directory, "skills.zip"), []archiveEntry{{name: "file", content: "content", mode: 0644}})
 		source.SHA256 = strings.Repeat("0", 64)
-		Expect(skills.ExtractArchive(context.Background(), source, destination)).To(MatchError(ContainSubstring("SHA-256 does not match")))
+		err := skills.ExtractArchive(context.Background(), source, destination)
+		Expect(err).To(MatchError(ContainSubstring("SHA-256 does not match")))
+		Expect(errors.Is(err, skills.ErrInvalidSkillSource)).To(BeTrue())
 		entries, err := os.ReadDir(destination)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(entries).To(BeEmpty())
 	})
 
+	It("classifies unsupported formats as invalid skill sources", func() {
+		path := filepath.Join(directory, "skills.rar")
+		Expect(os.WriteFile(path, []byte("unsupported"), 0600)).To(Succeed())
+		err := skills.ExtractArchive(context.Background(), models.SkillArchive{Path: path}, destination)
+		Expect(err).To(MatchError(ContainSubstring("unsupported skill archive format")))
+		Expect(errors.Is(err, skills.ErrInvalidSkillSource)).To(BeTrue())
+	})
+
+	It("leaves a missing archive as an ordinary filesystem error", func() {
+		source := models.SkillArchive{Path: filepath.Join(directory, "missing.zip")}
+		err := skills.ExtractArchive(context.Background(), source, destination)
+		Expect(errors.Is(err, os.ErrNotExist)).To(BeTrue())
+		Expect(errors.Is(err, skills.ErrInvalidSkillSource)).To(BeFalse())
+	})
+
+	It("leaves an unavailable staging directory as an ordinary filesystem error", func() {
+		source := writeArchive(filepath.Join(directory, "skills.zip"), nil)
+		err := skills.ExtractArchive(context.Background(), source, filepath.Join(directory, "missing"))
+		Expect(errors.Is(err, os.ErrNotExist)).To(BeTrue())
+		Expect(errors.Is(err, skills.ErrInvalidSkillSource)).To(BeFalse())
+	})
+
+	It("does not classify library extraction errors yet", func() {
+		path := filepath.Join(directory, "broken.zip")
+		Expect(os.WriteFile(path, []byte("not a ZIP archive"), 0600)).To(Succeed())
+		err := skills.ExtractArchive(context.Background(), models.SkillArchive{Path: path}, destination)
+		Expect(err).To(HaveOccurred())
+		Expect(errors.Is(err, skills.ErrInvalidSkillSource)).To(BeFalse())
+	})
+
 	DescribeTable("rejects escaping paths, links, and special files",
 		func(extension string, entry archiveEntry) {
 			source := writeArchive(filepath.Join(directory, "skills"+extension), []archiveEntry{entry})
-			Expect(skills.ExtractArchive(context.Background(), source, destination)).NotTo(Succeed())
+			err := skills.ExtractArchive(context.Background(), source, destination)
+			Expect(errors.Is(err, skills.ErrInvalidSkillSource)).To(BeTrue())
 			Expect(filepath.Join(directory, "escaped")).NotTo(BeAnExistingFile())
 		},
 		Entry("ZIP parent path", ".zip", archiveEntry{name: "../escaped", content: "bad", mode: 0644}),

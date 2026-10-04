@@ -58,7 +58,7 @@ func verifyArchiveHash(file *os.File, expected string) error {
 		return fmt.Errorf("hash skill archive: %w", err)
 	}
 	if hex.EncodeToString(hash.Sum(nil)) != expected {
-		return fmt.Errorf("archive SHA-256 does not match")
+		return fmt.Errorf("%w: archive SHA-256 does not match", ErrInvalidSkillSource)
 	}
 	_, err := file.Seek(0, io.SeekStart)
 	return err
@@ -75,23 +75,23 @@ func archiveExtractor(path string) (archives.Extractor, error) {
 			Extraction:  archives.Tar{},
 		}, nil
 	default:
-		return nil, fmt.Errorf("unsupported skill archive format: %s", path)
+		return nil, fmt.Errorf("%w: unsupported skill archive format: %s", ErrInvalidSkillSource, path)
 	}
 }
 
 func extractEntry(root *os.Root, entry archives.FileInfo) error {
 	name := entry.NameInArchive
 	if !filepath.IsLocal(name) {
-		return fmt.Errorf("path must stay inside the extraction directory")
+		return fmt.Errorf("%w: path must stay inside the extraction directory", ErrInvalidSkillSource)
 	}
 	if entry.LinkTarget != "" {
-		return fmt.Errorf("links are not supported")
+		return fmt.Errorf("%w: links are not supported", ErrInvalidSkillSource)
 	}
 	switch {
 	case entry.IsDir():
 		return root.MkdirAll(name, 0755)
 	case !entry.Mode().IsRegular():
-		return fmt.Errorf("only regular files and directories are supported")
+		return fmt.Errorf("%w: only regular files and directories are supported", ErrInvalidSkillSource)
 	}
 
 	if err := root.MkdirAll(filepath.Dir(name), 0755); err != nil {
