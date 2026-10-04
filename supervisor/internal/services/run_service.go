@@ -3,6 +3,7 @@ package services
 import (
 	"context"
 	"errors"
+	"fmt"
 	"maps"
 	"strings"
 	"sync"
@@ -15,11 +16,13 @@ import (
 )
 
 var ErrInvalidAssignment = errors.New("invalid run assignment")
+var ErrCheckpointNotReady = errors.New("checkpoint is not ready")
 
 type RunService interface {
 	Assign(ctx context.Context, runID string, assignment models.RunAssignment) (models.Run, bool, error)
 	Get(ctx context.Context, runID string) (models.Run, error)
 	GetDetails(ctx context.Context, runID string) (models.RunDetails, error)
+	GetCheckpoint(ctx context.Context, runID string) (models.RunCheckpoint, error)
 	Credentials(runID string) (map[string]string, bool)
 	RecordSessionID(ctx context.Context, runID, sessionID string) error
 	RecordExecutionStarted(ctx context.Context, runID string, startedAt time.Time) error
@@ -117,6 +120,20 @@ func (s *runService) GetDetails(ctx context.Context, runID string) (models.RunDe
 		details.Submission = &saved.Submission
 	}
 	return details, nil
+}
+
+func (s *runService) GetCheckpoint(ctx context.Context, runID string) (models.RunCheckpoint, error) {
+	run, err := s.store.Get(ctx, runID)
+	if err != nil {
+		return models.RunCheckpoint{}, err
+	}
+	if !run.Status.IsConditionTrue(models.RunCheckpointReadyCondition) {
+		return models.RunCheckpoint{}, ErrCheckpointNotReady
+	}
+	if run.Status.Checkpoint == nil {
+		return models.RunCheckpoint{}, fmt.Errorf("run %s has checkpoint readiness without checkpoint metadata", runID)
+	}
+	return *run.Status.Checkpoint, nil
 }
 
 func (s *runService) Credentials(runID string) (map[string]string, bool) {

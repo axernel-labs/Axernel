@@ -230,7 +230,13 @@ paths:
         '200':
           $ref: '#/components/responses/Checkpoint'
         '404':
-          $ref: '#/components/responses/NotFound'
+          description: >-
+            The checkpoint has not been captured for the current run attempt (code not_ready),
+            or the run or captured archive does not exist (code not_found).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '503':

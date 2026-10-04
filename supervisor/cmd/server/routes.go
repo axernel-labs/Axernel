@@ -17,6 +17,7 @@ func (s *Server) routes() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("PUT /internal/v1/runs/{runId}", runs.Assign)
 	mux.HandleFunc("GET /internal/v1/runs/{runId}", runs.Get)
+	mux.HandleFunc("GET /internal/v1/runs/{runId}/checkpoint", runs.DownloadCheckpoint)
 	mux.HandleFunc("GET /internal/v1/health", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]bool{"ready": true})
 	})

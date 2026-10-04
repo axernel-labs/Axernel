@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"os"
 
 	api "github.com/Stackdome/Axernel-Strands/apis/supervisor"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/services"
@@ -31,6 +32,17 @@ func writeSubmissionError(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusNotFound, "not_found", "Run not found")
 	default:
 		writeError(w, http.StatusServiceUnavailable, "unavailable", "Submission could not be processed")
+	}
+}
+
+func writeCheckpointError(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, services.ErrCheckpointNotReady):
+		writeError(w, http.StatusNotFound, "not_ready", "Checkpoint has not been captured yet")
+	case errors.Is(err, stores.ErrNotFound), errors.Is(err, os.ErrNotExist):
+		writeError(w, http.StatusNotFound, "not_found", "Run or checkpoint not found")
+	default:
+		writeError(w, http.StatusServiceUnavailable, "unavailable", "Checkpoint could not be read")
 	}
 }
 
