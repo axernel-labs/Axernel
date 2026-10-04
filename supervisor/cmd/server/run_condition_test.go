@@ -41,7 +41,12 @@ var _ = Describe("reading a run awaiting credentials", func() {
 		Expect(store.RecordCredentialsUnavailable(ctx, "run-1")).To(Succeed())
 
 		service := services.NewRunService(services.RunServiceSpec{Runs: store, Submissions: sqlite.NewRunSubmissionStore(store), Queue: routeEnqueuer{}})
-		handler, err := NewServer(ServerSpec{RunService: service, SubmissionService: services.NewSubmissionService(services.SubmissionServiceSpec{Runs: store, Submissions: sqlite.NewRunSubmissionStore(store), Artifacts: artifacts.NewFilesystemVerifier(GinkgoT().TempDir())}), APIToken: "backend-token"})
+		handler, err := NewServer(ServerSpec{
+			RunStreamService:  services.NewRunStreamService(services.RunStreamServiceSpec{Runs: store, Events: sqlite.NewRunEventStore(store), Audit: sqlite.NewRunAuditStore(store)}),
+			RunService:        service,
+			SubmissionService: services.NewSubmissionService(services.SubmissionServiceSpec{Runs: store, Submissions: sqlite.NewRunSubmissionStore(store), Artifacts: artifacts.NewFilesystemVerifier(GinkgoT().TempDir())}),
+			APIToken:          "backend-token",
+		})
 		Expect(err).NotTo(HaveOccurred())
 		type condition struct {
 			Type               string `json:"type"`

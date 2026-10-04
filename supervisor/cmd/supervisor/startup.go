@@ -106,6 +106,7 @@ func run(ctx context.Context, cfg config.SupervisorConfig, log logger.Logger) (r
 	apiServer, err := server.NewServer(server.ServerSpec{
 		ListenAddress: cfg.ListenAddress, APIToken: cfg.APIToken,
 		RunService: runService, SubmissionService: submissionService,
+		RunStreamService: services.NewRunStreamService(services.RunStreamServiceSpec{Runs: store, Events: events, Audit: audit}),
 	})
 	if err != nil {
 		return errors.Join(err, store.Close())

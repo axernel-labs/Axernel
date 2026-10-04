@@ -14,6 +14,7 @@ type ServerSpec struct {
 	ListenAddress     string
 	APIToken          string
 	RunService        services.RunService
+	RunStreamService  services.RunStreamService
 	SubmissionService services.SubmissionService
 }
 
@@ -23,8 +24,8 @@ type Server struct {
 }
 
 func NewServer(spec ServerSpec) (*Server, error) {
-	if spec.RunService == nil || spec.SubmissionService == nil || spec.APIToken == "" {
-		return nil, errors.New("run service, submission service, and supervisor API token are required")
+	if spec.RunService == nil || spec.SubmissionService == nil || spec.RunStreamService == nil || spec.APIToken == "" {
+		return nil, errors.New("run service, stream service, submission service, and supervisor API token are required")
 	}
 	server := &Server{spec: spec}
 	routes := server.routes()

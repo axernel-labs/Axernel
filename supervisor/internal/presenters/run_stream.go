@@ -11,8 +11,11 @@ import (
 func PresentRunEvent(record stream.Record[models.RunnerEventRecord]) (api.RunEvent, error) {
 	envelope := record.Value.Envelope()
 	response := api.RunEvent{
-		RunId: envelope.RunID, RunAttempt: int32(envelope.RunAttempt),
-		Sequence: record.Cursor, Timestamp: envelope.Timestamp, Type: string(envelope.Type),
+		RunId:      envelope.RunID,
+		RunAttempt: int32(envelope.RunAttempt),
+		Sequence:   record.Cursor,
+		Timestamp:  envelope.Timestamp,
+		Type:       string(envelope.Type),
 	}
 	switch event := record.Value.(type) {
 	case *models.RunnerProgressEvent:
@@ -70,10 +73,17 @@ func PresentAuditRecord(record stream.Record[models.RunnerAuditRecord]) (api.Aud
 		return api.AuditRecord{}, fmt.Errorf("audit record %d is missing payload text or truncation flag", record.Cursor)
 	}
 	response := api.AuditRecord{
-		RunId: audit.RunID, RunAttempt: int32(audit.RunAttempt),
-		Sequence: record.Cursor, Timestamp: audit.Timestamp, Type: string(audit.Type),
-		ToolCallId: audit.ToolCallID, ToolName: audit.ToolName,
-		Payload: api.AuditPayload{Text: *audit.Payload.Text, Truncated: *audit.Payload.Truncated},
+		RunId:      audit.RunID,
+		RunAttempt: int32(audit.RunAttempt),
+		Sequence:   record.Cursor,
+		Timestamp:  audit.Timestamp,
+		Type:       string(audit.Type),
+		ToolCallId: audit.ToolCallID,
+		ToolName:   audit.ToolName,
+		Payload: api.AuditPayload{
+			Text:      *audit.Payload.Text,
+			Truncated: *audit.Payload.Truncated,
+		},
 	}
 	if audit.Status != nil {
 		status := string(*audit.Status)

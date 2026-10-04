@@ -37,7 +37,12 @@ var _ = Describe("submission MCP route", func() {
 		service := services.NewSubmissionService(services.SubmissionServiceSpec{
 			Runs: store, Submissions: submissions, Artifacts: artifacts.NewFilesystemVerifier(GinkgoT().TempDir()),
 		})
-		handler, err = NewServer(ServerSpec{RunService: services.NewRunService(services.RunServiceSpec{Runs: store, Submissions: sqlite.NewRunSubmissionStore(store), Queue: routeEnqueuer{}}), SubmissionService: service, APIToken: "backend-token"})
+		handler, err = NewServer(ServerSpec{
+			RunStreamService:  services.NewRunStreamService(services.RunStreamServiceSpec{Runs: store, Events: sqlite.NewRunEventStore(store), Audit: sqlite.NewRunAuditStore(store)}),
+			RunService:        services.NewRunService(services.RunServiceSpec{Runs: store, Submissions: sqlite.NewRunSubmissionStore(store), Queue: routeEnqueuer{}}),
+			SubmissionService: service,
+			APIToken:          "backend-token",
+		})
 		Expect(err).NotTo(HaveOccurred())
 	})
 

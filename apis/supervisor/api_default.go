@@ -821,15 +821,22 @@ func (a *DefaultApiService) GetSupervisorStatusExecute(r ApiGetSupervisorStatusR
 }
 
 type ApiStreamRunAuditRequest struct {
-	ctx        context.Context
-	ApiService *DefaultApiService
-	runId      string
-	after      *int64
+	ctx         context.Context
+	ApiService  *DefaultApiService
+	runId       string
+	after       *int64
+	lastEventID *int64
 }
 
 // Return records with a supervisor sequence greater than this cursor.
 func (r ApiStreamRunAuditRequest) After(after int64) ApiStreamRunAuditRequest {
 	r.after = &after
+	return r
+}
+
+// Resume after this supervisor sequence; overrides the after query parameter.
+func (r ApiStreamRunAuditRequest) LastEventID(lastEventID int64) ApiStreamRunAuditRequest {
+	r.lastEventID = &lastEventID
 	return r
 }
 
@@ -840,7 +847,7 @@ func (r ApiStreamRunAuditRequest) Execute() (string, *http.Response, error) {
 /*
 StreamRunAudit Stream persisted, redacted tool audit records
 
-This stream is separate from UI progress. Each SSE id is a supervisor-assigned audit sequence and each data frame is a serialized AuditRecord. stream.end and stream.error have the same framing as the progress stream.
+This stream is separate from UI progress. Each SSE id is a supervisor-assigned audit sequence and each data frame is a serialized AuditRecord. stream.end and stream.error have the same framing as the progress stream. Last-Event-ID takes precedence over after when reconnecting.
 
 	@param ctx context.Context - for authentication, logging, cancellation, deadlines, tracing, etc. Passed from http.Request or context.Background().
 	@param runId Backend-assigned immutable run identifier.
@@ -899,6 +906,9 @@ func (a *DefaultApiService) StreamRunAuditExecute(r ApiStreamRunAuditRequest) (s
 	localVarHTTPHeaderAccept := selectHeaderAccept(localVarHTTPHeaderAccepts)
 	if localVarHTTPHeaderAccept != "" {
 		localVarHeaderParams["Accept"] = localVarHTTPHeaderAccept
+	}
+	if r.lastEventID != nil {
+		localVarHeaderParams["Last-Event-ID"] = parameterToString(*r.lastEventID, "")
 	}
 	req, err := a.client.prepareRequest(r.ctx, localVarPath, localVarHTTPMethod, localVarPostBody, localVarHeaderParams, localVarQueryParams, localVarFormParams, formFiles)
 	if err != nil {
@@ -977,15 +987,22 @@ func (a *DefaultApiService) StreamRunAuditExecute(r ApiStreamRunAuditRequest) (s
 }
 
 type ApiStreamRunEventsRequest struct {
-	ctx        context.Context
-	ApiService *DefaultApiService
-	runId      string
-	after      *int64
+	ctx         context.Context
+	ApiService  *DefaultApiService
+	runId       string
+	after       *int64
+	lastEventID *int64
 }
 
 // Return records with a supervisor sequence greater than this cursor.
 func (r ApiStreamRunEventsRequest) After(after int64) ApiStreamRunEventsRequest {
 	r.after = &after
+	return r
+}
+
+// Resume after this supervisor sequence; overrides the after query parameter.
+func (r ApiStreamRunEventsRequest) LastEventID(lastEventID int64) ApiStreamRunEventsRequest {
+	r.lastEventID = &lastEventID
 	return r
 }
 
@@ -996,7 +1013,7 @@ func (r ApiStreamRunEventsRequest) Execute() (string, *http.Response, error) {
 /*
 StreamRunEvents Stream persisted UI progress events
 
-Server-sent events use the supervisor-assigned sequence as the SSE id and serialize a RunEvent as data. The sequence remains monotonic across runner process restarts. After all persisted events have been sent, stream.end ends the stream; stream.error reports a capture failure. The final Run status is authoritative even if a runner execution.finished event was emitted earlier.
+Server-sent events use the supervisor-assigned sequence as the SSE id and serialize a RunEvent as data. The sequence remains monotonic across runner process restarts. Last-Event-ID takes precedence over after when reconnecting. Once supervisor processing is complete and all persisted records have been sent, stream.end carries an empty JSON object and ends the stream. stream.error carries an APIError for a capture or streaming failure. Control frames have no id; data frames use the record type as their event name. The final Run status is authoritative even if a runner execution.finished event was emitted earlier.
 
 	@param ctx context.Context - for authentication, logging, cancellation, deadlines, tracing, etc. Passed from http.Request or context.Background().
 	@param runId Backend-assigned immutable run identifier.
@@ -1055,6 +1072,9 @@ func (a *DefaultApiService) StreamRunEventsExecute(r ApiStreamRunEventsRequest) 
 	localVarHTTPHeaderAccept := selectHeaderAccept(localVarHTTPHeaderAccepts)
 	if localVarHTTPHeaderAccept != "" {
 		localVarHeaderParams["Accept"] = localVarHTTPHeaderAccept
+	}
+	if r.lastEventID != nil {
+		localVarHeaderParams["Last-Event-ID"] = parameterToString(*r.lastEventID, "")
 	}
 	req, err := a.client.prepareRequest(r.ctx, localVarPath, localVarHTTPMethod, localVarPostBody, localVarHeaderParams, localVarQueryParams, localVarFormParams, formFiles)
 	if err != nil {

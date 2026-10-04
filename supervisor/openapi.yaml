@@ -105,14 +105,18 @@ paths:
     parameters:
       - $ref: '#/components/parameters/RunId'
       - $ref: '#/components/parameters/After'
+      - $ref: '#/components/parameters/LastEventID'
     get:
       operationId: streamRunEvents
       summary: Stream persisted UI progress events
       description: >-
         Server-sent events use the supervisor-assigned sequence as the SSE id and
         serialize a RunEvent as data. The sequence remains monotonic across runner
-        process restarts. After all persisted events have been sent, stream.end ends
-        the stream; stream.error reports a capture failure. The final Run status is
+        process restarts. Last-Event-ID takes precedence over after when reconnecting.
+        Once supervisor processing is complete and all persisted records have been
+        sent, stream.end carries an empty JSON object and ends the stream.
+        stream.error carries an APIError for a capture or streaming failure.
+        Control frames have no id; data frames use the record type as their event name. The final Run status is
         authoritative even if a runner execution.finished event was emitted earlier.
       responses:
         '200':
@@ -134,13 +138,15 @@ paths:
     parameters:
       - $ref: '#/components/parameters/RunId'
       - $ref: '#/components/parameters/After'
+      - $ref: '#/components/parameters/LastEventID'
     get:
       operationId: streamRunAudit
       summary: Stream persisted, redacted tool audit records
       description: >-
         This stream is separate from UI progress. Each SSE id is a supervisor-assigned
         audit sequence and each data frame is a serialized AuditRecord. stream.end and
-        stream.error have the same framing as the progress stream.
+        stream.error have the same framing as the progress stream. Last-Event-ID takes
+        precedence over after when reconnecting.
       responses:
         '200':
           description: Cursor-based server-sent audit stream.
@@ -270,6 +276,15 @@ components:
         minimum: 0
         default: 0
       description: Return records with a supervisor sequence greater than this cursor.
+    LastEventID:
+      in: header
+      name: Last-Event-ID
+      required: false
+      schema:
+        type: integer
+        format: int64
+        minimum: 0
+      description: Resume after this supervisor sequence; overrides the after query parameter.
   responses:
     Unauthorized:
       description: Missing or invalid supervisor bearer token.

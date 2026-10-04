@@ -37,6 +37,7 @@ var _ = Describe("downloading a run checkpoint", func() {
 		Expect(err).NotTo(HaveOccurred())
 		service = services.NewRunService(services.RunServiceSpec{Runs: store})
 		handler, err = NewServer(ServerSpec{
+			RunStreamService:  services.NewRunStreamService(services.RunStreamServiceSpec{Runs: store, Events: sqlite.NewRunEventStore(store), Audit: sqlite.NewRunAuditStore(store)}),
 			RunService:        service,
 			SubmissionService: services.NewSubmissionService(services.SubmissionServiceSpec{Runs: store}),
 			APIToken:          "supervisor-token",
