@@ -559,12 +559,12 @@ components:
       type: object
       additionalProperties: false
       required: [url, ref]
-      description: Public HTTPS Git repository fetched inside the sandbox as the runner user before skill installation.
+      description: Public GitHub repository downloaded as a TAR.GZ through the GitHub API before skill installation. No authentication is supplied.
       properties:
         url:
           type: string
-          format: uri
-          pattern: '^https://'
+          pattern: '^(https://(www\.)?github\.com/|ssh://git@(www\.)?github\.com/|git@(www\.)?github\.com:)[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/?$'
+          description: HTTPS or SSH-style GitHub repository identifier, optionally ending in .git. Downloads always use the public HTTPS GitHub API; SSH authentication is not used.
           example: https://github.com/acme/agent-skills.git
         ref:
           type: string

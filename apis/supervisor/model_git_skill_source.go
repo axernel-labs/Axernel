@@ -14,8 +14,9 @@ import (
 	"encoding/json"
 )
 
-// GitSkillSource Public HTTPS Git repository fetched inside the sandbox as the runner user before skill installation.
+// GitSkillSource Public GitHub repository downloaded as a TAR.GZ through the GitHub API before skill installation. No authentication is supplied.
 type GitSkillSource struct {
+	// HTTPS or SSH-style GitHub repository identifier, optionally ending in .git. Downloads always use the public HTTPS GitHub API; SSH authentication is not used.
 	Url string `json:"url"`
 	// Branch or tag to fetch during initial installation. Commit-SHA inputs are not supported.
 	Ref string `json:"ref"`
