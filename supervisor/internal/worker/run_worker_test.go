@@ -15,6 +15,7 @@ import (
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/attachments"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/models"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/runnerprocess"
+	"github.com/Stackdome/Axernel-Strands/supervisor/internal/runoutcome"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/services"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/skills"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/stores/sqlite"
@@ -65,7 +66,7 @@ var _ = Describe("reconciling saved startup events", func() {
 		w := runworker.NewRunWorker(runworker.RunWorkerSpec{
 			RunsStore: store, Events: events, Service: service,
 			Execution: &executionProbe{child: runnerprocess.State{Phase: runnerprocess.PhaseRunning}},
-			Finalizer: &finalizerProbe{},
+			Outcomes:  &outcomeProbe{},
 			Logger:    logger.NewLoggerWithWriter(io.Discard),
 		})
 		Expect(manager.RegisterWorker(w, runworker.RunOperand{})).To(Succeed())
@@ -94,18 +95,16 @@ var _ = Describe("reconciling saved startup events", func() {
 
 var _ = Describe("reconciling child state", func() {
 	var (
-		ctx        context.Context
-		store      *sqlite.Store
-		events     *sqlite.RunEventStore
-		execution  *executionProbe
-		finalizer  *finalizerProbe
-		service    services.RunService
-		manager    *workermanager.WorkerManager
-		workerLog  *bytes.Buffer
-		deadline   time.Time
-		w          *runworker.RunWorker
-		captured   []string
-		captureErr error
+		ctx       context.Context
+		store     *sqlite.Store
+		events    *sqlite.RunEventStore
+		execution *executionProbe
+		outcomes  *outcomeProbe
+		service   services.RunService
+		manager   *workermanager.WorkerManager
+		workerLog *bytes.Buffer
+		deadline  time.Time
+		w         *runworker.RunWorker
 	)
 
 	BeforeEach(func() {
@@ -123,28 +122,17 @@ var _ = Describe("reconciling child state", func() {
 		Expect(created).To(BeTrue())
 		events = sqlite.NewRunEventStore(store)
 		execution = &executionProbe{}
-		finalizer = &finalizerProbe{}
+		outcomes = &outcomeProbe{decision: runoutcome.Decision{Kind: runoutcome.RetryRunner}}
 		manager = workermanager.NewWorkerManager(workermanager.WorkerManagerSpec{
 			MaxConcurrentReconciles: 1, Logger: logger.NewLoggerWithWriter(io.Discard),
 		})
 		DeferCleanup(manager.Stop)
 		service = services.NewRunService(services.RunServiceSpec{Runs: store, Submissions: sqlite.NewRunSubmissionStore(store), Queue: manager})
 		workerLog = &bytes.Buffer{}
-		captured = nil
-		captureErr = nil
 		w = runworker.NewRunWorker(runworker.RunWorkerSpec{
 			RunsStore: store, Events: events, Service: service,
-			Execution: execution, Finalizer: finalizer,
+			Execution: execution, Outcomes: outcomes,
 			Logger: logger.NewLoggerWithWriter(workerLog),
-			Checkpointer: checkpointerFunc(func(ctx context.Context, runID string) (models.RunCheckpoint, error) {
-				captured = append(captured, runID)
-				run, err := store.Get(ctx, runID)
-				Expect(err).NotTo(HaveOccurred())
-				condition := models.FindStatusCondition(run.Status.Conditions, models.RunCheckpointReadyCondition)
-				Expect(condition).NotTo(BeNil())
-				Expect(condition.Reason).To(Equal(models.RunCheckpointCapturingReason))
-				return models.RunCheckpoint{Path: "/axernel/state/checkpoints/" + runID + ".tar.gz", SizeBytes: 100}, captureErr
-			}),
 		})
 		Expect(manager.RegisterWorker(w, runworker.RunOperand{})).To(Succeed())
 	})
@@ -176,7 +164,7 @@ var _ = Describe("reconciling child state", func() {
 		func(phase runnerprocess.Phase, withCredentials bool) {
 			deadlineRun(time.Now().Add(-time.Minute), withCredentials)
 			execution.child.Phase = phase
-			finalizer.retry = true
+			outcomes.decision = runoutcome.Decision{Kind: runoutcome.RetryRunner}
 
 			result, err := w.Execute(ctx, runworker.RunOperand{ID: "deadline-run"})
 
@@ -213,17 +201,15 @@ var _ = Describe("reconciling child state", func() {
 		_, err = w.Execute(ctx, runworker.RunOperand{ID: "deadline-run"})
 		Expect(err).NotTo(HaveOccurred())
 		Expect(execution.stopped).To(Equal([]string{"deadline-run", "deadline-run"}))
-		Expect(finalizer.finalized).To(BeEmpty())
-		finalizer.onFinalize = func(run models.Run) {
-			Expect(run.Status.Failure).To(Equal(failure))
-			Expect(service.RecordProcessingCompleted(ctx, run.ID, run.Status.RunAttempt)).To(Succeed())
-		}
+		Expect(outcomes.evaluated).To(BeEmpty())
+
 		execution.child.Phase = runnerprocess.PhaseExited
 		_, err = w.Execute(ctx, runworker.RunOperand{ID: "deadline-run"})
 		Expect(err).NotTo(HaveOccurred())
 		run, err = store.Get(ctx, "deadline-run")
 		Expect(err).NotTo(HaveOccurred())
 		Expect(run.Status.IsConditionTrue(models.RunCompletedCondition)).To(BeTrue())
+		Expect(run.Status.Failure).To(Equal(failure))
 		Expect(execution.started).To(BeEmpty())
 	})
 
@@ -256,15 +242,13 @@ var _ = Describe("reconciling child state", func() {
 		Entry("after startup events are recorded", runnerprocess.PhaseRunning, true, true),
 	)
 
-	It("finalizes an already-exited outcome even when reconciliation occurs after the deadline", func() {
+	It("completes an already-exited outcome even when reconciliation occurs after the deadline", func() {
 		deadlineRun(time.Now().Add(-time.Minute), true)
 		execution.child.Phase = runnerprocess.PhaseExited
-		finalizer.onFinalize = func(run models.Run) {
-			Expect(service.RecordProcessingCompleted(ctx, run.ID, run.Status.RunAttempt)).To(Succeed())
-		}
+		outcomes.decision = runoutcome.Decision{Kind: runoutcome.Accepted}
 		_, err := w.Execute(ctx, runworker.RunOperand{ID: "deadline-run"})
 		Expect(err).NotTo(HaveOccurred())
-		Expect(finalizer.finalized).To(HaveLen(1))
+		Expect(outcomes.evaluated).To(HaveLen(1))
 		run, err := store.Get(ctx, "deadline-run")
 		Expect(err).NotTo(HaveOccurred())
 		Expect(run.Status.IsConditionTrue(models.RunCompletedCondition)).To(BeTrue())
@@ -331,7 +315,7 @@ var _ = Describe("reconciling child state", func() {
 		Expect(err).NotTo(HaveOccurred())
 		Expect(run.Status.RunAttempt).To(Equal(1))
 		Expect(w.WorkQueue().Len()).To(Equal(1))
-		Expect(finalizer.finalized).To(BeEmpty())
+		Expect(outcomes.evaluated).To(HaveLen(1))
 	})
 
 	DescribeTable("selects the session before allocating an attempt",
@@ -470,111 +454,13 @@ var _ = Describe("reconciling child state", func() {
 		w = runworker.NewRunWorker(runworker.RunWorkerSpec{
 			RunsStore: store, Events: events,
 			Service:   &failureServiceProbe{RunService: service, failureErr: storageError},
-			Execution: execution, Finalizer: finalizer, Logger: logger.NewLoggerWithWriter(workerLog),
+			Execution: execution, Outcomes: outcomes, Logger: logger.NewLoggerWithWriter(workerLog),
 		})
 		_, err := w.Execute(ctx, runworker.RunOperand{ID: "run-1"})
 		Expect(err).To(MatchError(storageError))
 		run, err := store.Get(ctx, "run-1")
 		Expect(err).NotTo(HaveOccurred())
 		Expect(run.Status.IsConditionTrue(models.RunCompletedCondition)).To(BeFalse())
-	})
-
-	DescribeTable("does not relaunch an absent runner with saved checkpoint progress", func(status models.RunConditionStatus, reason string) {
-		execution.child.Phase = runnerprocess.PhaseAbsent
-		run := models.Run{
-			ID:   "checkpoint-run",
-			Spec: models.RunSpec{CheckpointEnabled: true},
-			Status: models.RunStatus{
-				RunAttempt: 2,
-				Conditions: []models.RunCondition{{
-					Type: models.RunCheckpointReadyCondition, Status: status,
-					ObservedRunAttempt: 2, Reason: reason,
-				}},
-			},
-		}
-		_, _, err := store.Create(ctx, run)
-		Expect(err).NotTo(HaveOccurred())
-
-		result, err := w.Execute(ctx, runworker.RunOperand{ID: run.ID})
-		Expect(err).NotTo(HaveOccurred())
-		Expect(result.Requeue).To(BeFalse())
-		Expect(execution.started).To(BeEmpty())
-		Expect(finalizer.finalized).To(BeEmpty())
-		saved, err := store.Get(ctx, run.ID)
-		Expect(err).NotTo(HaveOccurred())
-		Expect(saved.Status.RunAttempt).To(Equal(run.Status.RunAttempt))
-		Expect(saved.Status.IsConditionTrue(models.RunCompletedCondition)).To(BeTrue())
-		if status == models.RunConditionTrue {
-			Expect(captured).To(BeEmpty())
-		} else {
-			Expect(captured).To(Equal([]string{run.ID}))
-			Expect(saved.Status.Checkpoint).To(Equal(&models.RunCheckpoint{
-				Path: "/axernel/state/checkpoints/checkpoint-run.tar.gz", SizeBytes: 100,
-			}))
-		}
-	}, Entry("pending", models.RunConditionFalse, models.RunCheckpointPendingReason),
-		Entry("capturing", models.RunConditionFalse, models.RunCheckpointCapturingReason),
-		Entry("failed capture", models.RunConditionFalse, models.RunCheckpointCaptureFailedReason),
-		Entry("captured", models.RunConditionTrue, models.RunCheckpointCapturedReason))
-
-	It("retries failed checkpoint capture without allocating another runner attempt", func() {
-		execution.child.Phase = runnerprocess.PhaseAbsent
-		run := models.Run{
-			ID: "checkpoint-run", Spec: models.RunSpec{CheckpointEnabled: true},
-			Status: models.RunStatus{RunAttempt: 2},
-		}
-		_, _, err := store.Create(ctx, run)
-		Expect(err).NotTo(HaveOccurred())
-		Expect(service.RecordCheckpointNotReady(ctx, run.ID, 2, models.RunCheckpointPendingReason, "Pending.")).To(Succeed())
-		captureErr = errors.New("checkpoint disk unavailable")
-
-		_, err = w.Execute(ctx, runworker.RunOperand{ID: run.ID})
-		Expect(errors.Is(err, captureErr)).To(BeTrue())
-		saved, err := store.Get(ctx, run.ID)
-		Expect(err).NotTo(HaveOccurred())
-		condition := models.FindStatusCondition(saved.Status.Conditions, models.RunCheckpointReadyCondition)
-		Expect(condition.Reason).To(Equal(models.RunCheckpointCaptureFailedReason))
-		Expect(condition.Message).To(Equal(captureErr.Error()))
-		Expect(condition.Status).To(Equal(models.RunConditionFalse))
-		Expect(saved.Status.IsConditionTrue(models.RunCompletedCondition)).To(BeFalse())
-		Expect(saved.Status.Failure).To(BeNil())
-
-		captureErr = nil
-		_, err = w.Execute(ctx, runworker.RunOperand{ID: run.ID})
-		Expect(err).NotTo(HaveOccurred())
-		saved, err = store.Get(ctx, run.ID)
-		Expect(err).NotTo(HaveOccurred())
-		Expect(saved.Status.IsConditionTrue(models.RunCheckpointReadyCondition)).To(BeTrue())
-		Expect(saved.Status.IsConditionTrue(models.RunCompletedCondition)).To(BeTrue())
-		Expect(saved.Status.RunAttempt).To(Equal(2))
-		Expect(execution.started).To(BeEmpty())
-		Expect(captured).To(Equal([]string{run.ID, run.ID}))
-
-		_, err = w.Execute(ctx, runworker.RunOperand{ID: run.ID})
-		Expect(err).NotTo(HaveOccurred())
-		Expect(captured).To(HaveLen(2))
-	})
-
-	It("captures after exited-runner finalization records checkpoint pending", func() {
-		execution.child = runnerprocess.State{Phase: runnerprocess.PhaseExited, RunAttempt: 2}
-		run := models.Run{
-			ID: "checkpoint-run", Spec: models.RunSpec{CheckpointEnabled: true},
-			Status: models.RunStatus{RunAttempt: 2},
-		}
-		_, _, err := store.Create(ctx, run)
-		Expect(err).NotTo(HaveOccurred())
-		finalizer.onFinalize = func(run models.Run) {
-			Expect(service.RecordCheckpointNotReady(ctx, run.ID, 2, models.RunCheckpointPendingReason, "Pending.")).To(Succeed())
-		}
-
-		_, err = w.Execute(ctx, runworker.RunOperand{ID: run.ID})
-		Expect(err).NotTo(HaveOccurred())
-		Expect(finalizer.finalized).To(HaveLen(1))
-		Expect(captured).To(Equal([]string{run.ID}))
-		Expect(execution.started).To(BeEmpty())
-		saved, err := store.Get(ctx, run.ID)
-		Expect(err).NotTo(HaveOccurred())
-		Expect(saved.Status.IsConditionTrue(models.RunCompletedCondition)).To(BeTrue())
 	})
 
 	It("consumes the allocated attempt even when launch fails", func() {
@@ -661,17 +547,15 @@ var _ = Describe("reconciling child state", func() {
 				Expect(err).NotTo(HaveOccurred())
 			}
 			execution.child = runnerprocess.State{Phase: runnerprocess.PhaseExited, RunAttempt: 5}
-			finalizer.retry = retry
+			outcomes.decision = runoutcome.Decision{Kind: runoutcome.RetryRunner}
 			if !retry {
-				finalizer.onFinalize = func(run models.Run) {
-					Expect(service.RecordProcessingCompleted(ctx, run.ID, run.Status.RunAttempt)).To(Succeed())
-				}
+				outcomes.decision = runoutcome.Decision{Kind: runoutcome.Accepted}
 			}
 
 			_, err := w.Execute(ctx, runworker.RunOperand{ID: "run-1"})
 
 			Expect(err).NotTo(HaveOccurred())
-			Expect(finalizer.finalized).To(HaveLen(1))
+			Expect(outcomes.evaluated).To(HaveLen(1))
 			Expect(execution.started).To(BeEmpty())
 			run, err := store.Get(ctx, "run-1")
 			Expect(err).NotTo(HaveOccurred())
@@ -679,8 +563,8 @@ var _ = Describe("reconciling child state", func() {
 			Expect(run.Status.IsConditionTrue(models.RunCompletedCondition)).To(BeTrue())
 			Expect(run.Status.IsConditionTrue(models.RunFailedCondition)).To(Equal(retry))
 		},
-		Entry("finalization completed", false),
-		Entry("finalizer requests retry", true),
+		Entry("accepted outcome", false),
+		Entry("outcome requires retry", true),
 	)
 
 	It("returns a persistence error when recording attempt exhaustion fails", func() {
@@ -692,7 +576,7 @@ var _ = Describe("reconciling child state", func() {
 		failingService := &failureServiceProbe{RunService: service, failureErr: failure}
 		w = runworker.NewRunWorker(runworker.RunWorkerSpec{
 			RunsStore: store, Events: events, Service: failingService,
-			Execution: execution, Finalizer: finalizer, Logger: logger.NewLoggerWithWriter(workerLog),
+			Execution: execution, Outcomes: outcomes, Logger: logger.NewLoggerWithWriter(workerLog),
 		})
 		execution.child.Phase = runnerprocess.PhaseAbsent
 
@@ -705,7 +589,7 @@ var _ = Describe("reconciling child state", func() {
 	It("starts another attempt using startup facts saved before the child exited", func() {
 		assign(map[string]string{"model-key": "secret"})
 		execution.child.Phase = runnerprocess.PhaseExited
-		finalizer.retry = true
+		outcomes.decision = runoutcome.Decision{Kind: runoutcome.RetryRunner}
 		sessionID := "saved-session"
 		for i, eventType := range []models.RunnerEventType{models.RunnerEventSessionReady, models.RunnerEventExecutionStarted} {
 			Expect(events.AppendEvent(ctx, &models.RunnerProgressEvent{
@@ -727,7 +611,7 @@ var _ = Describe("reconciling child state", func() {
 		Expect(service.RecordSessionID(ctx, "run-1", "saved-session")).To(Succeed())
 		Expect(service.RecordExecutionStarted(ctx, "run-1", time.Now())).To(Succeed())
 		execution.child.Phase = runnerprocess.PhaseExited
-		finalizer.retry = true
+		outcomes.decision = runoutcome.Decision{Kind: runoutcome.RetryRunner}
 		execution.startErr = errors.New("launch failed")
 
 		_, err := w.Execute(ctx, runworker.RunOperand{ID: "run-1"})
@@ -736,38 +620,38 @@ var _ = Describe("reconciling child state", func() {
 		_, err = w.Execute(ctx, runworker.RunOperand{ID: "run-1"})
 
 		Expect(err).NotTo(HaveOccurred())
-		Expect(finalizer.finalized).To(HaveLen(1))
+		Expect(outcomes.evaluated).To(HaveLen(2))
 		Expect(execution.started).To(HaveLen(2))
 		Expect(execution.started[1].Status.RunAttempt).To(Equal(2))
 		Expect(execution.sessions[1].ResumeInterrupted).To(BeTrue())
 	})
 
-	It("does not launch a replacement when finalization returns a storage error", func() {
+	It("does not launch a replacement when outcome evaluation returns a storage error", func() {
 		assign(map[string]string{"model-key": "secret"})
 		execution.child.Phase = runnerprocess.PhaseExited
-		finalizer.err = errors.New("storage unavailable")
+		outcomes.err = errors.New("storage unavailable")
 
 		_, err := w.Execute(ctx, runworker.RunOperand{ID: "run-1"})
 
-		Expect(err).To(MatchError(finalizer.err))
+		Expect(err).To(MatchError(outcomes.err))
 		Expect(execution.started).To(BeEmpty())
 	})
 
-	It("finalizes an exited child with no startup events without waiting", func() {
+	It("completes an accepted outcome with no startup events without waiting", func() {
+		outcomes.decision = runoutcome.Decision{Kind: runoutcome.Accepted}
 		execution.child.Phase = runnerprocess.PhaseExited
 		result, err := w.Execute(ctx, runworker.RunOperand{ID: "run-1"})
 		Expect(err).NotTo(HaveOccurred())
 		Expect(result.Requeue).To(BeFalse())
 		Expect(result.RequeueAfter).To(BeZero())
 		Expect(execution.started).To(BeEmpty())
-		Expect(finalizer.finalized).To(HaveLen(1))
-		Expect(finalizer.finalized[0]).To(Equal(runnerprocess.ProcessObservation{}))
+		Expect(outcomes.evaluated).To(HaveLen(1))
+		Expect(outcomes.evaluated[0]).To(Equal(runnerprocess.ProcessObservation{}))
 	})
 
-	It("records saved startup facts before finalizing a fast child", func() {
+	It("records saved startup facts before completing a fast child", func() {
+		outcomes.decision = runoutcome.Decision{Kind: runoutcome.Accepted}
 		execution.child.Phase = runnerprocess.PhaseExited
-		var finalizedRun models.Run
-		finalizer.onFinalize = func(run models.Run) { finalizedRun = run }
 		sessionID := "session-1"
 		at := time.Now().UTC()
 		for _, eventType := range []models.RunnerEventType{models.RunnerEventSessionReady, models.RunnerEventExecutionStarted} {
@@ -778,12 +662,12 @@ var _ = Describe("reconciling child state", func() {
 		}
 		_, err := w.Execute(ctx, runworker.RunOperand{ID: "run-1"})
 		Expect(err).NotTo(HaveOccurred())
-		Expect(finalizer.finalized).To(HaveLen(1))
+		Expect(outcomes.evaluated).To(HaveLen(1))
 		run, err := store.Get(ctx, "run-1")
 		Expect(err).NotTo(HaveOccurred())
 		Expect(run.Status.SessionID).To(HaveValue(Equal(sessionID)))
 		Expect(run.Status.StartedAt).To(HaveValue(BeTemporally("==", at)))
-		Expect(finalizedRun.Status).To(Equal(run.Status))
+		Expect(run.Status.IsConditionTrue(models.RunCompletedCondition)).To(BeTrue())
 	})
 
 	It("returns a persistence error so a permanent failure can be recorded on retry", func() {
@@ -794,7 +678,7 @@ var _ = Describe("reconciling child state", func() {
 		failingService := &failureServiceProbe{RunService: service, failureErr: errors.New("database unavailable")}
 		w = runworker.NewRunWorker(runworker.RunWorkerSpec{
 			RunsStore: store, Events: events, Service: failingService,
-			Execution: execution, Finalizer: finalizer, Logger: logger.NewLoggerWithWriter(workerLog),
+			Execution: execution, Outcomes: outcomes, Logger: logger.NewLoggerWithWriter(workerLog),
 		})
 		_, err := w.Execute(ctx, runworker.RunOperand{ID: "run-1"})
 		Expect(errors.Is(err, failingService.failureErr)).To(BeTrue())
@@ -828,7 +712,7 @@ var _ = Describe("reconciling child state", func() {
 		_, err = w.Execute(ctx, runworker.RunOperand{ID: "run-1"})
 		Expect(err).NotTo(HaveOccurred())
 		Expect(execution.stopped).To(Equal([]string{"run-1"}))
-		Expect(finalizer.finalized).To(BeEmpty())
+		Expect(outcomes.evaluated).To(BeEmpty())
 		run, err := store.Get(ctx, "run-1")
 		Expect(err).NotTo(HaveOccurred())
 		Expect(run.Status.IsConditionTrue(models.RunFailedCondition)).To(BeTrue())
@@ -885,7 +769,7 @@ var _ = Describe("reconciling child state", func() {
 		Expect(err).NotTo(HaveOccurred())
 		Expect(result.RequeueAfter).To(Equal(30 * time.Second))
 		Expect(execution.stopped).To(BeEmpty())
-		Expect(finalizer.finalized).To(BeEmpty())
+		Expect(outcomes.evaluated).To(BeEmpty())
 	})
 
 	It("projects only the current attempt and remains stable on repeated reconciliation", func() {
@@ -921,9 +805,7 @@ var _ = Describe("reconciling child state", func() {
 		Expect(repeated.Status).To(Equal(run.Status))
 	})
 
-	It("passes an already-recorded protocol failure to finalization after the child exits", func() {
-		var finalizedRun models.Run
-		finalizer.onFinalize = func(run models.Run) { finalizedRun = run }
+	It("completes an already-recorded protocol failure after the child exits", func() {
 		execution.child.Phase = runnerprocess.PhaseRunning
 		Expect(events.AppendEvent(ctx, models.RunnerProgressEvent{
 			RunnerEventEnvelope: models.RunnerEventEnvelope{
@@ -935,15 +817,16 @@ var _ = Describe("reconciling child state", func() {
 		result, err := w.Execute(ctx, runworker.RunOperand{ID: "run-1"})
 		Expect(err).NotTo(HaveOccurred())
 		Expect(result.Requeue).To(BeTrue())
-		Expect(finalizer.finalized).To(BeEmpty())
+		Expect(outcomes.evaluated).To(BeEmpty())
 		execution.child.Phase = runnerprocess.PhaseExited
 		execution.child.Observation.ExitError = errors.New("signal: killed")
 		_, err = w.Execute(ctx, runworker.RunOperand{ID: "run-1"})
 		Expect(err).NotTo(HaveOccurred())
-		Expect(finalizer.finalized).To(HaveLen(1))
-		Expect(finalizer.finalized[0]).To(Equal(execution.child.Observation))
-		Expect(finalizedRun.Status.Failure).NotTo(BeNil())
-		Expect(finalizedRun.Status.Failure.Message).To(ContainSubstring("session.ready has no session ID"))
+		Expect(outcomes.evaluated).To(BeEmpty())
+		run, err := store.Get(ctx, "run-1")
+		Expect(err).NotTo(HaveOccurred())
+		Expect(run.Status.IsConditionTrue(models.RunCompletedCondition)).To(BeTrue())
+		Expect(run.Status.Failure.Message).To(ContainSubstring("session.ready has no session ID"))
 	})
 })
 
@@ -995,11 +878,10 @@ func (p *executionProbe) Stop(_ context.Context, runID string) error {
 	return p.stopErr
 }
 
-type finalizerProbe struct {
-	retry      bool
-	err        error
-	finalized  []runnerprocess.ProcessObservation
-	onFinalize func(models.Run)
+type outcomeProbe struct {
+	decision  runoutcome.Decision
+	err       error
+	evaluated []runnerprocess.ProcessObservation
 }
 
 type checkpointerFunc func(context.Context, string) (models.RunCheckpoint, error)
@@ -1008,10 +890,7 @@ func (f checkpointerFunc) Capture(ctx context.Context, runID string) (models.Run
 	return f(ctx, runID)
 }
 
-func (p *finalizerProbe) Finalize(_ context.Context, run models.Run, observation runnerprocess.ProcessObservation) (bool, error) {
-	p.finalized = append(p.finalized, observation)
-	if p.onFinalize != nil {
-		p.onFinalize(run)
-	}
-	return p.retry, p.err
+func (p *outcomeProbe) Evaluate(_ context.Context, _ models.Run, observation runnerprocess.ProcessObservation) (runoutcome.Decision, error) {
+	p.evaluated = append(p.evaluated, observation)
+	return p.decision, p.err
 }

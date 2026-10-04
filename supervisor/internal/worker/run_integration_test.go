@@ -17,8 +17,8 @@ import (
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/attachments"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/config"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/models"
-	"github.com/Stackdome/Axernel-Strands/supervisor/internal/runfinalizer"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/runnerprocess"
+	"github.com/Stackdome/Axernel-Strands/supervisor/internal/runoutcome"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/services"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/skills"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/stores/sqlite"
@@ -95,15 +95,15 @@ var _ = Describe("running an assignment through the supervisor components", func
 			},
 		})
 		submissions := sqlite.NewRunSubmissionStore(store)
-		finalizer := runfinalizer.NewFinalizer(runfinalizer.FinalizerSpec{
-			Events: events, Submissions: submissions, Status: service, Logger: log,
+		outcomes := runoutcome.NewEvaluator(runoutcome.EvaluatorSpec{
+			Events: events, Submissions: submissions,
 		})
 		submissionService := services.NewSubmissionService(services.SubmissionServiceSpec{
 			Runs: store, Submissions: submissions, Artifacts: artifacts.NewFilesystemVerifier(directory),
 		})
 		w := runworker.NewRunWorker(runworker.RunWorkerSpec{
 			RunsStore: store, Events: events, Service: service,
-			Execution: processes, Finalizer: finalizer, Logger: log,
+			Execution: processes, Outcomes: outcomes, Logger: log,
 		})
 		Expect(queue.RegisterWorker(w, runworker.RunOperand{})).To(Succeed())
 		Expect(queue.Start()).To(Succeed())

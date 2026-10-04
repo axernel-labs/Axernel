@@ -11,6 +11,7 @@ import (
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/attachments"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/models"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/runnerprocess"
+	"github.com/Stackdome/Axernel-Strands/supervisor/internal/runoutcome"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/skills"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/stores"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/strandsrequest"
@@ -23,7 +24,7 @@ type RunWorkerSpec struct {
 	Events       stores.RunEventStore
 	Service      RunService
 	Execution    RunExecution
-	Finalizer    RunFinalizer
+	Outcomes     RunOutcomeEvaluator
 	Checkpointer RunCheckpointer
 	Logger       logger.Logger
 }
@@ -35,7 +36,7 @@ type RunWorker struct {
 	events       stores.RunEventStore
 	service      RunService
 	execution    RunExecution
-	finalizer    RunFinalizer
+	outcomes     RunOutcomeEvaluator
 	checkpointer RunCheckpointer
 	logger       logger.Logger
 }
@@ -49,7 +50,7 @@ func NewRunWorker(spec RunWorkerSpec) *RunWorker {
 		events:       spec.Events,
 		service:      spec.Service,
 		execution:    spec.Execution,
-		finalizer:    spec.Finalizer,
+		outcomes:     spec.Outcomes,
 		checkpointer: spec.Checkpointer,
 		logger:       spec.Logger,
 	}
@@ -86,12 +87,10 @@ func (w *RunWorker) Execute(ctx context.Context, operand worker.Operand) (worker
 	var result worker.Result
 
 	switch harnessRunner.Phase {
-	case runnerprocess.PhaseAbsent:
-		result, err = w.reconcileAbsentRunner(ctx, run)
+	case runnerprocess.PhaseAbsent, runnerprocess.PhaseExited:
+		result, err = w.reconcileStoppedRunner(ctx, run, harnessRunner)
 	case runnerprocess.PhaseRunning:
 		result, err = w.reconcileRunningRunner(ctx, run)
-	case runnerprocess.PhaseExited:
-		result, err = w.reconcileExitedRunner(ctx, run, harnessRunner.Observation)
 	default:
 		err = fmt.Errorf("run %s: unrecognized harness runner phase %q", run.ID, harnessRunner.Phase)
 	}
@@ -124,38 +123,53 @@ func (w *RunWorker) reconcileRunningRunner(ctx context.Context, run models.Run) 
 	return worker.Result{RequeueAfter: delayUntilDeadline(run)}, nil
 }
 
-func (w *RunWorker) reconcileExitedRunner(ctx context.Context, run models.Run, observation runnerprocess.ProcessObservation) (worker.Result, error) {
+func (w *RunWorker) reconcileStoppedRunner(ctx context.Context, run models.Run, process runnerprocess.State) (worker.Result, error) {
 	if run.Status.IsConditionTrue(models.RunCompletedCondition) {
 		return worker.Result{}, nil
 	}
 	if run.Status.IsConditionTrue(models.RunFailedCondition) {
-		_, err := w.finalizer.Finalize(ctx, run, observation)
-		return worker.Result{}, err
+		return worker.Result{}, w.service.RecordProcessingCompleted(ctx, run.ID, run.Status.RunAttempt)
 	}
-	// If the runner process exits before the startup facts are recorded, we need to record it before finalizing
-	// so that the run has the session ID in the status.
-	if _, err := w.recordSavedStartupFacts(ctx, run); err != nil {
-		return worker.Result{}, err
-	}
-	run, err := w.service.Get(ctx, run.ID)
-	if err != nil {
-		return worker.Result{}, fmt.Errorf("reload run %s before finalizing: %w", run.ID, err)
-	}
-	retry, err := w.finalizer.Finalize(ctx, run, observation)
+
+	outcome, err := w.outcomes.Evaluate(ctx, run, process.Observation)
 	if err != nil {
 		return worker.Result{}, err
 	}
-	if retry {
+	// Preserve startup facts from a fast exit, or a saved outcome recovered after restart.
+	if process.Phase == runnerprocess.PhaseExited || outcome.Kind == runoutcome.Accepted {
+		if _, err := w.recordSavedStartupFacts(ctx, run); err != nil {
+			return worker.Result{}, err
+		}
+		run, err = w.service.Get(ctx, run.ID)
+		if err != nil {
+			return worker.Result{}, fmt.Errorf("reload startup facts for run %s: %w", run.ID, err)
+		}
+	}
+
+	switch outcome.Kind {
+	case runoutcome.RetryRunner:
+		if run.Status.RunAttempt > 0 {
+			w.logger.WithField("run_id", run.ID).Warn(ctx, "runner stopped without a final event or accepted submission; retry requested")
+		}
 		return w.startNextAttempt(ctx, run)
+	case runoutcome.Failed:
+		return worker.Result{}, w.service.RecordCompletedWithFailure(ctx, run.ID, run.Status.RunAttempt, *outcome.Failure)
+	case runoutcome.Interrupted:
+		return worker.Result{}, w.service.RecordCompletedWithInterruption(ctx, run.ID, run.Status.RunAttempt, outcome.Reason)
+	case runoutcome.Accepted:
+		return worker.Result{}, w.completeAcceptedRun(ctx, run)
+	default:
+		return worker.Result{}, fmt.Errorf("run %s: unsupported outcome %q", run.ID, outcome.Kind)
 	}
-	run, err = w.service.Get(ctx, run.ID)
-	if err != nil {
-		return worker.Result{}, fmt.Errorf("reload run %s after finalization: %w", run.ID, err)
+}
+
+func (w *RunWorker) completeAcceptedRun(ctx context.Context, run models.Run) error {
+	if run.Spec.CheckpointEnabled {
+		if err := w.reconcileCheckpoint(ctx, run); err != nil {
+			return err
+		}
 	}
-	if hasCheckpointProgress(run) {
-		return w.reconcileCheckpoint(ctx, run)
-	}
-	return worker.Result{}, nil
+	return w.service.RecordProcessingCompleted(ctx, run.ID, run.Status.RunAttempt)
 }
 
 // Records available startup facts; the result says whether both events were present.
@@ -185,22 +199,6 @@ func (w *RunWorker) recordSavedStartupFacts(ctx context.Context, run models.Run)
 		}
 	}
 	return sessionReady != nil && started != nil, nil
-}
-
-func (w *RunWorker) reconcileAbsentRunner(ctx context.Context, run models.Run) (worker.Result, error) {
-	if run.Status.IsConditionTrue(models.RunCompletedCondition) || run.Status.IsConditionTrue(models.RunFailedCondition) {
-		return worker.Result{}, nil
-	}
-	if hasCheckpointProgress(run) {
-		return w.reconcileCheckpoint(ctx, run)
-	}
-	return w.startNextAttempt(ctx, run)
-}
-
-func hasCheckpointProgress(run models.Run) bool {
-	condition := models.FindStatusCondition(run.Status.Conditions, models.RunCheckpointReadyCondition)
-	return run.Spec.CheckpointEnabled &&
-		condition != nil && condition.ObservedRunAttempt == run.Status.RunAttempt
 }
 
 func (w *RunWorker) startNextAttempt(ctx context.Context, run models.Run) (worker.Result, error) {

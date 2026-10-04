@@ -1,4 +1,4 @@
-package runfinalizer
+package runoutcome
 
 import (
 	"errors"
@@ -10,28 +10,28 @@ import (
 	. "github.com/onsi/gomega"
 )
 
-func TestRunFinalizer(t *testing.T) {
+func TestRunOutcome(t *testing.T) {
 	RegisterFailHandler(Fail)
-	RunSpecs(t, "Run Finalizer")
+	RunSpecs(t, "Run Outcome")
 }
 
-var _ = Describe("deciding how to finalize a run", func() {
-	DescribeTable("requires submission verification after a clean exit",
+var _ = Describe("evaluating runner outcomes", func() {
+	DescribeTable("recognizes an accepted outcome after a clean exit",
 		func(status models.RunnerExecutionStatus) {
-			result := decide(&models.RunnerExecutionFinishedEvent{Status: status}, runnerprocess.ProcessObservation{})
-			Expect(result).To(Equal(decision{Kind: decisionVerifyAcceptedSubmission}))
+			result := decide(&models.RunnerExecutionFinishedEvent{Status: status}, runnerprocess.ProcessObservation{}, true)
+			Expect(result).To(Equal(Decision{Kind: Accepted}))
 		},
 		Entry("result", models.RunnerExecutionCompleted),
 		Entry("needs input", models.RunnerExecutionNeedsInput),
 		Entry("unable to complete", models.RunnerExecutionUnableToComplete),
 	)
 
-	DescribeTable("verifies submission despite an unsuccessful process exit",
+	DescribeTable("recognizes an accepted outcome despite an unsuccessful process exit",
 		func(status models.RunnerExecutionStatus) {
 			result := decide(&models.RunnerExecutionFinishedEvent{Status: status}, runnerprocess.ProcessObservation{
 				ExitError: errors.New("exit status 1"),
-			})
-			Expect(result).To(Equal(decision{Kind: decisionVerifyAcceptedSubmission}))
+			}, true)
+			Expect(result).To(Equal(Decision{Kind: Accepted}))
 		},
 		Entry("result", models.RunnerExecutionCompleted),
 		Entry("needs input", models.RunnerExecutionNeedsInput),
@@ -44,7 +44,7 @@ var _ = Describe("deciding how to finalize a run", func() {
 				Status: models.RunnerExecutionFailed,
 				Error:  &models.RunnerFailure{Code: "MODEL_FAILED", Message: "Model failed"},
 			}
-			Expect(decide(event, process)).To(Equal(decision{Kind: decisionFailed, Failure: &models.RunFailure{
+			Expect(decide(event, process, true)).To(Equal(Decision{Kind: Failed, Failure: &models.RunFailure{
 				Code: code, Message: message,
 			}}))
 		},
@@ -65,8 +65,8 @@ var _ = Describe("deciding how to finalize a run", func() {
 				Status: models.RunnerExecutionFailed,
 				Error:  &models.RunnerFailure{Code: "STEP_LIMIT_REACHED", Message: "Step limit reached"},
 			}
-			result := decide(event, runnerprocess.ProcessObservation{ExitError: exitErr})
-			Expect(result).To(Equal(decision{Kind: decisionFailed, Failure: &models.RunFailure{
+			result := decide(event, runnerprocess.ProcessObservation{ExitError: exitErr}, true)
+			Expect(result).To(Equal(Decision{Kind: Failed, Failure: &models.RunFailure{
 				Code: models.RunFailureCode("STEP_LIMIT_REACHED"), Message: "Step limit reached",
 			}}))
 		},
@@ -78,23 +78,23 @@ var _ = Describe("deciding how to finalize a run", func() {
 		reason := "Cancellation requested"
 		result := decide(&models.RunnerExecutionFinishedEvent{
 			Status: models.RunnerExecutionCancelled, Reason: &reason,
-		}, runnerprocess.ProcessObservation{ExitError: errors.New("signal: killed")})
-		Expect(result).To(Equal(decision{Kind: decisionInterrupted, Reason: reason}))
+		}, runnerprocess.ProcessObservation{ExitError: errors.New("signal: killed")}, true)
+		Expect(result).To(Equal(Decision{Kind: Interrupted, Reason: reason}))
 	})
 
 	It("supplies a reason when cancellation has none", func() {
-		result := decide(&models.RunnerExecutionFinishedEvent{Status: models.RunnerExecutionCancelled}, runnerprocess.ProcessObservation{})
-		Expect(result).To(Equal(decision{Kind: decisionInterrupted, Reason: "Runner reported cancellation."}))
+		result := decide(&models.RunnerExecutionFinishedEvent{Status: models.RunnerExecutionCancelled}, runnerprocess.ProcessObservation{}, true)
+		Expect(result).To(Equal(Decision{Kind: Interrupted, Reason: "Runner reported cancellation."}))
 	})
 
 	It("checks for an accepted submission when no final event exists", func() {
-		Expect(decide(nil, runnerprocess.ProcessObservation{ExitError: errors.New("killed")})).To(Equal(decision{Kind: decisionVerifyAcceptedSubmission}))
+		Expect(decide(nil, runnerprocess.ProcessObservation{ExitError: errors.New("killed")}, true)).To(Equal(Decision{Kind: Accepted}))
 	})
 
 	DescribeTable("reports missing or unsupported terminal information as a protocol failure",
 		func(event *models.RunnerExecutionFinishedEvent, message string) {
-			Expect(decide(event, runnerprocess.ProcessObservation{})).To(Equal(decision{
-				Kind: decisionFailed, Failure: &models.RunFailure{Code: models.RunFailureRunnerProtocol, Message: message},
+			Expect(decide(event, runnerprocess.ProcessObservation{}, true)).To(Equal(Decision{
+				Kind: Failed, Failure: &models.RunFailure{Code: models.RunFailureRunnerProtocol, Message: message},
 			}))
 		},
 		Entry("failure without details", &models.RunnerExecutionFinishedEvent{Status: models.RunnerExecutionFailed}, "Runner reported failed without failure details."),

@@ -16,8 +16,8 @@ import (
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/attachments"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/config"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/models"
-	"github.com/Stackdome/Axernel-Strands/supervisor/internal/runfinalizer"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/runnerprocess"
+	"github.com/Stackdome/Axernel-Strands/supervisor/internal/runoutcome"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/services"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/skills"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/stores/sqlite"
@@ -81,12 +81,11 @@ func run(ctx context.Context, cfg config.SupervisorConfig, log logger.Logger) (r
 		Logger:       log,
 		EnqueueRun:   enqueueRun,
 	})
-	finalizer := runfinalizer.NewFinalizer(runfinalizer.FinalizerSpec{
-		Events: events, Submissions: submissions, Status: runService,
-		Logger: log,
+	outcomes := runoutcome.NewEvaluator(runoutcome.EvaluatorSpec{
+		Events: events, Submissions: submissions,
 	})
 	worker := runworker.NewRunWorker(runworker.RunWorkerSpec{
-		RunsStore: store, Events: events, Service: runService, Execution: processes, Finalizer: finalizer, Logger: log,
+		RunsStore: store, Events: events, Service: runService, Execution: processes, Outcomes: outcomes, Logger: log,
 	})
 	if err := workerMgr.RegisterWorker(worker, runworker.RunOperand{}); err != nil {
 		return errors.Join(err, store.Close())

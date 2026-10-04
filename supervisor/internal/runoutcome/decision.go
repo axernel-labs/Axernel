@@ -1,26 +1,27 @@
-package runfinalizer
+package runoutcome
 
 import (
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/models"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/runnerprocess"
 )
 
-type decisionKind string
+type Kind string
 
 const (
-	decisionFailed                   decisionKind = "failed"
-	decisionInterrupted              decisionKind = "interrupted"
-	decisionVerifyAcceptedSubmission decisionKind = "verify_accepted_submission"
+	RetryRunner Kind = "retry_runner"
+	Failed      Kind = "failed"
+	Interrupted Kind = "interrupted"
+	Accepted    Kind = "accepted"
 )
 
-// decision describes the next finalization action, not a persisted run status.
-type decision struct {
-	Kind    decisionKind
+// Decision describes what the saved execution facts establish; it does not change run status.
+type Decision struct {
+	Kind    Kind
 	Failure *models.RunFailure
 	Reason  string
 }
 
-func decide(event *models.RunnerExecutionFinishedEvent, process runnerprocess.ProcessObservation) decision {
+func decide(event *models.RunnerExecutionFinishedEvent, process runnerprocess.ProcessObservation, hasSubmission bool) Decision {
 	switch {
 	case process.EventCaptureError != nil:
 		return failed(models.RunFailureEventCapture, process.EventCaptureError.Error())
@@ -28,7 +29,10 @@ func decide(event *models.RunnerExecutionFinishedEvent, process runnerprocess.Pr
 		return failed(models.RunFailureAuditCapture, process.AuditCaptureError.Error())
 	case event == nil:
 		// The process may have exited after its submission was accepted.
-		return decision{Kind: decisionVerifyAcceptedSubmission}
+		if hasSubmission {
+			return Decision{Kind: Accepted}
+		}
+		return Decision{Kind: RetryRunner}
 	}
 
 	switch event.Status {
@@ -43,16 +47,19 @@ func decide(event *models.RunnerExecutionFinishedEvent, process runnerprocess.Pr
 		if event.Reason != nil {
 			reason = *event.Reason
 		}
-		return decision{Kind: decisionInterrupted, Reason: reason}
+		return Decision{Kind: Interrupted, Reason: reason}
 
 	case models.RunnerExecutionCompleted, models.RunnerExecutionNeedsInput, models.RunnerExecutionUnableToComplete:
-		return decision{Kind: decisionVerifyAcceptedSubmission}
+		if !hasSubmission {
+			return failed(models.RunFailureRunnerProtocol, "Runner reported success without an accepted submission.")
+		}
+		return Decision{Kind: Accepted}
 
 	default:
 		return failed(models.RunFailureRunnerProtocol, "Runner reported an unsupported execution status.")
 	}
 }
 
-func failed(code models.RunFailureCode, message string) decision {
-	return decision{Kind: decisionFailed, Failure: &models.RunFailure{Code: code, Message: message}}
+func failed(code models.RunFailureCode, message string) Decision {
+	return Decision{Kind: Failed, Failure: &models.RunFailure{Code: code, Message: message}}
 }

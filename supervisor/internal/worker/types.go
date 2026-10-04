@@ -7,6 +7,7 @@ import (
 
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/models"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/runnerprocess"
+	"github.com/Stackdome/Axernel-Strands/supervisor/internal/runoutcome"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/strandsrequest"
 )
 
@@ -29,6 +30,7 @@ type RunService interface {
 	RecordProcessingCompleted(ctx context.Context, runID string, runAttempt int) error
 	// RecordCompletedWithFailure adds Failed and Completed with the failure details.
 	RecordCompletedWithFailure(ctx context.Context, runID string, runAttempt int, failure models.RunFailure) error
+	RecordCompletedWithInterruption(ctx context.Context, runID string, runAttempt int, reason string) error
 }
 
 type RunExecution interface {
@@ -37,8 +39,8 @@ type RunExecution interface {
 	Stop(ctx context.Context, runID string) error
 }
 
-type RunFinalizer interface {
-	Finalize(ctx context.Context, run models.Run, observation runnerprocess.ProcessObservation) (retry bool, err error)
+type RunOutcomeEvaluator interface {
+	Evaluate(ctx context.Context, run models.Run, observation runnerprocess.ProcessObservation) (runoutcome.Decision, error)
 }
 
 type RunCheckpointer interface {
