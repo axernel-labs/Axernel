@@ -74,7 +74,9 @@ func (m *Manager) Start(ctx context.Context, run models.Run, credentials map[str
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	prepared, err := strandsrequest.Build(run, credentials, m.runnerConfig, session)
+	prepared, err := strandsrequest.Build(strandsrequest.BuildSpec{
+		Run: run, Credentials: credentials, RunnerConfig: m.runnerConfig, Session: session,
+	})
 	if err != nil {
 		return fmt.Errorf("build request for run %s: %w", run.ID, err)
 	}

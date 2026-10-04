@@ -23,6 +23,7 @@ const (
 var environmentName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 
 var (
+	ErrSkillsNotPrepared            = errors.New("requested skills have not been prepared")
 	ErrCapabilityNotMapped          = errors.New("run capability is not yet mapped to Strands")
 	ErrInvalidInput                 = errors.New("run input must contain exactly one of data or reply")
 	ErrModelCredentialMissing       = errors.New("model credential is unavailable")
@@ -34,6 +35,14 @@ var (
 type Session struct {
 	ID                *string
 	ResumeInterrupted bool
+}
+
+type BuildSpec struct {
+	Run              models.Run
+	Credentials      map[string]string
+	RunnerConfig     config.RunnerConfig
+	Session          Session
+	SkillDirectories []string
 }
 
 type Prepared struct {
@@ -59,6 +68,7 @@ type runnerRequest struct {
 }
 
 type configuration struct {
+	Skills           []string                 `json:"skills,omitempty"`
 	Instructions     string                   `json:"instructions"`
 	OutputSchema     json.RawMessage          `json:"outputSchema"`
 	MCPServers       map[string]mcpServer     `json:"mcpServers"`
@@ -104,24 +114,27 @@ type preparedCredentials struct {
 	mcpServers      map[string]mcpServer
 }
 
-// Build maps the assignment and selected session into a runner request.
-func Build(run models.Run, credentials map[string]string, runnerConfig config.RunnerConfig, session Session) (Prepared, error) {
-	spec := run.Spec
-	if len(spec.Agent.Skills) > 0 ||
-		len(spec.Input.Attachments) > 0 {
+// Build maps the assignment, selected session, and prepared skill directories into a runner request.
+func Build(spec BuildSpec) (Prepared, error) {
+	run := spec.Run
+	runSpec := run.Spec
+	if len(runSpec.Agent.Skills) > 0 && len(spec.SkillDirectories) == 0 {
+		return Prepared{}, ErrSkillsNotPrepared
+	}
+	if len(runSpec.Input.Attachments) > 0 {
 		return Prepared{}, ErrCapabilityNotMapped
 	}
 
-	resolvedCredentials, err := prepareCredentials(spec, credentials)
+	resolvedCredentials, err := prepareCredentials(runSpec, spec.Credentials)
 	if err != nil {
 		return Prepared{}, err
 	}
-	input, err := buildInput(spec.Input)
+	input, err := buildInput(runSpec.Input)
 	if err != nil {
 		return Prepared{}, err
 	}
 
-	submissionURL, err := buildSubmissionURL(runnerConfig.SupervisorURL, run.ID, run.Status.RunAttempt)
+	submissionURL, err := buildSubmissionURL(spec.RunnerConfig.SupervisorURL, run.ID, run.Status.RunAttempt)
 	if err != nil {
 		return Prepared{}, fmt.Errorf("build submission MCP URL: %w", err)
 	}
@@ -130,33 +143,34 @@ func Build(run models.Run, credentials map[string]string, runnerConfig config.Ru
 		ProtocolVersion:            models.RunnerProtocolVersion,
 		RunID:                      run.ID,
 		RunAttempt:                 run.Status.RunAttempt,
-		SessionID:                  session.ID,
-		ResumeInterrupted:          session.ResumeInterrupted,
-		SessionDirectory:           runnerConfig.SessionDirectory,
-		WorkingDirectory:           runnerConfig.WorkingDirectory,
+		SessionID:                  spec.Session.ID,
+		ResumeInterrupted:          spec.Session.ResumeInterrupted,
+		SessionDirectory:           spec.RunnerConfig.SessionDirectory,
+		WorkingDirectory:           spec.RunnerConfig.WorkingDirectory,
 		SecretEnvironmentVariables: resolvedCredentials.toolSecretNames,
 		Configuration: configuration{
-			Instructions:     spec.Agent.Instructions,
-			OutputSchema:     spec.Agent.OutputSchema,
+			Skills:           spec.SkillDirectories,
+			Instructions:     runSpec.Agent.Instructions,
+			OutputSchema:     runSpec.Agent.OutputSchema,
 			MCPServers:       resolvedCredentials.mcpServers,
-			EnvironmentTools: spec.Agent.EnvironmentTools,
+			EnvironmentTools: runSpec.Agent.EnvironmentTools,
 		},
 		Submission: submission{
 			URL: submissionURL,
 		},
 		Artifacts: artifacts{
-			Directory:    runnerConfig.ArtifactDirectory,
-			Requirements: append([]models.ArtifactRequirement{}, spec.Artifacts...),
+			Directory:    spec.RunnerConfig.ArtifactDirectory,
+			Requirements: append([]models.ArtifactRequirement{}, runSpec.Artifacts...),
 		},
 		Input: input,
 		Model: model{
-			BaseURL:                   spec.Model.BaseURL,
-			ModelID:                   spec.Model.ModelID,
+			BaseURL:                   runSpec.Model.BaseURL,
+			ModelID:                   runSpec.Model.ModelID,
 			APIKeyEnvironmentVariable: modelKeyVariable,
-			ContextWindowLimit:        spec.Model.ContextWindowLimit,
-			MaxOutputTokens:           spec.Model.MaxOutputTokens,
+			ContextWindowLimit:        runSpec.Model.ContextWindowLimit,
+			MaxOutputTokens:           runSpec.Model.MaxOutputTokens,
 		},
-		Limits: limits{MaxSteps: spec.Limits.MaxSteps},
+		Limits: limits{MaxSteps: runSpec.Limits.MaxSteps},
 	}
 
 	encoded, err := json.Marshal(value)
@@ -165,7 +179,7 @@ func Build(run models.Run, credentials map[string]string, runnerConfig config.Ru
 	}
 	return Prepared{
 		Request:     append(encoded, '\n'),
-		Environment: buildEnvironment(runnerConfig.BaseEnvironment, resolvedCredentials.variables),
+		Environment: buildEnvironment(spec.RunnerConfig.BaseEnvironment, resolvedCredentials.variables),
 	}, nil
 }
 
