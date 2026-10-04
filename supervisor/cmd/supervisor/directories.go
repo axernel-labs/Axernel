@@ -20,6 +20,8 @@ const (
 //	  strands-runner
 //	/axernel/state/supervisor/            Root-only supervisor storage
 //	  supervisor.sqlite                  SQLite also creates WAL/SHM files here
+//	/axernel/state/checkpoints/           Root-only captured checkpoints
+//	  <runId>.tar.gz
 //	/axernel/state/sessions/              Runner-owned native session storage
 //	  <sessionId>/
 //	    session/…                        Strands snapshots
@@ -32,9 +34,9 @@ const (
 //	    review/SKILL.md
 //	/tmp/                               Disposable runtime and tool files
 //
-// This helper prepares only the configured database parent, workspace, artifact,
-// and session directory roots after mounts are attached. Existing files are not
-// changed. Portable checkpoints retain workspace and sessions together; extracted
+// This helper prepares the configured database parent, checkpoint, workspace,
+// artifact, and session directory roots after mounts are attached. Existing files
+// are not changed. Portable checkpoints retain workspace and sessions together; extracted
 // skills are included in workspace, so their staging archives need not be retained.
 func prepareDirectories(cfg config.SupervisorConfig) error {
 	directories := []struct {
@@ -44,6 +46,7 @@ func prepareDirectories(cfg config.SupervisorConfig) error {
 		mode os.FileMode
 	}{
 		{filepath.Dir(cfg.DatabasePath), 0, 0, 0700},
+		{cfg.CheckpointDirectory, 0, 0, 0700},
 		{cfg.Runner.WorkingDirectory, runnerUID, runnerGID, 0755},
 		{cfg.Runner.ArtifactDirectory, runnerUID, runnerGID, 0755},
 		{cfg.Runner.SessionDirectory, runnerUID, runnerGID, 0700},

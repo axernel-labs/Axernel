@@ -14,6 +14,7 @@ import (
 	"github.com/Stackdome/Axernel-Strands/supervisor/cmd/server"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/artifacts"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/attachments"
+	"github.com/Stackdome/Axernel-Strands/supervisor/internal/checkpoints"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/config"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/models"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/runnerprocess"
@@ -84,8 +85,20 @@ func run(ctx context.Context, cfg config.SupervisorConfig, log logger.Logger) (r
 	outcomes := runoutcome.NewEvaluator(runoutcome.EvaluatorSpec{
 		Events: events, Submissions: submissions,
 	})
+	checkpointer := checkpoints.NewRunCapturer(checkpoints.RunCapturerSpec{
+		WorkspaceDirectory:  cfg.Runner.WorkingDirectory,
+		SessionDirectory:    cfg.Runner.SessionDirectory,
+		CheckpointDirectory: cfg.CheckpointDirectory,
+		Capturer:            checkpoints.NewFilesystemCapturer(),
+	})
 	worker := runworker.NewRunWorker(runworker.RunWorkerSpec{
-		RunsStore: store, Events: events, Service: runService, Execution: processes, Outcomes: outcomes, Logger: log,
+		RunsStore:    store,
+		Events:       events,
+		Service:      runService,
+		Execution:    processes,
+		Outcomes:     outcomes,
+		Checkpointer: checkpointer,
+		Logger:       log,
 	})
 	if err := workerMgr.RegisterWorker(worker, runworker.RunOperand{}); err != nil {
 		return errors.Join(err, store.Close())

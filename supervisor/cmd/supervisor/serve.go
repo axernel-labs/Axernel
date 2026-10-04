@@ -39,6 +39,7 @@ func newServeCommand(start func(context.Context, config.SupervisorConfig) error)
 	flags := command.Flags()
 	flags.StringVar(&cfg.ListenAddress, "listen-address", "127.0.0.1:8080", "HTTP listen address")
 	flags.StringVar(&cfg.DatabasePath, "database-path", "", "SQLite database file (absolute path)")
+	flags.StringVar(&cfg.CheckpointDirectory, "checkpoint-directory", "/axernel/state/checkpoints", "Checkpoint storage directory (absolute path)")
 	flags.IntVar(&cfg.MaxConcurrentReconciles, "max-concurrent-reconciles", 1, "Concurrent reconciles per worker")
 	flags.StringVar(&cfg.Runner.RunnerExecutable, "runner-executable", "", "Runner executable (absolute path)")
 	flags.StringVar(&cfg.Runner.SessionDirectory, "session-directory", "", "Session storage directory (absolute path)")
@@ -57,6 +58,7 @@ func newServeCommand(start func(context.Context, config.SupervisorConfig) error)
 func validateConfig(cfg config.SupervisorConfig) error {
 	for _, setting := range []struct{ name, value string }{
 		{"database-path", cfg.DatabasePath},
+		{"checkpoint-directory", cfg.CheckpointDirectory},
 		{"runner-executable", cfg.Runner.RunnerExecutable},
 		{"session-directory", cfg.Runner.SessionDirectory},
 		{"working-directory", cfg.Runner.WorkingDirectory},
