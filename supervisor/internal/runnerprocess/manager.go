@@ -19,12 +19,17 @@ type ProcessObserver interface {
 	Observe(ctx context.Context, runID string, runAttempt int, process Process) ProcessObservation
 }
 
+type AttachmentValidator interface {
+	Validate(ctx context.Context, attachments []models.PreparedAttachment) error
+}
+
 type SkillResolver interface {
 	Resolve(ctx context.Context, sources []models.SkillSource, resuming bool) ([]string, error)
 }
 
 type ManagerSpec struct {
 	RunnerConfig config.RunnerConfig
+	Attachments  AttachmentValidator
 	Skills       SkillResolver
 	Observer     ProcessObserver
 	Diagnostics  io.Writer
@@ -35,6 +40,7 @@ type ManagerSpec struct {
 type Manager struct {
 	supervisorCtx context.Context
 	runnerConfig  config.RunnerConfig
+	attachments   AttachmentValidator
 	skills        SkillResolver
 	observer      ProcessObserver
 	diagnostics   io.Writer
@@ -55,6 +61,7 @@ func NewManager(supervisorCtx context.Context, spec ManagerSpec) *Manager {
 	return &Manager{
 		supervisorCtx: supervisorCtx,
 		runnerConfig:  spec.RunnerConfig,
+		attachments:   spec.Attachments,
 		skills:        spec.Skills,
 		observer:      spec.Observer,
 		diagnostics:   spec.Diagnostics,
@@ -80,6 +87,9 @@ func (m *Manager) Inspect(_ context.Context, runID string, runAttempt int) (Stat
 func (m *Manager) Start(ctx context.Context, run models.Run, credentials map[string]string, session strandsrequest.Session) error {
 	if err := ctx.Err(); err != nil {
 		return err
+	}
+	if err := m.attachments.Validate(ctx, run.Spec.Input.Attachments); err != nil {
+		return fmt.Errorf("validate attachments for run %s: %w", run.ID, err)
 	}
 	skillDirectories, err := m.skills.Resolve(ctx, run.Spec.Agent.Skills, session.ID != nil)
 	if err != nil {
@@ -107,8 +117,10 @@ func (m *Manager) Start(ctx context.Context, run models.Run, credentials map[str
 		return fmt.Errorf("runner process for run %s is already running", run.ID)
 	}
 	process, err := Launch(m.supervisorCtx, LaunchSpec{
-		Executable: m.runnerConfig.RunnerExecutable, Request: prepared.Request,
-		Environment: prepared.Environment, Diagnostics: m.diagnostics,
+		Executable:  m.runnerConfig.RunnerExecutable,
+		Request:     prepared.Request,
+		Environment: prepared.Environment,
+		Diagnostics: m.diagnostics,
 	})
 	if err != nil {
 		return fmt.Errorf("start runner for run %s: %w", run.ID, err)

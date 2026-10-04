@@ -24,7 +24,6 @@ var environmentName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 
 var (
 	ErrSkillsNotPrepared            = errors.New("requested skills have not been prepared")
-	ErrCapabilityNotMapped          = errors.New("run capability is not yet mapped to Strands")
 	ErrInvalidInput                 = errors.New("run input must contain exactly one of data or reply")
 	ErrModelCredentialMissing       = errors.New("model credential is unavailable")
 	ErrMCPGatewayCredentialMissing  = errors.New("MCP gateway credential is unavailable")
@@ -103,9 +102,19 @@ type limits struct {
 	MaxSteps int32 `json:"maxSteps"`
 }
 
+type attachment struct {
+	Name        string  `json:"name"`
+	Path        string  `json:"path"`
+	MediaType   string  `json:"mediaType"`
+	SizeBytes   *int64  `json:"sizeBytes,omitempty"`
+	SHA256      *string `json:"sha256,omitempty"`
+	Description *string `json:"description,omitempty"`
+}
+
 type runnerInput struct {
-	Data  json.RawMessage `json:"data,omitempty"`
-	Reply *models.Reply   `json:"reply,omitempty"`
+	Data           json.RawMessage `json:"data,omitempty"`
+	Reply          *models.Reply   `json:"reply,omitempty"`
+	RunAttachments []attachment    `json:"runAttachments,omitempty"`
 }
 
 type preparedCredentials struct {
@@ -120,9 +129,6 @@ func Build(spec BuildSpec) (Prepared, error) {
 	runSpec := run.Spec
 	if len(runSpec.Agent.Skills) > 0 && len(spec.SkillDirectories) == 0 {
 		return Prepared{}, ErrSkillsNotPrepared
-	}
-	if len(runSpec.Input.Attachments) > 0 {
-		return Prepared{}, ErrCapabilityNotMapped
 	}
 
 	resolvedCredentials, err := prepareCredentials(runSpec, spec.Credentials)
@@ -227,7 +233,11 @@ func buildInput(input models.RunInput) (runnerInput, error) {
 	if (len(input.Data) > 0) == (input.Reply != nil) {
 		return runnerInput{}, ErrInvalidInput
 	}
-	return runnerInput{Data: input.Data, Reply: input.Reply}, nil
+	return runnerInput{
+		Data:           input.Data,
+		Reply:          input.Reply,
+		RunAttachments: buildAttachments(input.Attachments),
+	}, nil
 }
 
 func buildEnvironment(base, runVariables map[string]string) []string {
@@ -248,4 +258,19 @@ func buildSubmissionURL(supervisorURL string, runID string, runAttempt int) (str
 		"internal", "v1", "runs", url.PathEscape(runID),
 		"attempts", strconv.Itoa(runAttempt), "mcp",
 	)
+}
+
+func buildAttachments(source []models.PreparedAttachment) []attachment {
+	result := make([]attachment, 0, len(source))
+	for _, item := range source {
+		result = append(result, attachment{
+			Name:        item.Name,
+			Path:        item.Path,
+			MediaType:   item.MediaType,
+			SizeBytes:   item.SizeBytes,
+			SHA256:      item.SHA256,
+			Description: item.Description,
+		})
+	}
+	return result
 }

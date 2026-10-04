@@ -3,6 +3,7 @@ package strandsrequest_test
 import (
 	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/config"
@@ -400,12 +401,54 @@ var _ = Describe("building a Strands runner request", func() {
 		Expect(request.Configuration).NotTo(HaveKey("skills"))
 	})
 
-	It("still rejects attachments that are not mapped", func() {
-		run.Spec.Input.Attachments = []models.PreparedAttachment{{Name: "context"}}
-		_, err := strandsrequest.Build(strandsrequest.BuildSpec{
+	DescribeTable("maps attachments for task and reply inputs", func(reply, metadata bool) {
+		item := models.PreparedAttachment{Name: "context", Path: "/workspace/context.txt", MediaType: "text/plain"}
+		if metadata {
+			size := int64(0)
+			hash := strings.Repeat("a", 64)
+			description := "Task context"
+			item.SizeBytes, item.SHA256, item.Description = &size, &hash, &description
+		}
+		if reply {
+			run.Spec.Input = models.RunInput{Reply: &models.Reply{
+				ToRunID: "earlier-run", Answers: []models.ReplyAnswer{{QuestionID: "context", Value: "See attached file"}},
+			}}
+		}
+		run.Spec.Input.Attachments = []models.PreparedAttachment{item}
+		prepared, err := strandsrequest.Build(strandsrequest.BuildSpec{
 			Run: run, Credentials: credentials, RunnerConfig: runnerConfig,
 		})
-		Expect(errors.Is(err, strandsrequest.ErrCapabilityNotMapped)).To(BeTrue())
+		Expect(err).NotTo(HaveOccurred())
+		var request struct {
+			Input map[string]json.RawMessage `json:"input"`
+		}
+		Expect(json.Unmarshal(prepared.Request, &request)).To(Succeed())
+		expected, err := json.Marshal([]models.PreparedAttachment{item})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(request.Input["runAttachments"]).To(MatchJSON(expected))
+		Expect(request.Input).NotTo(HaveKey("attachments"))
+		if reply {
+			expectedReply, err := json.Marshal(run.Spec.Input.Reply)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(request.Input["reply"]).To(MatchJSON(expectedReply))
+		} else {
+			Expect(request.Input["data"]).To(MatchJSON(run.Spec.Input.Data))
+		}
+	}, Entry("task without optional metadata", false, false),
+		Entry("task with optional metadata", false, true),
+		Entry("reply without optional metadata", true, false),
+		Entry("reply with optional metadata", true, true))
+
+	It("omits runAttachments when no attachments are supplied", func() {
+		prepared, err := strandsrequest.Build(strandsrequest.BuildSpec{
+			Run: run, Credentials: credentials, RunnerConfig: runnerConfig,
+		})
+		Expect(err).NotTo(HaveOccurred())
+		var request struct {
+			Input map[string]json.RawMessage `json:"input"`
+		}
+		Expect(json.Unmarshal(prepared.Request, &request)).To(Succeed())
+		Expect(request.Input).NotTo(HaveKey("runAttachments"))
 	})
 
 	It("requires the model credential", func() {

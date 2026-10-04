@@ -13,6 +13,7 @@ import (
 	"github.com/Stackdome/Axernel-Strands/pkg/worker/workermanager"
 	"github.com/Stackdome/Axernel-Strands/supervisor/cmd/server"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/artifacts"
+	"github.com/Stackdome/Axernel-Strands/supervisor/internal/attachments"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/config"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/models"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/runfinalizer"
@@ -72,6 +73,7 @@ func run(ctx context.Context, cfg config.SupervisorConfig, log logger.Logger) (r
 		},
 	})
 	processes := runnerprocess.NewManager(runnerCtx, runnerprocess.ManagerSpec{
+		Attachments:  attachments.NewFilesystemValidator(cfg.Runner.WorkingDirectory),
 		RunnerConfig: cfg.Runner,
 		Observer:     observer,
 		Skills:       skillsResolver,

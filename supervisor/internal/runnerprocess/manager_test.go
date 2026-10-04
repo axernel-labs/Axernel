@@ -23,6 +23,12 @@ type processObserverFunc func(context.Context, string, int, Process) ProcessObse
 
 type skillResolverFunc func(context.Context, []models.SkillSource, bool) ([]string, error)
 
+type attachmentValidatorFunc func(context.Context, []models.PreparedAttachment) error
+
+func (f attachmentValidatorFunc) Validate(ctx context.Context, attachments []models.PreparedAttachment) error {
+	return f(ctx, attachments)
+}
+
 func (f skillResolverFunc) Resolve(ctx context.Context, sources []models.SkillSource, resuming bool) ([]string, error) {
 	return f(ctx, sources, resuming)
 }
@@ -79,6 +85,9 @@ var _ = Describe("managing runner processes", func() {
 		cancelSupervisor = cancel
 		DeferCleanup(func() { cancelSupervisor(); release() })
 		manager = NewManager(supervisorCtx, ManagerSpec{
+			Attachments: attachmentValidatorFunc(func(context.Context, []models.PreparedAttachment) error {
+				return nil
+			}),
 			Skills: skillResolverFunc(func(context.Context, []models.SkillSource, bool) ([]string, error) {
 				return nil, nil
 			}),
@@ -105,6 +114,48 @@ var _ = Describe("managing runner processes", func() {
 		state, err := manager.Inspect(ctx, run.ID, run.Status.RunAttempt)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(state).To(Equal(State{Phase: PhaseAbsent}))
+	})
+
+	It("validates attachments before launching their metadata", func() {
+		run.Spec.Input.Attachments = []models.PreparedAttachment{{Name: "design", Path: "/workspace/design.md", MediaType: "text/markdown"}}
+		validated := false
+		manager.attachments = attachmentValidatorFunc(func(receivedCtx context.Context, received []models.PreparedAttachment) error {
+			Expect(receivedCtx).To(Equal(ctx))
+			Expect(received).To(Equal(run.Spec.Input.Attachments))
+			validated = true
+			return nil
+		})
+		Expect(manager.Start(ctx, run, credentials, strandsrequest.Session{})).To(Succeed())
+		Expect(validated).To(BeTrue())
+		var capture capturedProcess
+		Eventually(captured).Should(Receive(&capture))
+		Expect(capture.err).NotTo(HaveOccurred())
+		var request struct {
+			Input struct {
+				Attachments []models.PreparedAttachment `json:"runAttachments"`
+			} `json:"input"`
+		}
+		Expect(json.Unmarshal(capture.request, &request)).To(Succeed())
+		Expect(request.Input.Attachments).To(Equal(run.Spec.Input.Attachments))
+		release()
+		Eventually(enqueued).Should(Receive())
+	})
+
+	It("does not resolve skills or launch when attachment validation fails", func() {
+		validationError := errors.New("attachment is missing")
+		manager.attachments = attachmentValidatorFunc(func(context.Context, []models.PreparedAttachment) error {
+			return validationError
+		})
+		manager.skills = skillResolverFunc(func(context.Context, []models.SkillSource, bool) ([]string, error) {
+			Fail("skills must not be resolved after attachment validation fails")
+			return nil, nil
+		})
+		err := manager.Start(ctx, run, credentials, strandsrequest.Session{})
+		Expect(errors.Is(err, validationError)).To(BeTrue())
+		Expect(err).To(MatchError(ContainSubstring("validate attachments for run run-1")))
+		state, err := manager.Inspect(ctx, run.ID, run.Status.RunAttempt)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(state.Phase).To(Equal(PhaseAbsent))
 	})
 
 	DescribeTable("passes resolved skills into the runner request", func(resuming bool) {

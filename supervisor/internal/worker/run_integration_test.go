@@ -14,6 +14,7 @@ import (
 	"github.com/Stackdome/Axernel-Strands/pkg/logger"
 	"github.com/Stackdome/Axernel-Strands/pkg/worker/workermanager"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/artifacts"
+	"github.com/Stackdome/Axernel-Strands/supervisor/internal/attachments"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/config"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/models"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/runfinalizer"
@@ -62,6 +63,7 @@ var _ = Describe("running an assignment through the supervisor components", func
 		supervisorCtx, cancelSupervisor := context.WithCancel(ctx)
 		exitEnqueued := make(chan error, 1)
 		processes := runnerprocess.NewManager(supervisorCtx, runnerprocess.ManagerSpec{
+			Attachments: attachments.NewFilesystemValidator(directory),
 			Skills: skills.NewResolver(skills.PrepareSpec{
 				HTTPClient: http.DefaultClient,
 				Installation: skills.InstallSpec{
