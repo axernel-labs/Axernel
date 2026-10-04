@@ -128,7 +128,7 @@ func presentInput(source models.RunInput) (api.RunInput, error) {
 	attachments := make([]api.PreparedAttachment, 0, len(source.Attachments))
 	for _, item := range source.Attachments {
 		attachments = append(attachments, api.PreparedAttachment{
-			Name: item.Name, RelativePath: item.RelativePath, MediaType: item.MediaType,
+			Name: item.Name, Path: item.Path, MediaType: item.MediaType,
 			SizeBytes: item.SizeBytes, Sha256: item.SHA256, Description: item.Description,
 		})
 	}

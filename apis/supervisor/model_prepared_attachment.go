@@ -14,25 +14,25 @@ import (
 	"encoding/json"
 )
 
-// PreparedAttachment The backend stages these bytes before assignment. The supervisor validates the file and resolves relativePath under its configured workspace root.
+// PreparedAttachment The backend stages these bytes before assignment. The supervisor validates the file at the absolute sandbox path within its configured workspace root.
 type PreparedAttachment struct {
 	Name string `json:"name"`
-	// Safe path relative to the supervisor workspace root.
-	RelativePath string  `json:"relativePath"`
-	MediaType    string  `json:"mediaType"`
-	SizeBytes    int64   `json:"sizeBytes"`
-	Sha256       string  `json:"sha256"`
-	Description  *string `json:"description,omitempty"`
+	// Absolute sandbox path within the configured workspace root.
+	Path        string  `json:"path"`
+	MediaType   string  `json:"mediaType"`
+	SizeBytes   int64   `json:"sizeBytes"`
+	Sha256      string  `json:"sha256"`
+	Description *string `json:"description,omitempty"`
 }
 
 // NewPreparedAttachment instantiates a new PreparedAttachment object
 // This constructor will assign default values to properties that have it defined,
 // and makes sure properties required by API are set, but the set of arguments
 // will change when the set of required properties is changed
-func NewPreparedAttachment(name string, relativePath string, mediaType string, sizeBytes int64, sha256 string) *PreparedAttachment {
+func NewPreparedAttachment(name string, path string, mediaType string, sizeBytes int64, sha256 string) *PreparedAttachment {
 	this := PreparedAttachment{}
 	this.Name = name
-	this.RelativePath = relativePath
+	this.Path = path
 	this.MediaType = mediaType
 	this.SizeBytes = sizeBytes
 	this.Sha256 = sha256
@@ -71,28 +71,28 @@ func (o *PreparedAttachment) SetName(v string) {
 	o.Name = v
 }
 
-// GetRelativePath returns the RelativePath field value
-func (o *PreparedAttachment) GetRelativePath() string {
+// GetPath returns the Path field value
+func (o *PreparedAttachment) GetPath() string {
 	if o == nil {
 		var ret string
 		return ret
 	}
 
-	return o.RelativePath
+	return o.Path
 }
 
-// GetRelativePathOk returns a tuple with the RelativePath field value
+// GetPathOk returns a tuple with the Path field value
 // and a boolean to check if the value has been set.
-func (o *PreparedAttachment) GetRelativePathOk() (*string, bool) {
+func (o *PreparedAttachment) GetPathOk() (*string, bool) {
 	if o == nil {
 		return nil, false
 	}
-	return &o.RelativePath, true
+	return &o.Path, true
 }
 
-// SetRelativePath sets field value
-func (o *PreparedAttachment) SetRelativePath(v string) {
-	o.RelativePath = v
+// SetPath sets field value
+func (o *PreparedAttachment) SetPath(v string) {
+	o.Path = v
 }
 
 // GetMediaType returns the MediaType field value
@@ -205,7 +205,7 @@ func (o PreparedAttachment) MarshalJSON() ([]byte, error) {
 		toSerialize["name"] = o.Name
 	}
 	if true {
-		toSerialize["relativePath"] = o.RelativePath
+		toSerialize["path"] = o.Path
 	}
 	if true {
 		toSerialize["mediaType"] = o.MediaType

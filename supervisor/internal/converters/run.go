@@ -94,7 +94,7 @@ func attachmentParameters(values []api.PreparedAttachment) []models.PreparedAtta
 	result := make([]models.PreparedAttachment, 0, len(values))
 	for _, value := range values {
 		result = append(result, models.PreparedAttachment{
-			Name: value.Name, RelativePath: value.RelativePath, MediaType: value.MediaType,
+			Name: value.Name, Path: value.Path, MediaType: value.MediaType,
 			SizeBytes: value.SizeBytes, SHA256: value.Sha256, Description: value.Description,
 		})
 	}

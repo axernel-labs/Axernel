@@ -137,12 +137,12 @@ type ReplyAnswer struct {
 }
 
 type PreparedAttachment struct {
-	Name         string  `json:"name"`
-	RelativePath string  `json:"relativePath"`
-	MediaType    string  `json:"mediaType"`
-	SizeBytes    int64   `json:"sizeBytes"`
-	SHA256       string  `json:"sha256"`
-	Description  *string `json:"description,omitempty"`
+	Name        string  `json:"name"`
+	Path        string  `json:"path"`
+	MediaType   string  `json:"mediaType"`
+	SizeBytes   int64   `json:"sizeBytes"`
+	SHA256      string  `json:"sha256"`
+	Description *string `json:"description,omitempty"`
 }
 
 type AgentSpec struct {

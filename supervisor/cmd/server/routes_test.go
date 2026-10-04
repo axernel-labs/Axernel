@@ -181,7 +181,7 @@ func TestAssignmentPreservesGatewayReferencesAttachmentsAndReply(t *testing.T) {
 			"toRunId": "run-before", "answers": []any{map[string]any{"questionId": "which-repo", "value": "Stackdome/Axernel"}},
 		},
 		"attachments": []any{map[string]any{
-			"name": "context", "relativePath": "inputs/context.txt", "mediaType": "text/plain",
+			"name": "context", "path": "/workspace/inputs/context.txt", "mediaType": "text/plain",
 			"sizeBytes": 7, "sha256": strings.Repeat("b", 64),
 		}},
 	}
@@ -222,7 +222,7 @@ func TestAssignmentPreservesGatewayReferencesAttachmentsAndReply(t *testing.T) {
 					ToRunID string `json:"toRunId"`
 				} `json:"reply"`
 				Attachments []struct {
-					RelativePath string `json:"relativePath"`
+					Path string `json:"path"`
 				} `json:"attachments"`
 			} `json:"input"`
 			MCPGateway struct {
@@ -238,7 +238,7 @@ func TestAssignmentPreservesGatewayReferencesAttachmentsAndReply(t *testing.T) {
 		t.Fatal(err)
 	}
 	if response.Spec.SessionID != "session-1" || response.Spec.Input.Reply.ToRunID != "run-before" ||
-		len(response.Spec.Input.Attachments) != 1 || response.Spec.Input.Attachments[0].RelativePath != "inputs/context.txt" ||
+		len(response.Spec.Input.Attachments) != 1 || response.Spec.Input.Attachments[0].Path != "/workspace/inputs/context.txt" ||
 		response.Spec.MCPGateway.URL != "https://bifrost.example/mcp" ||
 		response.Spec.MCPGateway.CredentialRef != "gateway-key" ||
 		response.Spec.EnvironmentCredentials["GH_TOKEN"].CredentialRef != "github-key" {

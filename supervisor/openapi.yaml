@@ -471,18 +471,18 @@ components:
     PreparedAttachment:
       type: object
       additionalProperties: false
-      required: [name, relativePath, mediaType, sizeBytes, sha256]
+      required: [name, path, mediaType, sizeBytes, sha256]
       description: >-
         The backend stages these bytes before assignment. The supervisor validates
-        the file and resolves relativePath under its configured workspace root.
+        the file at the absolute sandbox path within its configured workspace root.
       properties:
         name:
           type: string
           minLength: 1
-        relativePath:
+        path:
           type: string
-          minLength: 1
-          description: Safe path relative to the supervisor workspace root.
+          pattern: '^/'
+          description: Absolute sandbox path within the configured workspace root.
         mediaType:
           type: string
           minLength: 1
