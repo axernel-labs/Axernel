@@ -1,6 +1,10 @@
 package models
 
-import "time"
+import (
+	"bytes"
+	"encoding/json"
+	"time"
+)
 
 const (
 	RunnerProtocolVersion = 2
@@ -122,4 +126,28 @@ type RunnerAuditRecord struct {
 type RunnerAuditPayload struct {
 	Text      *string `json:"text"`
 	Truncated *bool   `json:"truncated"`
+}
+
+func DecodeRunnerEvent(line []byte) (RunnerEventRecord, error) {
+	var kind struct {
+		Type RunnerEventType `json:"type"`
+	}
+	if err := json.Unmarshal(line, &kind); err != nil {
+		return nil, err
+	}
+	var record RunnerEventRecord
+	switch kind.Type {
+	case RunnerEventToolCompleted:
+		record = &RunnerToolCompletedEvent{}
+	case RunnerEventExecutionFinished:
+		record = &RunnerExecutionFinishedEvent{}
+	default:
+		record = &RunnerProgressEvent{}
+	}
+	decoder := json.NewDecoder(bytes.NewReader(line))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(record); err != nil {
+		return nil, err
+	}
+	return record, nil
 }

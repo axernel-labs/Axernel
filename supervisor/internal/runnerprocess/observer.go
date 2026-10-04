@@ -105,7 +105,7 @@ func (o *Observer) readEvents(ctx context.Context, runID string, runAttempt int,
 		if len(scanner.Bytes()) > models.RunnerRecordMaxBytes {
 			return fmt.Errorf("runner event exceeds %d bytes", models.RunnerRecordMaxBytes)
 		}
-		record, err := decodeEvent(scanner.Bytes())
+		record, err := models.DecodeRunnerEvent(scanner.Bytes())
 		if err != nil {
 			return fmt.Errorf("decode runner event %d: %w", nextSequence, err)
 		}
@@ -132,28 +132,4 @@ func (o *Observer) readEvents(ctx context.Context, runID string, runAttempt int,
 		return fmt.Errorf("read runner events: %w", err)
 	}
 	return nil
-}
-
-func decodeEvent(line []byte) (models.RunnerEventRecord, error) {
-	var kind struct {
-		Type models.RunnerEventType `json:"type"`
-	}
-	if err := json.Unmarshal(line, &kind); err != nil {
-		return nil, err
-	}
-	var record models.RunnerEventRecord
-	switch kind.Type {
-	case models.RunnerEventToolCompleted:
-		record = &models.RunnerToolCompletedEvent{}
-	case models.RunnerEventExecutionFinished:
-		record = &models.RunnerExecutionFinishedEvent{}
-	default:
-		record = &models.RunnerProgressEvent{}
-	}
-	decoder := json.NewDecoder(bytes.NewReader(line))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(record); err != nil {
-		return nil, err
-	}
-	return record, nil
 }

@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/models"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/stores"
@@ -81,4 +82,36 @@ func (s *RunEventStore) firstProgressEvent(ctx context.Context, runID string, ru
 		return nil, err
 	}
 	return &event, nil
+}
+
+func (s *RunEventStore) ListAfter(ctx context.Context, runID string, afterID int64, limit int) ([]models.RunEventRow, error) {
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT id, record
+		FROM run_events
+		WHERE run_id = ? AND id > ?
+		ORDER BY id
+		LIMIT ?
+	`, runID, afterID, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	events := make([]models.RunEventRow, 0)
+	for rows.Next() {
+		var record models.RunEventRow
+		var encoded []byte
+		if err := rows.Scan(&record.ID, &encoded); err != nil {
+			return nil, err
+		}
+		record.Record, err = models.DecodeRunnerEvent(encoded)
+		if err != nil {
+			return nil, fmt.Errorf("decode saved event %d: %w", record.ID, err)
+		}
+		events = append(events, record)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return events, nil
 }

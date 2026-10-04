@@ -566,3 +566,139 @@ var _ = Describe("storing submissions", func() {
 		Expect(run.Status.SubmissionAttempts).To(BeZero())
 	})
 })
+
+var _ = Describe("reading saved stream records after a cursor", func() {
+	ctx := context.Background()
+	var store *Store
+	var events *RunEventStore
+	var audits *RunAuditStore
+
+	BeforeEach(func() {
+		var err error
+		store, err = Open(ctx, filepath.Join(GinkgoT().TempDir(), "supervisor.sqlite"))
+		Expect(err).NotTo(HaveOccurred())
+		DeferCleanup(store.Close)
+		for _, id := range []string{"run-1", "run-2"} {
+			_, _, err := store.Create(ctx, models.Run{ID: id})
+			Expect(err).NotTo(HaveOccurred())
+		}
+		events = NewRunEventStore(store)
+		audits = NewRunAuditStore(store)
+	})
+
+	It("paginates events across attempts without mixing runs or changing runner sequences", func() {
+		for _, envelope := range []models.RunnerEventEnvelope{
+			{RunID: "run-1", RunAttempt: 1, Sequence: 1},
+			{RunID: "run-2", RunAttempt: 1, Sequence: 1},
+			{RunID: "run-1", RunAttempt: 1, Sequence: 2},
+			{RunID: "run-1", RunAttempt: 2, Sequence: 1},
+		} {
+			Expect(events.AppendEvent(ctx, models.RunnerProgressEvent{RunnerEventEnvelope: envelope})).To(Succeed())
+		}
+		first, err := events.ListAfter(ctx, "run-1", 0, 2)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(first).To(HaveLen(2))
+		Expect(first[0].ID).To(Equal(int64(1)))
+		Expect(first[1].ID).To(Equal(int64(3)))
+		Expect(first[0].Record.Envelope().Sequence).To(Equal(uint64(1)))
+		Expect(first[1].Record.Envelope().Sequence).To(Equal(uint64(2)))
+
+		second, err := events.ListAfter(ctx, "run-1", first[1].ID, 2)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(second).To(HaveLen(1))
+		Expect(second[0].ID).To(Equal(int64(4)))
+		Expect(second[0].Record.Envelope().RunAttempt).To(Equal(2))
+		Expect(second[0].Record.Envelope().Sequence).To(Equal(uint64(1)))
+		Expect(events.ListAfter(ctx, "run-1", second[0].ID, 2)).To(BeEmpty())
+	})
+
+	It("paginates audit records across attempts without mixing runs or changing runner sequences", func() {
+		for _, record := range []models.RunnerAuditRecord{
+			{RunID: "run-1", RunAttempt: 1, Sequence: 1},
+			{RunID: "run-2", RunAttempt: 1, Sequence: 1},
+			{RunID: "run-1", RunAttempt: 1, Sequence: 2},
+			{RunID: "run-1", RunAttempt: 2, Sequence: 1},
+		} {
+			Expect(audits.AppendAudit(ctx, record)).To(Succeed())
+		}
+		first, err := audits.ListAfter(ctx, "run-1", 0, 2)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(first).To(HaveLen(2))
+		Expect(first[0].ID).To(Equal(int64(1)))
+		Expect(first[1].ID).To(Equal(int64(3)))
+		Expect(first[0].Record.Sequence).To(Equal(uint64(1)))
+		Expect(first[1].Record.Sequence).To(Equal(uint64(2)))
+
+		second, err := audits.ListAfter(ctx, "run-1", first[1].ID, 2)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(second).To(HaveLen(1))
+		Expect(second[0].ID).To(Equal(int64(4)))
+		Expect(second[0].Record.RunAttempt).To(Equal(2))
+		Expect(second[0].Record.Sequence).To(Equal(uint64(1)))
+		Expect(audits.ListAfter(ctx, "run-1", second[0].ID, 2)).To(BeEmpty())
+	})
+
+	It("preserves each concrete event type and its fields", func() {
+		sessionID := "session-1"
+		mode := models.RunnerSessionFresh
+		text := "Completed analysis."
+		truncated := false
+		records := []models.RunnerEventRecord{
+			&models.RunnerProgressEvent{
+				RunnerEventEnvelope: models.RunnerEventEnvelope{Type: models.RunnerEventSessionReady, RunID: "run-1"},
+				SessionID:           &sessionID, Mode: &mode,
+			},
+			&models.RunnerProgressEvent{
+				RunnerEventEnvelope: models.RunnerEventEnvelope{Type: models.RunnerEventAssistantMessage, RunID: "run-1"},
+				Text:                &text, Truncated: &truncated,
+			},
+			&models.RunnerToolCompletedEvent{
+				RunnerEventEnvelope: models.RunnerEventEnvelope{Type: models.RunnerEventToolCompleted, RunID: "run-1"},
+				ToolCallID:          "call-1", ToolName: "shell", Status: models.RunnerToolFailed,
+			},
+			&models.RunnerExecutionFinishedEvent{
+				RunnerEventEnvelope: models.RunnerEventEnvelope{Type: models.RunnerEventExecutionFinished, RunID: "run-1"},
+				Status:              models.RunnerExecutionFailed,
+				Error:               &models.RunnerFailure{Code: "STEP_LIMIT_REACHED", Message: "Step limit reached."},
+			},
+		}
+		for _, record := range records {
+			Expect(events.AppendEvent(ctx, record)).To(Succeed())
+		}
+		saved, err := events.ListAfter(ctx, "run-1", 0, 100)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(saved).To(HaveLen(len(records)))
+		for i, row := range saved {
+			Expect(row.Record).To(Equal(records[i]))
+		}
+	})
+
+	It("preserves audit payloads and envelope fields", func() {
+		text := "Authorization: [REDACTED]"
+		truncated := true
+		status := models.RunnerToolFailed
+		record := models.RunnerAuditRecord{
+			AuditVersion: models.RunnerAuditVersion, RunID: "run-1", RunAttempt: 2, Sequence: 3,
+			Timestamp: time.Date(2026, 10, 5, 8, 0, 0, 0, time.UTC), Type: models.RunnerAuditToolOutput,
+			ToolCallID: "call-1", ToolName: "shell", Status: &status,
+			Payload: models.RunnerAuditPayload{Text: &text, Truncated: &truncated},
+		}
+		Expect(audits.AppendAudit(ctx, record)).To(Succeed())
+		saved, err := audits.ListAfter(ctx, "run-1", 0, 100)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(saved).To(Equal([]models.RunAuditRow{{ID: 1, Record: record}}))
+	})
+
+	It("returns empty pages for runs without records", func() {
+		Expect(events.ListAfter(ctx, "run-1", 0, 100)).To(BeEmpty())
+		Expect(audits.ListAfter(ctx, "run-1", 0, 100)).To(BeEmpty())
+	})
+
+	It("returns database errors rather than empty pages", func() {
+		Expect(store.Close()).To(Succeed())
+		_, err := events.ListAfter(ctx, "run-1", 0, 100)
+		Expect(err).To(HaveOccurred())
+		_, err = audits.ListAfter(ctx, "run-1", 0, 100)
+		Expect(err).To(HaveOccurred())
+	})
+})
