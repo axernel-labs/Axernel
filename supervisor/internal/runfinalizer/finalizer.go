@@ -11,6 +11,7 @@ import (
 )
 
 type RunStatusRecorder interface {
+	RecordCheckpointNotReady(ctx context.Context, runID string, runAttempt int, reason, message string) error
 	// RecordProcessingCompleted adds Completed while preserving the existing outcome.
 	RecordProcessingCompleted(ctx context.Context, runID string, runAttempt int) error
 	// RecordCompletedWithFailure adds Failed and Completed with the failure details.
@@ -76,6 +77,21 @@ func (f *finalizer) finalizeAcceptedSubmission(
 			Message: "Runner reported success without an accepted submission.",
 		})
 	default:
-		return false, f.status.RecordProcessingCompleted(ctx, run.ID, run.Status.RunAttempt)
+		return false, f.completeAcceptedRun(ctx, run)
 	}
+}
+
+func (f *finalizer) completeAcceptedRun(ctx context.Context, run models.Run) error {
+	if !run.Spec.CheckpointEnabled {
+		return f.status.RecordProcessingCompleted(ctx, run.ID, run.Status.RunAttempt)
+	}
+	if run.Status.IsConditionTrue(models.RunCheckpointReadyCondition) {
+		return f.status.RecordProcessingCompleted(ctx, run.ID, run.Status.RunAttempt)
+	}
+	condition := models.FindStatusCondition(run.Status.Conditions, models.RunCheckpointReadyCondition)
+	if condition != nil && condition.ObservedRunAttempt == run.Status.RunAttempt {
+		return nil
+	}
+	return f.status.RecordCheckpointNotReady(ctx, run.ID, run.Status.RunAttempt,
+		models.RunCheckpointPendingReason, "Accepted outcome is ready for checkpoint capture.")
 }

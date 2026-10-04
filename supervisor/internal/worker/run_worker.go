@@ -19,36 +19,39 @@ import (
 const maxRunAttempts = 5
 
 type RunWorkerSpec struct {
-	RunsStore stores.RunStore
-	Events    stores.RunEventStore
-	Service   RunService
-	Execution RunExecution
-	Finalizer RunFinalizer
-	Logger    logger.Logger
+	RunsStore    stores.RunStore
+	Events       stores.RunEventStore
+	Service      RunService
+	Execution    RunExecution
+	Finalizer    RunFinalizer
+	Checkpointer RunCheckpointer
+	Logger       logger.Logger
 }
 
 // RunWorker reconciles a saved run with its child process and runner events.
 type RunWorker struct {
 	worker.BaseWorker
-	runsStore stores.RunStore
-	events    stores.RunEventStore
-	service   RunService
-	execution RunExecution
-	finalizer RunFinalizer
-	logger    logger.Logger
+	runsStore    stores.RunStore
+	events       stores.RunEventStore
+	service      RunService
+	execution    RunExecution
+	finalizer    RunFinalizer
+	checkpointer RunCheckpointer
+	logger       logger.Logger
 }
 
 var _ worker.Worker = (*RunWorker)(nil)
 
 func NewRunWorker(spec RunWorkerSpec) *RunWorker {
 	return &RunWorker{
-		BaseWorker: worker.NewBaseWorker("runs"),
-		runsStore:  spec.RunsStore,
-		events:     spec.Events,
-		service:    spec.Service,
-		execution:  spec.Execution,
-		finalizer:  spec.Finalizer,
-		logger:     spec.Logger,
+		BaseWorker:   worker.NewBaseWorker("runs"),
+		runsStore:    spec.RunsStore,
+		events:       spec.Events,
+		service:      spec.Service,
+		execution:    spec.Execution,
+		finalizer:    spec.Finalizer,
+		checkpointer: spec.Checkpointer,
+		logger:       spec.Logger,
 	}
 }
 
@@ -145,6 +148,13 @@ func (w *RunWorker) reconcileExitedRunner(ctx context.Context, run models.Run, o
 	if retry {
 		return w.startNextAttempt(ctx, run)
 	}
+	run, err = w.service.Get(ctx, run.ID)
+	if err != nil {
+		return worker.Result{}, fmt.Errorf("reload run %s after finalization: %w", run.ID, err)
+	}
+	if hasCheckpointProgress(run) {
+		return w.reconcileCheckpoint(ctx, run)
+	}
 	return worker.Result{}, nil
 }
 
@@ -181,7 +191,16 @@ func (w *RunWorker) reconcileAbsentRunner(ctx context.Context, run models.Run) (
 	if run.Status.IsConditionTrue(models.RunCompletedCondition) || run.Status.IsConditionTrue(models.RunFailedCondition) {
 		return worker.Result{}, nil
 	}
+	if hasCheckpointProgress(run) {
+		return w.reconcileCheckpoint(ctx, run)
+	}
 	return w.startNextAttempt(ctx, run)
+}
+
+func hasCheckpointProgress(run models.Run) bool {
+	condition := models.FindStatusCondition(run.Status.Conditions, models.RunCheckpointReadyCondition)
+	return run.Spec.CheckpointEnabled &&
+		condition != nil && condition.ObservedRunAttempt == run.Status.RunAttempt
 }
 
 func (w *RunWorker) startNextAttempt(ctx context.Context, run models.Run) (worker.Result, error) {

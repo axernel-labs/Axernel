@@ -35,8 +35,6 @@ var _ = Describe("finalizing saved runner outcomes", func() {
 			Agent: models.AgentSpec{OutputSchema: json.RawMessage(`{"type":"object"}`)},
 			Input: models.RunInput{Data: json.RawMessage(`{}`)},
 		}}
-		_, _, err = store.Create(ctx, run)
-		Expect(err).NotTo(HaveOccurred())
 		events = sqlite.NewRunEventStore(store)
 		submissions = sqlite.NewRunSubmissionStore(store)
 		queue := workermanager.NewWorkerManager(workermanager.WorkerManagerSpec{
@@ -44,6 +42,11 @@ var _ = Describe("finalizing saved runner outcomes", func() {
 		})
 		service := services.NewRunService(services.RunServiceSpec{Runs: store, Submissions: sqlite.NewRunSubmissionStore(store), Queue: queue})
 		subject = NewFinalizer(FinalizerSpec{Events: events, Submissions: submissions, Status: service, Logger: logger.NewLoggerWithWriter(GinkgoWriter)})
+	})
+
+	JustBeforeEach(func() {
+		_, _, err := store.Create(ctx, run)
+		Expect(err).NotTo(HaveOccurred())
 	})
 
 	saveEvent := func(status models.RunnerExecutionStatus) {
@@ -194,6 +197,79 @@ var _ = Describe("finalizing saved runner outcomes", func() {
 		Expect(after.SubmissionAttempts).To(Equal(before.SubmissionAttempts))
 		Expect(after.IsConditionTrue(models.RunExecutionStartedCondition)).To(BeTrue())
 		Expect(after.IsConditionTrue(models.RunCompletedCondition)).To(BeTrue())
+	})
+
+	Context("with checkpointing enabled", func() {
+		BeforeEach(func() { run.Spec.CheckpointEnabled = true })
+
+		DescribeTable("leaves accepted outcomes pending without retrying the runner", func(status models.RunnerExecutionStatus, submission models.AcceptedSubmission) {
+			saveEvent(status)
+			_, err := submissions.Create(ctx, models.RunSubmission{RunID: run.ID, RunAttempt: 2, Submission: submission})
+			Expect(err).NotTo(HaveOccurred())
+			retry, err := subject.Finalize(ctx, run, runnerprocess.ProcessObservation{})
+			Expect(err).NotTo(HaveOccurred())
+			Expect(retry).To(BeFalse())
+			saved := savedRun()
+			Expect(saved.Status.IsConditionTrue(models.RunCompletedCondition)).To(BeFalse())
+			condition := models.FindStatusCondition(saved.Status.Conditions, models.RunCheckpointReadyCondition)
+			Expect(condition).NotTo(BeNil())
+			Expect(condition.Status).To(Equal(models.RunConditionFalse))
+			Expect(condition.Reason).To(Equal(models.RunCheckpointPendingReason))
+			Expect(condition.ObservedRunAttempt).To(Equal(2))
+			Expect(subject.Finalize(ctx, saved, runnerprocess.ProcessObservation{})).To(BeFalse())
+			Expect(savedRun().Status).To(Equal(saved.Status))
+		},
+			Entry("result", models.RunnerExecutionCompleted, models.AcceptedSubmission{
+				Result: &models.AcceptedResult{Value: json.RawMessage(`{}`)},
+			}),
+			Entry("needs input", models.RunnerExecutionNeedsInput, models.AcceptedSubmission{
+				NeedsInput: &models.NeedsInputSubmission{
+					Questions: []models.SubmissionQuestion{{ID: "budget", Prompt: "What is the budget?"}},
+				},
+			}),
+			Entry("unable to complete", models.RunnerExecutionUnableToComplete, models.AcceptedSubmission{
+				UnableToComplete: &models.UnableToCompleteSubmission{Reason: "Required resource is unavailable."},
+			}),
+		)
+
+		DescribeTable("preserves in-progress and failed checkpoint observations", func(reason string) {
+			saveSubmission(2)
+			Expect(subject.status.RecordCheckpointNotReady(ctx, run.ID, 2, reason, "Existing capture details.")).To(Succeed())
+			before := savedRun()
+			Expect(subject.Finalize(ctx, before, runnerprocess.ProcessObservation{})).To(BeFalse())
+			Expect(savedRun().Status).To(Equal(before.Status))
+		}, Entry("capturing", models.RunCheckpointCapturingReason), Entry("failed capture", models.RunCheckpointCaptureFailedReason))
+
+		It("completes processing after the checkpoint is ready", func() {
+			saveSubmission(2)
+			checkpoint := models.RunCheckpoint{Path: "/axernel/state/checkpoints/run-1.tar.gz", SizeBytes: 100}
+			Expect(store.UpdateStatus(ctx, run.ID, models.RunStatusUpdate{
+				Checkpoint: &checkpoint,
+				Conditions: []models.RunCondition{{
+					Type: models.RunCheckpointReadyCondition, Status: models.RunConditionTrue,
+					ObservedRunAttempt: 2,
+				}},
+			})).To(Succeed())
+			Expect(subject.Finalize(ctx, savedRun(), runnerprocess.ProcessObservation{})).To(BeFalse())
+			expectTerminal("completed")
+			Expect(savedRun().Status.Checkpoint).To(Equal(&checkpoint))
+		})
+
+		It("does not use checkpoint readiness from an earlier attempt", func() {
+			saveSubmission(2)
+			Expect(store.UpdateStatus(ctx, run.ID, models.RunStatusUpdate{
+				Conditions: []models.RunCondition{{
+					Type: models.RunCheckpointReadyCondition, Status: models.RunConditionTrue,
+					ObservedRunAttempt: 1,
+				}},
+			})).To(Succeed())
+			Expect(subject.Finalize(ctx, savedRun(), runnerprocess.ProcessObservation{})).To(BeFalse())
+			saved := savedRun()
+			Expect(saved.Status.IsConditionTrue(models.RunCompletedCondition)).To(BeFalse())
+			condition := models.FindStatusCondition(saved.Status.Conditions, models.RunCheckpointReadyCondition)
+			Expect(condition.Status).To(Equal(models.RunConditionFalse))
+			Expect(condition.ObservedRunAttempt).To(Equal(2))
+		})
 	})
 
 	It("returns storage errors for the worker to retry", func() {

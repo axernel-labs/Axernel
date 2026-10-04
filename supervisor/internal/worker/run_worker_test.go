@@ -94,16 +94,18 @@ var _ = Describe("reconciling saved startup events", func() {
 
 var _ = Describe("reconciling child state", func() {
 	var (
-		ctx       context.Context
-		store     *sqlite.Store
-		events    *sqlite.RunEventStore
-		execution *executionProbe
-		finalizer *finalizerProbe
-		service   services.RunService
-		manager   *workermanager.WorkerManager
-		workerLog *bytes.Buffer
-		deadline  time.Time
-		w         *runworker.RunWorker
+		ctx        context.Context
+		store      *sqlite.Store
+		events     *sqlite.RunEventStore
+		execution  *executionProbe
+		finalizer  *finalizerProbe
+		service    services.RunService
+		manager    *workermanager.WorkerManager
+		workerLog  *bytes.Buffer
+		deadline   time.Time
+		w          *runworker.RunWorker
+		captured   []string
+		captureErr error
 	)
 
 	BeforeEach(func() {
@@ -128,10 +130,21 @@ var _ = Describe("reconciling child state", func() {
 		DeferCleanup(manager.Stop)
 		service = services.NewRunService(services.RunServiceSpec{Runs: store, Submissions: sqlite.NewRunSubmissionStore(store), Queue: manager})
 		workerLog = &bytes.Buffer{}
+		captured = nil
+		captureErr = nil
 		w = runworker.NewRunWorker(runworker.RunWorkerSpec{
 			RunsStore: store, Events: events, Service: service,
 			Execution: execution, Finalizer: finalizer,
 			Logger: logger.NewLoggerWithWriter(workerLog),
+			Checkpointer: checkpointerFunc(func(ctx context.Context, runID string) (models.RunCheckpoint, error) {
+				captured = append(captured, runID)
+				run, err := store.Get(ctx, runID)
+				Expect(err).NotTo(HaveOccurred())
+				condition := models.FindStatusCondition(run.Status.Conditions, models.RunCheckpointReadyCondition)
+				Expect(condition).NotTo(BeNil())
+				Expect(condition.Reason).To(Equal(models.RunCheckpointCapturingReason))
+				return models.RunCheckpoint{Path: "/axernel/state/checkpoints/" + runID + ".tar.gz", SizeBytes: 100}, captureErr
+			}),
 		})
 		Expect(manager.RegisterWorker(w, runworker.RunOperand{})).To(Succeed())
 	})
@@ -464,6 +477,104 @@ var _ = Describe("reconciling child state", func() {
 		run, err := store.Get(ctx, "run-1")
 		Expect(err).NotTo(HaveOccurred())
 		Expect(run.Status.IsConditionTrue(models.RunCompletedCondition)).To(BeFalse())
+	})
+
+	DescribeTable("does not relaunch an absent runner with saved checkpoint progress", func(status models.RunConditionStatus, reason string) {
+		execution.child.Phase = runnerprocess.PhaseAbsent
+		run := models.Run{
+			ID:   "checkpoint-run",
+			Spec: models.RunSpec{CheckpointEnabled: true},
+			Status: models.RunStatus{
+				RunAttempt: 2,
+				Conditions: []models.RunCondition{{
+					Type: models.RunCheckpointReadyCondition, Status: status,
+					ObservedRunAttempt: 2, Reason: reason,
+				}},
+			},
+		}
+		_, _, err := store.Create(ctx, run)
+		Expect(err).NotTo(HaveOccurred())
+
+		result, err := w.Execute(ctx, runworker.RunOperand{ID: run.ID})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(result.Requeue).To(BeFalse())
+		Expect(execution.started).To(BeEmpty())
+		Expect(finalizer.finalized).To(BeEmpty())
+		saved, err := store.Get(ctx, run.ID)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(saved.Status.RunAttempt).To(Equal(run.Status.RunAttempt))
+		Expect(saved.Status.IsConditionTrue(models.RunCompletedCondition)).To(BeTrue())
+		if status == models.RunConditionTrue {
+			Expect(captured).To(BeEmpty())
+		} else {
+			Expect(captured).To(Equal([]string{run.ID}))
+			Expect(saved.Status.Checkpoint).To(Equal(&models.RunCheckpoint{
+				Path: "/axernel/state/checkpoints/checkpoint-run.tar.gz", SizeBytes: 100,
+			}))
+		}
+	}, Entry("pending", models.RunConditionFalse, models.RunCheckpointPendingReason),
+		Entry("capturing", models.RunConditionFalse, models.RunCheckpointCapturingReason),
+		Entry("failed capture", models.RunConditionFalse, models.RunCheckpointCaptureFailedReason),
+		Entry("captured", models.RunConditionTrue, models.RunCheckpointCapturedReason))
+
+	It("retries failed checkpoint capture without allocating another runner attempt", func() {
+		execution.child.Phase = runnerprocess.PhaseAbsent
+		run := models.Run{
+			ID: "checkpoint-run", Spec: models.RunSpec{CheckpointEnabled: true},
+			Status: models.RunStatus{RunAttempt: 2},
+		}
+		_, _, err := store.Create(ctx, run)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(service.RecordCheckpointNotReady(ctx, run.ID, 2, models.RunCheckpointPendingReason, "Pending.")).To(Succeed())
+		captureErr = errors.New("checkpoint disk unavailable")
+
+		_, err = w.Execute(ctx, runworker.RunOperand{ID: run.ID})
+		Expect(errors.Is(err, captureErr)).To(BeTrue())
+		saved, err := store.Get(ctx, run.ID)
+		Expect(err).NotTo(HaveOccurred())
+		condition := models.FindStatusCondition(saved.Status.Conditions, models.RunCheckpointReadyCondition)
+		Expect(condition.Reason).To(Equal(models.RunCheckpointCaptureFailedReason))
+		Expect(condition.Message).To(Equal(captureErr.Error()))
+		Expect(condition.Status).To(Equal(models.RunConditionFalse))
+		Expect(saved.Status.IsConditionTrue(models.RunCompletedCondition)).To(BeFalse())
+		Expect(saved.Status.Failure).To(BeNil())
+
+		captureErr = nil
+		_, err = w.Execute(ctx, runworker.RunOperand{ID: run.ID})
+		Expect(err).NotTo(HaveOccurred())
+		saved, err = store.Get(ctx, run.ID)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(saved.Status.IsConditionTrue(models.RunCheckpointReadyCondition)).To(BeTrue())
+		Expect(saved.Status.IsConditionTrue(models.RunCompletedCondition)).To(BeTrue())
+		Expect(saved.Status.RunAttempt).To(Equal(2))
+		Expect(execution.started).To(BeEmpty())
+		Expect(captured).To(Equal([]string{run.ID, run.ID}))
+
+		_, err = w.Execute(ctx, runworker.RunOperand{ID: run.ID})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(captured).To(HaveLen(2))
+	})
+
+	It("captures after exited-runner finalization records checkpoint pending", func() {
+		execution.child = runnerprocess.State{Phase: runnerprocess.PhaseExited, RunAttempt: 2}
+		run := models.Run{
+			ID: "checkpoint-run", Spec: models.RunSpec{CheckpointEnabled: true},
+			Status: models.RunStatus{RunAttempt: 2},
+		}
+		_, _, err := store.Create(ctx, run)
+		Expect(err).NotTo(HaveOccurred())
+		finalizer.onFinalize = func(run models.Run) {
+			Expect(service.RecordCheckpointNotReady(ctx, run.ID, 2, models.RunCheckpointPendingReason, "Pending.")).To(Succeed())
+		}
+
+		_, err = w.Execute(ctx, runworker.RunOperand{ID: run.ID})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(finalizer.finalized).To(HaveLen(1))
+		Expect(captured).To(Equal([]string{run.ID}))
+		Expect(execution.started).To(BeEmpty())
+		saved, err := store.Get(ctx, run.ID)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(saved.Status.IsConditionTrue(models.RunCompletedCondition)).To(BeTrue())
 	})
 
 	It("consumes the allocated attempt even when launch fails", func() {
@@ -889,6 +1000,12 @@ type finalizerProbe struct {
 	err        error
 	finalized  []runnerprocess.ProcessObservation
 	onFinalize func(models.Run)
+}
+
+type checkpointerFunc func(context.Context, string) (models.RunCheckpoint, error)
+
+func (f checkpointerFunc) Capture(ctx context.Context, runID string) (models.RunCheckpoint, error) {
+	return f(ctx, runID)
 }
 
 func (p *finalizerProbe) Finalize(_ context.Context, run models.Run, observation runnerprocess.ProcessObservation) (bool, error) {

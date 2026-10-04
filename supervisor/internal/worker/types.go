@@ -24,6 +24,9 @@ type RunService interface {
 	RecordCredentialsUnavailable(ctx context.Context, runID string) error
 	AllocateRunAttempt(ctx context.Context, runID string) (models.Run, error)
 	RecordFailure(ctx context.Context, runID string, runAttempt int, failure models.RunFailure) error
+	RecordCheckpointNotReady(ctx context.Context, runID string, runAttempt int, reason, message string) error
+	RecordCheckpointReady(ctx context.Context, runID string, runAttempt int, checkpoint models.RunCheckpoint) error
+	RecordProcessingCompleted(ctx context.Context, runID string, runAttempt int) error
 	// RecordCompletedWithFailure adds Failed and Completed with the failure details.
 	RecordCompletedWithFailure(ctx context.Context, runID string, runAttempt int, failure models.RunFailure) error
 }
@@ -36,4 +39,8 @@ type RunExecution interface {
 
 type RunFinalizer interface {
 	Finalize(ctx context.Context, run models.Run, observation runnerprocess.ProcessObservation) (retry bool, err error)
+}
+
+type RunCheckpointer interface {
+	Capture(ctx context.Context, runID string) (models.RunCheckpoint, error)
 }
