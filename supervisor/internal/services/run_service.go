@@ -27,6 +27,10 @@ type RunService interface {
 	RecordCredentialsAvailable(ctx context.Context, runID string) error
 	AllocateRunAttempt(ctx context.Context, runID string) (models.Run, error)
 	RecordFailure(ctx context.Context, runID string, runAttempt int, failure models.RunFailure) error
+	// RecordCheckpointNotReady reports pending, in-progress, or failed capture without completing the run.
+	RecordCheckpointNotReady(ctx context.Context, runID string, runAttempt int, reason, message string) error
+	// RecordCheckpointReady saves captured metadata and readiness together without completing the run.
+	RecordCheckpointReady(ctx context.Context, runID string, runAttempt int, checkpoint models.RunCheckpoint) error
 	// RecordProcessingCompleted adds Completed while preserving the existing outcome.
 	RecordProcessingCompleted(ctx context.Context, runID string, runAttempt int) error
 	// RecordCompletedWithFailure adds Failed and Completed with the failure details.
@@ -177,6 +181,27 @@ func credentialsPresent(assignment models.RunAssignment) bool {
 		return false
 	}
 	return true
+}
+
+func (s *runService) RecordCheckpointNotReady(ctx context.Context, runID string, runAttempt int, reason, message string) error {
+	return s.store.UpdateStatus(ctx, runID, models.RunStatusUpdate{
+		Conditions: []models.RunCondition{{
+			Type: models.RunCheckpointReadyCondition, Status: models.RunConditionFalse,
+			ObservedRunAttempt: runAttempt, LastTransitionTime: time.Now().UTC(),
+			Reason: reason, Message: message,
+		}},
+	})
+}
+
+func (s *runService) RecordCheckpointReady(ctx context.Context, runID string, runAttempt int, checkpoint models.RunCheckpoint) error {
+	return s.store.UpdateStatus(ctx, runID, models.RunStatusUpdate{
+		Checkpoint: &checkpoint,
+		Conditions: []models.RunCondition{{
+			Type: models.RunCheckpointReadyCondition, Status: models.RunConditionTrue,
+			ObservedRunAttempt: runAttempt, LastTransitionTime: time.Now().UTC(),
+			Reason: models.RunCheckpointCapturedReason, Message: "Workspace and session state captured.",
+		}},
+	})
 }
 
 func (s *runService) RecordProcessingCompleted(ctx context.Context, runID string, runAttempt int) error {

@@ -31,6 +31,13 @@ const RunFailedCondition RunConditionType = "Failed"
 const RunExecutionStartedCondition RunConditionType = "ExecutionStarted"
 const RunCheckpointReadyCondition RunConditionType = "CheckpointReady"
 
+const (
+	RunCheckpointPendingReason       = "CheckpointPending"
+	RunCheckpointCapturingReason     = "CheckpointCapturing"
+	RunCheckpointCaptureFailedReason = "CheckpointCaptureFailed"
+	RunCheckpointCapturedReason      = "CheckpointCaptured"
+)
+
 type RunFailureCode string
 
 const RunFailureRunnerProtocol RunFailureCode = "RUNNER_PROTOCOL_FAILED"
@@ -99,10 +106,11 @@ type RunStatus struct {
 	Failure            *RunFailure    `json:"failure,omitempty"`
 }
 
-// RunStatusUpdate merges conditions and, when non-nil, replaces failure details.
+// RunStatusUpdate merges conditions and replaces non-nil failure or checkpoint details.
 type RunStatusUpdate struct {
 	Conditions []RunCondition
 	Failure    *RunFailure
+	Checkpoint *RunCheckpoint
 }
 
 // IsConditionTrue only considers an observation for the current attempt.

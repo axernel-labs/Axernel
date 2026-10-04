@@ -294,5 +294,8 @@ func (s *Store) UpdateStatus(ctx context.Context, runID string, update models.Ru
 		if update.Failure != nil {
 			status.Failure = update.Failure
 		}
+		if update.Checkpoint != nil {
+			status.Checkpoint = update.Checkpoint
+		}
 	})
 }
