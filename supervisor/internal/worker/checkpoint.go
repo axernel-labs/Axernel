@@ -24,7 +24,12 @@ func (w *RunWorker) reconcileCheckpoint(ctx context.Context, run models.Run) err
 }
 
 func (w *RunWorker) recordCheckpointCaptureFailure(ctx context.Context, run models.Run, captureErr error) error {
-	statusErr := w.service.RecordCheckpointNotReady(ctx, run.ID, run.Status.RunAttempt,
-		models.RunCheckpointCaptureFailedReason, captureErr.Error())
+	statusErr := w.service.RecordCheckpointNotReady(
+		ctx,
+		run.ID,
+		run.Status.RunAttempt,
+		models.RunCheckpointCaptureFailedReason,
+		captureErr.Error(),
+	)
 	return errors.Join(captureErr, statusErr)
 }
