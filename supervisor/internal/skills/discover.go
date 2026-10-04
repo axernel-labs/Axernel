@@ -1,6 +1,8 @@
 package skills
 
 import (
+	"bytes"
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -12,6 +14,8 @@ import (
 )
 
 const skillFileName = "SKILL.md"
+
+var ErrInvalidSkillSource = errors.New("invalid skill source")
 
 type DiscoveredSkill struct {
 	Name      string
@@ -37,7 +41,7 @@ func Discover(directory string) ([]DiscoveredSkill, error) {
 		}
 
 		if !entry.Type().IsRegular() {
-			return fmt.Errorf("%s must be a regular file", path)
+			return fmt.Errorf("%w: %s must be a regular file", ErrInvalidSkillSource, path)
 		}
 
 		name, err := readSkillName(path)
@@ -46,7 +50,7 @@ func Discover(directory string) ([]DiscoveredSkill, error) {
 		}
 		skillDirectory := filepath.Dir(path)
 		if previous, exists := directoriesByName[name]; exists {
-			return fmt.Errorf("duplicate skill %q in %s and %s", name, previous, skillDirectory)
+			return fmt.Errorf("%w: duplicate skill %q in %s and %s", ErrInvalidSkillSource, name, previous, skillDirectory)
 		}
 		directoriesByName[name] = skillDirectory
 		skills = append(skills, DiscoveredSkill{Name: name, Directory: skillDirectory})
@@ -56,28 +60,27 @@ func Discover(directory string) ([]DiscoveredSkill, error) {
 		return nil, fmt.Errorf("discover skills in %s: %w", directory, err)
 	}
 	if len(skills) == 0 {
-		return nil, fmt.Errorf("no skills found in %s", directory)
+		return nil, fmt.Errorf("%w: no skills found in %s", ErrInvalidSkillSource, directory)
 	}
 	return skills, nil
 }
 
 func readSkillName(path string) (string, error) {
-	file, err := os.Open(path)
+	content, err := os.ReadFile(path)
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("read skill file: %w", err)
 	}
-	defer file.Close()
 
 	var metadata struct {
 		Name string `yaml:"name"`
 	}
-	_, err = frontmatter.MustParse(file, &metadata,
+	_, err = frontmatter.MustParse(bytes.NewReader(content), &metadata,
 		frontmatter.NewFormat("---", "---", yaml.Unmarshal))
 	if err != nil {
-		return "", fmt.Errorf("read YAML frontmatter: %w", err)
+		return "", fmt.Errorf("%w: parse YAML frontmatter: %w", ErrInvalidSkillSource, err)
 	}
 	if strings.TrimSpace(metadata.Name) == "" {
-		return "", fmt.Errorf("missing skill name")
+		return "", fmt.Errorf("%w: missing skill name", ErrInvalidSkillSource)
 	}
 	return metadata.Name, nil
 }

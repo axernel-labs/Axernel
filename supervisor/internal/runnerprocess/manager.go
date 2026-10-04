@@ -15,8 +15,6 @@ import (
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/strandsrequest"
 )
 
-var ErrSkillResolution = errors.New("skill resolution failed")
-
 type ProcessObserver interface {
 	Observe(ctx context.Context, runID string, runAttempt int, process Process) ProcessObservation
 }
@@ -95,7 +93,7 @@ func (m *Manager) Start(ctx context.Context, run models.Run, credentials map[str
 	}
 	skillDirectories, err := m.skills.Resolve(ctx, run.Spec.Agent.Skills, session.ID != nil)
 	if err != nil {
-		return fmt.Errorf("%w: resolve skills for run %s: %w", ErrSkillResolution, run.ID, err)
+		return fmt.Errorf("resolve skills for run %s: %w", run.ID, err)
 	}
 	prepared, err := strandsrequest.Build(
 		strandsrequest.BuildSpec{

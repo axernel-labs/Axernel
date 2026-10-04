@@ -16,6 +16,7 @@ import (
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/models"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/runnerprocess"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/services"
+	"github.com/Stackdome/Axernel-Strands/supervisor/internal/skills"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/stores/sqlite"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/strandsrequest"
 	runworker "github.com/Stackdome/Axernel-Strands/supervisor/internal/worker"
@@ -432,11 +433,12 @@ var _ = Describe("reconciling child state", func() {
 		Expect(err).NotTo(HaveOccurred())
 		Expect(execution.started).To(HaveLen(1))
 	}, Entry("invalid attachment", attachments.ErrInvalidAttachment, models.RunFailureAttachmentValidation),
-		Entry("skill resolution retains current behavior", runnerprocess.ErrSkillResolution, models.RunFailureSkillResolution))
+		Entry("invalid skill source", skills.ErrInvalidSkillSource, models.RunFailureSkillResolution),
+		Entry("missing installed skills on resume", skills.ErrInstalledSkillsMissing, models.RunFailureSkillResolution))
 
-	It("keeps unclassified attachment I/O errors retryable", func() {
+	DescribeTable("keeps unclassified preparation errors retryable", func(cause error) {
 		execution.child.Phase = runnerprocess.PhaseAbsent
-		execution.startErr = errors.New("validate attachments: temporary filesystem error")
+		execution.startErr = cause
 		assign(map[string]string{"model-key": "secret"})
 		_, err := w.Execute(ctx, runworker.RunOperand{ID: "run-1"})
 		Expect(err).To(MatchError(execution.startErr))
@@ -444,7 +446,8 @@ var _ = Describe("reconciling child state", func() {
 		Expect(err).NotTo(HaveOccurred())
 		Expect(run.Status.Failure).To(BeNil())
 		Expect(run.Status.IsConditionTrue(models.RunCompletedCondition)).To(BeFalse())
-	})
+	}, Entry("attachment I/O", errors.New("validate attachments: temporary filesystem error")),
+		Entry("skill download", errors.New("resolve skills: GitHub temporarily unavailable")))
 
 	It("propagates a failure to persist a terminal startup error", func() {
 		execution.child.Phase = runnerprocess.PhaseAbsent

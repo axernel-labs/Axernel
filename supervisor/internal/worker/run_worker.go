@@ -11,6 +11,7 @@ import (
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/attachments"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/models"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/runnerprocess"
+	"github.com/Stackdome/Axernel-Strands/supervisor/internal/skills"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/stores"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/strandsrequest"
 )
@@ -223,7 +224,8 @@ func (w *RunWorker) handleStartError(ctx context.Context, run models.Run, err er
 	switch {
 	case errors.Is(err, attachments.ErrInvalidAttachment):
 		failureCode = models.RunFailureAttachmentValidation
-	case errors.Is(err, runnerprocess.ErrSkillResolution):
+	case errors.Is(err, skills.ErrInvalidSkillSource),
+		errors.Is(err, skills.ErrInstalledSkillsMissing):
 		failureCode = models.RunFailureSkillResolution
 	default:
 		return worker.Result{}, err

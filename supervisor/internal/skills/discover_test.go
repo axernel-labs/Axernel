@@ -54,13 +54,14 @@ var _ = Describe("discovering skills", func() {
 		writeSkill(filepath.Join(directory, "second"), "---\nname: review\n---\n")
 		_, err := skills.Discover(directory)
 		Expect(err).To(MatchError(ContainSubstring(`duplicate skill "review"`)))
+		Expect(errors.Is(err, skills.ErrInvalidSkillSource)).To(BeTrue())
 	})
 
 	DescribeTable("rejects invalid metadata",
 		func(contents string) {
 			writeSkill(directory, contents)
 			_, err := skills.Discover(directory)
-			Expect(err).To(HaveOccurred())
+			Expect(errors.Is(err, skills.ErrInvalidSkillSource)).To(BeTrue())
 		},
 		Entry("missing frontmatter", "Instructions only.\n"),
 		Entry("unclosed frontmatter", "---\nname: review\n"),
@@ -79,11 +80,13 @@ var _ = Describe("discovering skills", func() {
 	It("reports a source with no skills", func() {
 		_, err := skills.Discover(directory)
 		Expect(err).To(MatchError(ContainSubstring("no skills found")))
+		Expect(errors.Is(err, skills.ErrInvalidSkillSource)).To(BeTrue())
 	})
 
 	It("reports a missing source directory", func() {
 		_, err := skills.Discover(filepath.Join(directory, "missing"))
 		Expect(errors.Is(err, os.ErrNotExist)).To(BeTrue())
+		Expect(errors.Is(err, skills.ErrInvalidSkillSource)).To(BeFalse())
 	})
 
 	It("rejects a symlinked SKILL.md", func() {
@@ -92,5 +95,6 @@ var _ = Describe("discovering skills", func() {
 		Expect(os.Symlink(target, filepath.Join(directory, "SKILL.md"))).To(Succeed())
 		_, err := skills.Discover(directory)
 		Expect(err).To(MatchError(ContainSubstring("must be a regular file")))
+		Expect(errors.Is(err, skills.ErrInvalidSkillSource)).To(BeTrue())
 	})
 })
