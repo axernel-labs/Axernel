@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"os"
+	"path/filepath"
 	"time"
 
 	"github.com/Stackdome/Axernel-Strands/pkg/logger"
@@ -16,6 +18,7 @@ import (
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/runfinalizer"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/runnerprocess"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/services"
+	"github.com/Stackdome/Axernel-Strands/supervisor/internal/skills"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/stores/sqlite"
 	runworker "github.com/Stackdome/Axernel-Strands/supervisor/internal/worker"
 )
@@ -60,10 +63,21 @@ func run(ctx context.Context, cfg config.SupervisorConfig, log logger.Logger) (r
 			}
 		},
 	})
+
+	skillsResolver := skills.NewResolver(skills.PrepareSpec{
+		HTTPClient: http.DefaultClient,
+		Installation: skills.InstallSpec{
+			InstallationDirectory: filepath.Join(cfg.Runner.WorkingDirectory, ".axernel", "skills"),
+			OwnerUID:              runnerUID, OwnerGID: runnerGID,
+		},
+	})
 	processes := runnerprocess.NewManager(runnerCtx, runnerprocess.ManagerSpec{
-		RunnerConfig: cfg.Runner, Observer: observer,
-		Diagnostics: os.Stderr, Logger: log,
-		EnqueueRun: enqueueRun,
+		RunnerConfig: cfg.Runner,
+		Observer:     observer,
+		Skills:       skillsResolver,
+		Diagnostics:  os.Stderr,
+		Logger:       log,
+		EnqueueRun:   enqueueRun,
 	})
 	finalizer := runfinalizer.NewFinalizer(runfinalizer.FinalizerSpec{
 		Events: events, Submissions: submissions, Status: runService,

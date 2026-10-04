@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"io"
+	"net/http"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -18,6 +19,7 @@ import (
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/runfinalizer"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/runnerprocess"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/services"
+	"github.com/Stackdome/Axernel-Strands/supervisor/internal/skills"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/stores/sqlite"
 	runworker "github.com/Stackdome/Axernel-Strands/supervisor/internal/worker"
 	. "github.com/onsi/ginkgo/v2"
@@ -60,6 +62,13 @@ var _ = Describe("running an assignment through the supervisor components", func
 		supervisorCtx, cancelSupervisor := context.WithCancel(ctx)
 		exitEnqueued := make(chan error, 1)
 		processes := runnerprocess.NewManager(supervisorCtx, runnerprocess.ManagerSpec{
+			Skills: skills.NewResolver(skills.PrepareSpec{
+				HTTPClient: http.DefaultClient,
+				Installation: skills.InstallSpec{
+					InstallationDirectory: filepath.Join(directory, ".axernel", "skills"),
+					OwnerUID:              10001, OwnerGID: 10001,
+				},
+			}),
 			RunnerConfig: config.RunnerConfig{
 				RunnerExecutable: executable,
 				SessionDirectory: directory, WorkingDirectory: directory, ArtifactDirectory: directory,

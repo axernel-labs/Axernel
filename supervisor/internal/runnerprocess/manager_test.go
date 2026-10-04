@@ -21,6 +21,12 @@ import (
 
 type processObserverFunc func(context.Context, string, int, Process) ProcessObservation
 
+type skillResolverFunc func(context.Context, []models.SkillSource, bool) ([]string, error)
+
+func (f skillResolverFunc) Resolve(ctx context.Context, sources []models.SkillSource, resuming bool) ([]string, error) {
+	return f(ctx, sources, resuming)
+}
+
 func (f processObserverFunc) Observe(ctx context.Context, runID string, runAttempt int, process Process) ProcessObservation {
 	return f(ctx, runID, runAttempt, process)
 }
@@ -73,6 +79,9 @@ var _ = Describe("managing runner processes", func() {
 		cancelSupervisor = cancel
 		DeferCleanup(func() { cancelSupervisor(); release() })
 		manager = NewManager(supervisorCtx, ManagerSpec{
+			Skills: skillResolverFunc(func(context.Context, []models.SkillSource, bool) ([]string, error) {
+				return nil, nil
+			}),
 			RunnerConfig: config.RunnerConfig{RunnerExecutable: script, WorkingDirectory: directory, SessionDirectory: directory, ArtifactDirectory: directory},
 			Diagnostics:  io.Discard,
 			Logger:       logger.NewLoggerWithWriter(io.Discard),
@@ -96,6 +105,47 @@ var _ = Describe("managing runner processes", func() {
 		state, err := manager.Inspect(ctx, run.ID, run.Status.RunAttempt)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(state).To(Equal(State{Phase: PhaseAbsent}))
+	})
+
+	DescribeTable("passes resolved skills into the runner request", func(resuming bool) {
+		run.Spec.Agent.Skills = []models.SkillSource{{Archive: &models.SkillArchive{Path: "/axernel/skill-bundles/review.zip"}}}
+		installed := []string{filepath.Join(filepath.Dir(script), ".axernel", "skills", "review")}
+		manager.skills = skillResolverFunc(func(receivedCtx context.Context, sources []models.SkillSource, receivedResuming bool) ([]string, error) {
+			Expect(receivedCtx).To(Equal(ctx))
+			Expect(sources).To(Equal(run.Spec.Agent.Skills))
+			Expect(receivedResuming).To(Equal(resuming))
+			return installed, nil
+		})
+		session := strandsrequest.Session{}
+		if resuming {
+			sessionID := "saved-session"
+			session.ID = &sessionID
+		}
+		Expect(manager.Start(ctx, run, credentials, session)).To(Succeed())
+		var capture capturedProcess
+		Eventually(captured).Should(Receive(&capture))
+		Expect(capture.err).NotTo(HaveOccurred())
+		var request struct {
+			Configuration struct {
+				Skills []string `json:"skills"`
+			} `json:"configuration"`
+		}
+		Expect(json.Unmarshal(capture.request, &request)).To(Succeed())
+		Expect(request.Configuration.Skills).To(Equal(installed))
+		release()
+		Eventually(enqueued).Should(Receive())
+	}, Entry("fresh session", false), Entry("resumed session", true))
+
+	It("does not launch when skill resolution fails", func() {
+		resolutionError := errors.New("skills unavailable")
+		manager.skills = skillResolverFunc(func(context.Context, []models.SkillSource, bool) ([]string, error) {
+			return nil, resolutionError
+		})
+		Expect(manager.Start(ctx, run, credentials, strandsrequest.Session{})).To(MatchError(ContainSubstring("resolve skills for run run-1")))
+		state, err := manager.Inspect(ctx, run.ID, run.Status.RunAttempt)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(state.Phase).To(Equal(PhaseAbsent))
+		Expect(captured).NotTo(Receive())
 	})
 
 	It("launches the prepared request and records exit before enqueueing", func() {

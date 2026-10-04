@@ -19,8 +19,13 @@ type ProcessObserver interface {
 	Observe(ctx context.Context, runID string, runAttempt int, process Process) ProcessObservation
 }
 
+type SkillResolver interface {
+	Resolve(ctx context.Context, sources []models.SkillSource, resuming bool) ([]string, error)
+}
+
 type ManagerSpec struct {
 	RunnerConfig config.RunnerConfig
+	Skills       SkillResolver
 	Observer     ProcessObserver
 	Diagnostics  io.Writer
 	Logger       logger.Logger
@@ -30,6 +35,7 @@ type ManagerSpec struct {
 type Manager struct {
 	supervisorCtx context.Context
 	runnerConfig  config.RunnerConfig
+	skills        SkillResolver
 	observer      ProcessObserver
 	diagnostics   io.Writer
 	logger        logger.Logger
@@ -49,6 +55,7 @@ func NewManager(supervisorCtx context.Context, spec ManagerSpec) *Manager {
 	return &Manager{
 		supervisorCtx: supervisorCtx,
 		runnerConfig:  spec.RunnerConfig,
+		skills:        spec.Skills,
 		observer:      spec.Observer,
 		diagnostics:   spec.Diagnostics,
 		logger:        spec.Logger,
@@ -74,9 +81,19 @@ func (m *Manager) Start(ctx context.Context, run models.Run, credentials map[str
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	prepared, err := strandsrequest.Build(strandsrequest.BuildSpec{
-		Run: run, Credentials: credentials, RunnerConfig: m.runnerConfig, Session: session,
-	})
+	skillDirectories, err := m.skills.Resolve(ctx, run.Spec.Agent.Skills, session.ID != nil)
+	if err != nil {
+		return fmt.Errorf("resolve skills for run %s: %w", run.ID, err)
+	}
+	prepared, err := strandsrequest.Build(
+		strandsrequest.BuildSpec{
+			Run:              run,
+			Credentials:      credentials,
+			RunnerConfig:     m.runnerConfig,
+			Session:          session,
+			SkillDirectories: skillDirectories,
+		},
+	)
 	if err != nil {
 		return fmt.Errorf("build request for run %s: %w", run.ID, err)
 	}
