@@ -15,7 +15,7 @@ import (
 	"time"
 )
 
-// RunStatus completed requires exactly one accepted submission and confirmed cleanup. failed and timed_out require failure. interrupted is eligible for explicit backend retry. AwaitingCredentials=True leaves phase unchanged and asks the backend to repeat the assignment with credentials.
+// RunStatus completed requires exactly one accepted submission and confirmed cleanup. failed and timed_out require failure. interrupted is eligible for explicit backend retry. AwaitingCredentials=True leaves phase unchanged and asks the backend to repeat the assignment with credentials. When checkpointEnabled is true, completed also requires successful local checkpoint capture. CheckpointReady=False reports pending or failed capture; capture retries do not rerun the agent. The backend publishes the durable recovery point after retaining the downloaded bundle.
 type RunStatus struct {
 	// Display summary derived from conditions for the current run attempt.
 	Phase string `json:"phase"`
@@ -27,6 +27,7 @@ type RunStatus struct {
 	// Number of candidates submitted during the current run attempt; resets on a new run attempt.
 	SubmissionAttempts int32               `json:"submissionAttempts"`
 	Submission         *AcceptedSubmission `json:"submission,omitempty"`
+	Checkpoint         *RunCheckpoint      `json:"checkpoint,omitempty"`
 	Failure            *RunFailure         `json:"failure,omitempty"`
 	StartedAt          *time.Time          `json:"startedAt,omitempty"`
 	// Present only when runner and owned tool processes are confirmed stopped.
@@ -221,6 +222,38 @@ func (o *RunStatus) SetSubmission(v AcceptedSubmission) {
 	o.Submission = &v
 }
 
+// GetCheckpoint returns the Checkpoint field value if set, zero value otherwise.
+func (o *RunStatus) GetCheckpoint() RunCheckpoint {
+	if o == nil || o.Checkpoint == nil {
+		var ret RunCheckpoint
+		return ret
+	}
+	return *o.Checkpoint
+}
+
+// GetCheckpointOk returns a tuple with the Checkpoint field value if set, nil otherwise
+// and a boolean to check if the value has been set.
+func (o *RunStatus) GetCheckpointOk() (*RunCheckpoint, bool) {
+	if o == nil || o.Checkpoint == nil {
+		return nil, false
+	}
+	return o.Checkpoint, true
+}
+
+// HasCheckpoint returns a boolean if a field has been set.
+func (o *RunStatus) HasCheckpoint() bool {
+	if o != nil && o.Checkpoint != nil {
+		return true
+	}
+
+	return false
+}
+
+// SetCheckpoint gets a reference to the given RunCheckpoint and assigns it to the Checkpoint field.
+func (o *RunStatus) SetCheckpoint(v RunCheckpoint) {
+	o.Checkpoint = &v
+}
+
 // GetFailure returns the Failure field value if set, zero value otherwise.
 func (o *RunStatus) GetFailure() RunFailure {
 	if o == nil || o.Failure == nil {
@@ -336,6 +369,9 @@ func (o RunStatus) MarshalJSON() ([]byte, error) {
 	}
 	if o.Submission != nil {
 		toSerialize["submission"] = o.Submission
+	}
+	if o.Checkpoint != nil {
+		toSerialize["checkpoint"] = o.Checkpoint
 	}
 	if o.Failure != nil {
 		toSerialize["failure"] = o.Failure

@@ -16,11 +16,13 @@ import (
 
 // RunSpec Immutable requested work. Session ID is omitted for a fresh conversation. Workspace and state roots belong to the supervisor sandbox, not this spec.
 type RunSpec struct {
-	SessionId  *string     `json:"sessionId,omitempty"`
-	Input      RunInput    `json:"input"`
-	Agent      AgentSpec   `json:"agent"`
-	Model      ModelSpec   `json:"model"`
-	McpGateway *MCPGateway `json:"mcpGateway,omitempty"`
+	// Capture the workspace and session state after an accepted outcome and runner exit. Processing completes only after capture succeeds.
+	CheckpointEnabled *bool       `json:"checkpointEnabled,omitempty"`
+	SessionId         *string     `json:"sessionId,omitempty"`
+	Input             RunInput    `json:"input"`
+	Agent             AgentSpec   `json:"agent"`
+	Model             ModelSpec   `json:"model"`
+	McpGateway        *MCPGateway `json:"mcpGateway,omitempty"`
 	// Tool-visible environment variable names mapped to credential references. Values are supplied separately in AssignRunRequest.credentials. Omission means none.
 	EnvironmentCredentials *map[string]CredentialReference `json:"environmentCredentials,omitempty"`
 	// Required artifact declarations. Omission means none.
@@ -34,6 +36,8 @@ type RunSpec struct {
 // will change when the set of required properties is changed
 func NewRunSpec(input RunInput, agent AgentSpec, model ModelSpec, limits RunLimits) *RunSpec {
 	this := RunSpec{}
+	var checkpointEnabled bool = false
+	this.CheckpointEnabled = &checkpointEnabled
 	this.Input = input
 	this.Agent = agent
 	this.Model = model
@@ -46,7 +50,41 @@ func NewRunSpec(input RunInput, agent AgentSpec, model ModelSpec, limits RunLimi
 // but it doesn't guarantee that properties required by API are set
 func NewRunSpecWithDefaults() *RunSpec {
 	this := RunSpec{}
+	var checkpointEnabled bool = false
+	this.CheckpointEnabled = &checkpointEnabled
 	return &this
+}
+
+// GetCheckpointEnabled returns the CheckpointEnabled field value if set, zero value otherwise.
+func (o *RunSpec) GetCheckpointEnabled() bool {
+	if o == nil || o.CheckpointEnabled == nil {
+		var ret bool
+		return ret
+	}
+	return *o.CheckpointEnabled
+}
+
+// GetCheckpointEnabledOk returns a tuple with the CheckpointEnabled field value if set, nil otherwise
+// and a boolean to check if the value has been set.
+func (o *RunSpec) GetCheckpointEnabledOk() (*bool, bool) {
+	if o == nil || o.CheckpointEnabled == nil {
+		return nil, false
+	}
+	return o.CheckpointEnabled, true
+}
+
+// HasCheckpointEnabled returns a boolean if a field has been set.
+func (o *RunSpec) HasCheckpointEnabled() bool {
+	if o != nil && o.CheckpointEnabled != nil {
+		return true
+	}
+
+	return false
+}
+
+// SetCheckpointEnabled gets a reference to the given bool and assigns it to the CheckpointEnabled field.
+func (o *RunSpec) SetCheckpointEnabled(v bool) {
+	o.CheckpointEnabled = &v
 }
 
 // GetSessionId returns the SessionId field value if set, zero value otherwise.
@@ -275,6 +313,9 @@ func (o *RunSpec) SetLimits(v RunLimits) {
 
 func (o RunSpec) MarshalJSON() ([]byte, error) {
 	toSerialize := map[string]interface{}{}
+	if o.CheckpointEnabled != nil {
+		toSerialize["checkpointEnabled"] = o.CheckpointEnabled
+	}
 	if o.SessionId != nil {
 		toSerialize["sessionId"] = o.SessionId
 	}

@@ -29,6 +29,7 @@ const RunInterruptedCondition RunConditionType = "Interrupted"
 const RunCompletedCondition RunConditionType = "Completed"
 const RunFailedCondition RunConditionType = "Failed"
 const RunExecutionStartedCondition RunConditionType = "ExecutionStarted"
+const RunCheckpointReadyCondition RunConditionType = "CheckpointReady"
 
 type RunFailureCode string
 
@@ -83,7 +84,13 @@ func SetStatusCondition(conditions *[]RunCondition, condition RunCondition) {
 	*existing = condition
 }
 
+type RunCheckpoint struct {
+	Path      string `json:"path"`
+	SizeBytes int64  `json:"sizeBytes"`
+}
+
 type RunStatus struct {
+	Checkpoint         *RunCheckpoint `json:"checkpoint,omitempty"`
 	SubmissionAttempts int            `json:"submissionAttempts"`
 	RunAttempt         int            `json:"runAttempt"`
 	Conditions         []RunCondition `json:"conditions,omitempty"`
@@ -111,6 +118,7 @@ type RunAssignment struct {
 }
 
 type RunSpec struct {
+	CheckpointEnabled      bool                           `json:"checkpointEnabled"`
 	SessionID              *string                        `json:"sessionId,omitempty"`
 	Input                  RunInput                       `json:"input"`
 	Agent                  AgentSpec                      `json:"agent"`

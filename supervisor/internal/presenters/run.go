@@ -26,6 +26,10 @@ func PresentRun(run models.Run) (api.Run, error) {
 		return api.Run{}, err
 	}
 	conditions := make([]api.RunCondition, 0, len(run.Status.Conditions))
+	var checkpoint *api.RunCheckpoint
+	if run.Status.Checkpoint != nil {
+		checkpoint = &api.RunCheckpoint{Path: run.Status.Checkpoint.Path, SizeBytes: run.Status.Checkpoint.SizeBytes}
+	}
 	var failure *api.RunFailure
 	if run.Status.IsConditionTrue(models.RunFailedCondition) && run.Status.Failure != nil {
 		failure = &api.RunFailure{Code: string(run.Status.Failure.Code), Message: run.Status.Failure.Message}
@@ -45,7 +49,8 @@ func PresentRun(run models.Run) (api.Run, error) {
 	return api.Run{
 		RunId: run.ID, Spec: spec,
 		Status: api.RunStatus{
-			Phase: presentRunPhase(run.Status), RunAttempt: int32(run.Status.RunAttempt),
+			Checkpoint: checkpoint,
+			Phase:      presentRunPhase(run.Status), RunAttempt: int32(run.Status.RunAttempt),
 			Conditions: conditions, SessionId: run.Status.SessionID, Failure: failure,
 			StartedAt: startedAt, SubmissionAttempts: int32(run.Status.SubmissionAttempts),
 		},
@@ -81,7 +86,8 @@ func presentSpec(source models.RunSpec) (api.RunSpec, error) {
 		environmentCredentials[name] = api.CredentialReference{CredentialRef: ref.CredentialRef}
 	}
 	spec := api.RunSpec{
-		SessionId: source.SessionID, Input: input,
+		CheckpointEnabled: &source.CheckpointEnabled,
+		SessionId:         source.SessionID, Input: input,
 		Agent: api.AgentSpec{Instructions: source.Agent.Instructions, OutputSchema: outputSchema},
 		Model: api.ModelSpec{
 			BaseUrl: source.Model.BaseURL, ModelId: source.Model.ModelID,

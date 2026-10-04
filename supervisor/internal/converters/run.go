@@ -25,9 +25,10 @@ func runSpecParameters(source api.RunSpec) (models.RunSpec, error) {
 		return models.RunSpec{}, err
 	}
 	spec := models.RunSpec{
-		SessionID: source.SessionId,
-		Input:     input,
-		Agent:     models.AgentSpec{Instructions: source.Agent.Instructions, OutputSchema: outputSchema},
+		CheckpointEnabled: source.GetCheckpointEnabled(),
+		SessionID:         source.SessionId,
+		Input:             input,
+		Agent:             models.AgentSpec{Instructions: source.Agent.Instructions, OutputSchema: outputSchema},
 		Model: models.ModelSpec{
 			BaseURL: source.Model.BaseUrl, ModelID: source.Model.ModelId,
 			CredentialRef:      source.Model.CredentialRef,

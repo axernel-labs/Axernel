@@ -222,29 +222,10 @@ paths:
   /internal/v1/runs/{runId}/checkpoint:
     parameters:
       - $ref: '#/components/parameters/RunId'
-    post:
-      operationId: captureCheckpoint
-      summary: Capture a consistent session and workspace checkpoint
-      description: >-
-        For an active run, capture waits for a safe saved-message boundary. The
-        supervisor resumes execution after the bundle is captured. The workspace
-        portion includes staged skill archives needed to restore the same skills.
-        The backend owns retention of downloaded bundles; work after its last
-        downloaded checkpoint may be lost if the sandbox disappears.
-      responses:
-        '200':
-          $ref: '#/components/responses/Checkpoint'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '409':
-          $ref: '#/components/responses/Conflict'
-        '503':
-          $ref: '#/components/responses/Unavailable'
     get:
       operationId: getCheckpoint
-      summary: Download the latest captured checkpoint
+      summary: Download this run's captured checkpoint
+      description: Available after CheckpointReady=True. The backend owns durable retention of downloaded bundles.
       responses:
         '200':
           $ref: '#/components/responses/Checkpoint'
@@ -393,6 +374,12 @@ components:
         Immutable requested work. Session ID is omitted for a fresh conversation.
         Workspace and state roots belong to the supervisor sandbox, not this spec.
       properties:
+        checkpointEnabled:
+          type: boolean
+          default: false
+          description: >-
+            Capture the workspace and session state after an accepted outcome and
+            runner exit. Processing completes only after capture succeeds.
         sessionId:
           type: string
           pattern: '^[a-z0-9_-]{1,128}$'
@@ -685,6 +672,9 @@ components:
         submission:
           $ref: '#/components/schemas/AcceptedSubmission'
           description: Accepted outcome for the current run attempt. Rejected candidates are not retained.
+        checkpoint:
+          $ref: '#/components/schemas/RunCheckpoint'
+          description: Present after this run's checkpoint has been captured successfully.
         failure:
           $ref: '#/components/schemas/RunFailure'
         startedAt:
@@ -698,7 +688,23 @@ components:
         completed requires exactly one accepted submission and confirmed cleanup. failed and
         timed_out require failure. interrupted is eligible for explicit backend retry.
         AwaitingCredentials=True leaves phase unchanged and asks the backend to repeat
-        the assignment with credentials.
+        the assignment with credentials. When checkpointEnabled is true, completed also
+        requires successful local checkpoint capture. CheckpointReady=False reports
+        pending or failed capture; capture retries do not rerun the agent. The backend
+        publishes the durable recovery point after retaining the downloaded bundle.
+    RunCheckpoint:
+      type: object
+      additionalProperties: false
+      required: [path, sizeBytes]
+      properties:
+        path:
+          type: string
+          pattern: '^/'
+          description: Absolute sandbox path of this run's captured checkpoint.
+        sizeBytes:
+          type: integer
+          format: int64
+          minimum: 0
     RunCondition:
       type: object
       additionalProperties: false
@@ -706,7 +712,7 @@ components:
       properties:
         type:
           type: string
-          enum: [AwaitingCredentials, ExecutionStarted, Completed, Failed]
+          enum: [AwaitingCredentials, ExecutionStarted, CheckpointReady, Completed, Failed]
         status:
           type: string
           enum: ["True", "False", "Unknown"]
