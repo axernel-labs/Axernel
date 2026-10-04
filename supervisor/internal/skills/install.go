@@ -56,10 +56,10 @@ func validateSkillNames(skills []DiscoveredSkill) error {
 	for _, skill := range skills {
 		if strings.TrimSpace(skill.Name) == "" || skill.Name == "." ||
 			!filepath.IsLocal(skill.Name) || strings.ContainsAny(skill.Name, `/\`) {
-			return fmt.Errorf("skill name %q must be a single directory name", skill.Name)
+			return fmt.Errorf("%w: skill name %q must be a single directory name", ErrInvalidSkillSource, skill.Name)
 		}
 		if usedNames[skill.Name] {
-			return fmt.Errorf("duplicate skill %q", skill.Name)
+			return fmt.Errorf("%w: duplicate skill %q", ErrInvalidSkillSource, skill.Name)
 		}
 		usedNames[skill.Name] = true
 	}
@@ -110,7 +110,7 @@ func copySkillDirectory(sourceRoot, installedSkillRoot *os.Root, spec InstallSpe
 		case entry.Type().IsRegular():
 			return copySkillFile(sourceRoot, installedSkillRoot, relativePath, spec)
 		default:
-			return fmt.Errorf("%s must be a regular file or directory", relativePath)
+			return fmt.Errorf("%w: %s must be a regular file or directory", ErrInvalidSkillSource, relativePath)
 		}
 	})
 }

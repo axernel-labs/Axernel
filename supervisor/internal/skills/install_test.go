@@ -45,6 +45,7 @@ var _ = Describe("installing skills", func() {
 		_, err = skills.Install(selected, spec)
 		var installed *skills.SkillAlreadyInstalledError
 		Expect(errors.As(err, &installed)).To(BeTrue())
+		Expect(errors.Is(err, skills.ErrInvalidSkillSource)).To(BeFalse())
 		Expect(installed.Name).To(Equal("review"))
 		Expect(installed.Directory).To(Equal(filepath.Join(spec.InstallationDirectory, "review")))
 		contents, err := os.ReadFile(filepath.Join(installed.Directory, "SKILL.md"))
@@ -57,12 +58,13 @@ var _ = Describe("installing skills", func() {
 			{Name: "review", Directory: source}, {Name: "review", Directory: source},
 		}, spec)
 		Expect(err).To(MatchError(ContainSubstring("duplicate skill")))
+		Expect(errors.Is(err, skills.ErrInvalidSkillSource)).To(BeTrue())
 		Expect(spec.InstallationDirectory).NotTo(BeAnExistingFile())
 	})
 
 	DescribeTable("rejects unsafe destination names", func(name string) {
 		_, err := skills.Install([]skills.DiscoveredSkill{{Name: name, Directory: source}}, spec)
-		Expect(err).To(HaveOccurred())
+		Expect(errors.Is(err, skills.ErrInvalidSkillSource)).To(BeTrue())
 	}, Entry("empty", ""), Entry("current directory", "."), Entry("parent", ".."),
 		Entry("escaping", "../review"), Entry("absolute", "/review"), Entry("nested", "skills/review"), Entry("backslash", `skills\review`))
 
@@ -70,6 +72,7 @@ var _ = Describe("installing skills", func() {
 		Expect(os.Symlink("SKILL.md", filepath.Join(source, "z-link"))).To(Succeed())
 		_, err := skills.Install([]skills.DiscoveredSkill{{Name: "review", Directory: source}}, spec)
 		Expect(err).To(MatchError(ContainSubstring("regular file or directory")))
+		Expect(errors.Is(err, skills.ErrInvalidSkillSource)).To(BeTrue())
 		Expect(filepath.Join(spec.InstallationDirectory, "review")).NotTo(BeAnExistingFile())
 	})
 })
