@@ -13,6 +13,8 @@ import (
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/models"
 )
 
+var ErrInvalidAttachment = errors.New("invalid attachment")
+
 type Validator interface {
 	Validate(ctx context.Context, attachments []models.PreparedAttachment) error
 }
@@ -53,14 +55,17 @@ func (v *filesystemValidator) validateFile(workspace *os.Root, attachment models
 	}
 	// os.Root prevents symlinks from escaping the workspace.
 	info, err := workspace.Stat(relativePath)
+	if errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("%w: file %q does not exist: %w", ErrInvalidAttachment, attachment.Path, err)
+	}
 	if err != nil {
 		return fmt.Errorf("inspect file: %w", err)
 	}
 	if !info.Mode().IsRegular() {
-		return errors.New("attachment must be a regular file")
+		return fmt.Errorf("%w: attachment must be a regular file", ErrInvalidAttachment)
 	}
 	if attachment.SizeBytes != nil && info.Size() != *attachment.SizeBytes {
-		return fmt.Errorf("size mismatch: expected %d bytes, found %d", *attachment.SizeBytes, info.Size())
+		return fmt.Errorf("%w: size mismatch: expected %d bytes, found %d", ErrInvalidAttachment, *attachment.SizeBytes, info.Size())
 	}
 	if attachment.SHA256 == nil {
 		return nil
@@ -75,14 +80,14 @@ func (v *filesystemValidator) validateFile(workspace *os.Root, attachment models
 
 func (v *filesystemValidator) workspaceRelativePath(path string) (string, error) {
 	if !filepath.IsAbs(path) {
-		return "", errors.New("attachment path must be absolute")
+		return "", fmt.Errorf("%w: attachment path must be absolute", ErrInvalidAttachment)
 	}
 	relativePath, err := filepath.Rel(v.workspaceDirectory, path)
 	if err != nil {
 		return "", err
 	}
 	if !filepath.IsLocal(relativePath) {
-		return "", errors.New("attachment path must stay inside the workspace")
+		return "", fmt.Errorf("%w: attachment path must stay inside the workspace", ErrInvalidAttachment)
 	}
 	return relativePath, nil
 }
@@ -93,7 +98,7 @@ func verifySHA256(file io.Reader, expected string) error {
 		return fmt.Errorf("hash attachment: %w", err)
 	}
 	if hex.EncodeToString(hash.Sum(nil)) != expected {
-		return errors.New("SHA-256 mismatch")
+		return fmt.Errorf("%w: SHA-256 mismatch", ErrInvalidAttachment)
 	}
 	return nil
 }

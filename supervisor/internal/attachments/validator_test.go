@@ -72,6 +72,36 @@ var _ = Describe("validating staged attachments", func() {
 		Expect(validator.Validate(ctx, []models.PreparedAttachment{attachment})).To(MatchError(ContainSubstring("SHA-256 mismatch")))
 	})
 
+	DescribeTable("classifies invalid attachments as terminal", func(invalid string) {
+		switch invalid {
+		case "missing":
+			Expect(os.Remove(attachment.Path)).To(Succeed())
+		case "directory":
+			attachment.Path = workspace
+		case "relative":
+			attachment.Path = "design.md"
+		case "outside":
+			attachment.Path = filepath.Join(GinkgoT().TempDir(), "design.md")
+		case "size":
+			size := int64(100)
+			attachment.SizeBytes = &size
+		case "hash":
+			hash := strings.Repeat("a", 64)
+			attachment.SHA256 = &hash
+		}
+		err := validator.Validate(ctx, []models.PreparedAttachment{attachment})
+		Expect(errors.Is(err, attachments.ErrInvalidAttachment)).To(BeTrue())
+	}, Entry("missing file", "missing"), Entry("directory", "directory"),
+		Entry("relative path", "relative"), Entry("outside workspace", "outside"),
+		Entry("size mismatch", "size"), Entry("hash mismatch", "hash"))
+
+	It("does not classify an unavailable workspace as an invalid attachment", func() {
+		validator = attachments.NewFilesystemValidator(filepath.Join(workspace, "unavailable"))
+		err := validator.Validate(ctx, []models.PreparedAttachment{attachment})
+		Expect(err).To(HaveOccurred())
+		Expect(errors.Is(err, attachments.ErrInvalidAttachment)).To(BeFalse())
+	})
+
 	It("names the attachment when its file is missing", func() {
 		Expect(os.Remove(attachment.Path)).To(Succeed())
 		err := validator.Validate(ctx, []models.PreparedAttachment{attachment})

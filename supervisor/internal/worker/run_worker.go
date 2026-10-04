@@ -8,6 +8,7 @@ import (
 
 	"github.com/Stackdome/Axernel-Strands/pkg/logger"
 	"github.com/Stackdome/Axernel-Strands/pkg/worker"
+	"github.com/Stackdome/Axernel-Strands/supervisor/internal/attachments"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/models"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/runnerprocess"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/stores"
@@ -212,9 +213,23 @@ func (w *RunWorker) startNextAttempt(ctx context.Context, run models.Run) (worke
 		return worker.Result{}, fmt.Errorf("allocate run attempt for run %s: %w", run.ID, err)
 	}
 	if err := w.execution.Start(ctx, run, credentials, session); err != nil {
-		return worker.Result{}, err
+		return w.handleStartError(ctx, run, err)
 	}
 	return worker.Result{RequeueAfter: delayUntilDeadline(run)}, nil
+}
+
+func (w *RunWorker) handleStartError(ctx context.Context, run models.Run, err error) (worker.Result, error) {
+	var failureCode models.RunFailureCode
+	switch {
+	case errors.Is(err, attachments.ErrInvalidAttachment):
+		failureCode = models.RunFailureAttachmentValidation
+	case errors.Is(err, runnerprocess.ErrSkillResolution):
+		failureCode = models.RunFailureSkillResolution
+	default:
+		return worker.Result{}, err
+	}
+	failure := models.RunFailure{Code: failureCode, Message: err.Error()}
+	return worker.Result{}, w.service.RecordCompletedWithFailure(ctx, run.ID, run.Status.RunAttempt, failure)
 }
 
 func (w *RunWorker) recordProtocolFailure(ctx context.Context, run models.Run, cause error) error {

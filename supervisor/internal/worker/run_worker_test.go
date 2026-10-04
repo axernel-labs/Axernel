@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"path/filepath"
 	"testing"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/Stackdome/Axernel-Strands/pkg/logger"
 	"github.com/Stackdome/Axernel-Strands/pkg/worker/workermanager"
+	"github.com/Stackdome/Axernel-Strands/supervisor/internal/attachments"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/models"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/runnerprocess"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/services"
@@ -408,6 +410,57 @@ var _ = Describe("reconciling child state", func() {
 		_, err := w.Execute(ctx, runworker.RunOperand{ID: "run-1"})
 		Expect(err).NotTo(HaveOccurred())
 		Expect(execution.credentials).To(Equal([]map[string]string{{"model-key": "new-secret"}}))
+	})
+
+	DescribeTable("records terminal startup failures without retrying", func(cause error, code models.RunFailureCode) {
+		execution.child.Phase = runnerprocess.PhaseAbsent
+		execution.startErr = fmt.Errorf("prepare run: %w", cause)
+		assign(map[string]string{"model-key": "secret"})
+
+		result, err := w.Execute(ctx, runworker.RunOperand{ID: "run-1"})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(result.Requeue).To(BeFalse())
+		Expect(result.RequeueAfter).To(BeZero())
+		run, err := store.Get(ctx, "run-1")
+		Expect(err).NotTo(HaveOccurred())
+		Expect(run.Status.IsConditionTrue(models.RunFailedCondition)).To(BeTrue())
+		Expect(run.Status.RunAttempt).To(Equal(1))
+		Expect(run.Status.Failure).To(Equal(&models.RunFailure{Code: code, Message: execution.startErr.Error()}))
+		Expect(run.Status.IsConditionTrue(models.RunCompletedCondition)).To(BeTrue())
+
+		_, err = w.Execute(ctx, runworker.RunOperand{ID: "run-1"})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(execution.started).To(HaveLen(1))
+	}, Entry("invalid attachment", attachments.ErrInvalidAttachment, models.RunFailureAttachmentValidation),
+		Entry("skill resolution retains current behavior", runnerprocess.ErrSkillResolution, models.RunFailureSkillResolution))
+
+	It("keeps unclassified attachment I/O errors retryable", func() {
+		execution.child.Phase = runnerprocess.PhaseAbsent
+		execution.startErr = errors.New("validate attachments: temporary filesystem error")
+		assign(map[string]string{"model-key": "secret"})
+		_, err := w.Execute(ctx, runworker.RunOperand{ID: "run-1"})
+		Expect(err).To(MatchError(execution.startErr))
+		run, err := store.Get(ctx, "run-1")
+		Expect(err).NotTo(HaveOccurred())
+		Expect(run.Status.Failure).To(BeNil())
+		Expect(run.Status.IsConditionTrue(models.RunCompletedCondition)).To(BeFalse())
+	})
+
+	It("propagates a failure to persist a terminal startup error", func() {
+		execution.child.Phase = runnerprocess.PhaseAbsent
+		execution.startErr = attachments.ErrInvalidAttachment
+		assign(map[string]string{"model-key": "secret"})
+		storageError := errors.New("database unavailable")
+		w = runworker.NewRunWorker(runworker.RunWorkerSpec{
+			RunsStore: store, Events: events,
+			Service:   &failureServiceProbe{RunService: service, failureErr: storageError},
+			Execution: execution, Finalizer: finalizer, Logger: logger.NewLoggerWithWriter(workerLog),
+		})
+		_, err := w.Execute(ctx, runworker.RunOperand{ID: "run-1"})
+		Expect(err).To(MatchError(storageError))
+		run, err := store.Get(ctx, "run-1")
+		Expect(err).NotTo(HaveOccurred())
+		Expect(run.Status.IsConditionTrue(models.RunCompletedCondition)).To(BeFalse())
 	})
 
 	It("consumes the allocated attempt even when launch fails", func() {
