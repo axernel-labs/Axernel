@@ -873,14 +873,19 @@ components:
     RunEvent:
       type: object
       additionalProperties: false
-      required: [runId, sequence, timestamp, type]
+      required: [runId, runAttempt, sequence, timestamp, type]
       description: >-
         SSE data record. Fields required by each event type are described below;
         events do not include token deltas or tool input/output payloads.
       properties:
         runId:
           type: string
+        runAttempt:
+          type: integer
+          minimum: 1
+          description: Sandbox-local runner execution attempt.
         sequence:
+          description: Supervisor database cursor for this stream; independent of the runner sequence.
           type: integer
           format: int64
           minimum: 1
@@ -922,14 +927,19 @@ components:
     AuditRecord:
       type: object
       additionalProperties: false
-      required: [runId, sequence, timestamp, type, toolCallId, toolName, payload]
+      required: [runId, runAttempt, sequence, timestamp, type, toolCallId, toolName, payload]
       description: >-
         Redacted tool input or output. The supervisor assigns a durable sequence
         independent of the runner's process-local audit sequence.
       properties:
         runId:
           type: string
+        runAttempt:
+          type: integer
+          minimum: 1
+          description: Sandbox-local runner execution attempt.
         sequence:
+          description: Supervisor database cursor for this stream; independent of the runner sequence.
           type: integer
           format: int64
           minimum: 1

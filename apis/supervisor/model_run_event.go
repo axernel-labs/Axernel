@@ -17,7 +17,10 @@ import (
 
 // RunEvent SSE data record. Fields required by each event type are described below; events do not include token deltas or tool input/output payloads.
 type RunEvent struct {
-	RunId     string    `json:"runId"`
+	RunId string `json:"runId"`
+	// Sandbox-local runner execution attempt.
+	RunAttempt int32 `json:"runAttempt"`
+	// Supervisor database cursor for this stream; independent of the runner sequence.
 	Sequence  int64     `json:"sequence"`
 	Timestamp time.Time `json:"timestamp"`
 	Type      string    `json:"type"`
@@ -44,9 +47,10 @@ type RunEvent struct {
 // This constructor will assign default values to properties that have it defined,
 // and makes sure properties required by API are set, but the set of arguments
 // will change when the set of required properties is changed
-func NewRunEvent(runId string, sequence int64, timestamp time.Time, type_ string) *RunEvent {
+func NewRunEvent(runId string, runAttempt int32, sequence int64, timestamp time.Time, type_ string) *RunEvent {
 	this := RunEvent{}
 	this.RunId = runId
+	this.RunAttempt = runAttempt
 	this.Sequence = sequence
 	this.Timestamp = timestamp
 	this.Type = type_
@@ -83,6 +87,30 @@ func (o *RunEvent) GetRunIdOk() (*string, bool) {
 // SetRunId sets field value
 func (o *RunEvent) SetRunId(v string) {
 	o.RunId = v
+}
+
+// GetRunAttempt returns the RunAttempt field value
+func (o *RunEvent) GetRunAttempt() int32 {
+	if o == nil {
+		var ret int32
+		return ret
+	}
+
+	return o.RunAttempt
+}
+
+// GetRunAttemptOk returns a tuple with the RunAttempt field value
+// and a boolean to check if the value has been set.
+func (o *RunEvent) GetRunAttemptOk() (*int32, bool) {
+	if o == nil {
+		return nil, false
+	}
+	return &o.RunAttempt, true
+}
+
+// SetRunAttempt sets field value
+func (o *RunEvent) SetRunAttempt(v int32) {
+	o.RunAttempt = v
 }
 
 // GetSequence returns the Sequence field value
@@ -449,6 +477,9 @@ func (o RunEvent) MarshalJSON() ([]byte, error) {
 	toSerialize := map[string]interface{}{}
 	if true {
 		toSerialize["runId"] = o.RunId
+	}
+	if true {
+		toSerialize["runAttempt"] = o.RunAttempt
 	}
 	if true {
 		toSerialize["sequence"] = o.Sequence
