@@ -20,8 +20,8 @@ type PreparedAttachment struct {
 	// Absolute sandbox path within the configured workspace root.
 	Path        string  `json:"path"`
 	MediaType   string  `json:"mediaType"`
-	SizeBytes   int64   `json:"sizeBytes"`
-	Sha256      string  `json:"sha256"`
+	SizeBytes   *int64  `json:"sizeBytes,omitempty"`
+	Sha256      *string `json:"sha256,omitempty"`
 	Description *string `json:"description,omitempty"`
 }
 
@@ -29,13 +29,11 @@ type PreparedAttachment struct {
 // This constructor will assign default values to properties that have it defined,
 // and makes sure properties required by API are set, but the set of arguments
 // will change when the set of required properties is changed
-func NewPreparedAttachment(name string, path string, mediaType string, sizeBytes int64, sha256 string) *PreparedAttachment {
+func NewPreparedAttachment(name string, path string, mediaType string) *PreparedAttachment {
 	this := PreparedAttachment{}
 	this.Name = name
 	this.Path = path
 	this.MediaType = mediaType
-	this.SizeBytes = sizeBytes
-	this.Sha256 = sha256
 	return &this
 }
 
@@ -119,52 +117,68 @@ func (o *PreparedAttachment) SetMediaType(v string) {
 	o.MediaType = v
 }
 
-// GetSizeBytes returns the SizeBytes field value
+// GetSizeBytes returns the SizeBytes field value if set, zero value otherwise.
 func (o *PreparedAttachment) GetSizeBytes() int64 {
-	if o == nil {
+	if o == nil || o.SizeBytes == nil {
 		var ret int64
 		return ret
 	}
-
-	return o.SizeBytes
+	return *o.SizeBytes
 }
 
-// GetSizeBytesOk returns a tuple with the SizeBytes field value
+// GetSizeBytesOk returns a tuple with the SizeBytes field value if set, nil otherwise
 // and a boolean to check if the value has been set.
 func (o *PreparedAttachment) GetSizeBytesOk() (*int64, bool) {
-	if o == nil {
+	if o == nil || o.SizeBytes == nil {
 		return nil, false
 	}
-	return &o.SizeBytes, true
+	return o.SizeBytes, true
 }
 
-// SetSizeBytes sets field value
+// HasSizeBytes returns a boolean if a field has been set.
+func (o *PreparedAttachment) HasSizeBytes() bool {
+	if o != nil && o.SizeBytes != nil {
+		return true
+	}
+
+	return false
+}
+
+// SetSizeBytes gets a reference to the given int64 and assigns it to the SizeBytes field.
 func (o *PreparedAttachment) SetSizeBytes(v int64) {
-	o.SizeBytes = v
+	o.SizeBytes = &v
 }
 
-// GetSha256 returns the Sha256 field value
+// GetSha256 returns the Sha256 field value if set, zero value otherwise.
 func (o *PreparedAttachment) GetSha256() string {
-	if o == nil {
+	if o == nil || o.Sha256 == nil {
 		var ret string
 		return ret
 	}
-
-	return o.Sha256
+	return *o.Sha256
 }
 
-// GetSha256Ok returns a tuple with the Sha256 field value
+// GetSha256Ok returns a tuple with the Sha256 field value if set, nil otherwise
 // and a boolean to check if the value has been set.
 func (o *PreparedAttachment) GetSha256Ok() (*string, bool) {
-	if o == nil {
+	if o == nil || o.Sha256 == nil {
 		return nil, false
 	}
-	return &o.Sha256, true
+	return o.Sha256, true
 }
 
-// SetSha256 sets field value
+// HasSha256 returns a boolean if a field has been set.
+func (o *PreparedAttachment) HasSha256() bool {
+	if o != nil && o.Sha256 != nil {
+		return true
+	}
+
+	return false
+}
+
+// SetSha256 gets a reference to the given string and assigns it to the Sha256 field.
 func (o *PreparedAttachment) SetSha256(v string) {
-	o.Sha256 = v
+	o.Sha256 = &v
 }
 
 // GetDescription returns the Description field value if set, zero value otherwise.
@@ -210,10 +224,10 @@ func (o PreparedAttachment) MarshalJSON() ([]byte, error) {
 	if true {
 		toSerialize["mediaType"] = o.MediaType
 	}
-	if true {
+	if o.SizeBytes != nil {
 		toSerialize["sizeBytes"] = o.SizeBytes
 	}
-	if true {
+	if o.Sha256 != nil {
 		toSerialize["sha256"] = o.Sha256
 	}
 	if o.Description != nil {

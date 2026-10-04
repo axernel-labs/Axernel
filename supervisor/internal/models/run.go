@@ -140,8 +140,8 @@ type PreparedAttachment struct {
 	Name        string  `json:"name"`
 	Path        string  `json:"path"`
 	MediaType   string  `json:"mediaType"`
-	SizeBytes   int64   `json:"sizeBytes"`
-	SHA256      string  `json:"sha256"`
+	SizeBytes   *int64  `json:"sizeBytes,omitempty"`
+	SHA256      *string `json:"sha256,omitempty"`
 	Description *string `json:"description,omitempty"`
 }
 

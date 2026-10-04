@@ -201,13 +201,13 @@ class Attachment(WireModel):
     name: NonBlank
     path: AbsolutePath
     media_type: NonBlank
-    size_bytes: Count
-    sha256: str
+    size_bytes: Count | None = None
+    sha256: str | None = None
     description: NonBlank | None = None
 
     @model_validator(mode="after")
     def validate_hash(self) -> Self:
-        if _SHA256.fullmatch(self.sha256) is None:
+        if self.sha256 is not None and _SHA256.fullmatch(self.sha256) is None:
             raise ValueError("Attachment SHA-256 must be lowercase hex")
         return self
 

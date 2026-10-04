@@ -7,6 +7,7 @@ import pytest
 from pydantic import ValidationError
 
 from axernel_strands_runner.protocol import (
+    Attachment,
     InvalidRequest,
     ValidRequest,
     decode_run_request,
@@ -16,6 +17,34 @@ from axernel_strands_runner.protocol import (
 )
 
 from .fixtures import valid_configuration, valid_request, with_field
+
+
+@pytest.mark.parametrize(
+    "metadata",
+    [{}, {"sizeBytes": 0}, {"sha256": "a" * 64}, {"sizeBytes": 1200, "sha256": "a" * 64}],
+)
+def test_attachment_size_and_hash_are_optional(metadata: dict[str, object]) -> None:
+    value = {
+        "name": "design.md",
+        "path": "/workspace/attachments/design.md",
+        "mediaType": "text/markdown",
+        **metadata,
+    }
+    attachment = Attachment.model_validate(value)
+    assert attachment.model_dump(by_alias=True, exclude_none=True) == value
+
+
+@pytest.mark.parametrize("metadata", [{"sizeBytes": -1}, {"sha256": ""}, {"sha256": "invalid"}])
+def test_attachment_metadata_is_validated_when_supplied(metadata: dict[str, object]) -> None:
+    with pytest.raises(ValidationError):
+        Attachment.model_validate(
+            {
+                "name": "design.md",
+                "path": "/workspace/attachments/design.md",
+                "mediaType": "text/markdown",
+                **metadata,
+            }
+        )
 
 
 def test_decodes_fresh_and_resumed_requests() -> None:

@@ -471,7 +471,7 @@ components:
     PreparedAttachment:
       type: object
       additionalProperties: false
-      required: [name, path, mediaType, sizeBytes, sha256]
+      required: [name, path, mediaType]
       description: >-
         The backend stages these bytes before assignment. The supervisor validates
         the file at the absolute sandbox path within its configured workspace root.
