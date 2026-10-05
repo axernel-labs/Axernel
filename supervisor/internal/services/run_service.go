@@ -34,6 +34,8 @@ type RunService interface {
 	RecordCheckpointNotReady(ctx context.Context, runID string, runAttempt int, reason, message string) error
 	// RecordCheckpointReady saves captured metadata and readiness together without completing the run.
 	RecordCheckpointReady(ctx context.Context, runID string, runAttempt int, checkpoint models.RunCheckpoint) error
+	// RecordExecutionCompleted records a stopped runner with a verified accepted submission.
+	RecordExecutionCompleted(ctx context.Context, runID string, runAttempt int) error
 	// RecordProcessingCompleted adds Completed while preserving the existing outcome.
 	RecordProcessingCompleted(ctx context.Context, runID string, runAttempt int) error
 	// RecordCompletedWithFailure adds Failed and Completed with the failure details.
@@ -217,6 +219,16 @@ func (s *runService) RecordCheckpointReady(ctx context.Context, runID string, ru
 			Type: models.RunCheckpointReadyCondition, Status: models.RunConditionTrue,
 			ObservedRunAttempt: runAttempt, LastTransitionTime: time.Now().UTC(),
 			Reason: models.RunCheckpointCapturedReason, Message: "Workspace and session state captured.",
+		}},
+	})
+}
+
+func (s *runService) RecordExecutionCompleted(ctx context.Context, runID string, runAttempt int) error {
+	return s.store.UpdateStatus(ctx, runID, models.RunStatusUpdate{
+		Conditions: []models.RunCondition{{
+			Type: models.RunExecutionCompletedCondition, Status: models.RunConditionTrue,
+			ObservedRunAttempt: runAttempt, LastTransitionTime: time.Now().UTC(),
+			Reason: "AcceptedSubmissionVerified", Message: "Runner stopped and its accepted submission was verified.",
 		}},
 	})
 }

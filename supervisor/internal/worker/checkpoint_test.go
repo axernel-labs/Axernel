@@ -57,6 +57,7 @@ var _ = Describe("completing runs from saved execution facts", func() {
 				saved, err := store.Get(ctx, runID)
 				Expect(err).NotTo(HaveOccurred())
 				Expect(saved.Status.IsConditionTrue(models.RunCompletedCondition)).To(BeFalse())
+				Expect(saved.Status.IsConditionTrue(models.RunExecutionCompletedCondition)).To(BeTrue())
 				condition := models.FindStatusCondition(saved.Status.Conditions, models.RunCheckpointReadyCondition)
 				Expect(condition.Reason).To(Equal(models.RunCheckpointCapturingReason))
 				return models.RunCheckpoint{Path: "/axernel/state/checkpoints/" + runID + ".tar.gz", SizeBytes: 100}, captureErr
@@ -102,6 +103,7 @@ var _ = Describe("completing runs from saved execution facts", func() {
 		saved := savedRun()
 		Expect(saved.Status.RunAttempt).To(Equal(2))
 		Expect(saved.Status.SessionID).To(HaveValue(Equal(sessionID)))
+		Expect(saved.Status.IsConditionTrue(models.RunExecutionCompletedCondition)).To(BeTrue())
 		Expect(saved.Status.IsConditionTrue(models.RunCheckpointReadyCondition)).To(BeTrue())
 		Expect(saved.Status.IsConditionTrue(models.RunCompletedCondition)).To(BeTrue())
 		Expect(saved.Status.Checkpoint.Path).To(Equal("/axernel/state/checkpoints/checkpoint-run.tar.gz"))
@@ -144,8 +146,11 @@ var _ = Describe("completing runs from saved execution facts", func() {
 		captureErr = errors.New("disk unavailable")
 		Expect(reconcile()).To(MatchError(captureErr))
 		Expect(savedRun().Status.IsConditionTrue(models.RunCompletedCondition)).To(BeFalse())
+		executionCompleted := *models.FindStatusCondition(savedRun().Status.Conditions, models.RunExecutionCompletedCondition)
+		Expect(executionCompleted.ObservedRunAttempt).To(Equal(2))
 		captureErr = nil
 		Expect(reconcile()).To(Succeed())
+		Expect(*models.FindStatusCondition(savedRun().Status.Conditions, models.RunExecutionCompletedCondition)).To(Equal(executionCompleted))
 		Expect(captures).To(Equal(2))
 		Expect(execution.started).To(BeEmpty())
 		Expect(savedRun().Status.RunAttempt).To(Equal(2))
@@ -186,6 +191,7 @@ var _ = Describe("completing runs from saved execution facts", func() {
 		Expect(captures).To(BeZero())
 		Expect(savedRun().Status.IsConditionTrue(models.RunCompletedCondition)).To(BeFalse())
 		Expect(execution.stopped).To(Equal([]string{run.ID}))
+		Expect(savedRun().Status.IsConditionTrue(models.RunExecutionCompletedCondition)).To(BeFalse())
 	})
 
 	DescribeTable("completes nonaccepted outcomes without checkpointing", func(status models.RunnerExecutionStatus, condition models.RunConditionType) {
@@ -203,6 +209,7 @@ var _ = Describe("completing runs from saved execution facts", func() {
 		saveFinished(models.RunnerExecutionCompleted)
 		Expect(reconcile()).To(Succeed())
 		Expect(savedRun().Status.Failure.Code).To(Equal(models.RunFailureRunnerProtocol))
+		Expect(savedRun().Status.IsConditionTrue(models.RunExecutionCompletedCondition)).To(BeFalse())
 		Expect(captures).To(BeZero())
 	})
 
@@ -222,6 +229,7 @@ var _ = Describe("completing runs from saved execution facts", func() {
 			saveResult()
 			Expect(reconcile()).To(Succeed())
 			Expect(savedRun().Status.IsConditionTrue(models.RunCompletedCondition)).To(BeTrue())
+			Expect(savedRun().Status.IsConditionTrue(models.RunExecutionCompletedCondition)).To(BeTrue())
 			Expect(captures).To(BeZero())
 		})
 	})

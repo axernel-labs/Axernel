@@ -32,7 +32,8 @@ func (s *runEventSource) Completed(ctx context.Context) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	return run.Status.IsConditionTrue(models.RunCompletedCondition), nil
+	return run.Status.IsConditionTrue(models.RunExecutionCompletedCondition) ||
+		run.Status.IsConditionTrue(models.RunCompletedCondition), nil
 }
 
 type runAuditSource struct {
@@ -58,5 +59,6 @@ func (s *runAuditSource) Completed(ctx context.Context) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	return run.Status.IsConditionTrue(models.RunCompletedCondition), nil
+	return run.Status.IsConditionTrue(models.RunExecutionCompletedCondition) ||
+		run.Status.IsConditionTrue(models.RunCompletedCondition), nil
 }

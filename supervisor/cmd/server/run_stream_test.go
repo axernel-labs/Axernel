@@ -177,6 +177,20 @@ var _ = Describe("run SSE endpoints", func() {
 		Expect(body).To(HaveSuffix("event: stream.end\ndata: {}\n\n"))
 	})
 
+	DescribeTable("ends after execution completion while checkpoint capture is unfinished", func(endpoint, reason string) {
+		appendEvent(2, "done")
+		Expect(runs.RecordExecutionCompleted(ctx, "run-1", 2)).To(Succeed())
+		Expect(runs.RecordCheckpointNotReady(ctx, "run-1", 2, reason, "Checkpoint unfinished.")).To(Succeed())
+		response := connect("run-1/"+endpoint, "supervisor-token", "")
+		Expect(readBody(response)).To(HaveSuffix("event: stream.end\ndata: {}\n\n"))
+		run, err := runs.Get(ctx, "run-1")
+		Expect(err).NotTo(HaveOccurred())
+		Expect(run.Status.IsConditionTrue(models.RunCompletedCondition)).To(BeFalse())
+	}, Entry("events during capture", "events", models.RunCheckpointCapturingReason),
+		Entry("audit during capture", "audit", models.RunCheckpointCapturingReason),
+		Entry("events after capture failure", "events", models.RunCheckpointCaptureFailedReason),
+		Entry("audit after capture failure", "audit", models.RunCheckpointCaptureFailedReason))
+
 	It("stops following when the client disconnects", func() {
 		response := connect("run-1/events", "supervisor-token", "")
 		Expect(response.Body.Close()).To(Succeed())

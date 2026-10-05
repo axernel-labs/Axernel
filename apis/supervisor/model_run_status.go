@@ -15,7 +15,7 @@ import (
 	"time"
 )
 
-// RunStatus completed requires exactly one accepted submission and confirmed cleanup. failed and timed_out require failure. interrupted is eligible for explicit backend retry. AwaitingCredentials=True leaves phase unchanged and asks the backend to repeat the assignment with credentials. When checkpointEnabled is true, completed also requires successful local checkpoint capture. CheckpointReady=False reports pending or failed capture; capture retries do not rerun the agent. The backend publishes the durable recovery point after retaining the downloaded bundle.
+// RunStatus completed requires exactly one accepted submission and confirmed cleanup. failed and timed_out require failure. interrupted is eligible for explicit backend retry. AwaitingCredentials=True leaves phase unchanged and asks the backend to repeat the assignment with credentials. ExecutionCompleted=True records a stopped runner with a verified accepted submission (result, needs_input, or unable_to_complete), before checkpoint capture. Completed=True means all supervisor processing has finished. When checkpointEnabled is true, completed also requires successful local checkpoint capture. CheckpointReady=False reports pending or failed capture; capture retries do not rerun the agent. The backend publishes the durable recovery point after retaining the downloaded bundle.
 type RunStatus struct {
 	// Display summary derived from conditions for the current run attempt.
 	Phase string `json:"phase"`

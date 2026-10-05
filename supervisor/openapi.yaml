@@ -113,8 +113,9 @@ paths:
         Server-sent events use the supervisor-assigned sequence as the SSE id and
         serialize a RunEvent as data. The sequence remains monotonic across runner
         process restarts. Last-Event-ID takes precedence over after when reconnecting.
-        Once supervisor processing is complete and all persisted records have been
-        sent, stream.end carries an empty JSON object and ends the stream.
+        Once ExecutionCompleted=True (or Completed=True for a terminal failure or
+        interruption), all persisted records are drained and stream.end carries an
+        empty JSON object and ends the stream. Streams do not wait for checkpoint capture.
         stream.error carries an APIError for a capture or streaming failure.
         Control frames have no id; data frames use the record type as their event name. The final Run status is
         authoritative even if a runner execution.finished event was emitted earlier.
@@ -709,7 +710,10 @@ components:
         completed requires exactly one accepted submission and confirmed cleanup. failed and
         timed_out require failure. interrupted is eligible for explicit backend retry.
         AwaitingCredentials=True leaves phase unchanged and asks the backend to repeat
-        the assignment with credentials. When checkpointEnabled is true, completed also
+        the assignment with credentials. ExecutionCompleted=True records a stopped runner
+        with a verified accepted submission (result, needs_input, or unable_to_complete),
+        before checkpoint capture. Completed=True means all supervisor processing has
+        finished. When checkpointEnabled is true, completed also
         requires successful local checkpoint capture. CheckpointReady=False reports
         pending or failed capture; capture retries do not rerun the agent. The backend
         publishes the durable recovery point after retaining the downloaded bundle.
@@ -733,7 +737,7 @@ components:
       properties:
         type:
           type: string
-          enum: [AwaitingCredentials, ExecutionStarted, CheckpointReady, Completed, Failed]
+          enum: [AwaitingCredentials, ExecutionStarted, ExecutionCompleted, CheckpointReady, Completed, Failed]
         status:
           type: string
           enum: ["True", "False", "Unknown"]

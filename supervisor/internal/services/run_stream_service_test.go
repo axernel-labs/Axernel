@@ -85,7 +85,7 @@ var _ = Describe("streaming saved run records", func() {
 		Expect(received[0].Value.Payload.Text).To(HaveValue(Equal(input)))
 	}, SpecTimeout(5*time.Second))
 
-	It("keeps following after execution.finished until current-attempt processing completes", func(ctx SpecContext) {
+	It("keeps following across retries and ends when current-attempt execution completes", func(ctx SpecContext) {
 		callerCtx, cancel := context.WithCancel(ctx)
 		defer cancel()
 		Expect(events.AppendEvent(ctx, models.RunnerExecutionFinishedEvent{
@@ -93,6 +93,7 @@ var _ = Describe("streaming saved run records", func() {
 			Status:              models.RunnerExecutionCompleted,
 		})).To(Succeed())
 		Expect(runs.RecordProcessingCompleted(ctx, "run-1", 1)).To(Succeed())
+		Expect(runs.RecordExecutionCompleted(ctx, "run-1", 1)).To(Succeed())
 		received := make(chan stream.Record[models.RunnerEventRecord], 3)
 		done := make(chan error, 1)
 		go func() {
@@ -122,8 +123,11 @@ var _ = Describe("streaming saved run records", func() {
 		Eventually(received).Should(Receive(&finished))
 		Expect(finished.Value.Envelope().Type).To(Equal(models.RunnerEventExecutionFinished))
 		Consistently(done, 100*time.Millisecond).ShouldNot(Receive())
-		Expect(runs.RecordProcessingCompleted(ctx, "run-1", 2)).To(Succeed())
+		Expect(runs.RecordExecutionCompleted(ctx, "run-1", 2)).To(Succeed())
 		Eventually(done).Should(Receive(BeNil()))
+		saved, err := runs.Get(ctx, "run-1")
+		Expect(err).NotTo(HaveOccurred())
+		Expect(saved.Status.IsConditionTrue(models.RunCompletedCondition)).To(BeFalse())
 	}, SpecTimeout(5*time.Second))
 
 	It("follows newly saved audit records and drains them before returning", func(ctx SpecContext) {
@@ -141,12 +145,15 @@ var _ = Describe("streaming saved run records", func() {
 		Eventually(received).Should(Receive())
 		Consistently(done, 100*time.Millisecond).ShouldNot(Receive())
 		Expect(audit.AppendAudit(ctx, models.RunnerAuditRecord{RunID: "run-1", RunAttempt: 2, Sequence: 2, Type: models.RunnerAuditToolOutput})).To(Succeed())
-		Expect(runs.RecordProcessingCompleted(ctx, "run-1", 2)).To(Succeed())
+		Expect(runs.RecordExecutionCompleted(ctx, "run-1", 2)).To(Succeed())
 		var last stream.Record[models.RunnerAuditRecord]
 		Eventually(received).Should(Receive(&last))
 		Expect(last.Cursor).To(Equal(int64(2)))
 		Expect(last.Value.Type).To(Equal(models.RunnerAuditToolOutput))
 		Eventually(done).Should(Receive(BeNil()))
+		saved, err := runs.Get(ctx, "run-1")
+		Expect(err).NotTo(HaveOccurred())
+		Expect(saved.Status.IsConditionTrue(models.RunCompletedCondition)).To(BeFalse())
 	}, SpecTimeout(5*time.Second))
 
 	It("returns missing-run errors from either stream", func() {

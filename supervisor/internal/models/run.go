@@ -28,6 +28,7 @@ const RunAwaitingCredentialsCondition RunConditionType = "AwaitingCredentials"
 const RunInterruptedCondition RunConditionType = "Interrupted"
 const RunCompletedCondition RunConditionType = "Completed"
 const RunFailedCondition RunConditionType = "Failed"
+const RunExecutionCompletedCondition RunConditionType = "ExecutionCompleted"
 const RunExecutionStartedCondition RunConditionType = "ExecutionStarted"
 const RunCheckpointReadyCondition RunConditionType = "CheckpointReady"
 

@@ -1013,7 +1013,7 @@ func (r ApiStreamRunEventsRequest) Execute() (string, *http.Response, error) {
 /*
 StreamRunEvents Stream persisted UI progress events
 
-Server-sent events use the supervisor-assigned sequence as the SSE id and serialize a RunEvent as data. The sequence remains monotonic across runner process restarts. Last-Event-ID takes precedence over after when reconnecting. Once supervisor processing is complete and all persisted records have been sent, stream.end carries an empty JSON object and ends the stream. stream.error carries an APIError for a capture or streaming failure. Control frames have no id; data frames use the record type as their event name. The final Run status is authoritative even if a runner execution.finished event was emitted earlier.
+Server-sent events use the supervisor-assigned sequence as the SSE id and serialize a RunEvent as data. The sequence remains monotonic across runner process restarts. Last-Event-ID takes precedence over after when reconnecting. Once ExecutionCompleted=True (or Completed=True for a terminal failure or interruption), all persisted records are drained and stream.end carries an empty JSON object and ends the stream. Streams do not wait for checkpoint capture. stream.error carries an APIError for a capture or streaming failure. Control frames have no id; data frames use the record type as their event name. The final Run status is authoritative even if a runner execution.finished event was emitted earlier.
 
 	@param ctx context.Context - for authentication, logging, cancellation, deadlines, tracing, etc. Passed from http.Request or context.Background().
 	@param runId Backend-assigned immutable run identifier.

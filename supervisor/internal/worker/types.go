@@ -27,6 +27,7 @@ type RunService interface {
 	RecordFailure(ctx context.Context, runID string, runAttempt int, failure models.RunFailure) error
 	RecordCheckpointNotReady(ctx context.Context, runID string, runAttempt int, reason, message string) error
 	RecordCheckpointReady(ctx context.Context, runID string, runAttempt int, checkpoint models.RunCheckpoint) error
+	RecordExecutionCompleted(ctx context.Context, runID string, runAttempt int) error
 	RecordProcessingCompleted(ctx context.Context, runID string, runAttempt int) error
 	// RecordCompletedWithFailure adds Failed and Completed with the failure details.
 	RecordCompletedWithFailure(ctx context.Context, runID string, runAttempt int, failure models.RunFailure) error
