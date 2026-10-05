@@ -106,3 +106,27 @@ func (s *sandbox) GetRun(ctx context.Context, runID string) (*api.Run, error) {
 	run, _, err := s.client.DefaultApi.GetRun(ctx, runID).Execute()
 	return run, err
 }
+
+// KillRunner kills the Python process inside the packaged runner. Its bootloader
+// can then reap it and report the exit to the supervisor.
+func (s *sandbox) KillRunner(ctx context.Context) error {
+	const script = `
+set -eu
+for directory in /proc/[0-9]*; do
+    name=$(cat "$directory/comm" 2>/dev/null) || continue
+    [ "$name" = strands-runner ] || continue
+    pid=${directory##*/}
+    children=$(cat "$directory/task/$pid/children")
+    [ -z "$children" ] || continue
+    kill -KILL "$pid"
+    exit 0
+done
+echo "No runner process found" >&2
+exit 1
+`
+	output, err := exec.CommandContext(ctx, s.runtime, "exec", s.name, "sh", "-c", script).CombinedOutput()
+	if err != nil {
+		return fmt.Errorf("kill runner: %w: %s", err, output)
+	}
+	return nil
+}

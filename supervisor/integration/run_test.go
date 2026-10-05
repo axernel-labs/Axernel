@@ -191,6 +191,89 @@ var _ = Describe("supervisor sandbox", func() {
 		Expect(model.gateway.ExpectFailures()).To(BeEmpty())
 	}, SpecTimeout(2*time.Minute))
 
+	It("fails without retrying when inspection exhausts the step budget", func(ctx SpecContext) {
+		By("starting the five-step inspection scenario")
+		model, err := startModel("scenarios/step_limit.yaml")
+		Expect(err).NotTo(HaveOccurred())
+		DeferCleanup(model.Close)
+		DeferCleanup(model.ReportRequestsOnFailure)
+
+		By("waiting for the supervisor")
+		Eventually(ctx, supervisor.Healthy).
+			WithTimeout(30 * time.Second).Should(BeTrue())
+
+		By("assigning an inspection with a five-step budget")
+		assignment := taskAssignment(model.BaseURL, "Inspect the workspace and summarize the project.")
+		assignment.Spec.Limits.MaxSteps = 5
+		Expect(supervisor.AssignRunRequest(ctx, "step-limit", assignment)).To(Succeed())
+
+		By("waiting for the runner to exhaust its budget")
+		completed := waitForCompletedRun(ctx, supervisor, "step-limit")
+
+		By("checking terminal failure without an accepted submission or retry")
+		Expect(completed.Status.Phase).To(Equal("failed"))
+		Expect(completed.Status.RunAttempt).To(BeNumerically("==", 1))
+		Expect(completed.Status.Failure).NotTo(BeNil())
+		Expect(completed.Status.Failure.Code).To(Equal("STEP_LIMIT_REACHED"))
+		Expect(completed.Status.Submission).To(BeNil())
+		Expect(completed.Status.Conditions).To(ContainElement(
+			And(
+				HaveField("Type", Equal("Failed")),
+				HaveField("Status", Equal("True")),
+				HaveField("ObservedRunAttempt", Equal(completed.Status.RunAttempt)),
+			),
+		))
+
+		By("checking that all five model steps ran")
+		Expect(model.gateway.Requests()).To(HaveLen(5))
+		Expect(model.gateway.ExpectFailures()).To(BeEmpty())
+	}, SpecTimeout(2*time.Minute))
+
+	It("resumes the saved task after the runner is killed", func(ctx SpecContext) {
+		By("starting a model that stalls the first request")
+		model, err := startModel("scenarios/runner_recovery.yaml")
+		Expect(err).NotTo(HaveOccurred())
+		DeferCleanup(model.Close)
+		DeferCleanup(model.ReportRequestsOnFailure)
+
+		By("waiting for the supervisor")
+		Eventually(ctx, supervisor.Healthy).
+			WithTimeout(30 * time.Second).Should(BeTrue())
+
+		By("assigning the task")
+		assignment := taskAssignment(model.BaseURL, "Summarize the project.")
+		Expect(supervisor.AssignRunRequest(ctx, "recovery", assignment)).To(Succeed())
+
+		By("waiting until attempt 1 has saved the task and reached the model")
+		var running *api.Run
+		Eventually(ctx, func(g Gomega) {
+			run, err := supervisor.GetRun(ctx, "recovery")
+			g.Expect(err).NotTo(HaveOccurred())
+			g.Expect(run.Status.Phase).To(Equal("running"))
+			g.Expect(run.Status.RunAttempt).To(BeNumerically("==", 1))
+			g.Expect(run.Status.SessionId).NotTo(BeNil())
+			g.Expect(*run.Status.SessionId).NotTo(BeEmpty())
+			g.Expect(model.gateway.Requests()).To(HaveLen(1))
+			running = run
+		}).WithTimeout(30 * time.Second).WithPolling(100 * time.Millisecond).Should(Succeed())
+
+		By("killing the runner while its model request is stalled")
+		Expect(supervisor.KillRunner(ctx)).To(Succeed())
+
+		By("waiting for the supervisor to restart and finish the task")
+		completed := waitForCompletedRun(ctx, supervisor, "recovery")
+		Expect(completed.Status.Phase).To(Equal("completed"))
+		Expect(completed.Status.RunAttempt).To(BeNumerically("==", 2))
+		Expect(completed.Status.SessionId).To(Equal(running.Status.SessionId))
+		Expect(completed.Status.Failure).To(BeNil())
+		Expect(completed.Status.Submission).NotTo(BeNil())
+		result := completed.Status.Submission.AcceptedResult
+		Expect(result).NotTo(BeNil())
+		Expect(result.Value).To(Equal(map[string]any{
+			"summary": "Recovered the saved task.",
+		}))
+	}, SpecTimeout(2*time.Minute))
+
 })
 
 func reportAssignment(modelURL string) api.AssignRunRequest {

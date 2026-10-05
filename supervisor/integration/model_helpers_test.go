@@ -44,6 +44,8 @@ func startModel(scenarioPath string) (*mockModel, error) {
 }
 
 func (m *mockModel) Close() {
+	// A killed runner can leave a stalled request connected through Docker.
+	m.server.CloseClientConnections()
 	m.server.Close()
 }
 

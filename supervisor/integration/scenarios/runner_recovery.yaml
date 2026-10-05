@@ -1,0 +1,20 @@
+scenarios:
+  - name: recover-saved-task
+    match: ".*"
+    model: integration-model
+    turns:
+      - expect:
+          messages:
+            - role: user
+              content: "Summarize the project."
+        # The test kills the first runner here. The replacement repeats this
+        # model request from its saved prompt; only the first request stalls.
+        stall:
+          times: 1
+          connect: true
+        tool_calls:
+          - name: submission_submit_response
+            args:
+              kind: result
+              value:
+                summary: "Recovered the saved task."

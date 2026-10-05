@@ -72,4 +72,11 @@ is discarded; unrelated containers are left alone.
   must contain the original task, saved question tool call, and caller answer.
   Strands saves a blank assistant message after acceptance, so Tokenless selects
   turn 2 on restoration. Turn 1 rejects unexpected model requests.
-- `run_test.go`: readable behavior tests and the report assignment.
+- `scenarios/step_limit.yaml`: five shell inspection calls without a submission;
+  verifies terminal `STEP_LIMIT_REACHED` on attempt 1. Git commands check availability
+  because the test workspace is empty and the image does not include Git.
+- `scenarios/runner_recovery.yaml`: stalls the first model request while the test
+  sends SIGKILL to the runner's Python process. The supervisor starts attempt 2
+  with the same session, restores the task without duplicating the prompt, and
+  accepts its result. The supervisor and container remain alive throughout.
+- `run_test.go`: readable behavior tests and assignment helpers.
