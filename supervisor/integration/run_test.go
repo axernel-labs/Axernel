@@ -3,7 +3,6 @@
 package integration
 
 import (
-	"encoding/json"
 	"time"
 
 	api "github.com/Stackdome/Axernel-Strands/apis/supervisor"
@@ -41,14 +40,7 @@ var _ = Describe("supervisor sandbox", func() {
 		model, err := startModel("scenarios/result.yaml")
 		Expect(err).NotTo(HaveOccurred())
 		DeferCleanup(model.Close)
-		DeferCleanup(func() {
-			if !CurrentSpecReport().Failed() {
-				return
-			}
-			requests, err := json.MarshalIndent(model.gateway.Requests(), "", "  ")
-			Expect(err).NotTo(HaveOccurred())
-			AddReportEntry("model requests", string(requests), ReportEntryVisibilityFailureOrVerbose)
-		})
+		DeferCleanup(model.ReportRequestsOnFailure)
 
 		By("waiting for the supervisor")
 		Eventually(ctx, supervisor.Healthy).
@@ -58,19 +50,7 @@ var _ = Describe("supervisor sandbox", func() {
 		Expect(supervisor.AssignRunRequest(ctx, "report", reportAssignment(model.BaseURL))).To(Succeed())
 
 		By("waiting for processing to complete")
-		var completed *api.Run
-		Eventually(ctx, func(g Gomega) {
-			run, err := supervisor.GetRun(ctx, "report")
-			g.Expect(err).NotTo(HaveOccurred())
-			g.Expect(isProcessingCompleted(run)).To(BeTrue())
-			completed = run
-		}).WithTimeout(time.Minute).WithPolling(100 * time.Millisecond).Should(Succeed())
-
-		DeferCleanup(func() {
-			if CurrentSpecReport().Failed() {
-				AddReportEntry("completed run", completed, ReportEntryVisibilityAlways)
-			}
-		})
+		completed := waitForCompletedRun(ctx, supervisor, "report")
 
 		By("checking the accepted result and verified artifact")
 		Expect(completed.Status.Phase).To(Equal("completed"))
@@ -88,16 +68,67 @@ var _ = Describe("supervisor sandbox", func() {
 		By("checking the model request expectations")
 		Expect(model.gateway.ExpectFailures()).To(BeEmpty())
 	}, SpecTimeout(2*time.Minute))
+
+	It("returns the question when a run needs caller input", func(ctx SpecContext) {
+		By("starting the scripted model")
+		model, err := startModel("scenarios/needs_input.yaml")
+		Expect(err).NotTo(HaveOccurred())
+		DeferCleanup(model.Close)
+		DeferCleanup(model.ReportRequestsOnFailure)
+
+		By("waiting for the supervisor")
+		Eventually(ctx, supervisor.Healthy).
+			WithTimeout(30 * time.Second).Should(BeTrue())
+
+		By("assigning a review without a pull request")
+		Expect(supervisor.AssignRunRequest(
+			ctx, "review", needsInputAssignment(model.BaseURL),
+		)).To(Succeed())
+
+		By("waiting for processing to complete")
+		completed := waitForCompletedRun(ctx, supervisor, "review")
+
+		By("checking that the accepted question is available to the caller")
+		Expect(completed.Status.Phase).To(Equal("completed"))
+		Expect(completed.Status.RunAttempt).To(BeNumerically("==", 1))
+		Expect(completed.Status.Failure).To(BeNil())
+		Expect(completed.Status.SessionId).NotTo(BeNil())
+		Expect(*completed.Status.SessionId).NotTo(BeEmpty())
+		Expect(completed.Status.Submission).NotTo(BeNil())
+		submission := completed.Status.Submission.NeedsInputCandidate
+		Expect(submission).NotTo(BeNil())
+		Expect(submission.Kind).To(Equal("needs_input"))
+		Expect(submission.Questions).To(Equal([]api.Question{
+			{Id: "pull-request", Prompt: "Which pull request should I review?"},
+		}))
+
+		By("checking the model request expectations")
+		Expect(model.gateway.ExpectFailures()).To(BeEmpty())
+	}, SpecTimeout(2*time.Minute))
+
 })
 
 func reportAssignment(modelURL string) api.AssignRunRequest {
+	assignment := taskAssignment(modelURL, "Create the integration report.")
+	assignment.Spec.Agent.Instructions = "Write the required report and submit its summary."
+	assignment.Spec.Artifacts = []api.ArtifactRequirement{
+		{Name: "report", FileName: "report.md", Required: true},
+	}
+	return assignment
+}
+
+func needsInputAssignment(modelURL string) api.AssignRunRequest {
+	return taskAssignment(modelURL, "Review the pull request.")
+}
+
+func taskAssignment(modelURL, task string) api.AssignRunRequest {
 	return api.AssignRunRequest{
 		Spec: api.RunSpec{
 			Input: api.DataInputAsRunInput(&api.DataInput{
-				Data: map[string]any{"task": "Create the integration report."},
+				Data: map[string]any{"task": task},
 			}),
 			Agent: api.AgentSpec{
-				Instructions: "Write the required report and submit its summary.",
+				Instructions: "Complete the requested task and submit its outcome.",
 				OutputSchema: map[string]any{
 					"type": "object",
 					"properties": map[string]any{
@@ -113,9 +144,7 @@ func reportAssignment(modelURL string) api.AssignRunRequest {
 				CredentialRef:      "model-key",
 				ContextWindowLimit: 200000,
 			},
-			Artifacts: []api.ArtifactRequirement{
-				{Name: "report", FileName: "report.md", Required: true},
-			},
+			Artifacts: []api.ArtifactRequirement{},
 			Limits: api.RunLimits{
 				MaxSteps:   5,
 				DeadlineAt: time.Now().Add(time.Minute),
@@ -134,4 +163,20 @@ func isProcessingCompleted(run *api.Run) bool {
 		}
 	}
 	return false
+}
+
+func waitForCompletedRun(ctx SpecContext, supervisor *sandbox, runID string) *api.Run {
+	var latest *api.Run
+	DeferCleanup(func() {
+		if CurrentSpecReport().Failed() {
+			AddReportEntry("latest run", latest, ReportEntryVisibilityAlways)
+		}
+	})
+	Eventually(ctx, func(g Gomega) {
+		run, err := supervisor.GetRun(ctx, runID)
+		g.Expect(err).NotTo(HaveOccurred())
+		latest = run
+		g.Expect(isProcessingCompleted(run)).To(BeTrue())
+	}).WithTimeout(time.Minute).WithPolling(100 * time.Millisecond).Should(Succeed())
+	return latest
 }

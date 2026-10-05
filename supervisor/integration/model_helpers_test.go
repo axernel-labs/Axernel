@@ -3,7 +3,11 @@
 package integration
 
 import (
+	"encoding/json"
 	"fmt"
+
+	. "github.com/onsi/ginkgo/v2"
+	. "github.com/onsi/gomega"
 	"net"
 	"net/http/httptest"
 
@@ -41,4 +45,13 @@ func startModel(scenarioPath string) (*mockModel, error) {
 
 func (m *mockModel) Close() {
 	m.server.Close()
+}
+
+func (m *mockModel) ReportRequestsOnFailure() {
+	if !CurrentSpecReport().Failed() {
+		return
+	}
+	requests, err := json.MarshalIndent(m.gateway.Requests(), "", "  ")
+	Expect(err).NotTo(HaveOccurred())
+	AddReportEntry("model requests", string(requests), ReportEntryVisibilityAlways)
 }

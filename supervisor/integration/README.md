@@ -3,7 +3,7 @@
 Ginkgo runs the real supervisor image with a fresh container, temporary workspace
 and state storage, a random localhost port, and a generated supervisor token per test.
 The tests cover authenticated health and idle status, plus a successful task with a
-supervisor-verified artifact. Model responses come from Tokenless; no external model
+supervisor-verified artifact and a needs-input outcome with an accepted question. Model responses come from Tokenless; no external model
 provider or real credentials are used.
 
 Each task test starts its own Tokenless HTTP server from a scenario YAML file.
@@ -18,7 +18,9 @@ expectation. Prompt matching uses `.*` because Tokenless skips user messages
 containing the environment reminders that Strands appends to the task. The
 runner executes both tools, and the supervisor validates and persists the result.
 The test checks current-attempt completion, the accepted summary, verified artifact
-metadata, and Tokenless request expectations. Checkpointing is disabled.
+metadata, and Tokenless request expectations. The needs-input test checks the exact
+question, a saved session ID, and completion without failure. These scripted tests
+verify execution and submission plumbing, not model judgment. Checkpointing is disabled.
 
 From the repository root:
 
@@ -62,5 +64,6 @@ is discarded; unrelated containers are left alone.
 - `integration_suite_test.go`: Ginkgo entry point and explicit image setting.
 - `sandbox_helpers_test.go`: Docker lifecycle and typed supervisor API calls.
 - `model_helpers_test.go`: Tokenless lifecycle and the container-accessible model URL.
-- `scenarios/result.yaml`: scripted model responses and request expectations.
+- `scenarios/result.yaml`: file write and result submission.
+- `scenarios/needs_input.yaml`: submission of a question for missing caller input.
 - `run_test.go`: readable behavior tests and the report assignment.
