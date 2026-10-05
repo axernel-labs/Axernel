@@ -1,6 +1,7 @@
 package runnerprocess_test
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"errors"
@@ -9,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"time"
 
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/runnerprocess"
 	. "github.com/onsi/ginkgo/v2"
@@ -88,4 +90,47 @@ var _ = Describe("starting a runner process", func() {
 		Expect(process.Wait()).To(Succeed(), diagnostics.String())
 		Expect(string(stdout)).To(Equal("permissions verified\n"))
 	})
+	DescribeTable("terminates the process group",
+		func(cancelContext bool) {
+			script := filepath.Join(directory, "runner")
+			contents, err := os.ReadFile("testdata/process_group.sh")
+			Expect(err).NotTo(HaveOccurred())
+			Expect(os.WriteFile(script, contents, 0755)).To(Succeed())
+
+			ctx, cancel := context.WithCancel(context.Background())
+			DeferCleanup(cancel)
+			process, err := runnerprocess.Launch(ctx, runnerprocess.LaunchSpec{
+				Executable:  script,
+				Environment: []string{"PATH=/usr/bin:/bin"},
+				Diagnostics: io.Discard,
+			})
+			Expect(err).NotTo(HaveOccurred())
+
+			stdout := bufio.NewReader(process.Stdout())
+			ready, err := stdout.ReadString('\n')
+			Expect(err).NotTo(HaveOccurred())
+			Expect(ready).To(Equal("ready\n"))
+
+			if cancelContext {
+				cancel()
+			} else {
+				Expect(process.Kill()).To(Succeed())
+			}
+
+			// A surviving descendant would keep these inherited pipes open.
+			done := make(chan error, 1)
+			go func() {
+				_, stdoutErr := io.Copy(io.Discard, stdout)
+				_, auditErr := io.Copy(io.Discard, process.Audit())
+				done <- errors.Join(stdoutErr, auditErr, process.Wait())
+			}()
+			var exitErr error
+			Eventually(done).WithTimeout(5 * time.Second).Should(Receive(&exitErr))
+			var processExit *exec.ExitError
+			Expect(errors.As(exitErr, &processExit)).To(BeTrue())
+		},
+		Entry("when explicitly killed", false),
+		Entry("when its context is cancelled", true),
+	)
+
 })

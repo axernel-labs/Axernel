@@ -64,6 +64,9 @@ is discarded; unrelated containers are left alone.
 - `integration_suite_test.go`: Ginkgo entry point and explicit image setting.
 - `sandbox_helpers_test.go`: Docker lifecycle and typed supervisor API calls.
 - `model_helpers_test.go`: Tokenless lifecycle and the container-accessible model URL.
+- `checkpoint_helpers_test.go`: reads regular files from downloaded archives without
+  extracting them. The checkpoint test reuses `result.yaml` and checks current-attempt
+  completion conditions, authentication, download size, and artifact contents. Restoration into a replacement sandbox is not covered yet.
 - `scenarios/result.yaml`: file write and result submission.
 - `scenarios/needs_input.yaml`: submission of a question for missing caller input.
 - `scenarios/unable_to_complete.yaml`: accepted inability to complete the task,
@@ -82,4 +85,7 @@ is discarded; unrelated containers are left alone.
 - `scenarios/artifact_repair.yaml`: rejects a result with a missing required
   artifact, checks the feedback, writes the file, and resubmits successfully.
   Uses ten steps to avoid budget-warning messages changing Tokenless turn selection.
+- `scenarios/deadline.yaml`: keeps the model request stalled until the supervisor
+  enforces a twenty-second deadline. Verifies terminal `DEADLINE_EXCEEDED` without
+  retry and that the supervisor becomes ready again.
 - `run_test.go`: readable behavior tests and assignment helpers.

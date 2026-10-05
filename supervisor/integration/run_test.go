@@ -3,6 +3,8 @@
 package integration
 
 import (
+	"io"
+	"net/http"
 	"time"
 
 	api "github.com/Stackdome/Axernel-Strands/apis/supervisor"
@@ -313,6 +315,118 @@ var _ = Describe("supervisor sandbox", func() {
 
 		By("checking that the model received the missing-artifact feedback")
 		Expect(model.gateway.Requests()).To(HaveLen(3))
+		Expect(model.gateway.ExpectFailures()).To(BeEmpty())
+	}, SpecTimeout(2*time.Minute))
+
+	It("fails at the deadline when the model does not respond", func(ctx SpecContext) {
+		By("starting a model that keeps its request stalled")
+		model, err := startModel("scenarios/deadline.yaml")
+		Expect(err).NotTo(HaveOccurred())
+		DeferCleanup(model.Close)
+		DeferCleanup(model.ReportRequestsOnFailure)
+
+		By("waiting for the supervisor")
+		Eventually(ctx, supervisor.Healthy).
+			WithTimeout(30 * time.Second).Should(BeTrue())
+
+		By("assigning a task with a twenty-second deadline")
+		assignment := taskAssignment(model.BaseURL, "Summarize the project.")
+		assignment.Spec.Limits.DeadlineAt = time.Now().Add(20 * time.Second)
+		Expect(supervisor.AssignRunRequest(ctx, "deadline", assignment)).To(Succeed())
+
+		By("checking that the runner reached the model before the deadline")
+		Eventually(ctx, func(g Gomega) {
+			run, err := supervisor.GetRun(ctx, "deadline")
+			g.Expect(err).NotTo(HaveOccurred())
+			g.Expect(run.Status.Phase).To(Equal("running"))
+			g.Expect(run.Status.RunAttempt).To(BeNumerically("==", 1))
+			g.Expect(model.gateway.Requests()).To(HaveLen(1))
+		}).WithTimeout(15 * time.Second).WithPolling(100 * time.Millisecond).Should(Succeed())
+
+		By("waiting for deadline enforcement to finish processing")
+		completed := waitForCompletedRun(ctx, supervisor, "deadline")
+		Expect(completed.Status.Phase).To(Equal("failed"))
+		Expect(completed.Status.RunAttempt).To(BeNumerically("==", 1))
+		Expect(completed.Status.Failure).NotTo(BeNil())
+		Expect(completed.Status.Failure.Code).To(Equal("DEADLINE_EXCEEDED"))
+		Expect(completed.Status.Submission).To(BeNil())
+		Expect(completed.Status.Conditions).To(ContainElement(
+			And(
+				HaveField("Type", Equal("Failed")),
+				HaveField("Status", Equal("True")),
+				HaveField("ObservedRunAttempt", Equal(completed.Status.RunAttempt)),
+			),
+		))
+
+		By("checking that the supervisor is ready for another assignment")
+		status, err := supervisor.Status(ctx)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(status.State).To(Equal("ready"))
+		Expect(status.ActiveRunId).To(BeNil())
+
+		By("checking that no replacement runner requested the model")
+		Expect(model.gateway.Requests()).To(HaveLen(1))
+		Expect(model.gateway.ExpectFailures()).To(BeEmpty())
+	}, SpecTimeout(2*time.Minute))
+
+	It("captures and serves a downloadable checkpoint", func(ctx SpecContext) {
+		By("starting the report scenario")
+		model, err := startModel("scenarios/result.yaml")
+		Expect(err).NotTo(HaveOccurred())
+		DeferCleanup(model.Close)
+		DeferCleanup(model.ReportRequestsOnFailure)
+
+		By("waiting for the supervisor")
+		Eventually(ctx, supervisor.Healthy).
+			WithTimeout(30 * time.Second).Should(BeTrue())
+
+		By("assigning the report with checkpoint capture enabled")
+		assignment := reportAssignment(model.BaseURL)
+		enabled := true
+		assignment.Spec.CheckpointEnabled = &enabled
+		Expect(supervisor.AssignRunRequest(ctx, "checkpoint", assignment)).To(Succeed())
+
+		By("waiting for execution and checkpoint capture to complete")
+		completed := waitForCompletedRun(ctx, supervisor, "checkpoint")
+		Expect(completed.Status.Phase).To(Equal("completed"))
+		Expect(completed.Status.Failure).To(BeNil())
+		for _, conditionType := range []string{"ExecutionCompleted", "CheckpointReady", "Completed"} {
+			Expect(completed.Status.Conditions).To(ContainElement(
+				And(
+					HaveField("Type", Equal(conditionType)),
+					HaveField("Status", Equal("True")),
+					HaveField("ObservedRunAttempt", Equal(completed.Status.RunAttempt)),
+				),
+			))
+		}
+		Expect(completed.Status.Checkpoint).NotTo(BeNil())
+		Expect(completed.Status.Checkpoint.Path).To(Equal("/axernel/state/checkpoints/checkpoint.tar.gz"))
+		Expect(completed.Status.Checkpoint.SizeBytes).To(BeNumerically(">", 0))
+
+		By("rejecting a download without supervisor authentication")
+		unauthorized, err := supervisor.RequestCheckpoint(ctx, "checkpoint", "")
+		Expect(err).NotTo(HaveOccurred())
+		DeferCleanup(unauthorized.Body.Close)
+		Expect(unauthorized.StatusCode).To(Equal(http.StatusUnauthorized))
+
+		By("downloading the captured archive with supervisor authentication")
+		response, err := supervisor.RequestCheckpoint(ctx, "checkpoint", supervisor.token)
+		Expect(err).NotTo(HaveOccurred())
+		DeferCleanup(response.Body.Close)
+		Expect(response.StatusCode).To(Equal(http.StatusOK))
+		Expect(response.Header.Get("Content-Type")).To(Equal("application/gzip"))
+		contents, err := io.ReadAll(response.Body)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(int64(len(contents))).To(Equal(completed.Status.Checkpoint.SizeBytes))
+
+		By("checking the report in the archive")
+		files, err := readCheckpointFiles(contents)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(string(files["workspace/artifacts/report.md"])).To(Equal(
+			"# Integration report\n\nThe runner created this file.\n",
+		))
+
+		By("checking the model request expectations")
 		Expect(model.gateway.ExpectFailures()).To(BeEmpty())
 	}, SpecTimeout(2*time.Minute))
 

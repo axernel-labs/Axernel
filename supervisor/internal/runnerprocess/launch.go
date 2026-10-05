@@ -3,9 +3,11 @@ package runnerprocess
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io"
 	"os"
 	"os/exec"
+	"syscall"
 )
 
 type LaunchSpec struct {
@@ -38,6 +40,10 @@ func Launch(ctx context.Context, spec LaunchSpec) (Process, error) {
 		"--",
 		spec.Executable,
 	)
+	// Keep the packaging parent and Python child in one independently stoppable group.
+	command.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	process := &startedProcess{command: command, audit: auditRead}
+	command.Cancel = process.Kill
 	command.Stdin = bytes.NewReader(spec.Request)
 	command.Stderr = spec.Diagnostics
 	command.Env = append([]string{}, spec.Environment...)
@@ -57,14 +63,19 @@ func Launch(ctx context.Context, spec LaunchSpec) (Process, error) {
 	}
 	// Close the write end of the audit pipe. The child runner writes to this.
 	_ = auditWrite.Close()
-	return &startedProcess{command: command, stdout: stdout, audit: auditRead}, nil
+	process.stdout = stdout
+	return process, nil
 }
 
 func (p *startedProcess) Stdout() io.Reader { return p.stdout }
 func (p *startedProcess) Audit() io.Reader  { return p.audit }
 
 func (p *startedProcess) Kill() error {
-	return p.command.Process.Kill()
+	err := syscall.Kill(-p.command.Process.Pid, syscall.SIGKILL)
+	if errors.Is(err, syscall.ESRCH) {
+		return os.ErrProcessDone
+	}
+	return err
 }
 
 func (p *startedProcess) Wait() error {

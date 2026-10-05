@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"fmt"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"strings"
@@ -111,22 +112,37 @@ func (s *sandbox) GetRun(ctx context.Context, runID string) (*api.Run, error) {
 // can then reap it and report the exit to the supervisor.
 func (s *sandbox) KillRunner(ctx context.Context) error {
 	const script = `
-set -eu
-for directory in /proc/[0-9]*; do
-    name=$(cat "$directory/comm" 2>/dev/null) || continue
-    [ "$name" = strands-runner ] || continue
-    pid=${directory##*/}
-    children=$(cat "$directory/task/$pid/children")
-    [ -z "$children" ] || continue
-    kill -KILL "$pid"
-    exit 0
-done
-echo "No runner process found" >&2
-exit 1
-`
+	set -eu
+	for directory in /proc/[0-9]*; do
+		name=$(cat "$directory/comm" 2>/dev/null) || continue
+		[ "$name" = strands-runner ] || continue
+		pid=${directory##*/}
+		children=$(cat "$directory/task/$pid/children")
+		[ -z "$children" ] || continue
+		kill -KILL "$pid"
+		exit 0
+	done
+	echo "No runner process found" >&2
+	exit 1
+	`
 	output, err := exec.CommandContext(ctx, s.runtime, "exec", s.name, "sh", "-c", script).CombinedOutput()
 	if err != nil {
 		return fmt.Errorf("kill runner: %w: %s", err, output)
 	}
 	return nil
+}
+
+// RequestCheckpoint exposes the HTTP response so tests can check both archive
+// downloads and authentication failures.
+func (s *sandbox) RequestCheckpoint(ctx context.Context, runID, token string) (*http.Response, error) {
+	configuration := s.client.GetConfig()
+	endpoint := configuration.Servers[0].URL + "/internal/v1/runs/" + url.PathEscape(runID) + "/checkpoint"
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+	if err != nil {
+		return nil, err
+	}
+	if token != "" {
+		request.Header.Set("Authorization", "Bearer "+token)
+	}
+	return configuration.HTTPClient.Do(request)
 }
