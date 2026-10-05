@@ -73,6 +73,7 @@ func openRoutes(t *testing.T, path string) (http.Handler, func()) {
 		t.Fatal(err)
 	}
 	handler, err := NewServer(ServerSpec{
+		SupervisorService: services.NewSupervisorService(store),
 		RunStreamService:  services.NewRunStreamService(services.RunStreamServiceSpec{Runs: store, Events: sqlite.NewRunEventStore(store), Audit: sqlite.NewRunAuditStore(store)}),
 		RunService:        services.NewRunService(services.RunServiceSpec{Runs: store, Submissions: sqlite.NewRunSubmissionStore(store), Queue: routeEnqueuer{}}),
 		SubmissionService: services.NewSubmissionService(services.SubmissionServiceSpec{Runs: store, Submissions: sqlite.NewRunSubmissionStore(store), Artifacts: artifacts.NewFilesystemVerifier(t.TempDir())}),

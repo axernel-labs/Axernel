@@ -715,6 +715,8 @@ func (r ApiGetSupervisorStatusRequest) Execute() (*SupervisorStatus, *http.Respo
 /*
 GetSupervisorStatus Read supervisor-wide state
 
+Reports busy while a run lacks Completed=True for its current attempt, including preparation, execution, and checkpoint capture. Otherwise reports ready. The backend assigns at most one unfinished run at a time.
+
 	@param ctx context.Context - for authentication, logging, cancellation, deadlines, tracing, etc. Passed from http.Request or context.Background().
 	@return ApiGetSupervisorStatusRequest
 */

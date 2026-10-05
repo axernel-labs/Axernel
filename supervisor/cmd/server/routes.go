@@ -12,6 +12,7 @@ const (
 )
 
 func (s *Server) routes() http.Handler {
+	supervisor := handlers.NewSupervisorHandler(s.spec.SupervisorService)
 	runs := handlers.NewRunHandler(s.spec.RunService)
 	submissions := handlers.NewSubmissionHandler(s.spec.SubmissionService)
 	streams := handlers.NewRunStreamHandler(handlers.RunStreamHandlerSpec{Runs: s.spec.RunService, Streams: s.spec.RunStreamService})
@@ -24,9 +25,7 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("GET /internal/v1/health", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]bool{"ready": true})
 	})
-	mux.HandleFunc("GET /internal/v1/status", func(w http.ResponseWriter, _ *http.Request) {
-		writeJSON(w, http.StatusOK, map[string]string{"state": "ready"})
-	})
+	mux.HandleFunc("GET /internal/v1/status", supervisor.Status)
 	mux.HandleFunc("GET "+submissionRoute, submissions.Get)
 	mux.HandleFunc("POST "+submissionRoute, submissions.Submit)
 	mux.HandleFunc(submissionMCPRoute, submissions.MCP)

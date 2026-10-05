@@ -38,6 +38,7 @@ var _ = Describe("submission MCP route", func() {
 			Runs: store, Submissions: submissions, Artifacts: artifacts.NewFilesystemVerifier(GinkgoT().TempDir()),
 		})
 		handler, err = NewServer(ServerSpec{
+			SupervisorService: services.NewSupervisorService(store),
 			RunStreamService:  services.NewRunStreamService(services.RunStreamServiceSpec{Runs: store, Events: sqlite.NewRunEventStore(store), Audit: sqlite.NewRunAuditStore(store)}),
 			RunService:        services.NewRunService(services.RunServiceSpec{Runs: store, Submissions: sqlite.NewRunSubmissionStore(store), Queue: routeEnqueuer{}}),
 			SubmissionService: service,

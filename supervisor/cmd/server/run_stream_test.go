@@ -39,7 +39,8 @@ var _ = Describe("run SSE endpoints", func() {
 		audit = sqlite.NewRunAuditStore(store)
 		runs = services.NewRunService(services.RunServiceSpec{Runs: store})
 		handler, err := NewServer(ServerSpec{
-			APIToken: "supervisor-token", RunService: runs,
+			SupervisorService: services.NewSupervisorService(store),
+			APIToken:          "supervisor-token", RunService: runs,
 			SubmissionService: services.NewSubmissionService(services.SubmissionServiceSpec{Runs: store}),
 			RunStreamService:  services.NewRunStreamService(services.RunStreamServiceSpec{Runs: store, Events: events, Audit: audit}),
 		})

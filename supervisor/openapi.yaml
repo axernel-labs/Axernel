@@ -35,6 +35,10 @@ paths:
     get:
       operationId: getSupervisorStatus
       summary: Read supervisor-wide state
+      description: >-
+        Reports busy while a run lacks Completed=True for its current attempt,
+        including preparation, execution, and checkpoint capture. Otherwise reports
+        ready. The backend assigns at most one unfinished run at a time.
       responses:
         '200':
           description: Current supervisor state.
@@ -349,9 +353,10 @@ components:
       properties:
         state:
           type: string
-          enum: [ready, running, capturing_checkpoint, cleanup_required, stopping]
+          enum: [ready, busy]
         activeRunId:
           type: string
+          description: Present when busy; identifies the unfinished run.
         message:
           type: string
     APIError:

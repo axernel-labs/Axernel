@@ -16,7 +16,8 @@ import (
 
 // SupervisorStatus struct for SupervisorStatus
 type SupervisorStatus struct {
-	State       string  `json:"state"`
+	State string `json:"state"`
+	// Present when busy; identifies the unfinished run.
 	ActiveRunId *string `json:"activeRunId,omitempty"`
 	Message     *string `json:"message,omitempty"`
 }

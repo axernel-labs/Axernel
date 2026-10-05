@@ -13,6 +13,7 @@ import (
 type ServerSpec struct {
 	ListenAddress     string
 	APIToken          string
+	SupervisorService services.SupervisorService
 	RunService        services.RunService
 	RunStreamService  services.RunStreamService
 	SubmissionService services.SubmissionService
@@ -24,8 +25,8 @@ type Server struct {
 }
 
 func NewServer(spec ServerSpec) (*Server, error) {
-	if spec.RunService == nil || spec.SubmissionService == nil || spec.RunStreamService == nil || spec.APIToken == "" {
-		return nil, errors.New("run service, stream service, submission service, and supervisor API token are required")
+	if err := validateServerSpec(spec); err != nil {
+		return nil, err
 	}
 	server := &Server{spec: spec}
 	routes := server.routes()
@@ -38,6 +39,13 @@ func NewServer(spec ServerSpec) (*Server, error) {
 		Handler: newAuthenticationMiddleware(validated, spec.APIToken),
 	}
 	return server, nil
+}
+
+func validateServerSpec(spec ServerSpec) error {
+	if spec.SupervisorService == nil || spec.RunService == nil || spec.SubmissionService == nil || spec.RunStreamService == nil || spec.APIToken == "" {
+		return errors.New("supervisor service, run service, stream service, submission service, and supervisor API token are required")
+	}
+	return nil
 }
 
 func (s *Server) Listen() (net.Listener, error) {
