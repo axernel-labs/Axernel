@@ -74,6 +74,21 @@ var _ = Describe("submission HTTP endpoints", func() {
 		return response
 	}
 
+	It("returns conflict for a completed run without an accepted submission", func() {
+		runs := services.NewRunService(services.RunServiceSpec{Runs: store})
+		Expect(runs.RecordCompletedWithInterruption(ctx, "run-1", 1, "Runner cancelled.")).To(Succeed())
+		response := post(path, result, "1")
+		Expect(response.Code).To(Equal(http.StatusConflict))
+		var failure api.APIError
+		Expect(json.Unmarshal(response.Body.Bytes(), &failure)).To(Succeed())
+		Expect(failure.Code).To(Equal("conflict"))
+		Expect(failure.Message).To(ContainSubstring("Run processing is complete"))
+		Expect(get(path).Code).To(Equal(http.StatusOK))
+		stored, err := store.Get(ctx, "run-1")
+		Expect(err).NotTo(HaveOccurred())
+		Expect(stored.Status.SubmissionAttempts).To(BeZero())
+	})
+
 	It("reads the output contract without credentials or changing the counter", func() {
 		for range 2 {
 			response := get(path)

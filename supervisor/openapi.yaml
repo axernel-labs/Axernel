@@ -212,7 +212,9 @@ paths:
         The supervisor validates the outcome and required artifact files while the
         runner is still alive. Only accepted submissions are stored. Rejection
         feedback is returned to the MCP so the agent can repair its submission.
-        Only one submission can be accepted per run attempt.
+        Only one submission can be accepted per run attempt. Repeated requests return
+        the existing accepted outcome. Without an existing acceptance, Completed=True
+        for the current attempt rejects new candidates with HTTP 409.
       security: []
       requestBody:
         required: true
@@ -309,7 +311,7 @@ components:
           schema:
             $ref: '#/components/schemas/APIError'
     Conflict:
-      description: The run ID has a different specification, or the submission attempt does not match the current run attempt.
+      description: The run ID has a different specification, the submission attempt does not match the current run attempt, or a completed run cannot accept a new submission.
       content:
         application/json:
           schema:

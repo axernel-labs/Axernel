@@ -1180,7 +1180,7 @@ func (r ApiSubmitResponseRequest) Execute() (*SubmissionFeedback, *http.Response
 /*
 SubmitResponse Submit an agent outcome through the run-scoped MCP
 
-The supervisor validates the outcome and required artifact files while the runner is still alive. Only accepted submissions are stored. Rejection feedback is returned to the MCP so the agent can repair its submission. Only one submission can be accepted per run attempt.
+The supervisor validates the outcome and required artifact files while the runner is still alive. Only accepted submissions are stored. Rejection feedback is returned to the MCP so the agent can repair its submission. Only one submission can be accepted per run attempt. Repeated requests return the existing accepted outcome. Without an existing acceptance, Completed=True for the current attempt rejects new candidates with HTTP 409.
 
 	@param ctx context.Context - for authentication, logging, cancellation, deadlines, tracing, etc. Passed from http.Request or context.Background().
 	@param runId Backend-assigned immutable run identifier.

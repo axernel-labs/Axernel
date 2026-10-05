@@ -26,6 +26,8 @@ func writeRunError(w http.ResponseWriter, err error) {
 
 func writeSubmissionError(w http.ResponseWriter, err error) {
 	switch {
+	case errors.Is(err, services.ErrRunCompleted):
+		writeError(w, http.StatusConflict, "conflict", "Run processing is complete; new submissions are not accepted")
 	case errors.Is(err, services.ErrRunAttemptMismatch):
 		writeError(w, http.StatusConflict, "conflict", "Submission does not belong to the current run attempt")
 	case errors.Is(err, stores.ErrNotFound):

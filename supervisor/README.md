@@ -28,8 +28,9 @@ The submission surfaces do not require the backend token:
   in `openapi.yaml`.
 
 Submission writes check the attempt number and return an existing accepted outcome
-on repeat calls. They do not currently reject a late candidate solely because the
-run is complete. Active-run enforcement for late submissions is deferred.
+on repeat calls, even after completion. If no accepted outcome exists and the current
+attempt has Completed=True, new candidates are rejected without consuming a submission
+attempt. REST returns HTTP 409; the MCP tool returns an error result.
 
 ## Completion and streams
 

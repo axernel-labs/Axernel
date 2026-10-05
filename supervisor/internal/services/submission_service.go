@@ -12,7 +12,10 @@ import (
 
 const MaxSubmissionAttempts = 20
 
-var ErrRunAttemptMismatch = errors.New("submission does not belong to the current run attempt")
+var (
+	ErrRunCompleted       = errors.New("run processing is complete")
+	ErrRunAttemptMismatch = errors.New("submission does not belong to the current run attempt")
+)
 
 type SubmissionService interface {
 	Get(ctx context.Context, runID string) (run models.Run, submission *models.AcceptedSubmission, err error)
@@ -82,6 +85,8 @@ func (s *submissionService) Submit(ctx context.Context, runID string, runAttempt
 	case existing != nil:
 		// Repeated requests return the original accepted outcome.
 		return &existing.Submission, submissionAttempt, nil, nil
+	case run.Status.IsConditionTrue(models.RunCompletedCondition):
+		return nil, submissionAttempt, nil, ErrRunCompleted
 	case submissionAttempt >= MaxSubmissionAttempts:
 		return nil, submissionAttempt, []string{"Submission attempt limit reached."}, nil
 	}

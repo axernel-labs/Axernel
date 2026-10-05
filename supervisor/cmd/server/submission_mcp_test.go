@@ -57,6 +57,22 @@ var _ = Describe("submission MCP route", func() {
 		return session
 	}
 
+	It("rejects a late candidate through the MCP tool", func() {
+		runs := services.NewRunService(services.RunServiceSpec{Runs: store})
+		Expect(runs.RecordProcessingCompleted(ctx, "run-1", 1)).To(Succeed())
+		session := connect()
+		response, err := session.CallTool(ctx, &mcp.CallToolParams{Name: "submit_response", Arguments: json.RawMessage(`{"kind":"result","value":"Too late"}`)})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(response.IsError).To(BeTrue())
+		Expect(response.Content[0].(*mcp.TextContent).Text).To(ContainSubstring("run processing is complete"))
+		saved, err := submissions.Get(ctx, "run-1", 1)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(saved).To(BeNil())
+		stored, err := store.Get(ctx, "run-1")
+		Expect(err).NotTo(HaveOccurred())
+		Expect(stored.Status.SubmissionAttempts).To(BeZero())
+	})
+
 	It("discovers the run's tool without backend authentication", func() {
 		session := connect()
 		tools, err := session.ListTools(ctx, nil)

@@ -120,6 +120,55 @@ var _ = Describe("submitting an agent outcome", func() {
 		),
 	)
 
+	It("rejects a late candidate without validation, counting, or persistence", func() {
+		runs := services.NewRunService(services.RunServiceSpec{Runs: runStore})
+		Expect(runs.RecordCompletedWithFailure(ctx, run.ID, 1, models.RunFailure{Code: models.RunFailureDeadlineExceeded, Message: "Deadline exceeded."})).To(Succeed())
+		Expect(runStore.IncrementSubmissionAttempts(ctx, run.ID)).To(Succeed())
+		before, err := runStore.Get(ctx, run.ID)
+		Expect(err).NotTo(HaveOccurred())
+		// The required report is missing; completion must reject before artifact validation.
+		accepted, attempt, problems, err := service.Submit(ctx, run.ID, 1, result)
+		Expect(err).To(MatchError(services.ErrRunCompleted))
+		Expect(accepted).To(BeNil())
+		Expect(attempt).To(Equal(1))
+		Expect(problems).To(BeEmpty())
+		after, err := runStore.Get(ctx, run.ID)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(after.Status).To(Equal(before.Status))
+		saved, err := submissionStore.Get(ctx, run.ID, 1)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(saved).To(BeNil())
+	})
+
+	It("returns the accepted outcome on a repeat request after completion", func() {
+		Expect(os.WriteFile(filepath.Join(directory, "report.md"), nil, 0600)).To(Succeed())
+		original, _, _, err := service.Submit(ctx, run.ID, 1, result)
+		Expect(err).NotTo(HaveOccurred())
+		runs := services.NewRunService(services.RunServiceSpec{Runs: runStore})
+		Expect(runs.RecordProcessingCompleted(ctx, run.ID, 1)).To(Succeed())
+		Expect(os.Remove(filepath.Join(directory, "report.md"))).To(Succeed())
+		accepted, attempt, problems, err := service.Submit(ctx, run.ID, 1, result)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(accepted).To(Equal(original))
+		Expect(attempt).To(Equal(1))
+		Expect(problems).To(BeEmpty())
+		stored, err := runStore.Get(ctx, run.ID)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(stored.Status.SubmissionAttempts).To(Equal(1))
+	})
+
+	It("ignores an earlier attempt's completion when accepting a current candidate", func() {
+		runs := services.NewRunService(services.RunServiceSpec{Runs: runStore})
+		Expect(runs.RecordProcessingCompleted(ctx, run.ID, 1)).To(Succeed())
+		Expect(runStore.IncrementRunAttempt(ctx, run.ID)).To(Succeed())
+		Expect(os.WriteFile(filepath.Join(directory, "report.md"), nil, 0600)).To(Succeed())
+		accepted, attempt, problems, err := service.Submit(ctx, run.ID, 2, result)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(accepted).NotTo(BeNil())
+		Expect(attempt).To(Equal(1))
+		Expect(problems).To(BeEmpty())
+	})
+
 	It("rejects an earlier runner attempt without consuming a submission attempt", func() {
 		accepted, _, _, err := service.Submit(ctx, run.ID, 0, result)
 		Expect(errors.Is(err, services.ErrRunAttemptMismatch)).To(BeTrue())
