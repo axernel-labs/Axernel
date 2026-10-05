@@ -106,6 +106,58 @@ var _ = Describe("supervisor sandbox", func() {
 		Expect(model.gateway.ExpectFailures()).To(BeEmpty())
 	}, SpecTimeout(2*time.Minute))
 
+	It("restores the session when the caller answers a question", func(ctx SpecContext) {
+		By("starting the scripted model")
+		model, err := startModel("scenarios/needs_input_reply.yaml")
+		Expect(err).NotTo(HaveOccurred())
+		DeferCleanup(model.Close)
+		DeferCleanup(model.ReportRequestsOnFailure)
+
+		By("waiting for the supervisor")
+		Eventually(ctx, supervisor.Healthy).
+			WithTimeout(30 * time.Second).Should(BeTrue())
+
+		By("running the task until it needs caller input")
+		assignment := needsInputAssignment(model.BaseURL)
+		Expect(supervisor.AssignRunRequest(ctx, "review-request", assignment)).To(Succeed())
+		first := waitForCompletedRun(ctx, supervisor, "review-request")
+		Expect(first.Status.Phase).To(Equal("completed"))
+		Expect(first.Status.RunAttempt).To(BeNumerically("==", 1))
+		Expect(first.Status.Failure).To(BeNil())
+		Expect(first.Status.SessionId).NotTo(BeNil())
+		Expect(*first.Status.SessionId).NotTo(BeEmpty())
+		Expect(first.Status.Submission).NotTo(BeNil())
+		question := first.Status.Submission.NeedsInputCandidate
+		Expect(question).NotTo(BeNil())
+		Expect(question.Kind).To(Equal("needs_input"))
+		Expect(question.Questions).To(HaveLen(1))
+
+		By("answering the question in the saved session")
+		reply := replyAssignment(
+			assignment, *first.Status.SessionId, "review-request",
+			question.Questions[0].Id,
+			"Review https://github.com/example/project/pull/42.",
+		)
+		Expect(supervisor.AssignRunRequest(ctx, "review-reply", reply)).To(Succeed())
+		second := waitForCompletedRun(ctx, supervisor, "review-reply")
+
+		By("checking completion in the same session")
+		Expect(second.Status.Phase).To(Equal("completed"))
+		Expect(second.Status.Failure).To(BeNil())
+		Expect(second.Status.RunAttempt).To(BeNumerically("==", 1))
+		Expect(second.Status.SessionId).To(Equal(first.Status.SessionId))
+		Expect(second.Status.Submission).NotTo(BeNil())
+		result := second.Status.Submission.AcceptedResult
+		Expect(result).NotTo(BeNil())
+		Expect(result.Value).To(Equal(map[string]any{
+			"summary": "Review completed.",
+		}))
+
+		By("checking that the model received the restored conversation")
+		Expect(model.gateway.Requests()).To(HaveLen(2))
+		Expect(model.gateway.ExpectFailures()).To(BeEmpty())
+	}, SpecTimeout(3*time.Minute))
+
 })
 
 func reportAssignment(modelURL string) api.AssignRunRequest {
@@ -179,4 +231,22 @@ func waitForCompletedRun(ctx SpecContext, supervisor *sandbox, runID string) *ap
 		g.Expect(isProcessingCompleted(run)).To(BeTrue())
 	}).WithTimeout(time.Minute).WithPolling(100 * time.Millisecond).Should(Succeed())
 	return latest
+}
+
+func replyAssignment(
+	original api.AssignRunRequest,
+	sessionID, previousRunID, questionID, answer string,
+) api.AssignRunRequest {
+	assignment := original
+	assignment.Spec.SessionId = &sessionID
+	assignment.Spec.Input = api.ReplyInputAsRunInput(&api.ReplyInput{
+		Reply: api.Reply{
+			ToRunId: previousRunID,
+			Answers: []api.ReplyAnswer{
+				{QuestionId: questionID, Value: answer},
+			},
+		},
+	})
+	assignment.Spec.Limits.DeadlineAt = time.Now().Add(time.Minute)
+	return assignment
 }
