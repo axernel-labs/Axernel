@@ -15,7 +15,7 @@ import (
 	. "github.com/onsi/gomega"
 )
 
-var _ = Describe("supervisor status", func() {
+var _ = Describe("supervisor status and health", func() {
 	ctx := context.Background()
 	var store *sqlite.Store
 	var runs services.RunService
@@ -111,4 +111,41 @@ var _ = Describe("supervisor status", func() {
 	DescribeTable("requires the supervisor token", func(token string) {
 		Expect(status(token).Code).To(Equal(http.StatusUnauthorized))
 	}, Entry("missing", ""), Entry("incorrect", "wrong-token"))
+	Describe("health", func() {
+		health := func(token string) *httptest.ResponseRecorder {
+			request := httptest.NewRequest(http.MethodGet, "/internal/v1/health", nil)
+			if token != "" {
+				request.Header.Set("Authorization", "Bearer "+token)
+			}
+			response := httptest.NewRecorder()
+			handler.ServeHTTP(response, request)
+			return response
+		}
+
+		It("is healthy when SQLite is reachable", func() {
+			response := health("supervisor-token")
+			Expect(response.Code).To(Equal(http.StatusOK))
+			Expect(response.Body.String()).To(MatchJSON(`{"ready":true}`))
+			Expect(response.Header().Get("Cache-Control")).To(Equal("no-store"))
+		})
+
+		It("remains healthy while a run is active", func() {
+			createRun("run-1")
+			response := health("supervisor-token")
+			Expect(response.Code).To(Equal(http.StatusOK))
+			Expect(response.Body.String()).To(MatchJSON(`{"ready":true}`))
+		})
+
+		It("is unavailable when SQLite is closed", func() {
+			Expect(store.Close()).To(Succeed())
+			response := health("supervisor-token")
+			Expect(response.Code).To(Equal(http.StatusServiceUnavailable))
+			Expect(response.Body.String()).To(MatchJSON(`{"ready":false}`))
+		})
+
+		DescribeTable("requires authentication", func(token string) {
+			Expect(health(token).Code).To(Equal(http.StatusUnauthorized))
+		}, Entry("missing token", ""), Entry("incorrect token", "incorrect"))
+	})
+
 })

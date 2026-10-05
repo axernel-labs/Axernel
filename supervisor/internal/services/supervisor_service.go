@@ -7,6 +7,7 @@ import (
 )
 
 type SupervisorService interface {
+	Health(ctx context.Context) error
 	ActiveRunID(ctx context.Context) (string, error)
 }
 
@@ -28,4 +29,8 @@ func (s *supervisorService) ActiveRunID(ctx context.Context) (string, error) {
 	}
 	// The backend assigns one run at a time.
 	return ids[0], nil
+}
+
+func (s *supervisorService) Health(ctx context.Context) error {
+	return s.runs.Ping(ctx)
 }

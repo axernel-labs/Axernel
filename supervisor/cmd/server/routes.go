@@ -22,9 +22,7 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("GET /internal/v1/runs/{runId}/checkpoint", runs.DownloadCheckpoint)
 	mux.HandleFunc("GET /internal/v1/runs/{runId}/events", streams.Events)
 	mux.HandleFunc("GET /internal/v1/runs/{runId}/audit", streams.Audit)
-	mux.HandleFunc("GET /internal/v1/health", func(w http.ResponseWriter, _ *http.Request) {
-		writeJSON(w, http.StatusOK, map[string]bool{"ready": true})
-	})
+	mux.HandleFunc("GET /internal/v1/health", supervisor.Health)
 	mux.HandleFunc("GET /internal/v1/status", supervisor.Status)
 	mux.HandleFunc("GET "+submissionRoute, submissions.Get)
 	mux.HandleFunc("POST "+submissionRoute, submissions.Submit)

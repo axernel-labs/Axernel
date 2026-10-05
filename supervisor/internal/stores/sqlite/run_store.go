@@ -21,6 +21,10 @@ type Store struct {
 	db *sql.DB
 }
 
+func (s *Store) Ping(ctx context.Context) error {
+	return s.db.PingContext(ctx)
+}
+
 func Open(ctx context.Context, path string) (*Store, error) {
 	if path == "" {
 		return nil, errors.New("SQLite path is required")
