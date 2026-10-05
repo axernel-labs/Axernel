@@ -274,6 +274,48 @@ var _ = Describe("supervisor sandbox", func() {
 		}))
 	}, SpecTimeout(2*time.Minute))
 
+	It("accepts a repaired artifact after rejecting the first submission", func(ctx SpecContext) {
+		By("starting the artifact-repair scenario")
+		model, err := startModel("scenarios/artifact_repair.yaml")
+		Expect(err).NotTo(HaveOccurred())
+		DeferCleanup(model.Close)
+		DeferCleanup(model.ReportRequestsOnFailure)
+
+		By("waiting for the supervisor")
+		Eventually(ctx, supervisor.Healthy).
+			WithTimeout(30 * time.Second).Should(BeTrue())
+
+		By("assigning a report with a required artifact")
+		assignment := reportAssignment(model.BaseURL)
+
+		assignment.Spec.Limits.MaxSteps = 10
+		Expect(supervisor.AssignRunRequest(
+			ctx, "artifact-repair", assignment,
+		)).To(Succeed())
+
+		By("waiting for rejection, file creation, and resubmission")
+		completed := waitForCompletedRun(ctx, supervisor, "artifact-repair")
+
+		By("checking that repair succeeded within the original run attempt")
+		Expect(completed.Status.Phase).To(Equal("completed"))
+		Expect(completed.Status.RunAttempt).To(BeNumerically("==", 1))
+		Expect(completed.Status.SubmissionAttempts).To(BeNumerically("==", 2))
+		Expect(completed.Status.Failure).To(BeNil())
+		Expect(completed.Status.Submission).NotTo(BeNil())
+		result := completed.Status.Submission.AcceptedResult
+		Expect(result).NotTo(BeNil())
+		Expect(result.Value).To(Equal(map[string]any{
+			"summary": "Created the missing report after submission feedback.",
+		}))
+		Expect(result.Artifacts).To(HaveLen(1))
+		Expect(result.Artifacts[0].Name).To(Equal("report"))
+		Expect(result.Artifacts[0].FileName).To(Equal("report.md"))
+
+		By("checking that the model received the missing-artifact feedback")
+		Expect(model.gateway.Requests()).To(HaveLen(3))
+		Expect(model.gateway.ExpectFailures()).To(BeEmpty())
+	}, SpecTimeout(2*time.Minute))
+
 })
 
 func reportAssignment(modelURL string) api.AssignRunRequest {

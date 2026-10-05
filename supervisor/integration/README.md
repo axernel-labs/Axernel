@@ -79,4 +79,7 @@ is discarded; unrelated containers are left alone.
   sends SIGKILL to the runner's Python process. The supervisor starts attempt 2
   with the same session, restores the task without duplicating the prompt, and
   accepts its result. The supervisor and container remain alive throughout.
+- `scenarios/artifact_repair.yaml`: rejects a result with a missing required
+  artifact, checks the feedback, writes the file, and resubmits successfully.
+  Uses ten steps to avoid budget-warning messages changing Tokenless turn selection.
 - `run_test.go`: readable behavior tests and assignment helpers.

@@ -1,0 +1,44 @@
+scenarios:
+  - name: repair-required-artifact
+    match: ".*"
+    model: integration-model
+    turns:
+      - expect:
+          messages:
+            - role: user
+              content: "Create the integration report."
+        tool_calls:
+          - name: submission_submit_response
+            args:
+              kind: result
+              value:
+                summary: "The report is ready."
+      - expect:
+          messages:
+            - role: tool
+              content: 'Required artifact \"report\" is missing at \"report.md\".'
+          tool_calls:
+            - name: submission_submit_response
+              args:
+                kind: result
+                value:
+                  summary: "The report is ready."
+        tool_calls:
+          - name: write
+            args:
+              path: /workspace/artifacts/report.md
+              content: |
+                # Integration report
+
+                Created after the supervisor reported the missing artifact.
+      - expect:
+          tool_calls:
+            - name: write
+              args:
+                path: /workspace/artifacts/report.md
+        tool_calls:
+          - name: submission_submit_response
+            args:
+              kind: result
+              value:
+                summary: "Created the missing report after submission feedback."
