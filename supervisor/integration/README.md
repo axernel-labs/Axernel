@@ -66,6 +66,8 @@ is discarded; unrelated containers are left alone.
 - `model_helpers_test.go`: Tokenless lifecycle and the container-accessible model URL.
 - `scenarios/result.yaml`: file write and result submission.
 - `scenarios/needs_input.yaml`: submission of a question for missing caller input.
+- `scenarios/unable_to_complete.yaml`: accepted inability to complete the task,
+  with the exact reason preserved and no infrastructure failure.
 - `scenarios/needs_input_reply.yaml`: two runs sharing a session; the second request
   must contain the original task, saved question tool call, and caller answer.
   Strands saves a blank assistant message after acceptance, so Tokenless selects

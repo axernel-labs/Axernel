@@ -158,6 +158,39 @@ var _ = Describe("supervisor sandbox", func() {
 		Expect(model.gateway.ExpectFailures()).To(BeEmpty())
 	}, SpecTimeout(3*time.Minute))
 
+	It("returns the reason when the task cannot be completed", func(ctx SpecContext) {
+		By("starting the scripted model")
+		model, err := startModel("scenarios/unable_to_complete.yaml")
+		Expect(err).NotTo(HaveOccurred())
+		DeferCleanup(model.Close)
+		DeferCleanup(model.ReportRequestsOnFailure)
+
+		By("waiting for the supervisor")
+		Eventually(ctx, supervisor.Healthy).
+			WithTimeout(30 * time.Second).Should(BeTrue())
+
+		By("assigning the task")
+		assignment := taskAssignment(model.BaseURL, "Review the repository at https://github.com/example/private-project.")
+		Expect(supervisor.AssignRunRequest(ctx, "blocked-review", assignment)).To(Succeed())
+
+		By("waiting for processing to complete")
+		completed := waitForCompletedRun(ctx, supervisor, "blocked-review")
+
+		By("checking that the accepted reason is available without a run failure")
+		Expect(completed.Status.Phase).To(Equal("completed"))
+		Expect(completed.Status.RunAttempt).To(BeNumerically("==", 1))
+		Expect(completed.Status.Failure).To(BeNil())
+		Expect(completed.Status.Submission).NotTo(BeNil())
+		submission := completed.Status.Submission.UnableToCompleteCandidate
+		Expect(submission).NotTo(BeNil())
+		Expect(submission.Kind).To(Equal("unable_to_complete"))
+		Expect(submission.Reason).To(Equal("The repository is unavailable with the supplied access."))
+
+		By("checking the model request expectations")
+		Expect(model.gateway.Requests()).To(HaveLen(1))
+		Expect(model.gateway.ExpectFailures()).To(BeEmpty())
+	}, SpecTimeout(2*time.Minute))
+
 })
 
 func reportAssignment(modelURL string) api.AssignRunRequest {
