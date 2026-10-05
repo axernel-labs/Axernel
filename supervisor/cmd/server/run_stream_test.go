@@ -198,19 +198,19 @@ var _ = Describe("run SSE endpoints", func() {
 		Eventually(requestFinished).Should(Receive())
 	})
 
-	DescribeTable("reports capture failures only on the affected stream", func(endpoint string, failure models.RunFailureCode, wantError bool) {
+	DescribeTable("reports capture failures only on the affected stream", func(endpoint string, failure models.RunFailureCode, errorCode string) {
 		Expect(runs.RecordCompletedWithFailure(ctx, "run-1", 2, models.RunFailure{Code: failure, Message: "private diagnostic"})).To(Succeed())
 		response := connect("run-1/"+endpoint, "supervisor-token", "")
 		body := readBody(response)
-		if wantError {
+		if errorCode != "" {
 			Expect(body).To(HavePrefix("event: stream.error\ndata: "))
-			Expect(body).To(ContainSubstring(string(failure)))
+			Expect(body).To(ContainSubstring(`"code":"` + errorCode + `"`))
 			Expect(body).NotTo(ContainSubstring("stream.end"))
 			Expect(body).NotTo(ContainSubstring("private diagnostic"))
 		} else {
 			Expect(body).To(Equal("event: stream.end\ndata: {}\n\n"))
 		}
-	}, Entry("event capture failed", "events", models.RunFailureEventCapture, true), Entry("audit capture failed", "audit", models.RunFailureAuditCapture, true), Entry("audit failure does not fail progress stream", "events", models.RunFailureAuditCapture, false), Entry("task failure still ends the stream normally", "events", models.RunFailureRunnerProtocol, false))
+	}, Entry("event capture failed", "events", models.RunFailureEventCapture, "event_capture_failed"), Entry("audit capture failed", "audit", models.RunFailureAuditCapture, "audit_capture_failed"), Entry("audit failure does not fail progress stream", "events", models.RunFailureAuditCapture, ""), Entry("task failure still ends the stream normally", "events", models.RunFailureRunnerProtocol, ""))
 
 	It("reports a storage failure after headers as stream.error", func() {
 		response := connect("run-1/events", "supervisor-token", "")

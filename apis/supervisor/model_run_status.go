@@ -1,7 +1,7 @@
 /*
 Axernel Supervisor API
 
-Internal API between the Axernel backend, a sandbox supervisor, and the run-scoped submission MCP. The backend authenticates with a bearer token that must never enter the runner or tool environment. Only the two run-scoped submission operations are unauthenticated.
+Internal API between the Axernel backend, a sandbox supervisor, and the run-scoped submission MCP. The backend authenticates with a bearer token that must never enter the runner or tool environment. GET and POST submissions are unauthenticated. The runner also connects without a bearer token to /internal/v1/runs/{runId}/attempts/{runAttempt}/mcp using Streamable HTTP MCP. That route serves the MCP protocol rather than this REST contract; its run ID and attempt are supplied by the supervisor, not the model.
 
 API version: 0.1.0
 */
@@ -15,7 +15,7 @@ import (
 	"time"
 )
 
-// RunStatus completed requires exactly one accepted submission and confirmed cleanup. failed and timed_out require failure. interrupted is eligible for explicit backend retry. AwaitingCredentials=True leaves phase unchanged and asks the backend to repeat the assignment with credentials. ExecutionCompleted=True records a stopped runner with a verified accepted submission (result, needs_input, or unable_to_complete), before checkpoint capture. Completed=True means all supervisor processing has finished. When checkpointEnabled is true, completed also requires successful local checkpoint capture. CheckpointReady=False reports pending or failed capture; capture retries do not rerun the agent. The backend publishes the durable recovery point after retaining the downloaded bundle.
+// RunStatus The completed phase requires an accepted submission and a stopped runner. Deadline failures use phase failed with a failure code. A terminal interrupted run is not reopened by repeating its assignment. Runner exit is not a guarantee that every descendant tool process has stopped. AwaitingCredentials=True leaves phase unchanged and asks the backend to repeat the assignment with credentials. ExecutionCompleted=True records a stopped runner with a verified accepted submission (result, needs_input, or unable_to_complete), before checkpoint capture. Completed=True means all supervisor processing has finished. When checkpointEnabled is true, completed also requires successful local checkpoint capture. CheckpointReady=False reports pending or failed capture; capture retries do not rerun the agent. The backend publishes the durable recovery point after retaining the downloaded bundle.
 type RunStatus struct {
 	// Display summary derived from conditions for the current run attempt.
 	Phase string `json:"phase"`
@@ -30,8 +30,6 @@ type RunStatus struct {
 	Checkpoint         *RunCheckpoint      `json:"checkpoint,omitempty"`
 	Failure            *RunFailure         `json:"failure,omitempty"`
 	StartedAt          *time.Time          `json:"startedAt,omitempty"`
-	// Present only when runner and owned tool processes are confirmed stopped.
-	StoppedAt *time.Time `json:"stoppedAt,omitempty"`
 }
 
 // NewRunStatus instantiates a new RunStatus object
@@ -318,38 +316,6 @@ func (o *RunStatus) SetStartedAt(v time.Time) {
 	o.StartedAt = &v
 }
 
-// GetStoppedAt returns the StoppedAt field value if set, zero value otherwise.
-func (o *RunStatus) GetStoppedAt() time.Time {
-	if o == nil || o.StoppedAt == nil {
-		var ret time.Time
-		return ret
-	}
-	return *o.StoppedAt
-}
-
-// GetStoppedAtOk returns a tuple with the StoppedAt field value if set, nil otherwise
-// and a boolean to check if the value has been set.
-func (o *RunStatus) GetStoppedAtOk() (*time.Time, bool) {
-	if o == nil || o.StoppedAt == nil {
-		return nil, false
-	}
-	return o.StoppedAt, true
-}
-
-// HasStoppedAt returns a boolean if a field has been set.
-func (o *RunStatus) HasStoppedAt() bool {
-	if o != nil && o.StoppedAt != nil {
-		return true
-	}
-
-	return false
-}
-
-// SetStoppedAt gets a reference to the given time.Time and assigns it to the StoppedAt field.
-func (o *RunStatus) SetStoppedAt(v time.Time) {
-	o.StoppedAt = &v
-}
-
 func (o RunStatus) MarshalJSON() ([]byte, error) {
 	toSerialize := map[string]interface{}{}
 	if true {
@@ -378,9 +344,6 @@ func (o RunStatus) MarshalJSON() ([]byte, error) {
 	}
 	if o.StartedAt != nil {
 		toSerialize["startedAt"] = o.StartedAt
-	}
-	if o.StoppedAt != nil {
-		toSerialize["stoppedAt"] = o.StoppedAt
 	}
 	return json.Marshal(toSerialize)
 }

@@ -1,4 +1,10 @@
-# Strands runner
+# Legacy TypeScript Strands runner
+
+This document describes the older TypeScript implementation, not the runner used
+by the current supervisor image. For current behavior, read the
+[Python runner README](../runners/strands-python/README.md) and
+[supervisor README](../supervisor/README.md). The historical submission transport,
+packaging, and recovery limitations below do not describe the Python runner.
 
 This package runs **one Axernel task in one child process** using the Strands TypeScript SDK. Its consumer is the Axernel supervisor: the supervisor starts the process, supplies a validated run request, reads its events, and owns the accepted result. A future UI should consume the supervisor's view of those events, not connect to the runner process directly.
 

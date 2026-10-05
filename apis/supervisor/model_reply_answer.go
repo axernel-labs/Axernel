@@ -1,7 +1,7 @@
 /*
 Axernel Supervisor API
 
-Internal API between the Axernel backend, a sandbox supervisor, and the run-scoped submission MCP. The backend authenticates with a bearer token that must never enter the runner or tool environment. Only the two run-scoped submission operations are unauthenticated.
+Internal API between the Axernel backend, a sandbox supervisor, and the run-scoped submission MCP. The backend authenticates with a bearer token that must never enter the runner or tool environment. GET and POST submissions are unauthenticated. The runner also connects without a bearer token to /internal/v1/runs/{runId}/attempts/{runAttempt}/mcp using Streamable HTTP MCP. That route serves the MCP protocol rather than this REST contract; its run ID and attempt are supplied by the supervisor, not the model.
 
 API version: 0.1.0
 */

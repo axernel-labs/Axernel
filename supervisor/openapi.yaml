@@ -5,8 +5,11 @@ info:
   description: >-
     Internal API between the Axernel backend, a sandbox supervisor, and the
     run-scoped submission MCP. The backend authenticates with a bearer token
-    that must never enter the runner or tool environment. Only the two
-    run-scoped submission operations are unauthenticated.
+    that must never enter the runner or tool environment. GET and POST submissions
+    are unauthenticated. The runner also connects without a bearer token to
+    /internal/v1/runs/{runId}/attempts/{runAttempt}/mcp using Streamable HTTP MCP.
+    That route serves the MCP protocol rather than this REST contract; its run ID
+    and attempt are supplied by the supervisor, not the model.
 servers:
   - url: /
 security:
@@ -57,11 +60,13 @@ paths:
       operationId: assignRun
       summary: Persist an immutable run specification and start or resume it
       description: >-
-        Credentials are used only for this execution attempt and are never persisted.
-        Repeating the same specification returns the existing run. A different specification
-        for the same run ID is a conflict. If the run was interrupted, the same specification
-        with fresh credentials resumes its saved Strands session. A missing or incompatible
-        saved session fails explicitly. At most one run executes per supervisor.
+        Credentials are held in memory and are never persisted. Repeating the same
+        specification returns the existing run and refreshes its credentials. A different
+        specification for the same run ID is a conflict. Unfinished runs can recover after
+        runner or supervisor failure; repeating an assignment does not reopen a run with
+        Completed=True, including a terminal interrupted run. Missing or incompatible
+        saved session state is reported as a run failure. The backend must assign at most
+        one unfinished run at a time.
       requestBody:
         required: true
         content:
@@ -70,7 +75,7 @@ paths:
               $ref: '#/components/schemas/AssignRunRequest'
       responses:
         '202':
-          description: A new or interrupted run was admitted for execution.
+          description: A new run was admitted for execution.
           content:
             application/json:
               schema:
@@ -175,9 +180,9 @@ paths:
       operationId: getSubmission
       summary: Read the run's current output contract and accepted submission
       description: >-
-        Unauthenticated endpoint for the run-scoped Go submission MCP. Available
-        only while this run is active. It contains no credentials or supervisor
-        control fields.
+        Unauthenticated endpoint returning the current attempt's output contract and
+        accepted submission, including after run completion. It contains no credentials
+        or supervisor control fields.
       security: []
       responses:
         '200':
@@ -304,7 +309,7 @@ components:
           schema:
             $ref: '#/components/schemas/APIError'
     Conflict:
-      description: Conflicting specification, busy supervisor, inactive submission, or unavailable resume state.
+      description: The run ID has a different specification, or the submission attempt does not match the current run attempt.
       content:
         application/json:
           schema:
@@ -323,16 +328,6 @@ components:
             $ref: '#/components/schemas/APIError'
     Checkpoint:
       description: A compressed checkpoint bundle. Restore is performed before starting a replacement supervisor.
-      headers:
-        ETag:
-          description: SHA-256 digest of the bundle.
-          schema:
-            type: string
-        X-Checkpoint-Created-At:
-          description: Time at which the consistent bundle was captured.
-          schema:
-            type: string
-            format: date-time
       content:
         application/gzip:
           schema:
@@ -679,7 +674,7 @@ components:
         phase:
           description: Display summary derived from conditions for the current run attempt.
           type: string
-          enum: [preparing, running, completed, failed, timed_out, interrupted]
+          enum: [preparing, running, completed, failed, interrupted]
         runAttempt:
           type: integer
           minimum: 0
@@ -707,13 +702,11 @@ components:
         startedAt:
           type: string
           format: date-time
-        stoppedAt:
-          type: string
-          format: date-time
-          description: Present only when runner and owned tool processes are confirmed stopped.
       description: >-
-        completed requires exactly one accepted submission and confirmed cleanup. failed and
-        timed_out require failure. interrupted is eligible for explicit backend retry.
+        The completed phase requires an accepted submission and a stopped runner.
+        Deadline failures use phase failed with a failure code. A terminal interrupted
+        run is not reopened by repeating its assignment. Runner exit is not a guarantee
+        that every descendant tool process has stopped.
         AwaitingCredentials=True leaves phase unchanged and asks the backend to repeat
         the assignment with credentials. ExecutionCompleted=True records a stopped runner
         with a verified accepted submission (result, needs_input, or unable_to_complete),
@@ -742,7 +735,7 @@ components:
       properties:
         type:
           type: string
-          enum: [AwaitingCredentials, ExecutionStarted, ExecutionCompleted, CheckpointReady, Completed, Failed]
+          enum: [AwaitingCredentials, ExecutionStarted, ExecutionCompleted, CheckpointReady, Completed, Failed, Interrupted]
         status:
           type: string
           enum: ["True", "False", "Unknown"]

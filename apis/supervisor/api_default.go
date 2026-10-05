@@ -1,7 +1,7 @@
 /*
 Axernel Supervisor API
 
-Internal API between the Axernel backend, a sandbox supervisor, and the run-scoped submission MCP. The backend authenticates with a bearer token that must never enter the runner or tool environment. Only the two run-scoped submission operations are unauthenticated.
+Internal API between the Axernel backend, a sandbox supervisor, and the run-scoped submission MCP. The backend authenticates with a bearer token that must never enter the runner or tool environment. GET and POST submissions are unauthenticated. The runner also connects without a bearer token to /internal/v1/runs/{runId}/attempts/{runAttempt}/mcp using Streamable HTTP MCP. That route serves the MCP protocol rather than this REST contract; its run ID and attempt are supplied by the supervisor, not the model.
 
 API version: 0.1.0
 */
@@ -42,7 +42,7 @@ func (r ApiAssignRunRequest) Execute() (*Run, *http.Response, error) {
 /*
 AssignRun Persist an immutable run specification and start or resume it
 
-Credentials are used only for this execution attempt and are never persisted. Repeating the same specification returns the existing run. A different specification for the same run ID is a conflict. If the run was interrupted, the same specification with fresh credentials resumes its saved Strands session. A missing or incompatible saved session fails explicitly. At most one run executes per supervisor.
+Credentials are held in memory and are never persisted. Repeating the same specification returns the existing run and refreshes its credentials. A different specification for the same run ID is a conflict. Unfinished runs can recover after runner or supervisor failure; repeating an assignment does not reopen a run with Completed=True, including a terminal interrupted run. Missing or incompatible saved session state is reported as a run failure. The backend must assign at most one unfinished run at a time.
 
 	@param ctx context.Context - for authentication, logging, cancellation, deadlines, tracing, etc. Passed from http.Request or context.Background().
 	@param runId Backend-assigned immutable run identifier.
@@ -580,7 +580,7 @@ func (r ApiGetSubmissionRequest) Execute() (*SubmissionState, *http.Response, er
 /*
 GetSubmission Read the run's current output contract and accepted submission
 
-Unauthenticated endpoint for the run-scoped Go submission MCP. Available only while this run is active. It contains no credentials or supervisor control fields.
+Unauthenticated endpoint returning the current attempt's output contract and accepted submission, including after run completion. It contains no credentials or supervisor control fields.
 
 	@param ctx context.Context - for authentication, logging, cancellation, deadlines, tracing, etc. Passed from http.Request or context.Background().
 	@param runId Backend-assigned immutable run identifier.

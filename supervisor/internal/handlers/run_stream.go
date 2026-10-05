@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"net/http"
+	"strings"
 
 	api "github.com/Stackdome/Axernel-Strands/apis/supervisor"
 	"github.com/Stackdome/Axernel-Strands/pkg/stream"
@@ -84,7 +85,7 @@ func (h *RunStreamHandler) finish(r *http.Request, writer *sseWriter, captureFai
 		return
 	}
 	if run.Status.IsConditionTrue(models.RunFailedCondition) && run.Status.Failure != nil && run.Status.Failure.Code == captureFailure {
-		_ = writer.write(0, streamError, api.APIError{Code: string(captureFailure), Message: "Stream capture failed; records may be incomplete."})
+		_ = writer.write(0, streamError, api.APIError{Code: strings.ToLower(string(captureFailure)), Message: "Stream capture failed; records may be incomplete."})
 		return
 	}
 	_ = writer.write(0, streamEnd, struct{}{})
