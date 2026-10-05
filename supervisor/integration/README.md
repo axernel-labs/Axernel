@@ -88,4 +88,7 @@ is discarded; unrelated containers are left alone.
 - `scenarios/deadline.yaml`: keeps the model request stalled until the supervisor
   enforces a twenty-second deadline. Verifies terminal `DEADLINE_EXCEEDED` without
   retry and that the supervisor becomes ready again.
-- `run_test.go`: readable behavior tests and assignment helpers.
+- `run_test.go`: readable behavior tests and assignment helpers. The missing-attachment
+  test checks terminal preparation failure on attempt 1, no execution/session or
+  submission, and zero model requests. It reuses `result.yaml` only to detect
+  unexpected model traffic.

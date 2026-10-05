@@ -430,6 +430,51 @@ var _ = Describe("supervisor sandbox", func() {
 		Expect(model.gateway.ExpectFailures()).To(BeEmpty())
 	}, SpecTimeout(2*time.Minute))
 
+	It("fails before launching the runner when an attachment is missing", func(ctx SpecContext) {
+		By("starting a model to detect unexpected requests")
+		model, err := startModel("scenarios/result.yaml")
+		Expect(err).NotTo(HaveOccurred())
+		DeferCleanup(model.Close)
+		DeferCleanup(model.ReportRequestsOnFailure)
+
+		By("waiting for the supervisor")
+		Eventually(ctx, supervisor.Healthy).
+			WithTimeout(30 * time.Second).Should(BeTrue())
+
+		By("assigning a task with an attachment that was not staged")
+		assignment := taskAssignment(model.BaseURL, "Review the attached design.")
+		assignment.Spec.Input.DataInput.Attachments = []api.PreparedAttachment{
+			{
+				Name:      "design.md",
+				Path:      "/workspace/attachments/design.md",
+				MediaType: "text/markdown",
+			},
+		}
+		Expect(supervisor.AssignRunRequest(ctx, "missing-attachment", assignment)).To(Succeed())
+
+		By("checking terminal preparation failure without retries")
+		completed := waitForCompletedRun(ctx, supervisor, "missing-attachment")
+		Expect(completed.Status.Phase).To(Equal("failed"))
+		Expect(completed.Status.RunAttempt).To(BeNumerically("==", 1))
+		Expect(completed.Status.Failure).NotTo(BeNil())
+		Expect(completed.Status.Failure.Code).To(Equal("ATTACHMENT_VALIDATION_FAILED"))
+		Expect(completed.Status.Failure.Message).To(ContainSubstring("/workspace/attachments/design.md"))
+		Expect(completed.Status.Conditions).To(ContainElement(
+			And(
+				HaveField("Type", Equal("Failed")),
+				HaveField("Status", Equal("True")),
+				HaveField("ObservedRunAttempt", Equal(completed.Status.RunAttempt)),
+			),
+		))
+
+		By("checking that execution and submission never started")
+		Expect(completed.Status.SessionId).To(BeNil())
+		Expect(completed.Status.StartedAt).To(BeNil())
+		Expect(completed.Status.Submission).To(BeNil())
+		Expect(completed.Status.SubmissionAttempts).To(BeZero())
+		Expect(model.gateway.Requests()).To(BeEmpty())
+	}, SpecTimeout(time.Minute))
+
 })
 
 func reportAssignment(modelURL string) api.AssignRunRequest {
