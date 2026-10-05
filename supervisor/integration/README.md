@@ -64,6 +64,9 @@ is discarded; unrelated containers are left alone.
 - `integration_suite_test.go`: Ginkgo entry point and explicit image setting.
 - `sandbox_helpers_test.go`: Docker lifecycle and typed supervisor API calls.
 - `model_helpers_test.go`: Tokenless lifecycle and the container-accessible model URL.
+- `stream_helpers_test.go`: collects typed records from `supervisor/sdk`. The
+  stream test checks UI events, audit inputs/results, increasing cursors, and exact
+  replay after `Last-Event-ID`. The SDK handles SSE framing and JSON decoding.
 - `checkpoint_helpers_test.go`: reads regular files from downloaded archives without
   extracting them. The checkpoint test reuses `result.yaml` and checks current-attempt
   completion conditions, authentication, download size, and artifact contents. Restoration into a replacement sandbox is not covered yet.
@@ -92,3 +95,7 @@ is discarded; unrelated containers are left alone.
   test checks terminal preparation failure on attempt 1, no execution/session or
   submission, and zero model requests. It reuses `result.yaml` only to detect
   unexpected model traffic.
+
+SDK unit tests live in `supervisor/sdk/client_test.go` and run without Docker.
+They check immediate streaming, authentication/cursors, HTTP errors, malformed
+data, stream errors, and premature EOF.

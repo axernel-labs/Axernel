@@ -14,6 +14,7 @@ import (
 	"time"
 
 	api "github.com/Stackdome/Axernel-Strands/apis/supervisor"
+	"github.com/Stackdome/Axernel-Strands/supervisor/sdk"
 	. "github.com/onsi/ginkgo/v2"
 )
 
@@ -23,7 +24,7 @@ type sandbox struct {
 	name    string
 	token   string
 	started bool
-	client  *api.APIClient
+	client  *sdk.Client
 }
 
 func newSandbox(image string) *sandbox {
@@ -59,16 +60,16 @@ func (s *sandbox) Start(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("find supervisor port: %w", err)
 	}
-	configuration := api.NewConfiguration()
-	configuration.Servers = api.ServerConfigurations{{URL: "http://" + strings.TrimSpace(string(address))}}
-	configuration.HTTPClient = &http.Client{Timeout: 5 * time.Second}
-	configuration.AddDefaultHeader("Authorization", "Bearer "+s.token)
-	s.client = api.NewAPIClient(configuration)
+	s.client = sdk.NewClient(sdk.ClientSpec{
+		BaseURL:    "http://" + strings.TrimSpace(string(address)),
+		Token:      s.token,
+		HTTPClient: &http.Client{Timeout: time.Minute},
+	})
 	return nil
 }
 
 func (s *sandbox) Healthy(ctx context.Context) (bool, error) {
-	health, _, err := s.client.DefaultApi.GetHealth(ctx).Execute()
+	health, _, err := s.client.API.DefaultApi.GetHealth(ctx).Execute()
 	if err != nil {
 		return false, err
 	}
@@ -76,7 +77,7 @@ func (s *sandbox) Healthy(ctx context.Context) (bool, error) {
 }
 
 func (s *sandbox) Status(ctx context.Context) (*api.SupervisorStatus, error) {
-	status, _, err := s.client.DefaultApi.GetSupervisorStatus(ctx).Execute()
+	status, _, err := s.client.API.DefaultApi.GetSupervisorStatus(ctx).Execute()
 	return status, err
 }
 
@@ -99,12 +100,12 @@ func (s *sandbox) Stop(ctx context.Context) error {
 }
 
 func (s *sandbox) AssignRunRequest(ctx context.Context, runID string, assignment api.AssignRunRequest) error {
-	_, _, err := s.client.DefaultApi.AssignRun(ctx, runID).AssignRunRequest(assignment).Execute()
+	_, _, err := s.client.API.DefaultApi.AssignRun(ctx, runID).AssignRunRequest(assignment).Execute()
 	return err
 }
 
 func (s *sandbox) GetRun(ctx context.Context, runID string) (*api.Run, error) {
-	run, _, err := s.client.DefaultApi.GetRun(ctx, runID).Execute()
+	run, _, err := s.client.API.DefaultApi.GetRun(ctx, runID).Execute()
 	return run, err
 }
 
@@ -135,7 +136,7 @@ func (s *sandbox) KillRunner(ctx context.Context) error {
 // RequestCheckpoint exposes the HTTP response so tests can check both archive
 // downloads and authentication failures.
 func (s *sandbox) RequestCheckpoint(ctx context.Context, runID, token string) (*http.Response, error) {
-	configuration := s.client.GetConfig()
+	configuration := s.client.API.GetConfig()
 	endpoint := configuration.Servers[0].URL + "/internal/v1/runs/" + url.PathEscape(runID) + "/checkpoint"
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	if err != nil {

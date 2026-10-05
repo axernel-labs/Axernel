@@ -475,6 +475,92 @@ var _ = Describe("supervisor sandbox", func() {
 		Expect(model.gateway.Requests()).To(BeEmpty())
 	}, SpecTimeout(time.Minute))
 
+	It("streams events and audit records and resumes after the last received ID", func(ctx SpecContext) {
+		By("starting the report scenario")
+		model, err := startModel("scenarios/result.yaml")
+		Expect(err).NotTo(HaveOccurred())
+		DeferCleanup(model.Close)
+		DeferCleanup(model.ReportRequestsOnFailure)
+
+		By("waiting for the supervisor")
+		Eventually(ctx, supervisor.Healthy).
+			WithTimeout(30 * time.Second).Should(BeTrue())
+
+		By("assigning the report and opening both streams")
+		Expect(supervisor.AssignRunRequest(ctx, "streams", reportAssignment(model.BaseURL))).To(Succeed())
+		eventStream, err := supervisor.client.StreamEvents(ctx, "streams", 0)
+		Expect(err).NotTo(HaveOccurred())
+		DeferCleanup(eventStream.Close)
+		auditStream, err := supervisor.client.StreamAudit(ctx, "streams", 0)
+		Expect(err).NotTo(HaveOccurred())
+		DeferCleanup(auditStream.Close)
+
+		By("reading ordered event and audit streams through completion")
+		events := collectStream(eventStream)
+		audits := collectStream(auditStream)
+
+		By("checking the UI events")
+		var eventTypes []string
+		var toolNames []string
+		var previousEventID int64
+		for _, event := range events {
+			Expect(event.RunId).To(Equal("streams"))
+			Expect(event.RunAttempt).To(BeNumerically("==", 1))
+			Expect(event.Sequence).To(BeNumerically(">", previousEventID))
+			previousEventID = event.Sequence
+			eventTypes = append(eventTypes, event.Type)
+			if event.Type == "tool.started" {
+				Expect(event.ToolName).NotTo(BeNil())
+				toolNames = append(toolNames, *event.ToolName)
+			}
+		}
+		Expect(eventTypes).To(ContainElements(
+			"session.ready", "execution.started", "tool.started", "tool.completed", "execution.finished",
+		))
+		Expect(eventTypes[0]).To(Equal("session.ready"))
+		Expect(eventTypes[len(eventTypes)-1]).To(Equal("execution.finished"))
+		Expect(toolNames).To(Equal([]string{"write", "submission_submit_response"}))
+
+		By("checking tool inputs and results in the audit stream")
+		var previousAuditID int64
+		for _, record := range audits {
+			Expect(record.RunId).To(Equal("streams"))
+			Expect(record.RunAttempt).To(BeNumerically("==", 1))
+			Expect(record.Sequence).To(BeNumerically(">", previousAuditID))
+			previousAuditID = record.Sequence
+			Expect(record.Payload.Text).NotTo(BeEmpty())
+		}
+		Expect(audits).To(HaveLen(4))
+		Expect(audits[0].Type).To(Equal("tool.input"))
+		Expect(audits[0].ToolName).To(Equal("write"))
+		Expect(audits[0].Payload.Text).To(ContainSubstring("/workspace/artifacts/report.md"))
+		Expect(audits[1].Type).To(Equal("tool.output"))
+		Expect(audits[1].ToolName).To(Equal("write"))
+		Expect(audits[2].Type).To(Equal("tool.input"))
+		Expect(audits[2].ToolName).To(Equal("submission_submit_response"))
+		Expect(audits[3].Type).To(Equal("tool.output"))
+		Expect(audits[3].ToolName).To(Equal("submission_submit_response"))
+		Expect(audits[3].Payload.Text).To(ContainSubstring("Response accepted."))
+
+		By("reconnecting the event stream after its second record")
+		replayEvents, err := supervisor.client.StreamEvents(ctx, "streams", events[1].Sequence)
+		Expect(err).NotTo(HaveOccurred())
+		DeferCleanup(replayEvents.Close)
+		Expect(collectStream(replayEvents)).To(Equal(events[2:]))
+
+		By("reconnecting the audit stream after its second record")
+		replayAudit, err := supervisor.client.StreamAudit(ctx, "streams", audits[1].Sequence)
+		Expect(err).NotTo(HaveOccurred())
+		DeferCleanup(replayAudit.Close)
+		Expect(collectStream(replayAudit)).To(Equal(audits[2:]))
+
+		By("checking that the run completed successfully")
+		completed := waitForCompletedRun(ctx, supervisor, "streams")
+		Expect(completed.Status.Phase).To(Equal("completed"))
+		Expect(completed.Status.Failure).To(BeNil())
+		Expect(model.gateway.ExpectFailures()).To(BeEmpty())
+	}, SpecTimeout(2*time.Minute))
+
 })
 
 func reportAssignment(modelURL string) api.AssignRunRequest {
