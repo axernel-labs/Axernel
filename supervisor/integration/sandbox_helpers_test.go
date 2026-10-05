@@ -42,6 +42,7 @@ func (s *sandbox) Start(ctx context.Context) error {
 	command := exec.CommandContext(ctx, s.runtime, "run", "--detach", "--pull=never",
 		"--name", s.name,
 		"--publish", "127.0.0.1::8080",
+		"--add-host", "host.docker.internal:host-gateway",
 		"--env", "AXERNEL_SUPERVISOR_TOKEN",
 		"--tmpfs", "/workspace",
 		"--tmpfs", "/axernel/state",
@@ -82,14 +83,26 @@ func (s *sandbox) Stop(ctx context.Context) error {
 	if !s.started {
 		return nil
 	}
-	logs, logErr := exec.CommandContext(ctx, s.runtime, "logs", s.name).CombinedOutput()
-	if logErr != nil {
-		AddReportEntry("supervisor log collection", logErr.Error(), ReportEntryVisibilityFailureOrVerbose)
+	if CurrentSpecReport().Failed() {
+		logs, logErr := exec.CommandContext(ctx, s.runtime, "logs", s.name).CombinedOutput()
+		if logErr != nil {
+			AddReportEntry("supervisor log collection", logErr.Error(), ReportEntryVisibilityFailureOrVerbose)
+		}
+		AddReportEntry("supervisor logs", string(logs), ReportEntryVisibilityFailureOrVerbose)
 	}
-	AddReportEntry("supervisor logs", string(logs), ReportEntryVisibilityFailureOrVerbose)
 	if output, err := exec.CommandContext(ctx, s.runtime, "rm", "--force", s.name).CombinedOutput(); err != nil {
 		return fmt.Errorf("remove supervisor container: %w: %s", err, output)
 	}
 	s.started = false
 	return nil
+}
+
+func (s *sandbox) AssignRunRequest(ctx context.Context, runID string, assignment api.AssignRunRequest) error {
+	_, _, err := s.client.DefaultApi.AssignRun(ctx, runID).AssignRunRequest(assignment).Execute()
+	return err
+}
+
+func (s *sandbox) GetRun(ctx context.Context, runID string) (*api.Run, error) {
+	run, _, err := s.client.DefaultApi.GetRun(ctx, runID).Execute()
+	return run, err
 }

@@ -2,8 +2,23 @@
 
 Ginkgo runs the real supervisor image with a fresh container, temporary workspace
 and state storage, a random localhost port, and a generated supervisor token per test.
-The initial test covers authenticated health and idle status. No model requests are
-made. Tokenless scenarios and task execution are the next slice.
+The tests cover authenticated health and idle status, plus a successful task with a
+supervisor-verified artifact. Model responses come from Tokenless; no external model
+provider or real credentials are used.
+
+Each task test starts its own Tokenless HTTP server from a scenario YAML file.
+The real Python runner reaches it through `host.docker.internal`; the suite adds
+Docker's host-gateway mapping. Tokenless listens on an ephemeral host port beyond
+loopback, so host firewall rules must allow container access. The test process and
+container runtime must run on the same machine.
+
+`scenarios/result.yaml` scripts a file write followed by result submission.
+It selects the scenario by model ID and checks the task text through a request
+expectation. Prompt matching uses `.*` because Tokenless skips user messages
+containing the environment reminders that Strands appends to the task. The
+runner executes both tools, and the supervisor validates and persists the result.
+The test checks current-attempt completion, the accepted summary, verified artifact
+metadata, and Tokenless request expectations. Checkpointing is disabled.
 
 From the repository root:
 
@@ -46,4 +61,6 @@ is discarded; unrelated containers are left alone.
 
 - `integration_suite_test.go`: Ginkgo entry point and explicit image setting.
 - `sandbox_helpers_test.go`: Docker lifecycle and typed supervisor API calls.
-- `run_test.go`: readable behavior tests.
+- `model_helpers_test.go`: Tokenless lifecycle and the container-accessible model URL.
+- `scenarios/result.yaml`: scripted model responses and request expectations.
+- `run_test.go`: readable behavior tests and the report assignment.

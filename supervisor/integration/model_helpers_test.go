@@ -1,0 +1,44 @@
+//go:build integration
+
+package integration
+
+import (
+	"fmt"
+	"net"
+	"net/http/httptest"
+
+	"github.com/inference-gateway/tokenless/gateway"
+)
+
+type mockModel struct {
+	server  *httptest.Server
+	gateway *gateway.Server
+	BaseURL string
+}
+
+func startModel(scenarioPath string) (*mockModel, error) {
+	scenarios, err := gateway.LoadFile(scenarioPath)
+	if err != nil {
+		return nil, fmt.Errorf("load model scenario: %w", err)
+	}
+	// Listen beyond loopback so the sandbox can reach this host process.
+	listener, err := net.Listen("tcp", "0.0.0.0:0")
+	if err != nil {
+		return nil, fmt.Errorf("listen for model requests: %w", err)
+	}
+	handler := gateway.New(scenarios)
+	server := httptest.NewUnstartedServer(handler)
+	server.Listener = listener
+	server.Start()
+
+	port := listener.Addr().(*net.TCPAddr).Port
+	return &mockModel{
+		server:  server,
+		gateway: handler,
+		BaseURL: fmt.Sprintf("http://host.docker.internal:%d/v1", port),
+	}, nil
+}
+
+func (m *mockModel) Close() {
+	m.server.Close()
+}

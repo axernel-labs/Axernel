@@ -10,3 +10,5 @@
 bin
 **/.env
 **/.env.*
+
+supervisor/integration/
