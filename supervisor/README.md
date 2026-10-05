@@ -1,7 +1,9 @@
 # Supervisor API
 
 `openapi.yaml` defines the backend-facing HTTP contract. Run `make generate-supervisor-api`
-from the repository root to regenerate the Go models and client in `apis/supervisor/`.
+from the repository root. Make installs the pinned Mage binary into `bin/` if needed,
+then calls `bin/mage generate:supervisorAPI` to regenerate the Go models and client in
+`apis/supervisor/`. `CONTAINER_RUNTIME` selects the container CLI and defaults to `docker`.
 The generated directory contains no hand-written files.
 
 The generated client handles JSON requests and responses. OpenAPI Generator v6 reads

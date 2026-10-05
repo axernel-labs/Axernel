@@ -7,6 +7,7 @@ require (
 	github.com/getkin/kin-openapi v0.126.0
 	github.com/go-git/go-git/v5 v5.16.0
 	github.com/google/go-github/v84 v84.0.0
+	github.com/magefile/mage v1.15.0
 	github.com/mholt/archives v0.1.5
 	github.com/modelcontextprotocol/go-sdk v1.8.0
 	github.com/onsi/ginkgo/v2 v2.27.5

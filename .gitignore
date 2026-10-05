@@ -5,3 +5,5 @@ coverage/
 .env.*
 runners/strands/integration/out/
 /openrouter.key
+
+/bin/
