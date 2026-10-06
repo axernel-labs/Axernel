@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -41,15 +42,48 @@ func newSandbox(image string) *sandbox {
 }
 
 func (s *sandbox) Start(ctx context.Context) error {
-	command := exec.CommandContext(ctx, s.runtime, "run", "--detach", "--pull=never",
+	return s.start(ctx, nil, nil)
+}
+
+// StartFromCheckpoint restores only workspace and sessions before booting a fresh supervisor.
+func (s *sandbox) StartFromCheckpoint(ctx context.Context, checkpoint []byte) error {
+	checkpointPath := filepath.Join(GinkgoT().TempDir(), "checkpoint.tar.gz")
+	if err := os.WriteFile(checkpointPath, checkpoint, 0600); err != nil {
+		return fmt.Errorf("save checkpoint for restoration: %w", err)
+	}
+	const restoreAndServe = `
+set -eu
+tar --extract --gzip --preserve-permissions --file=/tmp/checkpoint.tar.gz --directory=/ workspace
+tar --extract --gzip --preserve-permissions --file=/tmp/checkpoint.tar.gz --directory=/axernel/state sessions
+exec /axernel/bin/supervisor serve "$@"
+`
+	return s.start(ctx,
+		[]string{"--volume", checkpointPath + ":/tmp/checkpoint.tar.gz:ro", "--entrypoint", "/bin/sh"},
+		[]string{"-c", restoreAndServe, "restore-and-serve",
+			"--listen-address=0.0.0.0:8080",
+			"--supervisor-url=http://127.0.0.1:8080",
+			"--database-path=/axernel/state/supervisor/supervisor.sqlite",
+			"--runner-executable=/axernel/bin/strands-runner",
+			"--working-directory=/workspace",
+			"--session-directory=/axernel/state/sessions",
+			"--artifact-directory=/workspace/artifacts",
+		},
+	)
+}
+
+func (s *sandbox) start(ctx context.Context, containerOptions, startupCommand []string) error {
+	args := []string{"run", "--detach", "--pull=never",
 		"--name", s.name,
 		"--publish", "127.0.0.1::8080",
 		"--add-host", "host.docker.internal:host-gateway",
 		"--env", "AXERNEL_SUPERVISOR_TOKEN",
 		"--tmpfs", "/workspace",
 		"--tmpfs", "/axernel/state",
-		s.image,
-	)
+	}
+	args = append(args, containerOptions...)
+	args = append(args, s.image)
+	args = append(args, startupCommand...)
+	command := exec.CommandContext(ctx, s.runtime, args...)
 	command.Env = append(os.Environ(), "AXERNEL_SUPERVISOR_TOKEN="+s.token)
 	if output, err := command.CombinedOutput(); err != nil {
 		return fmt.Errorf("start supervisor container: %w: %s", err, output)

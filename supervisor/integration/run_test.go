@@ -430,6 +430,81 @@ var _ = Describe("supervisor sandbox", func() {
 		Expect(model.gateway.ExpectFailures()).To(BeEmpty())
 	}, SpecTimeout(2*time.Minute))
 
+	It("restores workspace and session into a replacement sandbox", func(ctx SpecContext) {
+		By("starting the checkpoint restoration scenario")
+		model, err := startModel("scenarios/checkpoint_restore.yaml")
+		Expect(err).NotTo(HaveOccurred())
+		DeferCleanup(model.Close)
+		DeferCleanup(model.ReportRequestsOnFailure)
+		Eventually(ctx, supervisor.Healthy).WithTimeout(30 * time.Second).Should(BeTrue())
+
+		By("saving the initial conversation and workspace with a checkpoint")
+		assignment := taskAssignment(model.BaseURL,
+			"Remember the project codename: Cedar Finch. Write the initial project notes.")
+		assignment.Spec.Limits.MaxSteps = 10
+		enabled := true
+		assignment.Spec.CheckpointEnabled = &enabled
+		Expect(supervisor.AssignRunRequest(ctx, "original", assignment)).To(Succeed())
+		original := waitForCompletedRun(ctx, supervisor, "original")
+		Expect(original.Status.Phase).To(Equal("completed"))
+		Expect(original.Status.Failure).To(BeNil())
+		Expect(original.Status.SessionId).NotTo(BeNil())
+		Expect(*original.Status.SessionId).NotTo(BeEmpty())
+		Expect(original.Status.Checkpoint).NotTo(BeNil())
+		Expect(original.Status.Conditions).To(ContainElement(And(
+			HaveField("Type", Equal("CheckpointReady")),
+			HaveField("Status", Equal("True")),
+			HaveField("ObservedRunAttempt", Equal(original.Status.RunAttempt)),
+		)))
+
+		By("downloading the checkpoint and destroying the original sandbox")
+		response, err := supervisor.RequestCheckpoint(ctx, "original", supervisor.token)
+		Expect(err).NotTo(HaveOccurred())
+		DeferCleanup(response.Body.Close)
+		Expect(response.StatusCode).To(Equal(http.StatusOK))
+		checkpoint, err := io.ReadAll(response.Body)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(supervisor.Stop(ctx)).To(Succeed())
+
+		By("restoring the checkpoint before starting a new supervisor")
+		replacement := newSandbox(supervisorImage)
+		DeferCleanup(func(ctx SpecContext) {
+			Expect(replacement.Stop(ctx)).To(Succeed())
+		}, NodeTimeout(30*time.Second))
+		Expect(replacement.StartFromCheckpoint(ctx, checkpoint)).To(Succeed())
+		Eventually(ctx, replacement.Healthy).WithTimeout(30 * time.Second).Should(BeTrue())
+
+		By("checking that the replacement has no previous run database")
+		_, response, err = replacement.client.API.DefaultApi.GetRun(ctx, "original").Execute()
+		Expect(err).To(HaveOccurred())
+		Expect(response).NotTo(BeNil())
+		Expect(response.StatusCode).To(Equal(http.StatusNotFound))
+
+		By("continuing the conversation using the restored session ID")
+		continuation := taskAssignment(model.BaseURL,
+			"Read the saved notes and append the project codename from our earlier conversation.")
+		continuation.Spec.SessionId = original.Status.SessionId
+		continuation.Spec.Limits.MaxSteps = 10
+		Expect(replacement.AssignRunRequest(ctx, "continued", continuation)).To(Succeed())
+		completed := waitForCompletedRun(ctx, replacement, "continued")
+
+		By("checking the accepted result in the same session")
+		Expect(completed.Status.Phase).To(Equal("completed"))
+		Expect(completed.Status.Failure).To(BeNil())
+		Expect(completed.Status.RunAttempt).To(BeNumerically("==", 1))
+		Expect(completed.Status.SessionId).To(Equal(original.Status.SessionId))
+		Expect(completed.Status.Submission).NotTo(BeNil())
+		result := completed.Status.Submission.AcceptedResult
+		Expect(result).NotTo(BeNil())
+		Expect(result.Value).To(Equal(map[string]any{
+			"summary": "Extended the restored notes with the remembered codename.",
+		}))
+
+		By("verifying restored history, file contents, and the workspace update")
+		Expect(model.gateway.Requests()).To(HaveLen(6))
+		Expect(model.gateway.ExpectFailures()).To(BeEmpty())
+	}, SpecTimeout(3*time.Minute))
+
 	It("fails before launching the runner when an attachment is missing", func(ctx SpecContext) {
 		By("starting a model to detect unexpected requests")
 		model, err := startModel("scenarios/result.yaml")

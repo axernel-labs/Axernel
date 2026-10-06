@@ -20,7 +20,8 @@ runner executes both tools, and the supervisor validates and persists the result
 The test checks current-attempt completion, the accepted summary, verified artifact
 metadata, and Tokenless request expectations. The needs-input test checks the exact
 question, a saved session ID, and completion without failure. These scripted tests
-verify execution and submission plumbing, not model judgment. Checkpointing is disabled.
+verify execution and submission plumbing, not model judgment. Checkpointing is enabled
+only in the checkpoint tests.
 
 From the repository root:
 
@@ -69,7 +70,15 @@ is discarded; unrelated containers are left alone.
   replay after `Last-Event-ID`. The SDK handles SSE framing and JSON decoding.
 - `checkpoint_helpers_test.go`: reads regular files from downloaded archives without
   extracting them. The checkpoint test reuses `result.yaml` and checks current-attempt
-  completion conditions, authentication, download size, and artifact contents. Restoration into a replacement sandbox is not covered yet.
+  completion conditions, authentication, download size, and artifact contents.
+- `scenarios/checkpoint_restore.yaml`: saves a conversation and workspace, then
+  continues in a replacement sandbox restored from the downloaded checkpoint.
+  The test destroys the original container and verifies that the replacement has
+  no previous run database. Model expectations check restored conversation history,
+  reading the saved notes, and writing and reading back the updated notes. The
+  sandbox helper extracts the archive before starting the replacement supervisor.
+  Two prompt-matched scenarios account for Strands removing its environment reminder
+  after the first model request of the resumed run.
 - `scenarios/result.yaml`: file write and result submission.
 - `scenarios/needs_input.yaml`: submission of a question for missing caller input.
 - `scenarios/unable_to_complete.yaml`: accepted inability to complete the task,
