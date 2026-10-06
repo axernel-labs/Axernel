@@ -3,8 +3,10 @@
 package integration
 
 import (
+	"encoding/json"
 	"io"
 	"net/http"
+	"strings"
 	"time"
 
 	api "github.com/Stackdome/Axernel-Strands/apis/supervisor"
@@ -502,6 +504,90 @@ var _ = Describe("supervisor sandbox", func() {
 
 		By("verifying restored history, file contents, and the workspace update")
 		Expect(model.gateway.Requests()).To(HaveLen(6))
+		Expect(model.gateway.ExpectFailures()).To(BeEmpty())
+	}, SpecTimeout(3*time.Minute))
+
+	It("discards uncheckpointed progress and replays the task after sandbox loss", func(ctx SpecContext) {
+		By("starting the scripted checkpoint and revision tasks")
+		model, err := startModel("scenarios/checkpoint_replay.yaml")
+		Expect(err).NotTo(HaveOccurred())
+		DeferCleanup(model.Close)
+		DeferCleanup(model.ReportRequestsOnFailure)
+		Eventually(ctx, supervisor.Healthy).WithTimeout(30 * time.Second).Should(BeTrue())
+
+		By("completing the first task and publishing its recovery point")
+		initialAssignment := taskAssignment(model.BaseURL, "Write the approved project notes.")
+		enabled := true
+		initialAssignment.Spec.CheckpointEnabled = &enabled
+		initialAssignment.Spec.Limits.MaxSteps = 10
+		Expect(supervisor.AssignRunRequest(ctx, "approved-notes", initialAssignment)).To(Succeed())
+		checkpointedRun := waitForCompletedRun(ctx, supervisor, "approved-notes")
+		Expect(checkpointedRun.Status.Phase).To(Equal("completed"))
+		Expect(checkpointedRun.Status.Failure).To(BeNil())
+		Expect(checkpointedRun.Status.SessionId).NotTo(BeNil())
+		Expect(checkpointedRun.Status.Checkpoint).NotTo(BeNil())
+
+		By("retaining the checkpoint outside the sandbox")
+		response, err := supervisor.RequestCheckpoint(ctx, "approved-notes", supervisor.token)
+		Expect(err).NotTo(HaveOccurred())
+		DeferCleanup(response.Body.Close)
+		Expect(response.StatusCode).To(Equal(http.StatusOK))
+		checkpoint, err := io.ReadAll(response.Body)
+		Expect(err).NotTo(HaveOccurred())
+
+		By("starting a second task in the same session")
+		const revisionTask = "Revise the project notes."
+		revisionAssignment := taskAssignment(model.BaseURL, revisionTask)
+		revisionAssignment.Spec.SessionId = checkpointedRun.Status.SessionId
+		revisionAssignment.Spec.Limits.MaxSteps = 10
+		Expect(supervisor.AssignRunRequest(ctx, "revise-notes", revisionAssignment)).To(Succeed())
+
+		By("waiting until the runner has overwritten and read back the notes, then stalled")
+		// Two requests complete the first task; four reach the stalled revision.
+		Eventually(ctx, func(g Gomega) {
+			g.Expect(model.gateway.Requests()).To(HaveLen(6))
+			run, err := supervisor.GetRun(ctx, "revise-notes")
+			g.Expect(err).NotTo(HaveOccurred())
+			g.Expect(run.Status.Phase).To(Equal("running"))
+			g.Expect(run.Status.Submission).To(BeNil())
+		}).WithTimeout(30 * time.Second).Should(Succeed())
+		Expect(model.gateway.ExpectFailures()).To(BeEmpty())
+
+		By("destroying the sandbox before the revision can be accepted or checkpointed")
+		Expect(supervisor.Stop(ctx)).To(Succeed())
+
+		By("restoring the earlier checkpoint into a replacement sandbox")
+		replacement := newSandbox(supervisorImage)
+		DeferCleanup(func(ctx SpecContext) {
+			Expect(replacement.Stop(ctx)).To(Succeed())
+		}, NodeTimeout(30*time.Second))
+		Expect(replacement.StartFromCheckpoint(ctx, checkpoint)).To(Succeed())
+		Eventually(ctx, replacement.Healthy).WithTimeout(30 * time.Second).Should(BeTrue())
+
+		By("resubmitting the exact original revision assignment and run ID")
+		Expect(replacement.AssignRunRequest(ctx, "revise-notes", revisionAssignment)).To(Succeed())
+		replayedRun := waitForCompletedRun(ctx, replacement, "revise-notes")
+		Expect(replayedRun.Status.Phase).To(Equal("completed"))
+		Expect(replayedRun.Status.Failure).To(BeNil())
+		Expect(replayedRun.Status.SessionId).To(Equal(checkpointedRun.Status.SessionId))
+		Expect(replayedRun.Status.RunAttempt).To(BeNumerically("==", 1))
+		Expect(replayedRun.Status.Submission).NotTo(BeNil())
+		result := replayedRun.Status.Submission.AcceptedResult
+		Expect(result).NotTo(BeNil())
+		Expect(result.Value).To(Equal(map[string]any{
+			"summary": "Replayed the revision from the published checkpoint.",
+		}))
+
+		By("checking that the replay starts with one task input and no discarded tool history")
+		requests := model.gateway.Requests()
+		Expect(requests).To(HaveLen(10))
+		// The seventh request is the replacement runner's first model request.
+		replayedHistory, err := json.Marshal(requests[6].Body.Messages)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(strings.Count(string(replayedHistory), revisionTask)).To(Equal(1))
+		Expect(string(replayedHistory)).NotTo(ContainSubstring("Draft written after checkpoint."))
+
+		By("checking that both executions read the checkpointed notes before changing them")
 		Expect(model.gateway.ExpectFailures()).To(BeEmpty())
 	}, SpecTimeout(3*time.Minute))
 

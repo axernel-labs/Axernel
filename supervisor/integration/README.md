@@ -79,6 +79,12 @@ is discarded; unrelated containers are left alone.
   sandbox helper extracts the archive before starting the replacement supervisor.
   Two prompt-matched scenarios account for Strands removing its environment reminder
   after the first model request of the resumed run.
+- `scenarios/checkpoint_replay.yaml`: publishes a checkpoint, then starts a second
+  task that overwrites and reads back the notes before stalling. The test destroys
+  that sandbox, restores the earlier checkpoint, and resubmits the exact assignment
+  and run ID. It verifies that the original notes are restored, the task input occurs
+  once in the replay's initial conversation, and uncheckpointed tool history is absent.
+  The replay completes with attempt 1 because attempt counts are sandbox-local.
 - `scenarios/result.yaml`: file write and result submission.
 - `scenarios/needs_input.yaml`: submission of a question for missing caller input.
 - `scenarios/unable_to_complete.yaml`: accepted inability to complete the task,

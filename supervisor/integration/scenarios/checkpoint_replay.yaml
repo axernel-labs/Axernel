@@ -1,0 +1,80 @@
+scenarios:
+  # Once Strands removes the new task's environment reminder, Tokenless counts
+  # turns from that task. The initial read comes from the scenario below.
+  - name: revise-project-notes
+    match: "Revise the project notes."
+    model: integration-model
+    turns:
+      - error:
+          status: 500
+          times: -1
+      - expect:
+          messages:
+            - role: tool
+              content: "Approved notes from checkpoint."
+          tool_calls:
+            - name: read
+              args:
+                path: /workspace/notes.md
+        tool_calls:
+          - name: write
+            args:
+              path: /workspace/notes.md
+              content: "Draft written after checkpoint.\n"
+      - tool_calls:
+          - name: read
+            args:
+              path: /workspace/notes.md
+      - expect:
+          messages:
+            - role: tool
+              content: "Draft written after checkpoint."
+          tool_calls:
+            - name: read
+              args:
+                path: /workspace/notes.md
+        # Lose the first sandbox after it has changed and read back the file.
+        # Replaying the task reaches this step again and is allowed to finish.
+        stall:
+          times: 1
+          connect: true
+        tool_calls:
+          - name: submission_submit_response
+            args:
+              kind: result
+              value:
+                summary: "Replayed the revision from the published checkpoint."
+
+  - name: checkpoint-approved-notes
+    match: ".*"
+    model: integration-model
+    turns:
+      - expect:
+          messages:
+            - role: user
+              content: "Write the approved project notes."
+        tool_calls:
+          - name: write
+            args:
+              path: /workspace/notes.md
+              content: "Approved notes from checkpoint.\n"
+      - tool_calls:
+          - name: submission_submit_response
+            args:
+              kind: result
+              value:
+                summary: "Saved the approved notes."
+      # Strands saves a blank assistant message after accepting the first run.
+      - error:
+          status: 500
+          times: -1
+      - expect:
+          messages:
+            - role: user
+              content: "Write the approved project notes."
+            - role: user
+              content: "Revise the project notes."
+        tool_calls:
+          - name: read
+            args:
+              path: /workspace/notes.md
