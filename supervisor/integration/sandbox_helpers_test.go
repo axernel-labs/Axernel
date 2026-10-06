@@ -52,22 +52,25 @@ func (s *sandbox) StartFromCheckpoint(ctx context.Context, checkpoint []byte) er
 		return fmt.Errorf("save checkpoint for restoration: %w", err)
 	}
 	const restoreAndServe = `
-set -eu
-tar --extract --gzip --preserve-permissions --file=/tmp/checkpoint.tar.gz --directory=/ workspace
-tar --extract --gzip --preserve-permissions --file=/tmp/checkpoint.tar.gz --directory=/axernel/state sessions
-exec /axernel/bin/supervisor serve "$@"
-`
+		set -eu
+
+		/axernel/bin/supervisor restore \
+			--checkpoint=/tmp/checkpoint.tar.gz \
+			--working-directory=/workspace \
+			--session-directory=/axernel/state/sessions
+
+		exec /axernel/bin/supervisor serve \
+			--listen-address=0.0.0.0:8080 \
+			--supervisor-url=http://127.0.0.1:8080 \
+			--database-path=/axernel/state/supervisor/supervisor.sqlite \
+			--runner-executable=/axernel/bin/strands-runner \
+			--working-directory=/workspace \
+			--session-directory=/axernel/state/sessions \
+			--artifact-directory=/workspace/artifacts
+	`
 	return s.start(ctx,
 		[]string{"--volume", checkpointPath + ":/tmp/checkpoint.tar.gz:ro", "--entrypoint", "/bin/sh"},
-		[]string{"-c", restoreAndServe, "restore-and-serve",
-			"--listen-address=0.0.0.0:8080",
-			"--supervisor-url=http://127.0.0.1:8080",
-			"--database-path=/axernel/state/supervisor/supervisor.sqlite",
-			"--runner-executable=/axernel/bin/strands-runner",
-			"--working-directory=/workspace",
-			"--session-directory=/axernel/state/sessions",
-			"--artifact-directory=/workspace/artifacts",
-		},
+		[]string{"-c", restoreAndServe},
 	)
 }
 

@@ -7,6 +7,7 @@ import (
 	"syscall"
 
 	"github.com/Stackdome/Axernel-Strands/pkg/logger"
+	"github.com/Stackdome/Axernel-Strands/supervisor/internal/checkpoints"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/config"
 	"github.com/spf13/cobra"
 )
@@ -24,6 +25,8 @@ func main() {
 	root.AddCommand(newServeCommand(func(ctx context.Context, cfg config.SupervisorConfig) error {
 		return run(ctx, cfg, log)
 	}))
+
+	root.AddCommand(newRestoreCommand(checkpoints.NewFilesystemRestorer()))
 
 	err := root.ExecuteContext(ctx)
 	stop()
