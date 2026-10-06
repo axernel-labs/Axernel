@@ -5,6 +5,7 @@ package integration
 import (
 	"context"
 	"crypto/rand"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -17,6 +18,7 @@ import (
 	api "github.com/Stackdome/Axernel-Strands/apis/supervisor"
 	"github.com/Stackdome/Axernel-Strands/supervisor/sdk"
 	. "github.com/onsi/ginkgo/v2"
+	. "github.com/onsi/gomega"
 )
 
 type sandbox struct {
@@ -183,4 +185,36 @@ func (s *sandbox) RequestCheckpoint(ctx context.Context, runID, token string) (*
 		request.Header.Set("Authorization", "Bearer "+token)
 	}
 	return configuration.HTTPClient.Do(request)
+}
+
+func (s *sandbox) CopyFile(ctx context.Context, localPath, sandboxPath string) error {
+	output, err := exec.CommandContext(ctx, s.runtime, "cp", localPath, s.name+":"+sandboxPath).CombinedOutput()
+	if err != nil {
+		return fmt.Errorf("copy file into sandbox: %w: %s", err, output)
+	}
+	return nil
+}
+
+func (s *sandbox) FileExists(ctx context.Context, path string) (bool, error) {
+	output, err := exec.CommandContext(ctx, s.runtime, "exec", s.name, "test", "-e", path).CombinedOutput()
+	if err == nil {
+		return true, nil
+	}
+	var exitError *exec.ExitError
+	if errors.As(err, &exitError) && exitError.ExitCode() == 1 {
+		return false, nil
+	}
+	return false, fmt.Errorf("check sandbox file %q: %w: %s", path, err, output)
+}
+
+func startRestoredSandbox(ctx SpecContext, checkpoint []byte) *sandbox {
+	GinkgoHelper()
+	replacement := newSandbox(supervisorImage)
+	DeferCleanup(func(ctx SpecContext) {
+		Expect(replacement.Stop(ctx)).To(Succeed())
+	}, NodeTimeout(30*time.Second))
+
+	Expect(replacement.StartFromCheckpoint(ctx, checkpoint)).To(Succeed())
+	Eventually(ctx, replacement.Healthy).WithTimeout(30 * time.Second).Should(BeTrue())
+	return replacement
 }

@@ -1,0 +1,69 @@
+scenarios:
+  # Strands removes the environment reminder after the first resumed tool call;
+  # Tokenless then counts turns from the new task instead of the original task.
+  - name: use-restored-review-skill
+    match: "Use the review skill again after restoration."
+    model: integration-model
+    turns:
+      - error:
+          status: 500
+          times: -1
+      - expect:
+          tool_calls:
+            - name: read
+              args:
+                path: /workspace/.axernel/skills/review/SKILL.md
+        tool_calls:
+          - name: read
+            args:
+              path: /workspace/.axernel/skills/review/checklist.md
+      - expect:
+          tool_calls:
+            - name: read
+              args:
+                path: /workspace/.axernel/skills/review/checklist.md
+        tool_calls:
+          - name: submission_submit_response
+            args:
+              kind: result
+              value:
+                summary: "Read the restored review skill and checklist."
+
+  - name: install-and-use-review-skill
+    match: ".*"
+    model: integration-model
+    turns:
+      - expect:
+          messages:
+            - role: system
+              content: "<description>Review changes using the project review checklist.</description>"
+            - role: user
+              content: "Use the review skill and read its checklist."
+        tool_calls:
+          - name: read
+            args:
+              path: /workspace/.axernel/skills/review/SKILL.md
+      - tool_calls:
+          - name: read
+            args:
+              path: /workspace/.axernel/skills/review/checklist.md
+      - tool_calls:
+          - name: submission_submit_response
+            args:
+              kind: result
+              value:
+                summary: "Read the installed review skill and checklist."
+      # Acceptance adds a blank assistant message; restoration starts at turn 4.
+      - error:
+          status: 500
+          times: -1
+      - expect:
+          messages:
+            - role: system
+              content: "<description>Review changes using the project review checklist.</description>"
+            - role: user
+              content: "Use the review skill again after restoration."
+        tool_calls:
+          - name: read
+            args:
+              path: /workspace/.axernel/skills/review/SKILL.md

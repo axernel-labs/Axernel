@@ -57,3 +57,12 @@ func (m *mockModel) ReportRequestsOnFailure() {
 	Expect(err).NotTo(HaveOccurred())
 	AddReportEntry("model requests", string(requests), ReportEntryVisibilityAlways)
 }
+
+func startScenario(scenarioPath string) *mockModel {
+	GinkgoHelper()
+	model, err := startModel(scenarioPath)
+	Expect(err).NotTo(HaveOccurred())
+	DeferCleanup(model.Close)
+	DeferCleanup(model.ReportRequestsOnFailure)
+	return model
+}

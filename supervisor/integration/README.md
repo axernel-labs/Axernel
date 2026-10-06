@@ -63,8 +63,14 @@ removing the container, including when a test fails. The temporary container sto
 is discarded; unrelated containers are left alone.
 
 - `integration_suite_test.go`: Ginkgo entry point and explicit image setting.
-- `sandbox_helpers_test.go`: Docker lifecycle and typed supervisor API calls.
-- `model_helpers_test.go`: Tokenless lifecycle and the container-accessible model URL.
+- `sandbox_helpers_test.go`: Docker lifecycle, restored-sandbox startup, and typed
+  supervisor API calls.
+- `model_helpers_test.go`: scenario startup, Tokenless cleanup and failure diagnostics,
+  and the container-accessible model URL.
+- `skills_helpers_test.go`: packages the plain-text skill fixture into a temporary ZIP
+  and checks successful file reads using only the current run's audit stream.
+- `fixtures/skills/review/`: readable `SKILL.md` and supporting checklist; no binary
+  archive is committed.
 - `stream_helpers_test.go`: collects typed records from `supervisor/sdk`. The
   stream test checks UI events, audit inputs/results, increasing cursors, and exact
   replay after `Last-Event-ID`. The SDK handles SSE framing and JSON decoding.
@@ -85,6 +91,10 @@ is discarded; unrelated containers are left alone.
   and run ID. It verifies that the original notes are restored, the task input occurs
   once in the replay's initial conversation, and uncheckpointed tool history is absent.
   The replay completes with attempt 1 because attempt counts are sandbox-local.
+- `scenarios/skills_restore.yaml`: verifies skill advertisement and file reads before
+  and after checkpoint restoration. The replacement receives no source archive but
+  retains the same skill selection. Per-run audit checks prove fresh reads rather
+  than matching old tool results from restored conversation history.
 - `scenarios/result.yaml`: file write and result submission.
 - `scenarios/needs_input.yaml`: submission of a question for missing caller input.
 - `scenarios/unable_to_complete.yaml`: accepted inability to complete the task,
@@ -106,7 +116,9 @@ is discarded; unrelated containers are left alone.
 - `scenarios/deadline.yaml`: keeps the model request stalled until the supervisor
   enforces a twenty-second deadline. Verifies terminal `DEADLINE_EXCEEDED` without
   retry and that the supervisor becomes ready again.
-- `run_test.go`: readable behavior tests and assignment helpers. The missing-attachment
+- `run_helpers_test.go`: assignment builders, completion polling, and assertions
+  that a condition is true for the current run attempt.
+- `run_test.go`: behavior tests with explicit setup, actions, and outcomes. The missing-attachment
   test checks terminal preparation failure on attempt 1, no execution/session or
   submission, and zero model requests. It reuses `result.yaml` only to detect
   unexpected model traffic.

@@ -8,6 +8,10 @@ import (
 	"compress/gzip"
 	"fmt"
 	"io"
+	"net/http"
+
+	. "github.com/onsi/ginkgo/v2"
+	. "github.com/onsi/gomega"
 )
 
 // readCheckpointFiles reads regular files without extracting the archive to disk.
@@ -37,4 +41,16 @@ func readCheckpointFiles(contents []byte) (map[string][]byte, error) {
 		}
 		files[header.Name] = contents
 	}
+}
+
+func downloadCheckpoint(ctx SpecContext, supervisor *sandbox, runID string) []byte {
+	GinkgoHelper()
+	response, err := supervisor.RequestCheckpoint(ctx, runID, supervisor.token)
+	Expect(err).NotTo(HaveOccurred())
+	defer response.Body.Close()
+	Expect(response.StatusCode).To(Equal(http.StatusOK))
+
+	contents, err := io.ReadAll(response.Body)
+	Expect(err).NotTo(HaveOccurred())
+	return contents
 }
