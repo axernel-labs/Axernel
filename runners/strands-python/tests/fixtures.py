@@ -7,7 +7,7 @@ def valid_configuration() -> dict[str, object]:
     return {
         "instructions": "Complete the task and submit the result.",
         "outputSchema": {"type": "object", "properties": {"summary": {"type": "string"}}},
-        "skills": ["/opt/axernel/skills/review"],
+        "skills": ["/axernel/skills/review"],
         "mcpServers": {
             "github": {
                 "transport": "streamable-http",
@@ -22,13 +22,13 @@ def valid_request() -> dict[str, object]:
     return {
         "protocolVersion": 2,
         "runId": "run-123",
+        "runAttempt": 1,
         "sessionDirectory": "/state/sessions",
         "workingDirectory": "/workspace",
         "secretEnvironmentVariables": ["GH_TOKEN"],
         "configuration": valid_configuration(),
         "submission": {
-            "runtimeExecutable": "/opt/axernel/agent-runtime",
-            "supervisorUrl": "http://127.0.0.1:8081",
+            "url": "http://127.0.0.1:8081/internal/v1/runs/run-123/attempts/1/mcp",
         },
         "artifacts": {
             "directory": "/workspace/artifacts/run-123",

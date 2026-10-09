@@ -1,6 +1,7 @@
 {
   "protocolVersion": 2,
   "runId": "openrouter-github-mcp",
+  "runAttempt": 1,
   "sessionDirectory": "/tmp/axernel-openrouter-example/sessions",
   "workingDirectory": "/tmp/axernel-openrouter-example/workspace",
   "secretEnvironmentVariables": [],

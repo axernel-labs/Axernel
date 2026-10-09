@@ -1,0 +1,12 @@
+scenarios:
+  - name: model-never-responds
+    match: ".*"
+    model: integration-model
+    turns:
+      - expect:
+          messages:
+            - role: user
+              content: "Summarize the project."
+        stall:
+          times: -1
+          connect: true

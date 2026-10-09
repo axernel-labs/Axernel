@@ -1,0 +1,78 @@
+scenarios:
+  # After the first tool call, Strands removes the reminder from the new user
+  # message. Tokenless then selects this prompt and counts turns from it.
+  - name: extend-restored-notes
+    match: "Read the saved notes and append the project codename"
+    model: integration-model
+    turns:
+      # The first resumed request is handled by turn 3 of the scenario below.
+      - error:
+          status: 500
+          times: -1
+      - expect:
+          messages:
+            - role: tool
+              content: "Original workspace notes."
+          tool_calls:
+            - name: read
+              args:
+                path: /workspace/notes.md
+        tool_calls:
+          - name: write
+            args:
+              path: /workspace/notes.md
+              content: "Original workspace notes.\nProject codename: Cedar Finch.\n"
+      - tool_calls:
+          - name: read
+            args:
+              path: /workspace/notes.md
+      - expect:
+          messages:
+            - role: tool
+              content: "Original workspace notes."
+            - role: tool
+              content: "Project codename: Cedar Finch."
+          tool_calls:
+            - name: read
+              args:
+                path: /workspace/notes.md
+        tool_calls:
+          - name: submission_submit_response
+            args:
+              kind: result
+              value:
+                summary: "Extended the restored notes with the remembered codename."
+
+  - name: save-and-restore-notes
+    match: ".*"
+    model: integration-model
+    turns:
+      - expect:
+          messages:
+            - role: user
+              content: "Remember the project codename: Cedar Finch. Write the initial project notes."
+        tool_calls:
+          - name: write
+            args:
+              path: /workspace/notes.md
+              content: "Original workspace notes.\n"
+      - tool_calls:
+          - name: submission_submit_response
+            args:
+              kind: result
+              value:
+                summary: "Saved the initial notes."
+      # Acceptance saves a blank assistant message. The next run starts at turn 3.
+      - error:
+          status: 500
+          times: -1
+      - expect:
+          messages:
+            - role: user
+              content: "Remember the project codename: Cedar Finch. Write the initial project notes."
+            - role: user
+              content: "Read the saved notes and append the project codename from our earlier conversation."
+        tool_calls:
+          - name: read
+            args:
+              path: /workspace/notes.md

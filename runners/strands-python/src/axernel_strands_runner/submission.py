@@ -1,4 +1,4 @@
-"""Connect the run-scoped submission MCP and interpret its in-turn feedback."""
+"""Connect the run-scoped HTTP submission MCP and interpret its in-turn feedback."""
 
 import asyncio
 from collections.abc import Callable
@@ -19,7 +19,7 @@ type Outcome = Literal["result", "needs_input", "unable_to_complete"]
 
 
 class SubmissionInitializationError(Exception):
-    """The required Go submission MCP could not be connected or verified."""
+    """The supervisor submission MCP could not be connected or verified."""
 
 
 class SubmissionFeedback(BaseModel):
@@ -79,10 +79,8 @@ type SubmissionResult = Missing | Rejected | Accepted | Unavailable
 def build_submission_server(request: RunRequest) -> dict[str, MCPServerConfig]:
     return {
         "submission": {
-            "command": request.submission.runtime_executable,
-            "args": ["submit", request.submission.supervisor_url, request.run_id],
-            "env": {},
-            "transport": "stdio",
+            "transport": "streamable-http",
+            "url": request.submission.url,
             "continue_on_error": False,
             "prefix": "submission",
         }

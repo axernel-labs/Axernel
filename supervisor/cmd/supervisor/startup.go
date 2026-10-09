@@ -1,0 +1,150 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"os"
+	"path/filepath"
+	"time"
+
+	"github.com/Stackdome/Axernel-Strands/pkg/logger"
+	"github.com/Stackdome/Axernel-Strands/pkg/worker/workermanager"
+	"github.com/Stackdome/Axernel-Strands/supervisor/cmd/server"
+	"github.com/Stackdome/Axernel-Strands/supervisor/internal/artifacts"
+	"github.com/Stackdome/Axernel-Strands/supervisor/internal/attachments"
+	"github.com/Stackdome/Axernel-Strands/supervisor/internal/checkpoints"
+	"github.com/Stackdome/Axernel-Strands/supervisor/internal/config"
+	"github.com/Stackdome/Axernel-Strands/supervisor/internal/models"
+	"github.com/Stackdome/Axernel-Strands/supervisor/internal/runnerprocess"
+	"github.com/Stackdome/Axernel-Strands/supervisor/internal/runoutcome"
+	"github.com/Stackdome/Axernel-Strands/supervisor/internal/services"
+	"github.com/Stackdome/Axernel-Strands/supervisor/internal/skills"
+	"github.com/Stackdome/Axernel-Strands/supervisor/internal/stores/sqlite"
+	runworker "github.com/Stackdome/Axernel-Strands/supervisor/internal/worker"
+)
+
+const shutdownTimeout = 10 * time.Second
+
+func run(ctx context.Context, cfg config.SupervisorConfig, log logger.Logger) (runErr error) {
+	if err := prepareDirectories(cfg); err != nil {
+		return err
+	}
+
+	store, err := sqlite.Open(ctx, cfg.DatabasePath)
+	if err != nil {
+		return fmt.Errorf("open supervisor database: %w", err)
+	}
+	events := sqlite.NewRunEventStore(store)
+	audit := sqlite.NewRunAuditStore(store)
+	submissions := sqlite.NewRunSubmissionStore(store)
+	workerMgr := workermanager.NewWorkerManager(workermanager.WorkerManagerSpec{
+		MaxConcurrentReconciles: cfg.MaxConcurrentReconciles, Logger: log,
+	})
+	runService := services.NewRunService(services.RunServiceSpec{Runs: store, Submissions: submissions, Queue: workerMgr})
+	submissionService := services.NewSubmissionService(services.SubmissionServiceSpec{
+		Runs: store, Submissions: submissions,
+		Artifacts: artifacts.NewFilesystemVerifier(cfg.Runner.ArtifactDirectory),
+	})
+
+	// Also stop runners when startup or HTTP serving fails without a signal.
+	runnerCtx, stopRunners := context.WithCancel(ctx)
+	defer stopRunners()
+
+	// callbacks from runner observer to enqueue the run
+	enqueueRun := func(runID string) error { return workerMgr.Enqueue(runworker.RunOperand{ID: runID}) }
+	observer := runnerprocess.NewObserver(runnerprocess.ObserverSpec{
+		Events: events, Audit: audit, Logger: log,
+		OnEventSaved: func(_ context.Context, runID string, eventType models.RunnerEventType) error {
+			switch eventType {
+			case models.RunnerEventSessionReady, models.RunnerEventExecutionStarted:
+				return enqueueRun(runID)
+			default:
+				return nil
+			}
+		},
+	})
+
+	skillsResolver := skills.NewResolver(skills.PrepareSpec{
+		HTTPClient: http.DefaultClient,
+		Installation: skills.InstallSpec{
+			InstallationDirectory: filepath.Join(cfg.Runner.WorkingDirectory, ".axernel", "skills"),
+			OwnerUID:              runnerUID, OwnerGID: runnerGID,
+		},
+	})
+	processes := runnerprocess.NewManager(runnerCtx, runnerprocess.ManagerSpec{
+		Attachments:  attachments.NewFilesystemValidator(cfg.Runner.WorkingDirectory),
+		RunnerConfig: cfg.Runner,
+		Observer:     observer,
+		Skills:       skillsResolver,
+		Diagnostics:  os.Stderr,
+		Logger:       log,
+		EnqueueRun:   enqueueRun,
+	})
+	outcomes := runoutcome.NewEvaluator(runoutcome.EvaluatorSpec{
+		Events: events, Submissions: submissions,
+	})
+	checkpointer := checkpoints.NewRunCapturer(checkpoints.RunCapturerSpec{
+		WorkspaceDirectory:  cfg.Runner.WorkingDirectory,
+		SessionDirectory:    cfg.Runner.SessionDirectory,
+		CheckpointDirectory: cfg.CheckpointDirectory,
+		Capturer:            checkpoints.NewFilesystemCapturer(),
+	})
+	worker := runworker.NewRunWorker(runworker.RunWorkerSpec{
+		RunsStore:    store,
+		Events:       events,
+		Service:      runService,
+		Execution:    processes,
+		Outcomes:     outcomes,
+		Checkpointer: checkpointer,
+		Logger:       log,
+	})
+	if err := workerMgr.RegisterWorker(worker, runworker.RunOperand{}); err != nil {
+		return errors.Join(err, store.Close())
+	}
+	apiServer, err := server.NewServer(server.ServerSpec{
+		SupervisorService: services.NewSupervisorService(store),
+		ListenAddress:     cfg.ListenAddress, APIToken: cfg.APIToken,
+		RunService: runService, SubmissionService: submissionService,
+		RunStreamService: services.NewRunStreamService(services.RunStreamServiceSpec{Runs: store, Events: events, Audit: audit}),
+	})
+	if err != nil {
+		return errors.Join(err, store.Close())
+	}
+	listener, err := apiServer.Listen()
+	if err != nil {
+		return errors.Join(fmt.Errorf("listen for supervisor requests: %w", err), store.Close())
+	}
+	defer listener.Close()
+
+	defer func() {
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
+		defer cancel()
+		httpErr := apiServer.Shutdown(shutdownCtx)
+		if httpErr != nil {
+			httpErr = errors.Join(httpErr, apiServer.Close())
+		}
+		workerMgr.Stop()
+		stopRunners()
+		processErr := processes.Shutdown(shutdownCtx)
+		if shutdownErr := errors.Join(httpErr, processErr); shutdownErr != nil {
+			runErr = errors.Join(runErr, shutdownErr)
+			return
+		}
+		runErr = errors.Join(runErr, store.Close())
+	}()
+
+	httpFinished := make(chan error, 1)
+	go func() { httpFinished <- apiServer.Serve(listener) }()
+	if err := workerMgr.Start(); err != nil {
+		return fmt.Errorf("start supervisor workers: %w", err)
+	}
+	log.Info(ctx, "supervisor listening on %s", listener.Addr())
+	select {
+	case <-ctx.Done():
+		return nil
+	case err := <-httpFinished:
+		return err
+	}
+}

@@ -1,6 +1,7 @@
 {
   "protocolVersion": 2,
   "runId": "openrouter-local-artifact",
+  "runAttempt": 1,
   "sessionDirectory": "/tmp/axernel-openrouter-example/sessions",
   "workingDirectory": "/tmp/axernel-openrouter-example/workspace",
   "secretEnvironmentVariables": [],

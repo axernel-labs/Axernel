@@ -1,0 +1,40 @@
+scenarios:
+  - name: review-with-reply
+    match: ".*"
+    model: integration-model
+    turns:
+      - expect:
+          messages:
+            - role: user
+              content: "Review the pull request."
+        tool_calls:
+          - name: submission_submit_response
+            args:
+              kind: needs_input
+              questions:
+                - id: pull-request
+                  prompt: "Which pull request should I review?"
+      # Strands saves a blank assistant message when acceptance stops the run.
+      # Tokenless counts it as turn 1; the resumed request therefore selects turn 2.
+      - error:
+          status: 500
+          times: -1
+      - expect:
+          messages:
+            - role: user
+              content: "Review the pull request."
+            - role: user
+              content: "Review https://github.com/example/project/pull/42."
+          tool_calls:
+            - name: submission_submit_response
+              args:
+                kind: needs_input
+                questions:
+                  - id: pull-request
+                    prompt: "Which pull request should I review?"
+        tool_calls:
+          - name: submission_submit_response
+            args:
+              kind: result
+              value:
+                summary: "Review completed."

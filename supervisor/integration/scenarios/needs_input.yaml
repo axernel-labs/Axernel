@@ -1,0 +1,16 @@
+scenarios:
+  - name: review-needs-input
+    match: ".*"
+    model: integration-model
+    turns:
+      - expect:
+          messages:
+            - role: user
+              content: "Review the pull request."
+        tool_calls:
+          - name: submission_submit_response
+            args:
+              kind: needs_input
+              questions:
+                - id: pull-request
+                  prompt: "Which pull request should I review?"

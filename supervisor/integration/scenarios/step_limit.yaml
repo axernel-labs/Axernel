@@ -1,0 +1,49 @@
+scenarios:
+  - name: inspect-until-step-limit
+    match: ".*"
+    model: integration-model
+    turns:
+      - expect:
+          messages:
+            - role: user
+              content: "Inspect the workspace and summarize the project."
+        tool_calls:
+          - name: shell
+            args:
+              command: "pwd"
+      - expect:
+          tool_calls:
+            - name: shell
+              args:
+                command: "pwd"
+        tool_calls:
+          - name: shell
+            args:
+              command: "ls -la"
+      - expect:
+          tool_calls:
+            - name: shell
+              args:
+                command: "ls -la"
+        tool_calls:
+          - name: shell
+            args:
+              command: "if command -v git >/dev/null 2>&1 && [ -d .git ]; then git status --short; else printf 'No Git checkout available\n'; fi"
+      - expect:
+          tool_calls:
+            - name: shell
+              args:
+                command: "if command -v git >/dev/null 2>&1 && [ -d .git ]; then git status --short; else printf 'No Git checkout available\n'; fi"
+        tool_calls:
+          - name: shell
+            args:
+              command: "if command -v git >/dev/null 2>&1 && [ -d .git ]; then git log -5 --oneline; else printf 'No Git history available\n'; fi"
+      - expect:
+          tool_calls:
+            - name: shell
+              args:
+                command: "if command -v git >/dev/null 2>&1 && [ -d .git ]; then git log -5 --oneline; else printf 'No Git history available\n'; fi"
+        tool_calls:
+          - name: shell
+            args:
+              command: "if command -v git >/dev/null 2>&1 && [ -d .git ]; then git diff --stat; else find . -maxdepth 2 -type f; fi"

@@ -1,0 +1,14 @@
+scenarios:
+  - name: unavailable-repository
+    match: ".*"
+    model: integration-model
+    turns:
+      - expect:
+          messages:
+            - role: user
+              content: "Review the repository at https://github.com/example/private-project."
+        tool_calls:
+          - name: submission_submit_response
+            args:
+              kind: unable_to_complete
+              reason: "The repository is unavailable with the supplied access."

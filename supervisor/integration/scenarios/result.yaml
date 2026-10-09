@@ -1,0 +1,30 @@
+scenarios:
+  - name: create-report
+    # Strands merges environment reminders into the task message, which Tokenless
+    # skips for prompt matching. This server serves only this test's model.
+    match: ".*"
+    model: integration-model
+    turns:
+      - expect:
+          messages:
+            - role: user
+              content: "Create the integration report."
+        tool_calls:
+          - name: write
+            args:
+              path: /workspace/artifacts/report.md
+              content: |
+                # Integration report
+
+                The runner created this file.
+      - expect:
+          tool_calls:
+            - name: write
+              args:
+                path: /workspace/artifacts/report.md
+        tool_calls:
+          - name: submission_submit_response
+            args:
+              kind: result
+              value:
+                summary: "Created the integration report."

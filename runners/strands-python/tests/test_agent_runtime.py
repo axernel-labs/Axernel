@@ -117,7 +117,7 @@ def now() -> datetime:
 def test_real_agent_hooks_emit_one_completed_message() -> None:
     output, audit = BytesIO(), BytesIO()
     context = ProcessContext(
-        EventWriter(output, "run-123", now), AuditWriter(audit, "run-123", now), None
+        EventWriter(output, "run-123", 1, now), AuditWriter(audit, "run-123", 1, now), None
     )
     observer = HookObserver(context, SecretRedactor([]))
     agent = Agent(model=ScriptedModel(), tools=[], callback_handler=None)
@@ -133,7 +133,7 @@ def test_real_agent_hooks_emit_one_completed_message() -> None:
 def test_real_agent_hooks_emit_tool_start_completion_and_audit() -> None:
     output, audit = BytesIO(), BytesIO()
     context = ProcessContext(
-        EventWriter(output, "run-123", now), AuditWriter(audit, "run-123", now), None
+        EventWriter(output, "run-123", 1, now), AuditWriter(audit, "run-123", 1, now), None
     )
     observer = HookObserver(context, SecretRedactor([]))
     agent = Agent(model=ScriptedToolModel(), tools=[echo], callback_handler=None)
@@ -144,11 +144,12 @@ def test_real_agent_hooks_emit_tool_start_completion_and_audit() -> None:
     events = [json.loads(line) for line in output.getvalue().splitlines()]
     audits = [json.loads(line) for line in audit.getvalue().splitlines()]
     assert [event["type"] for event in events] == [
+        "execution.started",
         "tool.started",
         "tool.completed",
         "assistant.message",
     ]
-    assert events[1]["status"] == "succeeded"
+    assert events[2]["status"] == "succeeded"
     assert [event["type"] for event in audits] == ["tool.input", "tool.output"]
     assert audits[0]["payload"]["text"] == '{"value":"hello"}'
     assert audits[1]["payload"]["text"] == '{"content":[{"text":"hello"}]}'
@@ -157,7 +158,7 @@ def test_real_agent_hooks_emit_tool_start_completion_and_audit() -> None:
 def test_request_turn_limit_reaches_the_sdk() -> None:
     output, audit = BytesIO(), BytesIO()
     context = ProcessContext(
-        EventWriter(output, "run-123", now), AuditWriter(audit, "run-123", now), None
+        EventWriter(output, "run-123", 1, now), AuditWriter(audit, "run-123", 1, now), None
     )
     observer = HookObserver(context, SecretRedactor([]))
     agent = Agent(model=ScriptedToolModel(), tools=[echo], callback_handler=None)

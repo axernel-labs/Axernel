@@ -1,0 +1,112 @@
+# Supervisor API
+
+`openapi.yaml` defines the backend-facing HTTP contract. Run `make generate-supervisor-api`
+from the repository root. Make installs the pinned Mage binary into `bin/` if needed,
+then calls `bin/mage generate:supervisorAPI` to regenerate the Go models and client in
+`apis/supervisor/`. `CONTAINER_RUNTIME` selects the container CLI and defaults to `docker`.
+The generated directory contains no hand-written files.
+
+The generated client handles JSON requests and responses. OpenAPI Generator v6 reads
+`text/event-stream` and checkpoint downloads completely before returning, so its
+event, audit, and checkpoint methods are not suitable for live streaming or large
+bundles. Those transports need a separate streaming client.
+
+## HTTP and MCP
+
+Backend REST endpoints require `Authorization: Bearer <AXERNEL_SUPERVISOR_TOKEN>`.
+`GET /internal/v1/health` checks SQLite connectivity; an active run remains healthy.
+`GET /internal/v1/status` reports `ready` or `busy`, with `activeRunId` when busy.
+The backend must submit at most one unfinished run at a time.
+
+The submission surfaces do not require the backend token:
+
+- `GET /internal/v1/runs/{runId}/submissions` reads the current output contract and
+  accepted submission, including after completion.
+- `POST /internal/v1/runs/{runId}/submissions` accepts candidates with the current
+  `X-Axernel-Run-Attempt` header.
+- `/internal/v1/runs/{runId}/attempts/{runAttempt}/mcp` serves Streamable HTTP MCP.
+  The supervisor constructs this URL for the runner's `submission.url`; the model
+  supplies only the candidate outcome. This is an MCP transport, not a REST operation
+  in `openapi.yaml`.
+
+Submission writes check the attempt number and return an existing accepted outcome
+on repeat calls, even after completion. If no accepted outcome exists and the current
+attempt has Completed=True, new candidates are rejected without consuming a submission
+attempt. REST returns HTTP 409; the MCP tool returns an error result.
+
+## Completion and streams
+
+Conditions carry `observedRunAttempt`; consumers must match it to `status.runAttempt`.
+
+- `ExecutionStarted=True`: the current input has been saved, or interrupted execution
+  has restored its saved snapshot.
+- `ExecutionCompleted=True`: the runner stopped and its accepted submission was
+  verified (`result`, `needs_input`, or `unable_to_complete`).
+- `CheckpointReady=True`: the workspace and session archive has been captured.
+- `Completed=True`: supervisor processing is finished. Failed and interrupted runs
+  can complete processing without an accepted outcome or checkpoint.
+
+The authenticated `/events` and `/audit` endpoints replay saved records, then follow
+new ones. SSE IDs are database cursors, separate for each stream; `Last-Event-ID`
+overrides `after`. Runner restarts retain these cursors in the same database. They
+are not portable across replacement sandboxes.
+
+Streams drain and send `stream.end` after current-attempt `ExecutionCompleted=True`,
+or `Completed=True` for terminal failure/interruption. They do not wait for
+checkpointing. Capture/streaming failures send `stream.error` with an `APIError`.
+Use `GET /runs/{runId}` under `/internal/v1` to observe checkpointing and final status.
+
+## Recovery and checkpoints
+
+If the sandbox remains, unfinished runs can recover using the workspace, Strands
+session snapshots, and supervisor SQLite records. When execution was acknowledged,
+the supervisor sets the runner's internal `resumeInterrupted` flag and invokes it
+without adding the task again. Otherwise it sends the original input. A tool call
+without a saved result may execute again. Missing or unusable resume state fails
+explicitly. The backend-facing assignment has no `resumeInterrupted` field.
+
+After supervisor restart, credentials must be supplied again by repeating the same
+assignment when `AwaitingCredentials=True`. Repeating an assignment refreshes
+credentials and returns the existing run; it does not reopen `Completed=True` runs,
+including terminal interrupted runs. New assignments return HTTP 202; existing
+assignments return HTTP 200. Different specifications for the same ID conflict.
+
+When `checkpointEnabled` is true, accepted execution is checkpointed before processing
+completes. Capture failure retries checkpointing without rerunning the agent. The
+archive contains `workspace/` and `sessions/`; it excludes SQLite and its event/audit
+records. The backend downloads it from `/internal/v1/runs/{runId}/checkpoint` after
+`CheckpointReady=True` and owns durable retention.
+
+If the sandbox is lost, restore the last retained checkpoint before starting the
+replacement supervisor, then apply the run input again. Progress after that recovery
+point may be lost. A checkpoint filename is scoped to its run ID.
+
+Runner exit does not prove that every descendant tool process has stopped. Stronger
+process-tree recovery remains deferred; do not treat run conditions as that guarantee.
+
+## Container image
+
+Build from the repository root:
+
+```sh
+docker build -f supervisor/Dockerfile -t axernel-supervisor:local .
+```
+
+The image contains `/axernel/bin/supervisor` and the PyInstaller-packaged
+`/axernel/bin/strands-runner`. Submission MCP is served by the supervisor;
+no separate MCP executable or system Python installation is needed.
+
+Set `AXERNEL_SUPERVISOR_TOKEN` in your shell, then start the image:
+
+```sh
+docker run --rm --name axernel-supervisor \
+  -p 127.0.0.1:8080:8080 \
+  -e AXERNEL_SUPERVISOR_TOKEN \
+  -v axernel-state:/axernel/state \
+  -v axernel-workspace:/workspace \
+  axernel-supervisor:local
+```
+
+The default command starts `supervisor serve` on port 8080, with the workspace
+at `/workspace`, artifacts at `/workspace/artifacts`, and SQLite and sessions
+under `/axernel/state`. Build the image for the target OS/CPU architecture.

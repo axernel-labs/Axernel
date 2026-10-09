@@ -1,4 +1,4 @@
-"""The Python boundary must accept and reject the same wire shapes as the TS runner."""
+"""The Python boundary validates requests and output records."""
 
 import json
 from io import BytesIO
@@ -7,6 +7,7 @@ import pytest
 from pydantic import ValidationError
 
 from axernel_strands_runner.protocol import (
+    Attachment,
     InvalidRequest,
     ValidRequest,
     decode_run_request,
@@ -18,16 +19,59 @@ from axernel_strands_runner.protocol import (
 from .fixtures import valid_configuration, valid_request, with_field
 
 
+@pytest.mark.parametrize(
+    "metadata",
+    [{}, {"sizeBytes": 0}, {"sha256": "a" * 64}, {"sizeBytes": 1200, "sha256": "a" * 64}],
+)
+def test_attachment_size_and_hash_are_optional(metadata: dict[str, object]) -> None:
+    value = {
+        "name": "design.md",
+        "path": "/workspace/attachments/design.md",
+        "mediaType": "text/markdown",
+        **metadata,
+    }
+    attachment = Attachment.model_validate(value)
+    assert attachment.model_dump(by_alias=True, exclude_none=True) == value
+
+
+@pytest.mark.parametrize("metadata", [{"sizeBytes": -1}, {"sha256": ""}, {"sha256": "invalid"}])
+def test_attachment_metadata_is_validated_when_supplied(metadata: dict[str, object]) -> None:
+    with pytest.raises(ValidationError):
+        Attachment.model_validate(
+            {
+                "name": "design.md",
+                "path": "/workspace/attachments/design.md",
+                "mediaType": "text/markdown",
+                **metadata,
+            }
+        )
+
+
 def test_decodes_fresh_and_resumed_requests() -> None:
     fresh = decode_run_request(json.dumps(valid_request()))
     assert isinstance(fresh, ValidRequest)
     assert fresh.request.run_id == "run-123"
-    assert fresh.request.configuration.skills == ["/opt/axernel/skills/review"]
+    assert fresh.request.configuration.skills == ["/axernel/skills/review"]
     assert fresh.request.session_id is None
 
     resumed = decode_run_request(json.dumps(with_field(valid_request(), "sessionId", "session-1")))
     assert isinstance(resumed, ValidRequest)
     assert resumed.request.session_id == "session-1"
+
+
+@pytest.mark.parametrize("attempt", [None, 0, -1, True, "2", 1.5, 2**53])
+def test_run_attempt_must_be_a_positive_integer(attempt: object) -> None:
+    request = {**valid_request(), "runAttempt": attempt}
+    assert isinstance(decode_run_request(json.dumps(request)), InvalidRequest)
+
+
+def test_run_attempt_is_required_and_preserved() -> None:
+    request = {**valid_request(), "runAttempt": 7}
+    decoded = decode_run_request(json.dumps(request))
+    assert isinstance(decoded, ValidRequest)
+    assert decoded.request.run_attempt == 7
+    del request["runAttempt"]
+    assert isinstance(decode_run_request(json.dumps(request)), InvalidRequest)
 
 
 def test_model_context_window_limit_is_required_and_positive() -> None:
@@ -46,6 +90,33 @@ def test_model_context_window_limit_is_required_and_positive() -> None:
             invalid_model["contextWindowLimit"] = value
         assert isinstance(
             decode_run_request(json.dumps({**request, "model": invalid_model})), InvalidRequest
+        )
+
+
+def test_environment_tools_are_validated_as_curated_command_descriptions() -> None:
+    request = valid_request()
+    configuration = {
+        **valid_configuration(),
+        "environmentTools": [
+            {"name": "gh", "description": "GitHub CLI for issues and pull requests."},
+            {"name": "python3", "description": "Python interpreter for scripts."},
+        ],
+    }
+    decoded = decode_run_request(json.dumps({**request, "configuration": configuration}))
+    assert isinstance(decoded, ValidRequest)
+    assert [tool.name for tool in decoded.request.configuration.environment_tools or []] == [
+        "gh",
+        "python3",
+    ]
+
+    for tools in (
+        [{"name": "gh", "description": "GitHub CLI"}, {"name": "gh", "description": "Other"}],
+        [{"name": "gh", "description": " "}],
+        [{"name": "gh", "description": "GitHub CLI", "credentialValue": "secret"}],
+    ):
+        invalid = {**configuration, "environmentTools": tools}
+        assert isinstance(
+            decode_run_request(json.dumps({**request, "configuration": invalid})), InvalidRequest
         )
 
 
@@ -120,12 +191,24 @@ def test_event_contract_rejects_unknown_fields_and_inconsistent_terminal_records
     envelope = {
         "protocolVersion": 2,
         "runId": "run-123",
+        "runAttempt": 1,
         "sequence": 1,
         "timestamp": "2026-09-25T00:00:00Z",
     }
     assert parse_runner_event({**envelope, "type": "execution.started"}).type == "execution.started"
     with pytest.raises(ValidationError):
         parse_runner_event({**envelope, "type": "execution.started", "extra": True})
+    for status in ("completed", "needs_input", "unable_to_complete"):
+        with pytest.raises(ValidationError):
+            parse_runner_event(
+                {
+                    **envelope,
+                    "runAttempt": None,
+                    "type": "execution.finished",
+                    "status": status,
+                    "sessionId": "session-1",
+                }
+            )
     with pytest.raises(ValidationError):
         parse_runner_event(
             {**envelope, "type": "execution.finished", "status": "completed", "sessionId": None}
@@ -147,6 +230,7 @@ def test_audit_contract_checks_payload_and_size() -> None:
     record = {
         "auditVersion": 1,
         "runId": "run-123",
+        "runAttempt": 1,
         "sequence": 1,
         "timestamp": "2026-09-25T00:00:00Z",
         "type": "tool.input",
@@ -159,3 +243,30 @@ def test_audit_contract_checks_payload_and_size() -> None:
         parse_audit_record(
             {**record, "payload": {"text": "x" * (64 * 1024 + 1), "truncated": False}}
         )
+
+
+def test_submission_uses_the_supplied_http_endpoint() -> None:
+    url = "http://127.0.0.1:9090/internal/v1/runs/run-123/attempts/7/mcp"
+    request = {**valid_request(), "submission": {"url": url}}
+    decoded = decode_run_request(json.dumps(request))
+    assert isinstance(decoded, ValidRequest)
+    assert decoded.request.submission.url == url
+
+
+@pytest.mark.parametrize(
+    "submission",
+    [
+        {},
+        {"url": "file:///tmp/submission"},
+        {
+            "runtimeExecutable": "/opt/axernel/agent-runtime",
+            "supervisorUrl": "http://127.0.0.1:8081",
+        },
+        {"url": "http://127.0.0.1:8081/mcp", "runtimeExecutable": "/opt/axernel/agent-runtime"},
+    ],
+)
+def test_submission_rejects_invalid_or_executable_configuration(
+    submission: dict[str, str],
+) -> None:
+    request = {**valid_request(), "submission": submission}
+    assert isinstance(decode_run_request(json.dumps(request)), InvalidRequest)

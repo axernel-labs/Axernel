@@ -30,7 +30,7 @@ def records(stream: BytesIO) -> list[dict[str, object]]:
 
 def test_event_writer_numbers_records_and_finishes_once() -> None:
     output = BytesIO()
-    writer = EventWriter(output, "run-123", now)
+    writer = EventWriter(output, "run-123", 7, now)
     writer.session_ready("session-1", "fresh")
     writer.execution_started()
     writer.finish({"status": "needs_input", "sessionId": "session-1"})
@@ -43,6 +43,7 @@ def test_event_writer_numbers_records_and_finishes_once() -> None:
         "execution.finished",
     ]
     assert all(event["runId"] == "run-123" for event in events)
+    assert all(event["runAttempt"] == 7 for event in events)
     assert events[-1]["status"] == "needs_input"
     with pytest.raises(RuntimeError, match="finished"):
         writer.finish({"status": "completed", "sessionId": "session-1"})
@@ -50,13 +51,14 @@ def test_event_writer_numbers_records_and_finishes_once() -> None:
 
 def test_audit_writer_has_its_own_sequence_and_can_be_sealed() -> None:
     output = BytesIO()
-    writer = AuditWriter(output, "run-123", now)
+    writer = AuditWriter(output, "run-123", 7, now)
     writer.tool_input("call-1", "shell", AuditPayload(text="ls", truncated=False))
     writer.tool_output(
         "call-1", "shell", "succeeded", AuditPayload(text="file.txt", truncated=False)
     )
     writer.seal()
     assert [event["sequence"] for event in records(output)] == [1, 2]
+    assert all(event["runAttempt"] == 7 for event in records(output))
     with pytest.raises(AuditOutputError, match="sealed"):
         writer.tool_input("call-2", "shell", AuditPayload(text="pwd", truncated=False))
 
@@ -66,16 +68,23 @@ def test_process_routes_output_and_audit_to_separate_streams() -> None:
 
     def execute(request: RunRequest, context: ProcessContext) -> RunOutcome:
         assert request.run_id == "run-123"
+        assert request.run_attempt == 7
         context.session_ready("session-1", "fresh")
         context.audit_tool_input("call-1", "shell", AuditPayload(text="ls", truncated=False))
         return {"status": "completed", "sessionId": "session-1"}
 
     code = run_process(
-        BytesIO(json.dumps(valid_request()).encode()), output, diagnostics, audit, execute, now
+        BytesIO(json.dumps({**valid_request(), "runAttempt": 7}).encode()),
+        output,
+        diagnostics,
+        audit,
+        execute,
+        now,
     )
     assert code == 0
     assert [event["type"] for event in records(output)] == ["session.ready", "execution.finished"]
     assert [event["type"] for event in records(audit)] == ["tool.input"]
+    assert all(event["runAttempt"] == 7 for event in records(output) + records(audit))
     assert diagnostics.getvalue() == b""
 
 
@@ -114,20 +123,26 @@ def test_process_preserves_terminal_outcome_and_exit_code(
     assert code == expected_code
     assert len(records(output)) == 1
     assert records(output)[0]["status"] == outcome["status"]
+    assert records(output)[0]["runAttempt"] == 1
 
 
-def test_invalid_request_emits_correlated_failure_without_calling_executor() -> None:
+@pytest.mark.parametrize("attempt", [None, 0, True, "2", 7])
+def test_invalid_request_emits_correlated_failure_without_calling_executor(attempt: object) -> None:
     output, audit, diagnostics = BytesIO(), BytesIO(), BytesIO()
 
     def execute(_request: RunRequest, _context: ProcessContext) -> RunOutcome:
         pytest.fail("Invalid requests cannot start the executor")
 
-    code = run_process(BytesIO(b'{"runId":"run-123"}'), output, diagnostics, audit, execute, now)
+    value = {"runId": "run-123", "runAttempt": attempt}
+    code = run_process(
+        BytesIO(json.dumps(value).encode()), output, diagnostics, audit, execute, now
+    )
     assert code == 2
     error = records(output)[0]["error"]
     assert isinstance(error, dict)
     assert error["code"] == "INVALID_REQUEST"
     assert records(output)[0]["runId"] == "run-123"
+    assert records(output)[0]["runAttempt"] == (7 if attempt == 7 else None)
     assert audit.getvalue() == b""
 
 

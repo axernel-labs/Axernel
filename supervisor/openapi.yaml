@@ -1,0 +1,989 @@
+openapi: 3.0.0
+info:
+  title: Axernel Supervisor API
+  version: 0.1.0
+  description: >-
+    Internal API between the Axernel backend, a sandbox supervisor, and the
+    run-scoped submission MCP. The backend authenticates with a bearer token
+    that must never enter the runner or tool environment. GET and POST submissions
+    are unauthenticated. The runner also connects without a bearer token to
+    /internal/v1/runs/{runId}/attempts/{runAttempt}/mcp using Streamable HTTP MCP.
+    That route serves the MCP protocol rather than this REST contract; its run ID
+    and attempt are supplied by the supervisor, not the model.
+servers:
+  - url: /
+security:
+  - SupervisorBearer: []
+paths:
+  /internal/v1/health:
+    get:
+      operationId: getHealth
+      summary: Check whether the supervisor can serve requests
+      responses:
+        '200':
+          description: Supervisor is healthy. A healthy supervisor may still have an active run.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+        '503':
+          description: Supervisor datastore health check failed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /internal/v1/status:
+    get:
+      operationId: getSupervisorStatus
+      summary: Read supervisor-wide state
+      description: >-
+        Reports busy while a run lacks Completed=True for its current attempt,
+        including preparation, execution, and checkpoint capture. Otherwise reports
+        ready. The backend assigns at most one unfinished run at a time.
+      responses:
+        '200':
+          description: Current supervisor state.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SupervisorStatus'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /internal/v1/runs/{runId}:
+    parameters:
+      - $ref: '#/components/parameters/RunId'
+    put:
+      operationId: assignRun
+      summary: Persist an immutable run specification and start or resume it
+      description: >-
+        Credentials are held in memory and are never persisted. Repeating the same
+        specification returns the existing run and refreshes its credentials. A different
+        specification for the same run ID is a conflict. Unfinished runs can recover after
+        runner or supervisor failure; repeating an assignment does not reopen a run with
+        Completed=True, including a terminal interrupted run. Missing or incompatible
+        saved session state is reported as a run failure. The backend must assign at most
+        one unfinished run at a time.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AssignRunRequest'
+      responses:
+        '202':
+          description: A new run was admitted for execution.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Run'
+        '200':
+          description: The identical run was already admitted or finished.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Run'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+    get:
+      operationId: getRun
+      summary: Read the authoritative run specification and observed status
+      responses:
+        '200':
+          description: The run. Its specification never contains credential values.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Run'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /internal/v1/runs/{runId}/events:
+    parameters:
+      - $ref: '#/components/parameters/RunId'
+      - $ref: '#/components/parameters/After'
+      - $ref: '#/components/parameters/LastEventID'
+    get:
+      operationId: streamRunEvents
+      summary: Stream persisted UI progress events
+      description: >-
+        Server-sent events use the supervisor-assigned sequence as the SSE id and
+        serialize a RunEvent as data. The sequence remains monotonic across runner
+        process restarts. Last-Event-ID takes precedence over after when reconnecting.
+        Once ExecutionCompleted=True (or Completed=True for a terminal failure or
+        interruption), all persisted records are drained and stream.end carries an
+        empty JSON object and ends the stream. Streams do not wait for checkpoint capture.
+        stream.error carries an APIError for a capture or streaming failure.
+        Control frames have no id; data frames use the record type as their event name. The final Run status is
+        authoritative even if a runner execution.finished event was emitted earlier.
+      responses:
+        '200':
+          description: Cursor-based server-sent event stream.
+          content:
+            text/event-stream:
+              schema:
+                type: string
+                description: Each data frame is a serialized RunEvent.
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /internal/v1/runs/{runId}/audit:
+    parameters:
+      - $ref: '#/components/parameters/RunId'
+      - $ref: '#/components/parameters/After'
+      - $ref: '#/components/parameters/LastEventID'
+    get:
+      operationId: streamRunAudit
+      summary: Stream persisted, redacted tool audit records
+      description: >-
+        This stream is separate from UI progress. Each SSE id is a supervisor-assigned
+        audit sequence and each data frame is a serialized AuditRecord. stream.end and
+        stream.error have the same framing as the progress stream. Last-Event-ID takes
+        precedence over after when reconnecting.
+      responses:
+        '200':
+          description: Cursor-based server-sent audit stream.
+          content:
+            text/event-stream:
+              schema:
+                type: string
+                description: Each data frame is a serialized AuditRecord.
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /internal/v1/runs/{runId}/submissions:
+    parameters:
+      - $ref: '#/components/parameters/RunId'
+    get:
+      operationId: getSubmission
+      summary: Read the run's current output contract and accepted submission
+      description: >-
+        Unauthenticated endpoint returning the current attempt's output contract and
+        accepted submission, including after run completion. It contains no credentials
+        or supervisor control fields.
+      security: []
+      responses:
+        '200':
+          description: Output schema, attempt counter, and optional accepted submission.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SubmissionState'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+    post:
+      operationId: submitResponse
+      parameters:
+        - name: X-Axernel-Run-Attempt
+          in: header
+          required: true
+          description: Runner execution attempt, supplied internally by the submission MCP.
+          schema:
+            type: integer
+            minimum: 1
+      summary: Submit an agent outcome through the run-scoped MCP
+      description: >-
+        The supervisor validates the outcome and required artifact files while the
+        runner is still alive. Only accepted submissions are stored. Rejection
+        feedback is returned to the MCP so the agent can repair its submission.
+        Only one submission can be accepted per run attempt. Repeated requests return
+        the existing accepted outcome. Without an existing acceptance, Completed=True
+        for the current attempt rejects new candidates with HTTP 409.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SubmissionCandidate'
+      responses:
+        '200':
+          description: Validation feedback; only an accepted outcome is stored.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SubmissionFeedback'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /internal/v1/runs/{runId}/checkpoint:
+    parameters:
+      - $ref: '#/components/parameters/RunId'
+    get:
+      operationId: getCheckpoint
+      summary: Download this run's captured checkpoint
+      description: Available after CheckpointReady=True. The backend owns durable retention of downloaded bundles.
+      responses:
+        '200':
+          $ref: '#/components/responses/Checkpoint'
+        '404':
+          description: >-
+            The checkpoint has not been captured for the current run attempt (code not_ready),
+            or the run or captured archive does not exist (code not_found).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+components:
+  securitySchemes:
+    SupervisorBearer:
+      type: http
+      scheme: bearer
+      description: >-
+        Backend-to-supervisor token. Provision only to the backend client and
+        supervisor process; never pass it to the runner, submission MCP, or
+        agent tools. The runner must use an unprivileged OS identity that cannot
+        inspect the supervisor's token storage or process environment.
+  parameters:
+    RunId:
+      in: path
+      name: runId
+      required: true
+      schema:
+        type: string
+        minLength: 1
+      description: Backend-assigned immutable run identifier.
+    After:
+      in: query
+      name: after
+      required: false
+      schema:
+        type: integer
+        format: int64
+        minimum: 0
+        default: 0
+      description: Return records with a supervisor sequence greater than this cursor.
+    LastEventID:
+      in: header
+      name: Last-Event-ID
+      required: false
+      schema:
+        type: integer
+        format: int64
+        minimum: 0
+      description: Resume after this supervisor sequence; overrides the after query parameter.
+  responses:
+    Unauthorized:
+      description: Missing or invalid supervisor bearer token.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/APIError'
+    InvalidRequest:
+      description: Invalid assignment, cursor, or request shape.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/APIError'
+    Conflict:
+      description: The run ID has a different specification, the submission attempt does not match the current run attempt, or a completed run cannot accept a new submission.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/APIError'
+    NotFound:
+      description: The run or checkpoint does not exist.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/APIError'
+    Unavailable:
+      description: Supervisor storage or process state is unavailable.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/APIError'
+    Checkpoint:
+      description: A compressed checkpoint bundle. Restore is performed before starting a replacement supervisor.
+      content:
+        application/gzip:
+          schema:
+            type: string
+            format: binary
+  schemas:
+    Health:
+      type: object
+      additionalProperties: false
+      required: [ready]
+      properties:
+        ready:
+          type: boolean
+    SupervisorStatus:
+      type: object
+      additionalProperties: false
+      required: [state]
+      properties:
+        state:
+          type: string
+          enum: [ready, busy]
+        activeRunId:
+          type: string
+          description: Present when busy; identifies the unfinished run.
+        message:
+          type: string
+    APIError:
+      type: object
+      additionalProperties: false
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          enum: [invalid_request, unauthorized, conflict, not_found, not_ready, unavailable, resume_state_missing, resume_state_incompatible, event_capture_failed, audit_capture_failed, checkpoint_failed]
+        message:
+          type: string
+    AssignRunRequest:
+      type: object
+      additionalProperties: false
+      required: [spec, credentials]
+      properties:
+        spec:
+          $ref: '#/components/schemas/RunSpec'
+        credentials:
+          type: object
+          description: Write-only values keyed by credentialRef. Never persisted or returned.
+          additionalProperties:
+            type: string
+            minLength: 1
+    Run:
+      type: object
+      additionalProperties: false
+      required: [runId, spec, status]
+      properties:
+        runId:
+          type: string
+        spec:
+          $ref: '#/components/schemas/RunSpec'
+        status:
+          $ref: '#/components/schemas/RunStatus'
+    RunSpec:
+      type: object
+      additionalProperties: false
+      required: [input, agent, model, limits]
+      description: >-
+        Immutable requested work. Session ID is omitted for a fresh conversation.
+        Workspace and state roots belong to the supervisor sandbox, not this spec.
+      properties:
+        checkpointEnabled:
+          type: boolean
+          default: false
+          description: >-
+            Capture the workspace and session state after an accepted outcome and
+            runner exit. Processing completes only after capture succeeds.
+        sessionId:
+          type: string
+          pattern: '^[a-z0-9_-]{1,128}$'
+        input:
+          $ref: '#/components/schemas/RunInput'
+        agent:
+          $ref: '#/components/schemas/AgentSpec'
+        model:
+          $ref: '#/components/schemas/ModelSpec'
+        mcpGateway:
+          $ref: '#/components/schemas/MCPGateway'
+        environmentCredentials:
+          type: object
+          description: Tool-visible environment variable names mapped to credential references. Values are supplied separately in AssignRunRequest.credentials. Omission means none.
+          additionalProperties:
+            $ref: '#/components/schemas/CredentialReference'
+        artifacts:
+          type: array
+          description: Required artifact declarations. Omission means none.
+          items:
+            $ref: '#/components/schemas/ArtifactRequirement'
+        limits:
+          $ref: '#/components/schemas/RunLimits'
+    RunInput:
+      oneOf:
+        - $ref: '#/components/schemas/DataInput'
+        - $ref: '#/components/schemas/ReplyInput'
+    DataInput:
+      type: object
+      additionalProperties: false
+      required: [data]
+      properties:
+        data:
+          description: Application task data; any JSON value is accepted.
+        attachments:
+          type: array
+          description: Files already staged under the sandbox workspace root.
+          items:
+            $ref: '#/components/schemas/PreparedAttachment'
+    ReplyInput:
+      type: object
+      additionalProperties: false
+      required: [reply]
+      properties:
+        reply:
+          $ref: '#/components/schemas/Reply'
+        attachments:
+          type: array
+          description: Files already staged under the sandbox workspace root.
+          items:
+            $ref: '#/components/schemas/PreparedAttachment'
+    Reply:
+      type: object
+      additionalProperties: false
+      required: [toRunId, answers]
+      properties:
+        toRunId:
+          type: string
+          minLength: 1
+        answers:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/ReplyAnswer'
+    ReplyAnswer:
+      type: object
+      additionalProperties: false
+      required: [questionId, value]
+      properties:
+        questionId:
+          type: string
+          minLength: 1
+        value:
+          type: string
+          minLength: 1
+    PreparedAttachment:
+      type: object
+      additionalProperties: false
+      required: [name, path, mediaType]
+      description: >-
+        The backend stages these bytes before assignment. The supervisor validates
+        the file at the absolute sandbox path within its configured workspace root.
+      properties:
+        name:
+          type: string
+          minLength: 1
+        path:
+          type: string
+          pattern: '^/'
+          description: Absolute sandbox path within the configured workspace root.
+        mediaType:
+          type: string
+          minLength: 1
+        sizeBytes:
+          type: integer
+          format: int64
+          minimum: 0
+        sha256:
+          type: string
+          pattern: '^[a-f0-9]{64}$'
+        description:
+          type: string
+    AgentSpec:
+      type: object
+      additionalProperties: false
+      required: [instructions, outputSchema]
+      properties:
+        instructions:
+          type: string
+          minLength: 1
+        outputSchema:
+          type: object
+          description: JSON Schema for result.value; passed through as one JSON document.
+          additionalProperties: true
+        skills:
+          type: array
+          description: Session skill sources. Discover all skills from SKILL.md metadata and install them under /workspace/.axernel/skills. Resume reuses installed workspace files without fetching or extracting again. Omission means no skills.
+          uniqueItems: true
+          maxItems: 64
+          items:
+            $ref: '#/components/schemas/SkillSource'
+        environmentTools:
+          type: array
+          description: Curated commands available in the selected sandbox image; passed to the runner as agent context. Does not contain secrets.
+          maxItems: 64
+          items:
+            $ref: '#/components/schemas/EnvironmentTool'
+    SkillSource:
+      description: Exactly one source. Skill names come from discovered SKILL.md metadata; duplicate names fail preparation.
+      oneOf:
+        - $ref: '#/components/schemas/ArchiveSkillSource'
+        - $ref: '#/components/schemas/RepositorySkillSource'
+    ArchiveSkillSource:
+      type: object
+      additionalProperties: false
+      required: [archive]
+      properties:
+        archive:
+          $ref: '#/components/schemas/SkillArchive'
+    RepositorySkillSource:
+      type: object
+      additionalProperties: false
+      required: [git]
+      properties:
+        git:
+          $ref: '#/components/schemas/GitSkillSource'
+    SkillArchive:
+      type: object
+      additionalProperties: false
+      required: [path]
+      description: Archive already staged by the backend inside the sandbox. May contain multiple skills. The supervisor verifies and extracts it before installation.
+      properties:
+        path:
+          type: string
+          minLength: 1
+          pattern: '^/'
+          description: Absolute sandbox filesystem path. The standard staging directory is /axernel/skill-bundles.
+          example: /axernel/skill-bundles/uploaded-skills.zip
+        sha256:
+          type: string
+          pattern: '^[a-f0-9]{64}$'
+          description: Optional SHA-256 of the exact staged archive bytes. When omitted, hash verification is skipped.
+    GitSkillSource:
+      type: object
+      additionalProperties: false
+      required: [url, ref]
+      description: Public GitHub repository downloaded as a TAR.GZ through the GitHub API before skill installation. No authentication is supplied.
+      properties:
+        url:
+          type: string
+          pattern: '^(https://(www\.)?github\.com/|ssh://git@(www\.)?github\.com/|git@(www\.)?github\.com:)[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/?$'
+          description: HTTPS or SSH-style GitHub repository identifier, optionally ending in .git. Downloads always use the public HTTPS GitHub API; SSH authentication is not used.
+          example: https://github.com/acme/agent-skills.git
+        ref:
+          type: string
+          minLength: 1
+          description: Branch or tag to fetch during initial installation. Commit-SHA inputs are not supported.
+          example: main
+        path:
+          type: string
+          minLength: 1
+          description: Safe repository-relative directory to discover skills in. Omission selects the repository root.
+          example: skills
+    EnvironmentTool:
+      type: object
+      additionalProperties: false
+      required: [name, description]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          description: Command name, such as gh or python3.
+        description:
+          type: string
+          minLength: 1
+          description: What the command is for and when the agent should use it. Never include credential values.
+    ModelSpec:
+      type: object
+      additionalProperties: false
+      required: [baseUrl, modelId, credentialRef, contextWindowLimit]
+      properties:
+        baseUrl:
+          type: string
+          format: uri
+        modelId:
+          type: string
+          minLength: 1
+        credentialRef:
+          type: string
+          minLength: 1
+        contextWindowLimit:
+          type: integer
+          minimum: 1
+        maxOutputTokens:
+          type: integer
+          minimum: 1
+    MCPGateway:
+      type: object
+      additionalProperties: false
+      description: Bifrost's streamable HTTP MCP endpoint and the run-scoped virtual-key reference. Omission means no external MCP tools.
+      required: [url, credentialRef]
+      properties:
+        url:
+          type: string
+          format: uri
+        credentialRef:
+          type: string
+          minLength: 1
+    CredentialReference:
+      type: object
+      additionalProperties: false
+      required: [credentialRef]
+      properties:
+        credentialRef:
+          type: string
+          minLength: 1
+    ArtifactRequirement:
+      type: object
+      additionalProperties: false
+      required: [name, fileName, required]
+      properties:
+        name:
+          type: string
+          minLength: 1
+        fileName:
+          type: string
+          minLength: 1
+          description: Safe relative path within the supervisor-managed run artifact directory.
+        required:
+          type: boolean
+        mediaType:
+          type: string
+    RunLimits:
+      type: object
+      additionalProperties: false
+      required: [maxSteps, deadlineAt]
+      properties:
+        maxSteps:
+          type: integer
+          minimum: 1
+        deadlineAt:
+          type: string
+          format: date-time
+          description: Fixed deadline for this immutable run, including retries.
+    RunStatus:
+      type: object
+      additionalProperties: false
+      required: [phase, runAttempt, submissionAttempts]
+      properties:
+        phase:
+          description: Display summary derived from conditions for the current run attempt.
+          type: string
+          enum: [preparing, running, completed, failed, interrupted]
+        runAttempt:
+          type: integer
+          minimum: 0
+          description: Number of launch attempts allocated by this supervisor sandbox for the run, including failed launches.
+        conditions:
+          type: array
+          items:
+            $ref: '#/components/schemas/RunCondition'
+        sessionId:
+          type: string
+          description: Generated by the runner for a fresh conversation; recorded before invocation.
+        submissionAttempts:
+          type: integer
+          minimum: 0
+          maximum: 20
+          description: Number of candidates submitted during the current run attempt; resets on a new run attempt.
+        submission:
+          $ref: '#/components/schemas/AcceptedSubmission'
+          description: Accepted outcome for the current run attempt. Rejected candidates are not retained.
+        checkpoint:
+          $ref: '#/components/schemas/RunCheckpoint'
+          description: Present after this run's checkpoint has been captured successfully.
+        failure:
+          $ref: '#/components/schemas/RunFailure'
+        startedAt:
+          type: string
+          format: date-time
+      description: >-
+        The completed phase requires an accepted submission and a stopped runner.
+        Deadline failures use phase failed with a failure code. A terminal interrupted
+        run is not reopened by repeating its assignment. Runner exit is not a guarantee
+        that every descendant tool process has stopped.
+        AwaitingCredentials=True leaves phase unchanged and asks the backend to repeat
+        the assignment with credentials. ExecutionCompleted=True records a stopped runner
+        with a verified accepted submission (result, needs_input, or unable_to_complete),
+        before checkpoint capture. Completed=True means all supervisor processing has
+        finished. When checkpointEnabled is true, completed also
+        requires successful local checkpoint capture. CheckpointReady=False reports
+        pending or failed capture; capture retries do not rerun the agent. The backend
+        publishes the durable recovery point after retaining the downloaded bundle.
+    RunCheckpoint:
+      type: object
+      additionalProperties: false
+      required: [path, sizeBytes]
+      properties:
+        path:
+          type: string
+          pattern: '^/'
+          description: Absolute sandbox path of this run's captured checkpoint.
+        sizeBytes:
+          type: integer
+          format: int64
+          minimum: 0
+    RunCondition:
+      type: object
+      additionalProperties: false
+      required: [type, status, observedRunAttempt, lastTransitionTime, reason, message]
+      properties:
+        type:
+          type: string
+          enum: [AwaitingCredentials, ExecutionStarted, ExecutionCompleted, CheckpointReady, Completed, Failed, Interrupted]
+        status:
+          type: string
+          enum: ["True", "False", "Unknown"]
+        observedRunAttempt:
+          type: integer
+          minimum: 0
+          description: Run attempt observed when this condition was recorded.
+        lastTransitionTime:
+          type: string
+          format: date-time
+          description: Changes only when status changes.
+        reason:
+          type: string
+        message:
+          type: string
+    RunFailure:
+      type: object
+      additionalProperties: false
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          enum: [RUNNER_PROTOCOL_FAILED, INVALID_REQUEST, SESSION_NOT_FOUND, SESSION_CORRUPT, INITIALIZATION_FAILED, MODEL_FAILED, STEP_LIMIT_REACHED, SUBMISSION_MISSING, SUBMISSION_REJECTED, SUBMISSION_UNAVAILABLE, SESSION_SAVE_FAILED, OUTPUT_FAILED, INTERNAL_ERROR, DEADLINE_EXCEEDED, CLEANUP_UNCONFIRMED, EVENT_CAPTURE_FAILED, AUDIT_CAPTURE_FAILED]
+        message:
+          type: string
+          minLength: 1
+    SubmissionCandidate:
+      oneOf:
+        - $ref: '#/components/schemas/ResultCandidate'
+        - $ref: '#/components/schemas/NeedsInputCandidate'
+        - $ref: '#/components/schemas/UnableToCompleteCandidate'
+    AcceptedSubmission:
+      oneOf:
+        - $ref: '#/components/schemas/AcceptedResult'
+        - $ref: '#/components/schemas/NeedsInputCandidate'
+        - $ref: '#/components/schemas/UnableToCompleteCandidate'
+    ResultCandidate:
+      type: object
+      additionalProperties: false
+      required: [kind, value]
+      properties:
+        kind:
+          type: string
+          enum: [result]
+        value:
+          description: Arbitrary JSON value validated against RunSpec.agent.outputSchema.
+    AcceptedResult:
+      type: object
+      additionalProperties: false
+      required: [kind, value, artifacts]
+      properties:
+        kind:
+          type: string
+          enum: [result]
+        value:
+          description: Accepted JSON result value.
+        artifacts:
+          type: array
+          items:
+            $ref: '#/components/schemas/VerifiedArtifact'
+    NeedsInputCandidate:
+      type: object
+      additionalProperties: false
+      required: [kind, questions]
+      properties:
+        kind:
+          type: string
+          enum: [needs_input]
+        questions:
+          type: array
+          minItems: 1
+          maxItems: 10
+          items:
+            $ref: '#/components/schemas/Question'
+    UnableToCompleteCandidate:
+      type: object
+      additionalProperties: false
+      required: [kind, reason]
+      properties:
+        kind:
+          type: string
+          enum: [unable_to_complete]
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 4096
+    Question:
+      type: object
+      additionalProperties: false
+      required: [id, prompt]
+      properties:
+        id:
+          type: string
+          minLength: 1
+        prompt:
+          type: string
+          minLength: 1
+    VerifiedArtifact:
+      description: Supervisor-verified file metadata; mediaType is copied from the artifact requirement.
+      type: object
+      additionalProperties: false
+      required: [name, fileName]
+      properties:
+        name:
+          type: string
+        fileName:
+          type: string
+        mediaType:
+          type: string
+    SubmissionFeedback:
+      type: object
+      additionalProperties: false
+      required: [attempt, accepted, errors, attemptsRemaining]
+      properties:
+        attempt:
+          type: integer
+          minimum: 1
+          maximum: 20
+        accepted:
+          type: boolean
+        errors:
+          type: array
+          items:
+            type: string
+        attemptsRemaining:
+          type: integer
+          minimum: 0
+          maximum: 19
+        submission:
+          $ref: '#/components/schemas/AcceptedSubmission'
+          description: Present only when accepted is true.
+    SubmissionState:
+      type: object
+      additionalProperties: false
+      required: [outputSchema, maxAttempts, submissionAttempts]
+      properties:
+        outputSchema:
+          type: object
+          description: The schema for result.value from the immutable run specification.
+          additionalProperties: true
+        maxAttempts:
+          type: integer
+          minimum: 1
+          maximum: 20
+        submissionAttempts:
+          type: integer
+          minimum: 0
+          maximum: 20
+        submission:
+          $ref: '#/components/schemas/AcceptedSubmission'
+          description: Present once an outcome has been accepted for the current run attempt.
+    RunEvent:
+      type: object
+      additionalProperties: false
+      required: [runId, runAttempt, sequence, timestamp, type]
+      description: >-
+        SSE data record. Fields required by each event type are described below;
+        events do not include token deltas or tool input/output payloads.
+      properties:
+        runId:
+          type: string
+        runAttempt:
+          type: integer
+          minimum: 1
+          description: Sandbox-local runner execution attempt.
+        sequence:
+          description: Supervisor database cursor for this stream; independent of the runner sequence.
+          type: integer
+          format: int64
+          minimum: 1
+        timestamp:
+          type: string
+          format: date-time
+        type:
+          type: string
+          enum: [session.ready, execution.started, assistant.reasoning, assistant.message, tool.started, tool.completed, execution.finished]
+        sessionId:
+          type: string
+          description: Required on session.ready and successful execution.finished.
+        mode:
+          type: string
+          enum: [fresh, resumed]
+          description: Required on session.ready.
+        text:
+          type: string
+          description: Required on assistant.reasoning and assistant.message.
+        truncated:
+          type: boolean
+          description: Required on assistant.reasoning and assistant.message.
+        toolCallId:
+          type: string
+          description: Required on tool events.
+        toolName:
+          type: string
+          description: Required on tool events.
+        status:
+          type: string
+          enum: [succeeded, failed, completed, needs_input, unable_to_complete, cancelled]
+          description: Tool outcome on tool.completed or runner outcome on execution.finished.
+        error:
+          $ref: '#/components/schemas/RunFailure'
+          description: Present on failed execution.finished.
+        reason:
+          type: string
+          description: Present on cancelled execution.finished.
+    AuditRecord:
+      type: object
+      additionalProperties: false
+      required: [runId, runAttempt, sequence, timestamp, type, toolCallId, toolName, payload]
+      description: >-
+        Redacted tool input or output. The supervisor assigns a durable sequence
+        independent of the runner's process-local audit sequence.
+      properties:
+        runId:
+          type: string
+        runAttempt:
+          type: integer
+          minimum: 1
+          description: Sandbox-local runner execution attempt.
+        sequence:
+          description: Supervisor database cursor for this stream; independent of the runner sequence.
+          type: integer
+          format: int64
+          minimum: 1
+        timestamp:
+          type: string
+          format: date-time
+        type:
+          type: string
+          enum: [tool.input, tool.output]
+        toolCallId:
+          type: string
+        toolName:
+          type: string
+        status:
+          type: string
+          enum: [succeeded, failed]
+          description: Required on tool.output.
+        payload:
+          $ref: '#/components/schemas/AuditPayload'
+    AuditPayload:
+      type: object
+      additionalProperties: false
+      required: [text, truncated]
+      properties:
+        text:
+          type: string
+        truncated:
+          type: boolean
