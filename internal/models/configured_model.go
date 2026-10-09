@@ -1,0 +1,40 @@
+package models
+
+import "time"
+
+type ConfiguredModel struct {
+	ID         string
+	ProviderID string
+	ModelID    string
+	Name       string
+	Spec       ConfiguredModelSpec
+	CreatedAt  time.Time
+	UpdatedAt  time.Time
+}
+type ConfiguredModelSpec struct {
+	ContextWindowLimit     int32             `json:"contextWindowLimit"`
+	MaxOutputTokens        *int32            `json:"maxOutputTokens,omitempty"`
+	DefaultMaxOutputTokens *int32            `json:"defaultMaxOutputTokens,omitempty"`
+	Capabilities           ModelCapabilities `json:"capabilities"`
+	DisplayPricing         *DisplayPricing   `json:"displayPricing,omitempty"`
+}
+
+type ModelCapabilities struct {
+	ToolCalling bool `json:"toolCalling"`
+	Streaming   bool `json:"streaming"`
+}
+type DisplayPricing struct {
+	Kind                       DisplayPricingKind `json:"kind"`
+	Currency                   string             `json:"currency"`
+	InputPerMillionTokens      *string            `json:"inputPerMillionTokens,omitempty"`
+	OutputPerMillionTokens     *string            `json:"outputPerMillionTokens,omitempty"`
+	CacheReadPerMillionTokens  *string            `json:"cacheReadPerMillionTokens,omitempty"`
+	CacheWritePerMillionTokens *string            `json:"cacheWritePerMillionTokens,omitempty"`
+}
+
+type DisplayPricingKind string
+
+const (
+	DisplayPricingCustomer DisplayPricingKind = "customer"
+	DisplayPricingProvider DisplayPricingKind = "provider"
+)
