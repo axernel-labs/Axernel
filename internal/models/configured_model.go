@@ -3,11 +3,11 @@ package models
 import "time"
 
 type ConfiguredModel struct {
-	ID         string
-	ProviderID string
+	ID         string `gorm:"type:uuid;primaryKey;default:gen_random_uuid()"`
+	ProviderID string `gorm:"type:uuid;not null"`
 	ModelID    string
 	Name       string
-	Spec       ConfiguredModelSpec
+	Spec       ConfiguredModelSpec `gorm:"type:jsonb;serializer:json;not null"`
 	CreatedAt  time.Time
 	UpdatedAt  time.Time
 }

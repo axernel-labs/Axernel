@@ -10,12 +10,12 @@ const (
 )
 
 type ModelProvider struct {
-	ID                 string
-	OrgID              *string // Nil means platform-owned.
+	ID                 string  `gorm:"type:uuid;primaryKey;default:gen_random_uuid()"`
+	OrgID              *string `gorm:"type:uuid"` // Nil means platform-owned.
 	Name               string
 	APIFormat          ModelAPIFormat
 	BaseURL            string
-	CredentialSecretID string
+	CredentialSecretID string `gorm:"type:uuid;not null"`
 	CreatedAt          time.Time
 	UpdatedAt          time.Time
 }
