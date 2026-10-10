@@ -6,6 +6,7 @@ require (
 	github.com/adrg/frontmatter v0.2.0
 	github.com/getkin/kin-openapi v0.126.0
 	github.com/go-git/go-git/v5 v5.16.0
+	github.com/go-gormigrate/gormigrate/v2 v2.1.2
 	github.com/google/go-github/v84 v84.0.0
 	github.com/inference-gateway/tokenless v0.9.1
 	github.com/magefile/mage v1.15.0
