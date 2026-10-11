@@ -19,6 +19,8 @@ type CreateConfiguredModelParams struct {
 type ConfiguredModelService interface {
 	CreateForOrganisation(ctx context.Context, orgID string, params CreateConfiguredModelParams) (*models.ConfiguredModel, error)
 	CreateForPlatform(ctx context.Context, params CreateConfiguredModelParams) (*models.ConfiguredModel, error)
+	GetForOrganisation(ctx context.Context, orgID, id string) (*models.ConfiguredModel, error)
+	GetForPlatform(ctx context.Context, id string) (*models.ConfiguredModel, error)
 }
 
 type ConfiguredModelServiceSpec struct {
@@ -78,11 +80,34 @@ func (s *configuredModelService) create(ctx context.Context, orgID *string, para
 	return model, nil
 }
 
-func providerBelongsToOwner(provider *models.ModelProvider, orgID *string) bool {
-	if orgID == nil {
-		return provider.IsPlatformManaged()
+func (s *configuredModelService) GetForOrganisation(ctx context.Context, orgID, id string) (*models.ConfiguredModel, error) {
+	if strings.TrimSpace(orgID) == "" {
+		return nil, &apperrors.Error{
+			Code:    apperrors.CodeInvalidConfiguration,
+			Message: "Organisation ID is required.",
+		}
 	}
-	return provider.OrgID != nil && *provider.OrgID == *orgID
+	return s.get(ctx, &orgID, id)
+}
+
+func (s *configuredModelService) GetForPlatform(ctx context.Context, id string) (*models.ConfiguredModel, error) {
+	return s.get(ctx, nil, id)
+}
+
+func (s *configuredModelService) get(ctx context.Context, orgID *string, id string) (*models.ConfiguredModel, error) {
+	model, err := s.modelsStore.Get(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+
+	provider, err := s.providersStore.Get(ctx, model.ProviderID)
+	if err != nil {
+		return nil, err
+	}
+	if !providerBelongsToOwner(provider, orgID) {
+		return nil, apperrors.NotFound("Configured model not found.")
+	}
+	return model, nil
 }
 
 func validateConfiguredModel(params CreateConfiguredModelParams) error {

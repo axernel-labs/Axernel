@@ -20,6 +20,8 @@ type CreateModelProviderParams struct {
 type ModelProviderService interface {
 	CreateForOrganisation(ctx context.Context, orgID string, params CreateModelProviderParams) (*models.ModelProvider, error)
 	CreateForPlatform(ctx context.Context, params CreateModelProviderParams) (*models.ModelProvider, error)
+	GetForOrganisation(ctx context.Context, orgID, id string) (*models.ModelProvider, error)
+	GetForPlatform(ctx context.Context, id string) (*models.ModelProvider, error)
 }
 
 type ModelProviderServiceSpec struct {
@@ -81,6 +83,38 @@ func (s *modelProviderService) create(ctx context.Context, orgID *string, params
 		return nil, err
 	}
 	return provider, nil
+}
+
+func (s *modelProviderService) GetForOrganisation(ctx context.Context, orgID, id string) (*models.ModelProvider, error) {
+	if strings.TrimSpace(orgID) == "" {
+		return nil, &apperrors.Error{
+			Code:    apperrors.CodeInvalidConfiguration,
+			Message: "Organisation ID is required.",
+		}
+	}
+	return s.get(ctx, &orgID, id)
+}
+
+func (s *modelProviderService) GetForPlatform(ctx context.Context, id string) (*models.ModelProvider, error) {
+	return s.get(ctx, nil, id)
+}
+
+func (s *modelProviderService) get(ctx context.Context, orgID *string, id string) (*models.ModelProvider, error) {
+	provider, err := s.providers.Get(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if !providerBelongsToOwner(provider, orgID) {
+		return nil, apperrors.NotFound("Model provider not found.")
+	}
+	return provider, nil
+}
+
+func providerBelongsToOwner(provider *models.ModelProvider, orgID *string) bool {
+	if orgID == nil {
+		return provider.IsPlatformManaged()
+	}
+	return provider.OrgID != nil && *provider.OrgID == *orgID
 }
 
 func validateModelProvider(params CreateModelProviderParams) error {
