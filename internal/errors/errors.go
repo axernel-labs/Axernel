@@ -26,3 +26,18 @@ func (e *Error) Error() string {
 func (e *Error) Unwrap() error {
 	return e.Cause
 }
+
+func Internal(message string, cause error) *Error {
+	return &Error{
+		Code:    CodeInternal,
+		Message: message,
+		Cause:   cause,
+	}
+}
+
+func NotFound(message string) *Error {
+	return &Error{
+		Code:    CodeNotFound,
+		Message: message,
+	}
+}
