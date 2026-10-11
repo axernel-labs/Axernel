@@ -1,0 +1,479 @@
+openapi: 3.0.3
+info:
+  title: Axernel API
+  version: 0.1.0
+  description: >-
+    Axernel is a platform for running AI agents in isolated execution environments.
+    Applications use its API to configure agents, models, tools, and skills;
+    manage sessions and runs; and retrieve results and artifacts.
+servers:
+  - url: /
+security:
+  - BearerAuth: []
+tags:
+  - name: ModelProviders
+  - name: ConfiguredModels
+paths:
+  /api/v1/organisations/{orgId}/model-providers:
+    parameters:
+      - $ref: '#/components/parameters/OrganisationId'
+    post:
+      tags: [ModelProviders]
+      operationId: createModelProvider
+      summary: Create an organization-owned model provider
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateModelProviderRequest'
+      responses:
+        '201':
+          description: Resource created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModelProvider'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/AlreadyExists'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    get:
+      tags: [ModelProviders]
+      operationId: listModelProviders
+      summary: List resources owned by this organization
+      description: Platform-owned resources are not included.
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: Resources ordered by creation time, then ID, ascending.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModelProviderList'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/organisations/{orgId}/model-providers/{providerId}:
+    parameters:
+      - $ref: '#/components/parameters/OrganisationId'
+      - name: providerId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [ModelProviders]
+      operationId: getModelProvider
+      summary: Get an organization-owned model provider
+      description: Missing resources and resources owned by another owner return not_found.
+      responses:
+        '200':
+          description: Requested resource.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModelProvider'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/organisations/{orgId}/configured-models:
+    parameters:
+      - $ref: '#/components/parameters/OrganisationId'
+    post:
+      tags: [ConfiguredModels]
+      operationId: createConfiguredModel
+      summary: Create an organization-owned configured model
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateConfiguredModelRequest'
+      responses:
+        '201':
+          description: Resource created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConfiguredModel'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/AlreadyExists'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    get:
+      tags: [ConfiguredModels]
+      operationId: listConfiguredModels
+      summary: List resources owned by this organization
+      description: Platform-owned resources are not included.
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: Resources ordered by creation time, then ID, ascending.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConfiguredModelList'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/organisations/{orgId}/configured-models/{modelId}:
+    parameters:
+      - $ref: '#/components/parameters/OrganisationId'
+      - name: modelId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [ConfiguredModels]
+      operationId: getConfiguredModel
+      summary: Get an organization-owned configured model
+      description: Missing resources and resources owned by another owner return not_found.
+      responses:
+        '200':
+          description: Requested resource.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConfiguredModel'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+  parameters:
+    OrganisationId:
+      name: orgId
+      in: path
+      required: true
+      description: Organization the caller is authorized to manage.
+      schema:
+        type: string
+        format: uuid
+    Page:
+      name: page
+      in: query
+      description: One-based page number. Values less than one are treated as one.
+      schema:
+        type: integer
+        default: 1
+    PageSize:
+      name: page_size
+      in: query
+      description: Values less than one use 30. Values above 100 are capped at 100.
+      schema:
+        type: integer
+        default: 30
+  responses:
+    BadRequest:
+      description: Malformed request, invalid configuration, or missing referenced resource.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/APIError'
+          example:
+            code: invalid_configuration
+            message: Model provider name is required.
+    Unauthenticated:
+      description: Authentication is missing or invalid.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/APIError'
+          example:
+            code: unauthenticated
+            message: Authentication is required.
+    Forbidden:
+      description: Caller is not authorized to manage this organization.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/APIError'
+          example:
+            code: forbidden
+            message: Access is forbidden.
+    NotFound:
+      description: Resource does not exist or is not owned by the requested owner.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/APIError'
+          example:
+            code: not_found
+            message: Resource not found.
+    AlreadyExists:
+      description: A resource with the same unique identifier already exists.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/APIError'
+          example:
+            code: already_exists
+            message: Resource already exists.
+    InternalError:
+      description: An unexpected internal failure occurred.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/APIError'
+          example:
+            code: internal_error
+            message: An internal error occurred.
+  schemas:
+    APIError:
+      type: object
+      additionalProperties: false
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          description: Machine-readable error classification.
+          enum:
+            - invalid_request
+            - invalid_configuration
+            - referenced_resource_missing
+            - unauthenticated
+            - forbidden
+            - not_found
+            - already_exists
+            - internal_error
+        message:
+          type: string
+          description: Client-safe explanation
+    ModelAPIFormat:
+      type: string
+      enum: [openai-chat-completions, anthropic-messages]
+    CreateModelProviderRequest:
+      type: object
+      additionalProperties: false
+      required: [name, apiFormat, baseUrl, credentials]
+      properties:
+        name:
+          type: string
+          minLength: 1
+        apiFormat:
+          $ref: '#/components/schemas/ModelAPIFormat'
+        baseUrl:
+          type: string
+          format: uri
+          description: Absolute HTTP or HTTPS endpoint URL.
+          example: https://openrouter.ai/api/v1
+        credentials:
+          type: object
+          writeOnly: true
+          minProperties: 1
+          additionalProperties:
+            type: string
+          description: Credential entries encrypted into an internal secret; never returned by this API.
+    ModelProvider:
+      type: object
+      additionalProperties: false
+      required: [id, orgId, name, apiFormat, baseUrl, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        orgId:
+          type: string
+          format: uuid
+        name:
+          type: string
+        apiFormat:
+          $ref: '#/components/schemas/ModelAPIFormat'
+        baseUrl:
+          type: string
+          format: uri
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    CreateConfiguredModelRequest:
+      type: object
+      additionalProperties: false
+      required: [providerId, modelId, name, spec]
+      properties:
+        providerId:
+          type: string
+          format: uuid
+          description: Must reference a provider owned by the organization in the URL.
+        modelId:
+          type: string
+          minLength: 1
+          description: Upstream model identifier, distinct from this resource's generated ID.
+        name:
+          type: string
+          minLength: 1
+        spec:
+          $ref: '#/components/schemas/ConfiguredModelSpec'
+    ConfiguredModel:
+      type: object
+      additionalProperties: false
+      required: [id, providerId, modelId, name, spec, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        providerId:
+          type: string
+          format: uuid
+          description: Ownership is inherited from this provider.
+        modelId:
+          type: string
+          description: Upstream model identifier.
+        name:
+          type: string
+        spec:
+          $ref: '#/components/schemas/ConfiguredModelSpec'
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    ConfiguredModelSpec:
+      type: object
+      additionalProperties: false
+      required: [contextWindowLimit, capabilities]
+      properties:
+        contextWindowLimit:
+          type: integer
+          format: int32
+          minimum: 1
+        maxOutputTokens:
+          type: integer
+          format: int32
+          minimum: 1
+          description: Model output ceiling, when known. Must not exceed contextWindowLimit.
+        defaultMaxOutputTokens:
+          type: integer
+          format: int32
+          minimum: 1
+          description: Default request limit. Must not exceed contextWindowLimit or maxOutputTokens when supplied.
+        capabilities:
+          $ref: '#/components/schemas/ModelCapabilities'
+        displayPricing:
+          $ref: '#/components/schemas/DisplayPricing'
+    ModelCapabilities:
+      type: object
+      additionalProperties: false
+      required: [toolCalling, streaming]
+      properties:
+        toolCalling:
+          type: boolean
+        streaming:
+          type: boolean
+    DisplayPricing:
+      type: object
+      additionalProperties: false
+      description: Informational prices for display; not billing records. Omitted prices are unknown, not zero.
+      required: [kind, currency]
+      properties:
+        kind:
+          type: string
+          enum: [customer, provider]
+        currency:
+          type: string
+          example: USD
+        inputPerMillionTokens:
+          type: string
+          description: Decimal price per million input tokens.
+          example: '0.30'
+        outputPerMillionTokens:
+          type: string
+          description: Decimal price per million output tokens.
+        cacheReadPerMillionTokens:
+          type: string
+          description: Decimal price per million cache-read tokens.
+        cacheWritePerMillionTokens:
+          type: string
+          description: Decimal price per million cache-write tokens.
+    Pagination:
+      type: object
+      required: [total, page, pageSize, totalPages]
+      properties:
+        total:
+          type: integer
+          format: int64
+          minimum: 0
+        page:
+          type: integer
+          minimum: 1
+        pageSize:
+          type: integer
+          minimum: 1
+          maximum: 100
+        totalPages:
+          type: integer
+          minimum: 0
+    ModelProviderList:
+      allOf:
+        - $ref: '#/components/schemas/Pagination'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/ModelProvider'
+    ConfiguredModelList:
+      allOf:
+        - $ref: '#/components/schemas/Pagination'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/ConfiguredModel'

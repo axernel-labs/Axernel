@@ -1,9 +1,12 @@
 MAGE := $(CURDIR)/bin/mage
 
-.PHONY: mage generate-supervisor-api test-supervisor-integration
+.PHONY: mage generate-supervisor-api generate-backend-api test-supervisor-integration
 
 generate-supervisor-api: $(MAGE)
 	"$(MAGE)" generate:supervisorAPI
+
+generate-backend-api: $(MAGE)
+	"$(MAGE)" generate:backendAPI
 
 test-supervisor-integration: $(MAGE)
 	"$(MAGE)" test:supervisorIntegration
