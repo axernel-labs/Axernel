@@ -7,6 +7,7 @@ import (
 )
 
 type ConfiguredModelStore interface {
+	List(ctx context.Context, orgID *string, params ListParams) (*PaginatedResult[models.ConfiguredModel], error)
 	Create(ctx context.Context, model *models.ConfiguredModel) error
 	Get(ctx context.Context, id string) (*models.ConfiguredModel, error)
 }

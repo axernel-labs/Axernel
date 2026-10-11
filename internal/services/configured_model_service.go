@@ -17,6 +17,8 @@ type CreateConfiguredModelParams struct {
 }
 
 type ConfiguredModelService interface {
+	ListForOrganisation(ctx context.Context, orgID string, params stores.ListParams) (*stores.PaginatedResult[models.ConfiguredModel], error)
+	ListForPlatform(ctx context.Context, params stores.ListParams) (*stores.PaginatedResult[models.ConfiguredModel], error)
 	CreateForOrganisation(ctx context.Context, orgID string, params CreateConfiguredModelParams) (*models.ConfiguredModel, error)
 	CreateForPlatform(ctx context.Context, params CreateConfiguredModelParams) (*models.ConfiguredModel, error)
 	GetForOrganisation(ctx context.Context, orgID, id string) (*models.ConfiguredModel, error)
@@ -160,4 +162,18 @@ func validateModelOutputLimits(spec models.ConfiguredModelSpec) error {
 		}
 	}
 	return nil
+}
+
+func (s *configuredModelService) ListForOrganisation(ctx context.Context, orgID string, params stores.ListParams) (*stores.PaginatedResult[models.ConfiguredModel], error) {
+	if strings.TrimSpace(orgID) == "" {
+		return nil, &apperrors.Error{
+			Code:    apperrors.CodeInvalidConfiguration,
+			Message: "Organisation ID is required.",
+		}
+	}
+	return s.modelsStore.List(ctx, &orgID, params)
+}
+
+func (s *configuredModelService) ListForPlatform(ctx context.Context, params stores.ListParams) (*stores.PaginatedResult[models.ConfiguredModel], error) {
+	return s.modelsStore.List(ctx, nil, params)
 }

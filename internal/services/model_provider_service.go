@@ -18,6 +18,8 @@ type CreateModelProviderParams struct {
 }
 
 type ModelProviderService interface {
+	ListForOrganisation(ctx context.Context, orgID string, params stores.ListParams) (*stores.PaginatedResult[models.ModelProvider], error)
+	ListForPlatform(ctx context.Context, params stores.ListParams) (*stores.PaginatedResult[models.ModelProvider], error)
 	CreateForOrganisation(ctx context.Context, orgID string, params CreateModelProviderParams) (*models.ModelProvider, error)
 	CreateForPlatform(ctx context.Context, params CreateModelProviderParams) (*models.ModelProvider, error)
 	GetForOrganisation(ctx context.Context, orgID, id string) (*models.ModelProvider, error)
@@ -151,4 +153,18 @@ func validateModelProvider(params CreateModelProviderParams) error {
 		}
 	}
 	return nil
+}
+
+func (s *modelProviderService) ListForOrganisation(ctx context.Context, orgID string, params stores.ListParams) (*stores.PaginatedResult[models.ModelProvider], error) {
+	if strings.TrimSpace(orgID) == "" {
+		return nil, &apperrors.Error{
+			Code:    apperrors.CodeInvalidConfiguration,
+			Message: "Organisation ID is required.",
+		}
+	}
+	return s.providers.List(ctx, &orgID, params)
+}
+
+func (s *modelProviderService) ListForPlatform(ctx context.Context, params stores.ListParams) (*stores.PaginatedResult[models.ModelProvider], error) {
+	return s.providers.List(ctx, nil, params)
 }

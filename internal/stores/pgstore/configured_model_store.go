@@ -42,3 +42,17 @@ func (s *configuredModelStore) Get(ctx context.Context, id string) (*models.Conf
 	}
 	return &model, nil
 }
+
+func (s *configuredModelStore) List(ctx context.Context, orgID *string, params stores.ListParams) (*stores.PaginatedResult[models.ConfiguredModel], error) {
+	tx := s.sessionFactory.New(ctx)
+	query := tx.Model(&models.ConfiguredModel{}).
+		Select("configured_models.*").
+		Joins("JOIN model_providers ON model_providers.id = configured_models.provider_id").
+		Order("configured_models.created_at ASC, configured_models.id ASC")
+	if orgID == nil {
+		query = query.Where("model_providers.org_id IS NULL")
+	} else {
+		query = query.Where("model_providers.org_id = ?", *orgID)
+	}
+	return paginate[models.ConfiguredModel](query, params)
+}
