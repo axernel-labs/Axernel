@@ -51,6 +51,9 @@ func NewSession(ctx context.Context, config config.DatabaseConfig) (*Session, er
 }
 
 func (s *Session) New(ctx context.Context) *gorm.DB {
+	if tx := TxFromContext(ctx); tx != nil {
+		return tx.WithContext(ctx)
+	}
 	return s.database.WithContext(ctx)
 }
 
