@@ -1,0 +1,12 @@
+package stores
+
+import (
+	"context"
+
+	"github.com/Stackdome/Axernel-Strands/internal/models"
+)
+
+type ConfiguredModelStore interface {
+	Create(ctx context.Context, model *models.ConfiguredModel) error
+	Get(ctx context.Context, id string) (*models.ConfiguredModel, error)
+}
