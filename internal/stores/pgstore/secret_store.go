@@ -1,0 +1,43 @@
+package pgstore
+
+import (
+	"context"
+
+	"github.com/Stackdome/Axernel-Strands/internal/db"
+	"github.com/Stackdome/Axernel-Strands/internal/models"
+	"github.com/Stackdome/Axernel-Strands/internal/stores"
+)
+
+type SecretStoreSpec struct {
+	SessionFactory db.SessionFactory
+}
+
+type secretStore struct {
+	sessionFactory db.SessionFactory
+}
+
+func NewSecretStore(spec SecretStoreSpec) stores.SecretStore {
+	return &secretStore{
+		sessionFactory: spec.SessionFactory,
+	}
+}
+
+func (s *secretStore) Create(ctx context.Context, secret *models.Secret) error {
+	database := s.sessionFactory.New(ctx)
+
+	if err := database.Create(secret).Error; err != nil {
+		return translateDatabaseError("create secret", err)
+	}
+	return nil
+}
+
+func (s *secretStore) Get(ctx context.Context, id string) (*models.Secret, error) {
+	database := s.sessionFactory.New(ctx)
+
+	var secret models.Secret
+	err := database.Where("id = ?", id).First(&secret).Error
+	if err != nil {
+		return nil, translateDatabaseError("get secret", err)
+	}
+	return &secret, nil
+}
