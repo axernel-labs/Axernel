@@ -3,6 +3,7 @@ package errors
 type Code string
 
 const (
+	CodeInvalidRequest            Code = "invalid_request"
 	CodeNotFound                  Code = "not_found"
 	CodeAlreadyExists             Code = "already_exists"
 	CodeReferencedResourceMissing Code = "referenced_resource_missing"
@@ -38,6 +39,13 @@ func Internal(message string, cause error) *Error {
 func NotFound(message string) *Error {
 	return &Error{
 		Code:    CodeNotFound,
+		Message: message,
+	}
+}
+
+func InvalidRequest(message string) *Error {
+	return &Error{
+		Code:    CodeInvalidRequest,
 		Message: message,
 	}
 }
