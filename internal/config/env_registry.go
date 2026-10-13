@@ -1,0 +1,20 @@
+package config
+
+var (
+	EnvEncryptionKey = StringVar("ENCRYPTION_KEY", "64 hexadecimal characters for stored secret encryption", nil, true)
+	EnvLogLevel      = StringVar("LOG_LEVEL", "Logging level (debug, info, warn, error)", ptr("info"), false)
+	EnvLogFormat     = StringVar("LOG_FORMAT", "Log output format (json or text)", ptr("json"), false)
+	EnvAxernelEnv    = StringVar("AXERNEL_ENV", "Runtime environment (DEVELOPMENT, PRODUCTION)", ptr("DEVELOPMENT"), false)
+
+	EnvServerBindAddress = StringVar("SERVER_BIND_ADDRESS", "Server bind address and port", ptr("0.0.0.0:8000"), false)
+
+	EnvDBHost               = StringVar("DB_HOST", "PostgreSQL host", nil, true)
+	EnvDBPort               = IntVar("DB_PORT", "PostgreSQL port", nil, true)
+	EnvDBName               = StringVar("DB_NAME", "Database name", nil, true)
+	EnvDBUsername           = StringVar("DB_USERNAME", "Database user", nil, true)
+	EnvDBPassword           = StringVar("DB_PASSWORD", "Database password", nil, true)
+	EnvDBSSLMode            = StringVar("DB_SSL_MODE", "SSL mode (disable or require)", ptr("disable"), false)
+	EnvDBMaxConnections     = IntVar("DB_MAX_CONNECTIONS", "Maximum open database connections", ptr(50), false)
+	EnvDBMaxIdleConnections = IntVar("DB_MAX_IDLE_CONNECTIONS", "Maximum idle database connections", ptr(2), false)
+	EnvDBRootCertFile       = StringVar("DB_ROOT_CERT_FILE", "Root CA certificate path for SSL", nil, false)
+)

@@ -1,0 +1,114 @@
+package environment
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/Stackdome/Axernel-Strands/internal/config"
+	"github.com/Stackdome/Axernel-Strands/internal/db"
+	"github.com/Stackdome/Axernel-Strands/internal/services"
+	"github.com/Stackdome/Axernel-Strands/internal/stores/pgstore"
+	"github.com/Stackdome/Axernel-Strands/pkg/logger"
+)
+
+type environmentImpl struct {
+	*Env
+}
+
+func newEnvironment(name string) *environmentImpl {
+	return &environmentImpl{
+		Env: &Env{
+			Name:   name,
+			Config: config.NewApplicationConfig(),
+			Logger: logger.NewLogger(),
+		},
+	}
+}
+
+func (e *environmentImpl) Environment() *Env {
+	return e.Env
+}
+
+func (e *environmentImpl) Init(ctx context.Context) error {
+	if err := e.Config.LoadEnvVariables(); err != nil {
+		return fmt.Errorf("load application configuration: %w", err)
+	}
+	if err := e.Config.Validate(); err != nil {
+		return fmt.Errorf("validate application configuration: %w", err)
+	}
+
+	encryption, err := services.NewEncryptionService(services.EncryptionServiceSpec{
+		EncryptionKey: e.Config.EncryptionKey,
+	})
+	if err != nil {
+		return fmt.Errorf("initialize encryption: %w", err)
+	}
+
+	if err := e.initializeDatabase(ctx); err != nil {
+		return err
+	}
+	e.initializeServices(encryption)
+	return nil
+}
+
+func (e *environmentImpl) InitDatabase(ctx context.Context) error {
+	e.Config.Database.LoadEnvVariables()
+	if err := e.Config.Database.Validate(); err != nil {
+		return fmt.Errorf("validate database configuration: %w", err)
+	}
+	return e.initializeDatabase(ctx)
+}
+
+func (e *environmentImpl) initializeDatabase(ctx context.Context) error {
+	if e.DBSession != nil {
+		return nil
+	}
+
+	session, err := db.NewSession(ctx, *e.Config.Database)
+	if err != nil {
+		return fmt.Errorf("initialize database: %w", err)
+	}
+	e.DBSession = session
+	return nil
+}
+
+func (e *environmentImpl) initializeServices(encryption services.EncryptionService) {
+	secretStore := pgstore.NewSecretStore(pgstore.SecretStoreSpec{
+		SessionFactory: e.DBSession,
+	})
+	providerStore := pgstore.NewModelProviderStore(pgstore.ModelProviderStoreSpec{
+		SessionFactory: e.DBSession,
+	})
+	modelStore := pgstore.NewConfiguredModelStore(pgstore.ConfiguredModelStoreSpec{
+		SessionFactory: e.DBSession,
+	})
+	atomicExecutor := pgstore.NewAtomicExecutor(pgstore.AtomicExecutorSpec{
+		SessionFactory: e.DBSession,
+	})
+
+	secretService := services.NewSecretService(services.SecretServiceSpec{
+		SecretStore:       secretStore,
+		EncryptionService: encryption,
+	})
+
+	e.Services = Services{
+		EncryptionService: encryption,
+		SecretService:     secretService,
+		ModelProviderService: services.NewModelProviderService(services.ModelProviderServiceSpec{
+			ModelProviderStore: providerStore,
+			SecretService:      secretService,
+			AtomicExecutor:     atomicExecutor,
+		}),
+		ConfiguredModelService: services.NewConfiguredModelService(services.ConfiguredModelServiceSpec{
+			ConfiguredModelStore: modelStore,
+			ModelProviderStore:   providerStore,
+		}),
+	}
+}
+
+func (e *environmentImpl) Shutdown(ctx context.Context) error {
+	if e.DBSession == nil {
+		return nil
+	}
+	return e.DBSession.Close()
+}
