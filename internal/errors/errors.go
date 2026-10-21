@@ -3,6 +3,8 @@ package errors
 type Code string
 
 const (
+	CodeUnauthenticated           Code = "unauthenticated"
+	CodeForbidden                 Code = "forbidden"
 	CodeInvalidRequest            Code = "invalid_request"
 	CodeNotFound                  Code = "not_found"
 	CodeAlreadyExists             Code = "already_exists"
@@ -46,6 +48,20 @@ func NotFound(message string) *Error {
 func InvalidRequest(message string) *Error {
 	return &Error{
 		Code:    CodeInvalidRequest,
+		Message: message,
+	}
+}
+
+func Unauthenticated(message string) *Error {
+	return &Error{
+		Code:    CodeUnauthenticated,
+		Message: message,
+	}
+}
+
+func Forbidden(message string) *Error {
+	return &Error{
+		Code:    CodeForbidden,
 		Message: message,
 	}
 }

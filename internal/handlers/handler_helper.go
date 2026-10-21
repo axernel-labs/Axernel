@@ -95,6 +95,10 @@ func writeError(ctx context.Context, w http.ResponseWriter, log logger.Logger, e
 
 func errorStatusCode(code apperrors.Code) int {
 	switch code {
+	case apperrors.CodeUnauthenticated:
+		return http.StatusUnauthorized
+	case apperrors.CodeForbidden:
+		return http.StatusForbidden
 	case apperrors.CodeInvalidRequest,
 		apperrors.CodeInvalidConfiguration,
 		apperrors.CodeReferencedResourceMissing:
