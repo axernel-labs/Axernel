@@ -23,9 +23,8 @@ type TokenIdentity struct {
 }
 
 type TokenPermission struct {
-	Resource    Resource
-	Actions     []Action
-	ResourceIDs []string
+	ResourcePattern string
+	Actions         []Action
 }
 
 type identityContextKey struct{}

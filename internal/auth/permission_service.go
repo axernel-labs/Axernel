@@ -3,6 +3,7 @@ package auth
 import (
 	"context"
 	"fmt"
+	"slices"
 
 	apperrors "github.com/Stackdome/Axernel-Strands/internal/errors"
 )
@@ -29,40 +30,79 @@ func NewPermissionService(spec PermissionServiceSpec) PermissionService {
 }
 
 func (s *permissionService) Check(ctx context.Context, scope Scope, resource Resource, resourceID string, action Action) error {
-	identity, err := requireIdentity(ctx)
+	access, err := s.authorizedResourceAccess(ctx, scope, resource, action)
 	if err != nil {
 		return err
 	}
-
-	switch identity.AuthMethod {
-	case AuthMethodSystem:
+	if access.All {
 		return nil
-	case AuthMethodAPIToken:
-		return apperrors.Forbidden("API-token authorization is not available yet.")
+	}
+	if resourceID != "" && slices.Contains(access.IDs, resourceID) {
+		return nil
+	}
+	return apperrors.Forbidden(fmt.Sprintf(
+		"API token does not permit action %q on resource %q with ID %q.",
+		action, resource, resourceID,
+	))
+}
+
+func (s *permissionService) authorizedResourceAccess(ctx context.Context, scope Scope, resource Resource, action Action) (ResourceAccess, error) {
+	identity, err := requireIdentity(ctx)
+	if err != nil {
+		return ResourceAccess{}, err
 	}
 
-	if scope.ID == "" {
-		return apperrors.InvalidRequest("Scope ID is required.")
+	if identity.AuthMethod == AuthMethodSystem {
+		return ResourceAccess{All: true}, nil
+	}
+
+	organisationID, err := s.scopeOrganisationID(ctx, scope)
+	if err != nil {
+		return ResourceAccess{}, err
+	}
+
+	var access ResourceAccess
+	switch identity.AuthMethod {
+	case AuthMethodSession:
+		access = ResourceAccess{All: true}
+	case AuthMethodAPIToken:
+		access, err = tokenResourceAccess(identity.Token, organisationID, resource, action)
+		if err != nil {
+			return ResourceAccess{}, err
+		}
+	default:
+		return ResourceAccess{}, apperrors.InvalidRequest("Unsupported authorization method.")
 	}
 
 	subject := userSubject(identity.UserID)
 	switch scope.Kind {
 	case ScopeOrganisation:
-		return s.checkDomainPermission(subject, organisationDomain(scope.ID), resource, action)
+		err = s.checkDomainPermission(subject, organisationDomain(scope.ID), resource, action)
 	case ScopeProject:
-		return s.checkProjectPermission(ctx, subject, scope.ID, resource, action)
+		err = s.checkProjectPermission(subject, scope.ID, organisationID, resource, action)
+	}
+	if err != nil {
+		return ResourceAccess{}, err
+	}
+	return access, nil
+}
+
+func (s *permissionService) scopeOrganisationID(ctx context.Context, scope Scope) (string, error) {
+	if scope.ID == "" {
+		return "", apperrors.InvalidRequest("Scope ID is required.")
+	}
+	switch scope.Kind {
+	case ScopeOrganisation:
+		return scope.ID, nil
+	case ScopeProject:
+		return s.organisationResolver.OrganisationID(ctx, scope.ID)
 	default:
-		return apperrors.InvalidRequest("Unsupported authorization scope.")
+		return "", apperrors.InvalidRequest("Unsupported authorization scope.")
 	}
 }
 
 func (s *permissionService) checkProjectPermission(
-	ctx context.Context, subject, projectID string, resource Resource, action Action) error {
-	organisationID, err := s.organisationResolver.OrganisationID(ctx, projectID)
-	if err != nil {
-		return err
-	}
-
+	subject, projectID, organisationID string, resource Resource, action Action) error {
 	isOrganisationAdmin, err := s.policies.HasRole(subject, organisationDomain(organisationID), casbinOrganisationAdmin)
 	if err != nil {
 		return apperrors.Internal("Unable to check organisation administrator access.", err)
@@ -88,10 +128,7 @@ func (s *permissionService) checkDomainPermission(subject, domain string, resour
 }
 
 func (s *permissionService) ListAccess(ctx context.Context, scope Scope, resource Resource) (ResourceAccess, error) {
-	if err := s.Check(ctx, scope, resource, "", ActionList); err != nil {
-		return ResourceAccess{}, err
-	}
-	return ResourceAccess{All: true}, nil
+	return s.authorizedResourceAccess(ctx, scope, resource, ActionList)
 }
 
 func (s *permissionService) CheckPlatformResourceAccess(ctx context.Context, resource Resource, action Action) error {
