@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/Stackdome/Axernel-Strands/internal/auth"
 	"github.com/Stackdome/Axernel-Strands/internal/config"
 	"github.com/Stackdome/Axernel-Strands/internal/db"
 	"github.com/Stackdome/Axernel-Strands/internal/services"
@@ -37,7 +38,7 @@ func (e *environmentImpl) Init(ctx context.Context) error {
 		return fmt.Errorf("validate application configuration: %w", err)
 	}
 
-	encryption, err := services.NewEncryptionService(services.EncryptionServiceSpec{
+	encryptionService, err := services.NewEncryptionService(services.EncryptionServiceSpec{
 		EncryptionKey: e.Config.EncryptionKey,
 	})
 	if err != nil {
@@ -47,7 +48,10 @@ func (e *environmentImpl) Init(ctx context.Context) error {
 	if err := e.initializeDatabase(ctx); err != nil {
 		return err
 	}
-	e.initializeServices(encryption)
+	if err := e.initializePolicyManager(ctx); err != nil {
+		return err
+	}
+	e.initializeServices(encryptionService)
 	return nil
 }
 
@@ -69,6 +73,18 @@ func (e *environmentImpl) initializeDatabase(ctx context.Context) error {
 		return fmt.Errorf("initialize database: %w", err)
 	}
 	e.DBSession = session
+	return nil
+}
+
+func (e *environmentImpl) initializePolicyManager(ctx context.Context) error {
+	manager, err := auth.NewPolicyManager(ctx, auth.PolicyManagerSpec{
+		SessionFactory:  e.DBSession,
+		RefreshInterval: e.Config.PolicyRefreshInterval,
+	})
+	if err != nil {
+		return fmt.Errorf("initialize policy manager: %w", err)
+	}
+	e.PolicyManager = manager
 	return nil
 }
 
@@ -107,8 +123,11 @@ func (e *environmentImpl) initializeServices(encryption services.EncryptionServi
 }
 
 func (e *environmentImpl) Shutdown(ctx context.Context) error {
-	if e.DBSession == nil {
-		return nil
+	if e.PolicyManager != nil {
+		e.PolicyManager.Close()
 	}
-	return e.DBSession.Close()
+	if e.DBSession != nil {
+		return e.DBSession.Close()
+	}
+	return nil
 }

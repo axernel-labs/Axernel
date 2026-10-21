@@ -3,6 +3,7 @@ package environment
 import (
 	"context"
 
+	"github.com/Stackdome/Axernel-Strands/internal/auth"
 	"github.com/Stackdome/Axernel-Strands/internal/config"
 	"github.com/Stackdome/Axernel-Strands/internal/db"
 	"github.com/Stackdome/Axernel-Strands/internal/services"
@@ -17,11 +18,12 @@ type EnvImpl interface {
 }
 
 type Env struct {
-	Name      string
-	Config    *config.ApplicationConfig
-	DBSession *db.Session
-	Services  Services
-	Logger    logger.Logger
+	Name          string
+	Config        *config.ApplicationConfig
+	DBSession     *db.Session
+	PolicyManager auth.PolicyManager
+	Services      Services
+	Logger        logger.Logger
 }
 
 type Services struct {

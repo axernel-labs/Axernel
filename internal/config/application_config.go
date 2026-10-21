@@ -1,13 +1,17 @@
 package config
 
-import "fmt"
+import (
+	"fmt"
+	"time"
+)
 
 type ApplicationConfig struct {
-	Server        *ServerConfig
-	Database      *DatabaseConfig
-	EncryptionKey string
-	LogLevel      string
-	LogFormat     string
+	Server                *ServerConfig
+	Database              *DatabaseConfig
+	EncryptionKey         string
+	LogLevel              string
+	LogFormat             string
+	PolicyRefreshInterval time.Duration
 }
 
 func NewApplicationConfig() *ApplicationConfig {
@@ -30,6 +34,9 @@ func (c *ApplicationConfig) LoadEnvVariables() error {
 	if value, found := EnvLogFormat.Lookup(); found {
 		c.LogFormat = value
 	}
+	if value, found := EnvPolicyRefreshIntervalSeconds.Lookup(); found {
+		c.PolicyRefreshInterval = time.Duration(value) * time.Second
+	}
 	return nil
 }
 
@@ -42,6 +49,9 @@ func (c *ApplicationConfig) Validate() error {
 	}
 	if c.EncryptionKey == "" {
 		return fmt.Errorf("encryption key is required")
+	}
+	if c.PolicyRefreshInterval <= 0 {
+		return fmt.Errorf("policy refresh interval must be positive")
 	}
 	return nil
 }
