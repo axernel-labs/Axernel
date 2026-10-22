@@ -19,7 +19,11 @@ type CreateModelProviderParams struct {
 }
 
 type ModelProviderService interface {
-	ListForOrganisation(ctx context.Context, orgID string, params stores.ListParams) (*stores.PaginatedResult[models.ModelProvider], error)
+	ListForOrganisation(
+		ctx context.Context,
+		orgID string,
+		params stores.ListParams,
+	) (*stores.PaginatedResult[models.ModelProvider], error)
 	ListForPlatform(ctx context.Context, params stores.ListParams) (*stores.PaginatedResult[models.ModelProvider], error)
 	CreateForOrganisation(ctx context.Context, orgID string, params CreateModelProviderParams) (*models.ModelProvider, error)
 	CreateForPlatform(ctx context.Context, params CreateModelProviderParams) (*models.ModelProvider, error)
@@ -50,7 +54,11 @@ func NewModelProviderService(spec ModelProviderServiceSpec) ModelProviderService
 	}
 }
 
-func (s *modelProviderService) CreateForOrganisation(ctx context.Context, orgID string, params CreateModelProviderParams) (*models.ModelProvider, error) {
+func (s *modelProviderService) CreateForOrganisation(
+	ctx context.Context,
+	orgID string,
+	params CreateModelProviderParams,
+) (*models.ModelProvider, error) {
 	if strings.TrimSpace(orgID) == "" {
 		return nil, &apperrors.Error{
 			Code:    apperrors.CodeInvalidConfiguration,
@@ -60,11 +68,18 @@ func (s *modelProviderService) CreateForOrganisation(ctx context.Context, orgID 
 	return s.create(ctx, &orgID, params)
 }
 
-func (s *modelProviderService) CreateForPlatform(ctx context.Context, params CreateModelProviderParams) (*models.ModelProvider, error) {
+func (s *modelProviderService) CreateForPlatform(
+	ctx context.Context,
+	params CreateModelProviderParams,
+) (*models.ModelProvider, error) {
 	return s.create(ctx, nil, params)
 }
 
-func (s *modelProviderService) create(ctx context.Context, orgID *string, params CreateModelProviderParams) (*models.ModelProvider, error) {
+func (s *modelProviderService) create(
+	ctx context.Context,
+	orgID *string,
+	params CreateModelProviderParams,
+) (*models.ModelProvider, error) {
 	if err := validateModelProvider(params); err != nil {
 		return nil, err
 	}
@@ -172,7 +187,10 @@ func (s *modelProviderService) ListForOrganisation(
 	return s.providers.List(ctx, &orgID, access, params)
 }
 
-func (s *modelProviderService) ListForPlatform(ctx context.Context, params stores.ListParams) (*stores.PaginatedResult[models.ModelProvider], error) {
+func (s *modelProviderService) ListForPlatform(
+	ctx context.Context,
+	params stores.ListParams,
+) (*stores.PaginatedResult[models.ModelProvider], error) {
 	if err := s.permissions.CheckPlatformResourceAccess(ctx, auth.ResourceModelProviders, auth.ActionList); err != nil {
 		return nil, err
 	}

@@ -33,16 +33,28 @@ func (s *RunEventStore) AppendEvent(ctx context.Context, record models.RunnerEve
 	return err
 }
 
-func (s *RunEventStore) FirstSessionReadyEvent(ctx context.Context, runID string, runAttempt int) (*models.RunnerProgressEvent, error) {
+func (s *RunEventStore) FirstSessionReadyEvent(
+	ctx context.Context,
+	runID string,
+	runAttempt int,
+) (*models.RunnerProgressEvent, error) {
 	return s.firstProgressEvent(ctx, runID, runAttempt, models.RunnerEventSessionReady)
 }
 
-func (s *RunEventStore) FirstExecutionStartedEvent(ctx context.Context, runID string, runAttempt int) (*models.RunnerProgressEvent, error) {
+func (s *RunEventStore) FirstExecutionStartedEvent(
+	ctx context.Context,
+	runID string,
+	runAttempt int,
+) (*models.RunnerProgressEvent, error) {
 	return s.firstProgressEvent(ctx, runID, runAttempt, models.RunnerEventExecutionStarted)
 }
 
 // ExecutionFinishedEvent returns nil when the attempt has no saved terminal event.
-func (s *RunEventStore) ExecutionFinishedEvent(ctx context.Context, runID string, runAttempt int) (*models.RunnerExecutionFinishedEvent, error) {
+func (s *RunEventStore) ExecutionFinishedEvent(
+	ctx context.Context,
+	runID string,
+	runAttempt int,
+) (*models.RunnerExecutionFinishedEvent, error) {
 	var encoded []byte
 	err := s.db.QueryRowContext(ctx, `
 		SELECT record FROM run_events
@@ -63,7 +75,12 @@ func (s *RunEventStore) ExecutionFinishedEvent(ctx context.Context, runID string
 	return &event, nil
 }
 
-func (s *RunEventStore) firstProgressEvent(ctx context.Context, runID string, runAttempt int, eventType models.RunnerEventType) (*models.RunnerProgressEvent, error) {
+func (s *RunEventStore) firstProgressEvent(
+	ctx context.Context,
+	runID string,
+	runAttempt int,
+	eventType models.RunnerEventType,
+) (*models.RunnerProgressEvent, error) {
 	var encoded []byte
 	err := s.db.QueryRowContext(ctx, `
 		SELECT record FROM run_events

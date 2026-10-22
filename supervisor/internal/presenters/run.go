@@ -120,7 +120,10 @@ func presentSpec(source models.RunSpec) (api.RunSpec, error) {
 		spec.Agent.Skills = append(spec.Agent.Skills, selected)
 	}
 	for _, tool := range source.Agent.EnvironmentTools {
-		spec.Agent.EnvironmentTools = append(spec.Agent.EnvironmentTools, api.EnvironmentTool{Name: tool.Name, Description: tool.Description})
+		spec.Agent.EnvironmentTools = append(
+			spec.Agent.EnvironmentTools,
+			api.EnvironmentTool{Name: tool.Name, Description: tool.Description},
+		)
 	}
 	for _, artifact := range source.Artifacts {
 		spec.Artifacts = append(spec.Artifacts, api.ArtifactRequirement{

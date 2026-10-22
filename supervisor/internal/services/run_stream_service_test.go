@@ -39,7 +39,9 @@ var _ = Describe("streaming saved run records", func() {
 	})
 
 	It("replays multiple event pages with database cursors and original attempt sequences", func(ctx SpecContext) {
-		Expect(events.AppendEvent(ctx, models.RunnerProgressEvent{RunnerEventEnvelope: models.RunnerEventEnvelope{RunID: "run-2"}})).To(Succeed())
+		Expect(
+			events.AppendEvent(ctx, models.RunnerProgressEvent{RunnerEventEnvelope: models.RunnerEventEnvelope{RunID: "run-2"}}),
+		).To(Succeed())
 		for i := range 102 {
 			Expect(events.AppendEvent(ctx, models.RunnerProgressEvent{RunnerEventEnvelope: models.RunnerEventEnvelope{
 				RunID: "run-1", RunAttempt: i/51 + 1, Sequence: uint64(i%51 + 1), Type: models.RunnerEventAssistantMessage,
@@ -67,7 +69,10 @@ var _ = Describe("streaming saved run records", func() {
 		for _, record := range []models.RunnerAuditRecord{
 			{RunID: "run-1", RunAttempt: 1, Sequence: 1, Type: models.RunnerAuditToolInput},
 			{RunID: "run-2", RunAttempt: 1, Sequence: 1, Type: models.RunnerAuditToolInput},
-			{RunID: "run-1", RunAttempt: 2, Sequence: 1, Type: models.RunnerAuditToolInput, Payload: models.RunnerAuditPayload{Text: &input, Truncated: &truncated}},
+			{
+				RunID: "run-1", RunAttempt: 2, Sequence: 1, Type: models.RunnerAuditToolInput,
+				Payload: models.RunnerAuditPayload{Text: &input, Truncated: &truncated},
+			},
 		} {
 			Expect(audit.AppendAudit(ctx, record)).To(Succeed())
 		}
@@ -89,8 +94,13 @@ var _ = Describe("streaming saved run records", func() {
 		callerCtx, cancel := context.WithCancel(ctx)
 		defer cancel()
 		Expect(events.AppendEvent(ctx, models.RunnerExecutionFinishedEvent{
-			RunnerEventEnvelope: models.RunnerEventEnvelope{RunID: "run-1", RunAttempt: 1, Sequence: 5, Type: models.RunnerEventExecutionFinished},
-			Status:              models.RunnerExecutionCompleted,
+			RunnerEventEnvelope: models.RunnerEventEnvelope{
+				RunID:      "run-1",
+				RunAttempt: 1,
+				Sequence:   5,
+				Type:       models.RunnerEventExecutionFinished,
+			},
+			Status: models.RunnerExecutionCompleted,
 		})).To(Succeed())
 		Expect(runs.RecordProcessingCompleted(ctx, "run-1", 1)).To(Succeed())
 		Expect(runs.RecordExecutionCompleted(ctx, "run-1", 1)).To(Succeed())
@@ -108,15 +118,25 @@ var _ = Describe("streaming saved run records", func() {
 		Consistently(done, 100*time.Millisecond).ShouldNot(Receive())
 
 		Expect(events.AppendEvent(ctx, models.RunnerProgressEvent{
-			RunnerEventEnvelope: models.RunnerEventEnvelope{RunID: "run-1", RunAttempt: 2, Sequence: 1, Type: models.RunnerEventExecutionStarted},
+			RunnerEventEnvelope: models.RunnerEventEnvelope{
+				RunID:      "run-1",
+				RunAttempt: 2,
+				Sequence:   1,
+				Type:       models.RunnerEventExecutionStarted,
+			},
 		})).To(Succeed())
 		var next stream.Record[models.RunnerEventRecord]
 		Eventually(received).Should(Receive(&next))
 		Expect(next.Cursor).To(BeNumerically(">", first.Cursor))
 		Expect(next.Value.Envelope().RunAttempt).To(Equal(2))
 		Expect(events.AppendEvent(ctx, models.RunnerExecutionFinishedEvent{
-			RunnerEventEnvelope: models.RunnerEventEnvelope{RunID: "run-1", RunAttempt: 2, Sequence: 2, Type: models.RunnerEventExecutionFinished},
-			Status:              models.RunnerExecutionCompleted,
+			RunnerEventEnvelope: models.RunnerEventEnvelope{
+				RunID:      "run-1",
+				RunAttempt: 2,
+				Sequence:   2,
+				Type:       models.RunnerEventExecutionFinished,
+			},
+			Status: models.RunnerExecutionCompleted,
 		})).To(Succeed())
 		Expect(runs.RecordCheckpointNotReady(ctx, "run-1", 2, models.RunCheckpointCapturingReason, "Capturing.")).To(Succeed())
 		var finished stream.Record[models.RunnerEventRecord]
@@ -133,7 +153,12 @@ var _ = Describe("streaming saved run records", func() {
 	It("follows newly saved audit records and drains them before returning", func(ctx SpecContext) {
 		callerCtx, cancel := context.WithCancel(ctx)
 		defer cancel()
-		Expect(audit.AppendAudit(ctx, models.RunnerAuditRecord{RunID: "run-1", RunAttempt: 2, Sequence: 1, Type: models.RunnerAuditToolInput})).To(Succeed())
+		Expect(
+			audit.AppendAudit(
+				ctx,
+				models.RunnerAuditRecord{RunID: "run-1", RunAttempt: 2, Sequence: 1, Type: models.RunnerAuditToolInput},
+			),
+		).To(Succeed())
 		received := make(chan stream.Record[models.RunnerAuditRecord], 2)
 		done := make(chan error, 1)
 		go func() {
@@ -144,7 +169,12 @@ var _ = Describe("streaming saved run records", func() {
 		}()
 		Eventually(received).Should(Receive())
 		Consistently(done, 100*time.Millisecond).ShouldNot(Receive())
-		Expect(audit.AppendAudit(ctx, models.RunnerAuditRecord{RunID: "run-1", RunAttempt: 2, Sequence: 2, Type: models.RunnerAuditToolOutput})).To(Succeed())
+		Expect(
+			audit.AppendAudit(
+				ctx,
+				models.RunnerAuditRecord{RunID: "run-1", RunAttempt: 2, Sequence: 2, Type: models.RunnerAuditToolOutput},
+			),
+		).To(Succeed())
 		Expect(runs.RecordExecutionCompleted(ctx, "run-1", 2)).To(Succeed())
 		var last stream.Record[models.RunnerAuditRecord]
 		Eventually(received).Should(Receive(&last))
@@ -157,20 +187,32 @@ var _ = Describe("streaming saved run records", func() {
 	}, SpecTimeout(5*time.Second))
 
 	It("returns missing-run errors from either stream", func() {
-		Expect(streams.StreamEvents(ctx, "missing", 0, func(stream.Record[models.RunnerEventRecord]) error { return nil })).To(MatchError(stores.ErrNotFound))
-		Expect(streams.StreamAudit(ctx, "missing", 0, func(stream.Record[models.RunnerAuditRecord]) error { return nil })).To(MatchError(stores.ErrNotFound))
+		Expect(
+			streams.StreamEvents(ctx, "missing", 0, func(stream.Record[models.RunnerEventRecord]) error { return nil }),
+		).To(MatchError(stores.ErrNotFound))
+		Expect(
+			streams.StreamAudit(ctx, "missing", 0, func(stream.Record[models.RunnerAuditRecord]) error { return nil }),
+		).To(MatchError(stores.ErrNotFound))
 	})
 
 	It("propagates storage failures from either stream", func() {
 		Expect(store.Close()).To(Succeed())
-		Expect(streams.StreamEvents(ctx, "run-1", 0, func(stream.Record[models.RunnerEventRecord]) error { return nil })).To(HaveOccurred())
-		Expect(streams.StreamAudit(ctx, "run-1", 0, func(stream.Record[models.RunnerAuditRecord]) error { return nil })).To(HaveOccurred())
+		Expect(
+			streams.StreamEvents(ctx, "run-1", 0, func(stream.Record[models.RunnerEventRecord]) error { return nil }),
+		).To(HaveOccurred())
+		Expect(
+			streams.StreamAudit(ctx, "run-1", 0, func(stream.Record[models.RunnerAuditRecord]) error { return nil }),
+		).To(HaveOccurred())
 	})
 
 	It("propagates send failures without completing the run", func() {
-		Expect(events.AppendEvent(ctx, models.RunnerProgressEvent{RunnerEventEnvelope: models.RunnerEventEnvelope{RunID: "run-1"}})).To(Succeed())
+		Expect(
+			events.AppendEvent(ctx, models.RunnerProgressEvent{RunnerEventEnvelope: models.RunnerEventEnvelope{RunID: "run-1"}}),
+		).To(Succeed())
 		failure := errors.New("consumer disconnected")
-		Expect(streams.StreamEvents(ctx, "run-1", 0, func(stream.Record[models.RunnerEventRecord]) error { return failure })).To(MatchError(failure))
+		Expect(
+			streams.StreamEvents(ctx, "run-1", 0, func(stream.Record[models.RunnerEventRecord]) error { return failure }),
+		).To(MatchError(failure))
 		run, err := store.Get(ctx, "run-1")
 		Expect(err).NotTo(HaveOccurred())
 		Expect(run.Status.IsConditionTrue(models.RunCompletedCondition)).To(BeFalse())

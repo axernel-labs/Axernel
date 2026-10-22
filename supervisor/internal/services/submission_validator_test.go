@@ -33,7 +33,10 @@ var _ = Describe("validating submission candidates", func() {
 
 	DescribeTable("validates result.value against the configured schema",
 		func(value string, valid bool) {
-			problems := validationProblems(validator, models.SubmissionCandidate{Result: &models.ResultCandidate{Value: json.RawMessage(value)}})
+			problems := validationProblems(
+				validator,
+				models.SubmissionCandidate{Result: &models.ResultCandidate{Value: json.RawMessage(value)}},
+			)
 			if valid {
 				Expect(problems).To(BeEmpty())
 			} else {
@@ -50,7 +53,10 @@ var _ = Describe("validating submission candidates", func() {
 	)
 
 	It("returns schema feedback identifying the invalid field", func() {
-		problems := validationProblems(validator, models.SubmissionCandidate{Result: &models.ResultCandidate{Value: json.RawMessage(`{"summary":42}`)}})
+		problems := validationProblems(
+			validator,
+			models.SubmissionCandidate{Result: &models.ResultCandidate{Value: json.RawMessage(`{"summary":42}`)}},
+		)
 		Expect(problems).To(HaveLen(1))
 		Expect(problems[0]).To(ContainSubstring("summary"))
 		Expect(problems[0]).To(ContainSubstring("string"))
@@ -64,15 +70,27 @@ var _ = Describe("validating submission candidates", func() {
 		})).To(Equal([]string{"Submit exactly one outcome."}))
 	})
 
-	DescribeTable("validates questions",
+	DescribeTable(
+		"validates questions",
 		func(questions []models.SubmissionQuestion, expected []string) {
-			problems := validationProblems(validator, models.SubmissionCandidate{NeedsInput: &models.NeedsInputSubmission{Questions: questions}})
+			problems := validationProblems(
+				validator,
+				models.SubmissionCandidate{NeedsInput: &models.NeedsInputSubmission{Questions: questions}},
+			)
 			Expect(problems).To(Equal(expected))
 		},
 		Entry("valid question", []models.SubmissionQuestion{{ID: "repo", Prompt: "Which repository?"}}, nil),
 		Entry("no questions", nil, []string{"needs_input must contain between 1 and 10 questions."}),
-		Entry("blank fields", []models.SubmissionQuestion{{ID: " ", Prompt: "\t"}}, []string{"Question 1 needs an ID.", "Question 1 needs a prompt."}),
-		Entry("duplicate IDs", []models.SubmissionQuestion{{ID: "repo", Prompt: "Which repository?"}, {ID: "repo", Prompt: "Which branch?"}}, []string{`Question ID "repo" is duplicated.`}),
+		Entry(
+			"blank fields",
+			[]models.SubmissionQuestion{{ID: " ", Prompt: "\t"}},
+			[]string{"Question 1 needs an ID.", "Question 1 needs a prompt."},
+		),
+		Entry(
+			"duplicate IDs",
+			[]models.SubmissionQuestion{{ID: "repo", Prompt: "Which repository?"}, {ID: "repo", Prompt: "Which branch?"}},
+			[]string{`Question ID "repo" is duplicated.`},
+		),
 	)
 
 	It("allows ten questions and rejects eleven", func() {
@@ -80,13 +98,26 @@ var _ = Describe("validating submission candidates", func() {
 		for i := range questions {
 			questions[i] = models.SubmissionQuestion{ID: fmt.Sprintf("question-%d", i), Prompt: "Which value?"}
 		}
-		Expect(validationProblems(validator, models.SubmissionCandidate{NeedsInput: &models.NeedsInputSubmission{Questions: questions[:10]}})).To(BeEmpty())
-		Expect(validationProblems(validator, models.SubmissionCandidate{NeedsInput: &models.NeedsInputSubmission{Questions: questions}})).To(Equal([]string{"needs_input must contain between 1 and 10 questions."}))
+		Expect(
+			validationProblems(
+				validator,
+				models.SubmissionCandidate{NeedsInput: &models.NeedsInputSubmission{Questions: questions[:10]}},
+			),
+		).To(BeEmpty())
+		Expect(
+			validationProblems(
+				validator,
+				models.SubmissionCandidate{NeedsInput: &models.NeedsInputSubmission{Questions: questions}},
+			),
+		).To(Equal([]string{"needs_input must contain between 1 and 10 questions."}))
 	})
 
 	DescribeTable("validates the unable-to-complete reason by character count",
 		func(reason string, valid bool) {
-			problems := validationProblems(validator, models.SubmissionCandidate{UnableToComplete: &models.UnableToCompleteSubmission{Reason: reason}})
+			problems := validationProblems(
+				validator,
+				models.SubmissionCandidate{UnableToComplete: &models.UnableToCompleteSubmission{Reason: reason}},
+			)
 			if valid {
 				Expect(problems).To(BeEmpty())
 			} else {
@@ -103,7 +134,10 @@ var _ = Describe("validating submission candidates", func() {
 var _ = Describe("compiling a submission output schema", func() {
 	DescribeTable("rejects an invalid or externally referenced schema",
 		func(schema string) {
-			validator, err := services.NewSubmissionValidator(json.RawMessage(schema), artifacts.NewFilesystemVerifier(GinkgoT().TempDir()))
+			validator, err := services.NewSubmissionValidator(
+				json.RawMessage(schema),
+				artifacts.NewFilesystemVerifier(GinkgoT().TempDir()),
+			)
 			Expect(err).To(HaveOccurred())
 			Expect(validator).To(BeNil())
 		},
@@ -119,14 +153,32 @@ var _ = Describe("compiling a submission output schema", func() {
    "type":"object", "properties":{"summary":{"$ref":"#/$defs/summary"}}, "required":["summary"]
   }`), artifacts.NewFilesystemVerifier(GinkgoT().TempDir()))
 		Expect(err).NotTo(HaveOccurred())
-		Expect(validationProblems(validator, models.SubmissionCandidate{Result: &models.ResultCandidate{Value: json.RawMessage(`{"summary":"Done"}`)}})).To(BeEmpty())
-		Expect(validationProblems(validator, models.SubmissionCandidate{Result: &models.ResultCandidate{Value: json.RawMessage(`{"summary":42}`)}})).NotTo(BeEmpty())
+		Expect(
+			validationProblems(
+				validator,
+				models.SubmissionCandidate{Result: &models.ResultCandidate{Value: json.RawMessage(`{"summary":"Done"}`)}},
+			),
+		).To(BeEmpty())
+		Expect(
+			validationProblems(
+				validator,
+				models.SubmissionCandidate{Result: &models.ResultCandidate{Value: json.RawMessage(`{"summary":42}`)}},
+			),
+		).NotTo(BeEmpty())
 	})
 
 	It("permits null when the schema allows it", func() {
-		validator, err := services.NewSubmissionValidator(json.RawMessage(`{"type":"null"}`), artifacts.NewFilesystemVerifier(GinkgoT().TempDir()))
+		validator, err := services.NewSubmissionValidator(
+			json.RawMessage(`{"type":"null"}`),
+			artifacts.NewFilesystemVerifier(GinkgoT().TempDir()),
+		)
 		Expect(err).NotTo(HaveOccurred())
-		Expect(validationProblems(validator, models.SubmissionCandidate{Result: &models.ResultCandidate{Value: json.RawMessage(`null`)}})).To(BeEmpty())
+		Expect(
+			validationProblems(
+				validator,
+				models.SubmissionCandidate{Result: &models.ResultCandidate{Value: json.RawMessage(`null`)}},
+			),
+		).To(BeEmpty())
 	})
 })
 
@@ -141,7 +193,10 @@ func validationProblems(validator *services.SubmissionValidator, candidate model
 var _ = Describe("validating a result's artifacts", func() {
 	It("returns missing-file feedback and then verified metadata after repair", func() {
 		directory := GinkgoT().TempDir()
-		validator, err := services.NewSubmissionValidator(json.RawMessage(`{"type":"object"}`), artifacts.NewFilesystemVerifier(directory))
+		validator, err := services.NewSubmissionValidator(
+			json.RawMessage(`{"type":"object"}`),
+			artifacts.NewFilesystemVerifier(directory),
+		)
 		Expect(err).NotTo(HaveOccurred())
 		requirements := []models.ArtifactRequirement{{Name: "report", FileName: "report.md", Required: true}}
 		candidate := models.SubmissionCandidate{Result: &models.ResultCandidate{Value: json.RawMessage(`{}`)}}
@@ -159,7 +214,10 @@ var _ = Describe("validating a result's artifacts", func() {
 	It("checks the schema before inspecting files and preserves inspection errors", func() {
 		path := filepath.Join(GinkgoT().TempDir(), "not-a-directory")
 		Expect(os.WriteFile(path, nil, 0600)).To(Succeed())
-		validator, err := services.NewSubmissionValidator(json.RawMessage(`{"type":"object"}`), artifacts.NewFilesystemVerifier(path))
+		validator, err := services.NewSubmissionValidator(
+			json.RawMessage(`{"type":"object"}`),
+			artifacts.NewFilesystemVerifier(path),
+		)
 		Expect(err).NotTo(HaveOccurred())
 		requirements := []models.ArtifactRequirement{{Name: "report", FileName: "report.md", Required: true}}
 		candidate := models.SubmissionCandidate{Result: &models.ResultCandidate{Value: json.RawMessage(`42`)}}

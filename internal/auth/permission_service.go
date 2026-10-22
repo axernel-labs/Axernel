@@ -46,7 +46,12 @@ func (s *permissionService) Check(ctx context.Context, scope Scope, resource Res
 	))
 }
 
-func (s *permissionService) authorizedResourceAccess(ctx context.Context, scope Scope, resource Resource, action Action) (ResourceAccess, error) {
+func (s *permissionService) authorizedResourceAccess(
+	ctx context.Context,
+	scope Scope,
+	resource Resource,
+	action Action,
+) (ResourceAccess, error) {
 	identity, err := requireIdentity(ctx)
 	if err != nil {
 		return ResourceAccess{}, err

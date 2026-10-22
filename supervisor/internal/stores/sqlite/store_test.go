@@ -117,7 +117,13 @@ var _ = Describe("recording runner startup", func() {
 		store, err = Open(ctx, filepath.Join(GinkgoT().TempDir(), "supervisor.sqlite"))
 		Expect(err).NotTo(HaveOccurred())
 		DeferCleanup(store.Close)
-		service = services.NewRunService(services.RunServiceSpec{Runs: store, Submissions: NewRunSubmissionStore(store), Queue: workermanager.NewWorkerManager(workermanager.WorkerManagerSpec{})})
+		service = services.NewRunService(
+			services.RunServiceSpec{
+				Runs:        store,
+				Submissions: NewRunSubmissionStore(store),
+				Queue:       workermanager.NewWorkerManager(workermanager.WorkerManagerSpec{}),
+			},
+		)
 		started = time.Date(2026, 9, 27, 8, 0, 0, 123, time.UTC)
 	})
 
@@ -322,19 +328,30 @@ var _ = Describe("saving runner streams", func() {
 		}
 		Expect(rows.Err()).NotTo(HaveOccurred())
 		Expect(ids).To(Equal([]int64{1, 2, 3, 4}))
-		Expect(records).To(Equal([]string{string(firstJSON), string(secondJSON), string(toolCompletedJSON), string(finishedJSON)}))
+		Expect(records).To(Equal([]string{
+			string(firstJSON),
+			string(secondJSON),
+			string(toolCompletedJSON),
+			string(finishedJSON),
+		}))
 		Expect(records[2]).To(ContainSubstring(`"type":"tool.completed"`))
 		Expect(records[2]).To(ContainSubstring(`"status":"failed"`))
 		Expect(records[3]).To(ContainSubstring(`"type":"execution.finished"`))
 		Expect(records[3]).To(ContainSubstring(`"status":"completed"`))
 
 		var savedAudit []byte
-		Expect(store.db.QueryRowContext(ctx, `SELECT record FROM run_audit WHERE run_id = ?`, "run-1").Scan(&savedAudit)).To(Succeed())
+		Expect(
+			store.db.QueryRowContext(ctx, `SELECT record FROM run_audit WHERE run_id = ?`, "run-1").Scan(&savedAudit),
+		).To(Succeed())
 		Expect(string(savedAudit)).To(Equal(string(auditJSON)))
 	})
 
 	It("rejects records for an unknown run", func() {
-		Expect(NewRunEventStore(store).AppendEvent(ctx, models.RunnerProgressEvent{RunnerEventEnvelope: models.RunnerEventEnvelope{RunID: "missing"}})).NotTo(Succeed())
+		Expect(
+			NewRunEventStore(store).AppendEvent(ctx, models.RunnerProgressEvent{
+				RunnerEventEnvelope: models.RunnerEventEnvelope{RunID: "missing"},
+			}),
+		).NotTo(Succeed())
 		Expect(NewRunAuditStore(store).AppendAudit(ctx, models.RunnerAuditRecord{RunID: "missing"})).NotTo(Succeed())
 	})
 })
@@ -361,10 +378,36 @@ var _ = Describe("reading saved runner events", func() {
 		at := time.Date(2026, 9, 28, 8, 0, 0, 0, time.UTC)
 		sessionID := "session-1"
 		for _, event := range []models.RunnerProgressEvent{
-			{RunnerEventEnvelope: models.RunnerEventEnvelope{RunID: "run-1", RunAttempt: 1, Sequence: 1, Timestamp: at, Type: models.RunnerEventAssistantMessage}},
-			{RunnerEventEnvelope: models.RunnerEventEnvelope{RunID: "run-1", RunAttempt: 1, Sequence: 2, Timestamp: at, Type: models.RunnerEventSessionReady}, SessionID: &sessionID},
-			{RunnerEventEnvelope: models.RunnerEventEnvelope{RunID: "run-1", RunAttempt: 1, Sequence: 3, Timestamp: at.Add(time.Second), Type: models.RunnerEventExecutionStarted}},
-			{RunnerEventEnvelope: models.RunnerEventEnvelope{RunID: "run-1", RunAttempt: 1, Sequence: 4, Timestamp: at.Add(2 * time.Second), Type: models.RunnerEventSessionReady}, SessionID: &sessionID},
+			{
+				RunnerEventEnvelope: models.RunnerEventEnvelope{
+					RunID: "run-1", RunAttempt: 1, Sequence: 1,
+					Timestamp: at,
+					Type:      models.RunnerEventAssistantMessage,
+				},
+			},
+			{
+				RunnerEventEnvelope: models.RunnerEventEnvelope{
+					RunID: "run-1", RunAttempt: 1, Sequence: 2,
+					Timestamp: at,
+					Type:      models.RunnerEventSessionReady,
+				},
+				SessionID: &sessionID,
+			},
+			{
+				RunnerEventEnvelope: models.RunnerEventEnvelope{
+					RunID: "run-1", RunAttempt: 1, Sequence: 3,
+					Timestamp: at.Add(time.Second),
+					Type:      models.RunnerEventExecutionStarted,
+				},
+			},
+			{
+				RunnerEventEnvelope: models.RunnerEventEnvelope{
+					RunID: "run-1", RunAttempt: 1, Sequence: 4,
+					Timestamp: at.Add(2 * time.Second),
+					Type:      models.RunnerEventSessionReady,
+				},
+				SessionID: &sessionID,
+			},
 		} {
 			Expect(events.AppendEvent(ctx, event)).To(Succeed())
 		}

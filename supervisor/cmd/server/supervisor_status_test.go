@@ -60,24 +60,49 @@ var _ = Describe("supervisor status and health", func() {
 		Expect(response.Header().Get("Cache-Control")).To(Equal("no-store"))
 	})
 
-	DescribeTable("is busy until current-attempt processing completes", func(conditions []models.RunCondition) {
-		createRun("run-1", conditions...)
-		response := status("supervisor-token")
-		Expect(response.Code).To(Equal(http.StatusOK))
-		Expect(response.Body.String()).To(MatchJSON(`{"state":"busy","activeRunId":"run-1"}`))
-	},
+	DescribeTable(
+		"is busy until current-attempt processing completes",
+		func(conditions []models.RunCondition) {
+			createRun("run-1", conditions...)
+			response := status("supervisor-token")
+			Expect(response.Code).To(Equal(http.StatusOK))
+			Expect(response.Body.String()).To(MatchJSON(`{"state":"busy","activeRunId":"run-1"}`))
+		},
 		Entry("preparing", nil),
-		Entry("awaiting credentials", []models.RunCondition{{Type: models.RunAwaitingCredentialsCondition, Status: models.RunConditionTrue, ObservedRunAttempt: 2}}),
-		Entry("running", []models.RunCondition{{Type: models.RunExecutionStartedCondition, Status: models.RunConditionTrue, ObservedRunAttempt: 2}}),
+		Entry(
+			"awaiting credentials",
+			[]models.RunCondition{
+				{Type: models.RunAwaitingCredentialsCondition, Status: models.RunConditionTrue, ObservedRunAttempt: 2},
+			},
+		),
+		Entry(
+			"running",
+			[]models.RunCondition{
+				{Type: models.RunExecutionStartedCondition, Status: models.RunConditionTrue, ObservedRunAttempt: 2},
+			},
+		),
 		Entry("execution completed, checkpoint unfinished", []models.RunCondition{
 			{Type: models.RunExecutionCompletedCondition, Status: models.RunConditionTrue, ObservedRunAttempt: 2},
-			{Type: models.RunCheckpointReadyCondition, Status: models.RunConditionFalse, ObservedRunAttempt: 2, Reason: models.RunCheckpointCapturingReason},
+			{
+				Type:               models.RunCheckpointReadyCondition,
+				Status:             models.RunConditionFalse,
+				ObservedRunAttempt: 2,
+				Reason:             models.RunCheckpointCapturingReason,
+			},
 		}),
 		Entry("checkpoint capture failed", []models.RunCondition{
 			{Type: models.RunExecutionCompletedCondition, Status: models.RunConditionTrue, ObservedRunAttempt: 2},
-			{Type: models.RunCheckpointReadyCondition, Status: models.RunConditionFalse, ObservedRunAttempt: 2, Reason: models.RunCheckpointCaptureFailedReason},
+			{
+				Type:               models.RunCheckpointReadyCondition,
+				Status:             models.RunConditionFalse,
+				ObservedRunAttempt: 2,
+				Reason:             models.RunCheckpointCaptureFailedReason,
+			},
 		}),
-		Entry("only an earlier attempt completed", []models.RunCondition{{Type: models.RunCompletedCondition, Status: models.RunConditionTrue, ObservedRunAttempt: 1}}),
+		Entry(
+			"only an earlier attempt completed",
+			[]models.RunCondition{{Type: models.RunCompletedCondition, Status: models.RunConditionTrue, ObservedRunAttempt: 1}},
+		),
 	)
 
 	It("becomes ready after processing completes", func() {
@@ -88,7 +113,14 @@ var _ = Describe("supervisor status and health", func() {
 
 	It("becomes ready after a terminal failure is fully processed", func() {
 		createRun("run-1")
-		Expect(runs.RecordCompletedWithFailure(ctx, "run-1", 2, models.RunFailure{Code: models.RunFailureDeadlineExceeded, Message: "Deadline exceeded."})).To(Succeed())
+		Expect(
+			runs.RecordCompletedWithFailure(
+				ctx,
+				"run-1",
+				2,
+				models.RunFailure{Code: models.RunFailureDeadlineExceeded, Message: "Deadline exceeded."},
+			),
+		).To(Succeed())
 		Expect(status("supervisor-token").Body.String()).To(MatchJSON(`{"state":"ready"}`))
 	})
 

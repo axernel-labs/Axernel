@@ -47,7 +47,12 @@ func (s *modelProviderStore) Get(ctx context.Context, id string) (*models.ModelP
 	return &provider, nil
 }
 
-func (s *modelProviderStore) List(ctx context.Context, orgID *string, access auth.ResourceAccess, params stores.ListParams) (*stores.PaginatedResult[models.ModelProvider], error) {
+func (s *modelProviderStore) List(
+	ctx context.Context,
+	orgID *string,
+	access auth.ResourceAccess,
+	params stores.ListParams,
+) (*stores.PaginatedResult[models.ModelProvider], error) {
 	tx := s.sessionFactory.New(ctx)
 	query := tx.Model(&models.ModelProvider{}).Order("created_at ASC, id ASC")
 	if orgID == nil {

@@ -84,7 +84,12 @@ func (m *Manager) Inspect(_ context.Context, runID string, runAttempt int) (Stat
 	return process.state, nil
 }
 
-func (m *Manager) Start(ctx context.Context, run models.Run, credentials map[string]string, session strandsrequest.Session) error {
+func (m *Manager) Start(
+	ctx context.Context,
+	run models.Run,
+	credentials map[string]string,
+	session strandsrequest.Session,
+) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}

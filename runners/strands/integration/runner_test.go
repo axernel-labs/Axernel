@@ -142,7 +142,8 @@ func runRequest(runID, stateDir, runtimeBinary string, gateway gateway, supervis
 		"workingDirectory":           filepath.Join(stateDir, "workspace"),
 		"secretEnvironmentVariables": []string{},
 		"configuration": map[string]any{
-			"instructions": "Use the GitHub MCP issue_read tool to read the requested issue. Submit its exact title as result.value.title. Do not guess the title.",
+			"instructions": "Use the GitHub MCP issue_read tool to read the requested issue. " +
+				"Submit its exact title as result.value.title. Do not guess the title.",
 			"outputSchema": titleSchema(),
 			"mcpServers": map[string]any{"github": map[string]any{
 				"transport": "streamable-http", "url": gateway.URL + "/mcp",
@@ -176,7 +177,12 @@ type runnerCredentials struct {
 	MCPKey   string
 }
 
-func invokeRunner(ctx context.Context, binary, stateDir, evidenceDir string, credentials runnerCredentials, request map[string]any) (runnerResult, error) {
+func invokeRunner(
+	ctx context.Context,
+	binary, stateDir, evidenceDir string,
+	credentials runnerCredentials,
+	request map[string]any,
+) (runnerResult, error) {
 	for _, name := range []string{"workspace", "sessions", "artifacts"} {
 		if err := os.MkdirAll(filepath.Join(stateDir, name), 0o700); err != nil {
 			return runnerResult{}, err

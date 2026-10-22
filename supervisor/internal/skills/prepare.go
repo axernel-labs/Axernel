@@ -19,7 +19,11 @@ type PrepareSpec struct {
 
 // Prepare installs skills from all sources. Existing installations are reported
 // through SkillAlreadyInstalledError; deciding whether to reuse them belongs to the caller.
-func Prepare(ctx context.Context, sources []models.SkillSource, spec PrepareSpec) (installedDirectories []string, prepareErr error) {
+func Prepare(
+	ctx context.Context,
+	sources []models.SkillSource,
+	spec PrepareSpec,
+) (installedDirectories []string, prepareErr error) {
 	if len(sources) == 0 {
 		return nil, nil
 	}
@@ -60,7 +64,12 @@ func discoverSkillsFromSources(
 	return discoveredSkills, nil
 }
 
-func prepareSourceDirectory(ctx context.Context, source models.SkillSource, stagingDirectory string, client *http.Client) (string, error) {
+func prepareSourceDirectory(
+	ctx context.Context,
+	source models.SkillSource,
+	stagingDirectory string,
+	client *http.Client,
+) (string, error) {
 	extractedDirectory := filepath.Join(stagingDirectory, "extracted")
 	if err := os.MkdirAll(extractedDirectory, 0700); err != nil {
 		return "", err

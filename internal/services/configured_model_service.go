@@ -18,7 +18,11 @@ type CreateConfiguredModelParams struct {
 }
 
 type ConfiguredModelService interface {
-	ListForOrganisation(ctx context.Context, orgID string, params stores.ListParams) (*stores.PaginatedResult[models.ConfiguredModel], error)
+	ListForOrganisation(
+		ctx context.Context,
+		orgID string,
+		params stores.ListParams,
+	) (*stores.PaginatedResult[models.ConfiguredModel], error)
 	ListForPlatform(ctx context.Context, params stores.ListParams) (*stores.PaginatedResult[models.ConfiguredModel], error)
 	CreateForOrganisation(ctx context.Context, orgID string, params CreateConfiguredModelParams) (*models.ConfiguredModel, error)
 	CreateForPlatform(ctx context.Context, params CreateConfiguredModelParams) (*models.ConfiguredModel, error)
@@ -46,7 +50,11 @@ func NewConfiguredModelService(spec ConfiguredModelServiceSpec) ConfiguredModelS
 	}
 }
 
-func (s *configuredModelService) CreateForOrganisation(ctx context.Context, orgID string, params CreateConfiguredModelParams) (*models.ConfiguredModel, error) {
+func (s *configuredModelService) CreateForOrganisation(
+	ctx context.Context,
+	orgID string,
+	params CreateConfiguredModelParams,
+) (*models.ConfiguredModel, error) {
 	if strings.TrimSpace(orgID) == "" {
 		return nil, &apperrors.Error{
 			Code:    apperrors.CodeInvalidConfiguration,
@@ -56,11 +64,18 @@ func (s *configuredModelService) CreateForOrganisation(ctx context.Context, orgI
 	return s.create(ctx, &orgID, params)
 }
 
-func (s *configuredModelService) CreateForPlatform(ctx context.Context, params CreateConfiguredModelParams) (*models.ConfiguredModel, error) {
+func (s *configuredModelService) CreateForPlatform(
+	ctx context.Context,
+	params CreateConfiguredModelParams,
+) (*models.ConfiguredModel, error) {
 	return s.create(ctx, nil, params)
 }
 
-func (s *configuredModelService) create(ctx context.Context, orgID *string, params CreateConfiguredModelParams) (*models.ConfiguredModel, error) {
+func (s *configuredModelService) create(
+	ctx context.Context,
+	orgID *string,
+	params CreateConfiguredModelParams,
+) (*models.ConfiguredModel, error) {
 	if err := validateConfiguredModel(params); err != nil {
 		return nil, err
 	}
@@ -168,7 +183,11 @@ func validateModelOutputLimits(spec models.ConfiguredModelSpec) error {
 	return nil
 }
 
-func (s *configuredModelService) ListForOrganisation(ctx context.Context, orgID string, params stores.ListParams) (*stores.PaginatedResult[models.ConfiguredModel], error) {
+func (s *configuredModelService) ListForOrganisation(
+	ctx context.Context,
+	orgID string,
+	params stores.ListParams,
+) (*stores.PaginatedResult[models.ConfiguredModel], error) {
 	if strings.TrimSpace(orgID) == "" {
 		return nil, apperrors.InvalidRequest("Organisation ID is required.")
 	}
@@ -180,7 +199,10 @@ func (s *configuredModelService) ListForOrganisation(ctx context.Context, orgID 
 	return s.modelsStore.List(ctx, &orgID, access, params)
 }
 
-func (s *configuredModelService) ListForPlatform(ctx context.Context, params stores.ListParams) (*stores.PaginatedResult[models.ConfiguredModel], error) {
+func (s *configuredModelService) ListForPlatform(
+	ctx context.Context,
+	params stores.ListParams,
+) (*stores.PaginatedResult[models.ConfiguredModel], error) {
 	if err := s.permissions.CheckPlatformResourceAccess(ctx, auth.ResourceConfiguredModels, auth.ActionList); err != nil {
 		return nil, err
 	}

@@ -161,7 +161,9 @@ var _ = Describe("restoring a checkpoint", func() {
 	})
 
 	It("rejects a truncated archive", func() {
-		Expect(os.WriteFile(filepath.Join(capture.WorkspaceDirectory, "notes"), []byte(strings.Repeat("notes", 1000)), 0600)).To(Succeed())
+		Expect(
+			os.WriteFile(filepath.Join(capture.WorkspaceDirectory, "notes"), []byte(strings.Repeat("notes", 1000)), 0600),
+		).To(Succeed())
 		Expect(checkpoints.NewFilesystemCapturer().Capture(ctx, capture)).To(Succeed())
 		contents, err := os.ReadFile(capture.DestinationPath)
 		Expect(err).NotTo(HaveOccurred())

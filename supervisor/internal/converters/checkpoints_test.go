@@ -59,7 +59,10 @@ var _ = Describe("checkpoint contract", func() {
 			},
 		})
 		Expect(err).NotTo(HaveOccurred())
-		Expect(response.Status.Checkpoint).To(Equal(&api.RunCheckpoint{Path: "/axernel/state/checkpoints/run-123.tar.gz", SizeBytes: 48210}))
+		Expect(response.Status.Checkpoint).To(Equal(&api.RunCheckpoint{
+			Path:      "/axernel/state/checkpoints/run-123.tar.gz",
+			SizeBytes: 48210,
+		}))
 		Expect(response.Status.Conditions).To(HaveLen(1))
 		Expect(response.Status.Conditions[0].Type).To(Equal("CheckpointReady"))
 		encoded, err := json.Marshal(response.Status)

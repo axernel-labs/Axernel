@@ -57,7 +57,9 @@ var _ = Describe("running an assignment through the supervisor components", func
 		queue := workermanager.NewWorkerManager(workermanager.WorkerManagerSpec{
 			MaxConcurrentReconciles: 1, Logger: log,
 		})
-		service := services.NewRunService(services.RunServiceSpec{Runs: store, Submissions: sqlite.NewRunSubmissionStore(store), Queue: queue})
+		service := services.NewRunService(
+			services.RunServiceSpec{Runs: store, Submissions: sqlite.NewRunSubmissionStore(store), Queue: queue},
+		)
 		events := sqlite.NewRunEventStore(store)
 		audit := sqlite.NewRunAuditStore(store)
 		supervisorCtx, cancelSupervisor := context.WithCancel(ctx)
@@ -186,8 +188,13 @@ var _ = Describe("running an assignment through the supervisor components", func
 
 		By("checking that both streams were saved before finalization")
 		var eventCount, auditCount int
-		Expect(database.QueryRowContext(ctx, "SELECT count(*) FROM run_events WHERE run_id = ?", "integration-run").Scan(&eventCount)).To(Succeed())
-		Expect(database.QueryRowContext(ctx, "SELECT count(*) FROM run_audit WHERE run_id = ?", "integration-run").Scan(&auditCount)).To(Succeed())
+		Expect(
+			database.QueryRowContext(ctx, "SELECT count(*) FROM run_events WHERE run_id = ?", "integration-run").
+				Scan(&eventCount),
+		).To(Succeed())
+		Expect(
+			database.QueryRowContext(ctx, "SELECT count(*) FROM run_audit WHERE run_id = ?", "integration-run").Scan(&auditCount),
+		).To(Succeed())
 		Expect(eventCount).To(Equal(3))
 		Expect(auditCount).To(Equal(1))
 	})

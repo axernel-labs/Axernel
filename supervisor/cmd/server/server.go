@@ -42,8 +42,11 @@ func NewServer(spec ServerSpec) (*Server, error) {
 }
 
 func validateServerSpec(spec ServerSpec) error {
-	if spec.SupervisorService == nil || spec.RunService == nil || spec.SubmissionService == nil || spec.RunStreamService == nil || spec.APIToken == "" {
-		return errors.New("supervisor service, run service, stream service, submission service, and supervisor API token are required")
+	if spec.SupervisorService == nil || spec.RunService == nil || spec.SubmissionService == nil || spec.RunStreamService == nil ||
+		spec.APIToken == "" {
+		return errors.New(
+			"supervisor service, run service, stream service, submission service, and supervisor API token are required",
+		)
 	}
 	return nil
 }

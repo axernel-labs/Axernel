@@ -175,7 +175,12 @@ func (m *WorkerManager) runWorker(ctx context.Context, operandType reflect.Type,
 	}
 }
 
-func (m *WorkerManager) relistPeriodically(ctx context.Context, operandType reflect.Type, w worker.Worker, interval time.Duration) {
+func (m *WorkerManager) relistPeriodically(
+	ctx context.Context,
+	operandType reflect.Type,
+	w worker.Worker,
+	interval time.Duration,
+) {
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 	for {
@@ -196,7 +201,8 @@ func (m *WorkerManager) enqueueInputs(ctx context.Context, operandType reflect.T
 	}
 	for _, operand := range inputs {
 		if reflect.TypeOf(operand) != operandType {
-			m.spec.Logger.WithField("worker", w.Name()).Error(ctx, "worker relist returned an unexpected operand type: %T", operand)
+			m.spec.Logger.WithField("worker", w.Name()).
+				Error(ctx, "worker relist returned an unexpected operand type: %T", operand)
 			continue
 		}
 		w.EnqueueNow(operand)

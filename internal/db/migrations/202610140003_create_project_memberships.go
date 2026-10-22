@@ -28,8 +28,10 @@ func createProjectMembershipsTable() *gormigrate.Migration {
 
 			if err := tx.Exec(`
 				ALTER TABLE project_memberships
-				ADD CONSTRAINT project_memberships_project_owner_fk FOREIGN KEY (org_id, project_id) REFERENCES projects(org_id, id),
-				ADD CONSTRAINT project_memberships_org_member_fk FOREIGN KEY (org_id, user_id) REFERENCES organisation_memberships(organisation_id, user_id),
+				ADD CONSTRAINT project_memberships_project_owner_fk
+					FOREIGN KEY (org_id, project_id) REFERENCES projects(org_id, id),
+				ADD CONSTRAINT project_memberships_org_member_fk
+					FOREIGN KEY (org_id, user_id) REFERENCES organisation_memberships(organisation_id, user_id),
 				ADD CONSTRAINT project_memberships_project_user_unique UNIQUE (project_id, user_id)
 			`).Error; err != nil {
 				return fmt.Errorf("add project membership constraints: %w", err)

@@ -67,7 +67,15 @@ var _ = Describe("managing runner processes", func() {
 		Expect(os.Chown(directory, 10001, 10001)).To(Succeed())
 		Expect(os.Chmod(directory, 0755)).To(Succeed())
 		script = filepath.Join(directory, "runner")
-		Expect(os.WriteFile(script, []byte("#!/bin/sh\nIFS= read -r request\nprintf '%s\\n' \"$request\"\nprintf '%s' \"$AXERNEL_MODEL_API_KEY\" >&3\n"), 0755)).To(Succeed())
+		Expect(
+			os.WriteFile(
+				script,
+				[]byte(
+					"#!/bin/sh\nIFS= read -r request\nprintf '%s\\n' \"$request\"\nprintf '%s' \"$AXERNEL_MODEL_API_KEY\" >&3\n",
+				),
+				0755,
+			),
+		).To(Succeed())
 		run = models.Run{
 			ID: "run-1", Status: models.RunStatus{RunAttempt: 1},
 			Spec: models.RunSpec{
@@ -91,17 +99,24 @@ var _ = Describe("managing runner processes", func() {
 			Skills: skillResolverFunc(func(context.Context, []models.SkillSource, bool) ([]string, error) {
 				return nil, nil
 			}),
-			RunnerConfig: config.RunnerConfig{RunnerExecutable: script, WorkingDirectory: directory, SessionDirectory: directory, ArtifactDirectory: directory},
-			Diagnostics:  io.Discard,
-			Logger:       logger.NewLoggerWithWriter(io.Discard),
-			Observer: processObserverFunc(func(observerCtx context.Context, runID string, attempt int, process Process) ProcessObservation {
-				request, stdoutErr := io.ReadAll(process.Stdout())
-				audit, auditErr := io.ReadAll(process.Audit())
-				err := errors.Join(stdoutErr, auditErr, process.Wait())
-				captured <- capturedProcess{runID, attempt, request, audit, err, observerCtx.Err()}
-				<-released
-				return ProcessObservation{ExitError: err}
-			}),
+			RunnerConfig: config.RunnerConfig{
+				RunnerExecutable:  script,
+				WorkingDirectory:  directory,
+				SessionDirectory:  directory,
+				ArtifactDirectory: directory,
+			},
+			Diagnostics: io.Discard,
+			Logger:      logger.NewLoggerWithWriter(io.Discard),
+			Observer: processObserverFunc(
+				func(observerCtx context.Context, runID string, attempt int, process Process) ProcessObservation {
+					request, stdoutErr := io.ReadAll(process.Stdout())
+					audit, auditErr := io.ReadAll(process.Audit())
+					err := errors.Join(stdoutErr, auditErr, process.Wait())
+					captured <- capturedProcess{runID, attempt, request, audit, err, observerCtx.Err()}
+					<-released
+					return ProcessObservation{ExitError: err}
+				},
+			),
 			EnqueueRun: func(runID string) error {
 				state, err := manager.Inspect(ctx, runID, 1)
 				enqueued <- state
@@ -117,14 +132,18 @@ var _ = Describe("managing runner processes", func() {
 	})
 
 	It("validates attachments before launching their metadata", func() {
-		run.Spec.Input.Attachments = []models.PreparedAttachment{{Name: "design", Path: "/workspace/design.md", MediaType: "text/markdown"}}
+		run.Spec.Input.Attachments = []models.PreparedAttachment{
+			{Name: "design", Path: "/workspace/design.md", MediaType: "text/markdown"},
+		}
 		validated := false
-		manager.attachments = attachmentValidatorFunc(func(receivedCtx context.Context, received []models.PreparedAttachment) error {
-			Expect(receivedCtx).To(Equal(ctx))
-			Expect(received).To(Equal(run.Spec.Input.Attachments))
-			validated = true
-			return nil
-		})
+		manager.attachments = attachmentValidatorFunc(
+			func(receivedCtx context.Context, received []models.PreparedAttachment) error {
+				Expect(receivedCtx).To(Equal(ctx))
+				Expect(received).To(Equal(run.Spec.Input.Attachments))
+				validated = true
+				return nil
+			},
+		)
 		Expect(manager.Start(ctx, run, credentials, strandsrequest.Session{})).To(Succeed())
 		Expect(validated).To(BeTrue())
 		var capture capturedProcess
@@ -161,12 +180,14 @@ var _ = Describe("managing runner processes", func() {
 	DescribeTable("passes resolved skills into the runner request", func(resuming bool) {
 		run.Spec.Agent.Skills = []models.SkillSource{{Archive: &models.SkillArchive{Path: "/axernel/skill-bundles/review.zip"}}}
 		installed := []string{filepath.Join(filepath.Dir(script), ".axernel", "skills", "review")}
-		manager.skills = skillResolverFunc(func(receivedCtx context.Context, sources []models.SkillSource, receivedResuming bool) ([]string, error) {
-			Expect(receivedCtx).To(Equal(ctx))
-			Expect(sources).To(Equal(run.Spec.Agent.Skills))
-			Expect(receivedResuming).To(Equal(resuming))
-			return installed, nil
-		})
+		manager.skills = skillResolverFunc(
+			func(receivedCtx context.Context, sources []models.SkillSource, receivedResuming bool) ([]string, error) {
+				Expect(receivedCtx).To(Equal(ctx))
+				Expect(sources).To(Equal(run.Spec.Agent.Skills))
+				Expect(receivedResuming).To(Equal(resuming))
+				return installed, nil
+			},
+		)
 		session := strandsrequest.Session{}
 		if resuming {
 			sessionID := "saved-session"
@@ -192,7 +213,9 @@ var _ = Describe("managing runner processes", func() {
 		manager.skills = skillResolverFunc(func(context.Context, []models.SkillSource, bool) ([]string, error) {
 			return nil, resolutionError
 		})
-		Expect(manager.Start(ctx, run, credentials, strandsrequest.Session{})).To(MatchError(ContainSubstring("resolve skills for run run-1")))
+		Expect(
+			manager.Start(ctx, run, credentials, strandsrequest.Session{}),
+		).To(MatchError(ContainSubstring("resolve skills for run run-1")))
 		state, err := manager.Inspect(ctx, run.ID, run.Status.RunAttempt)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(state.Phase).To(Equal(PhaseAbsent))
@@ -263,7 +286,9 @@ var _ = Describe("managing runner processes", func() {
 
 	It("uses the supervisor lifetime rather than the reconciliation lifetime", func() {
 		marker := filepath.Join(filepath.Dir(script), "started")
-		Expect(os.WriteFile(script, []byte("#!/bin/sh\nIFS= read -r request\ntouch '"+marker+"'\nexec /bin/sleep 30\n"), 0755)).To(Succeed())
+		Expect(
+			os.WriteFile(script, []byte("#!/bin/sh\nIFS= read -r request\ntouch '"+marker+"'\nexec /bin/sleep 30\n"), 0755),
+		).To(Succeed())
 		reconcileCtx, cancelReconcile := context.WithCancel(ctx)
 		defer cancelReconcile()
 		Expect(manager.Start(reconcileCtx, run, credentials, strandsrequest.Session{})).To(Succeed())

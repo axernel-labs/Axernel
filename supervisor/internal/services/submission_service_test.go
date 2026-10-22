@@ -40,7 +40,12 @@ var _ = Describe("submitting an agent outcome", func() {
 		run = models.Run{
 			ID: "run-1", Status: models.RunStatus{RunAttempt: 1},
 			Spec: models.RunSpec{
-				Agent:     models.AgentSpec{OutputSchema: json.RawMessage(`{"type":"object","properties":{"summary":{"type":"string"}},"required":["summary"],"additionalProperties":false}`)},
+				Agent: models.AgentSpec{
+					OutputSchema: json.RawMessage(
+						`{"type":"object","properties":{"summary":{"type":"string"}},` +
+							`"required":["summary"],"additionalProperties":false}`,
+					),
+				},
 				Artifacts: []models.ArtifactRequirement{{Name: "report", FileName: "report.md", Required: true}},
 			},
 		}
@@ -110,9 +115,18 @@ var _ = Describe("submitting an agent outcome", func() {
 			Expect(err).NotTo(HaveOccurred())
 			Expect(saved.Submission).To(Equal(expected))
 		},
-		Entry("needs input",
-			models.SubmissionCandidate{NeedsInput: &models.NeedsInputSubmission{Questions: []models.SubmissionQuestion{{ID: "repo", Prompt: "Which repository?"}}}},
-			models.AcceptedSubmission{NeedsInput: &models.NeedsInputSubmission{Questions: []models.SubmissionQuestion{{ID: "repo", Prompt: "Which repository?"}}}},
+		Entry(
+			"needs input",
+			models.SubmissionCandidate{
+				NeedsInput: &models.NeedsInputSubmission{
+					Questions: []models.SubmissionQuestion{{ID: "repo", Prompt: "Which repository?"}},
+				},
+			},
+			models.AcceptedSubmission{
+				NeedsInput: &models.NeedsInputSubmission{
+					Questions: []models.SubmissionQuestion{{ID: "repo", Prompt: "Which repository?"}},
+				},
+			},
 		),
 		Entry("unable to complete",
 			models.SubmissionCandidate{UnableToComplete: &models.UnableToCompleteSubmission{Reason: "Resource unavailable"}},
@@ -122,7 +136,14 @@ var _ = Describe("submitting an agent outcome", func() {
 
 	It("rejects a late candidate without validation, counting, or persistence", func() {
 		runs := services.NewRunService(services.RunServiceSpec{Runs: runStore})
-		Expect(runs.RecordCompletedWithFailure(ctx, run.ID, 1, models.RunFailure{Code: models.RunFailureDeadlineExceeded, Message: "Deadline exceeded."})).To(Succeed())
+		Expect(
+			runs.RecordCompletedWithFailure(
+				ctx,
+				run.ID,
+				1,
+				models.RunFailure{Code: models.RunFailureDeadlineExceeded, Message: "Deadline exceeded."},
+			),
+		).To(Succeed())
 		Expect(runStore.IncrementSubmissionAttempts(ctx, run.ID)).To(Succeed())
 		before, err := runStore.Get(ctx, run.ID)
 		Expect(err).NotTo(HaveOccurred())

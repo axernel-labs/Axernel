@@ -19,7 +19,11 @@ var _ = Describe("installing skills", func() {
 		Expect(os.MkdirAll(filepath.Join(source, "scripts"), 0755)).To(Succeed())
 		Expect(os.WriteFile(filepath.Join(source, "SKILL.md"), []byte("---\nname: review\n---\n"), 0644)).To(Succeed())
 		Expect(os.WriteFile(filepath.Join(source, "scripts/check.sh"), []byte("#!/bin/sh\nexit 0\n"), 0755)).To(Succeed())
-		spec = skills.InstallSpec{InstallationDirectory: filepath.Join(directory, "installed"), OwnerUID: os.Getuid(), OwnerGID: os.Getgid()}
+		spec = skills.InstallSpec{
+			InstallationDirectory: filepath.Join(directory, "installed"),
+			OwnerUID:              os.Getuid(),
+			OwnerGID:              os.Getgid(),
+		}
 	})
 
 	It("copies supporting files and preserves executable permissions", func() {
@@ -62,11 +66,23 @@ var _ = Describe("installing skills", func() {
 		Expect(spec.InstallationDirectory).NotTo(BeAnExistingFile())
 	})
 
-	DescribeTable("rejects unsafe destination names", func(name string) {
-		_, err := skills.Install([]skills.DiscoveredSkill{{Name: name, Directory: source}}, spec)
-		Expect(errors.Is(err, skills.ErrInvalidSkillSource)).To(BeTrue())
-	}, Entry("empty", ""), Entry("current directory", "."), Entry("parent", ".."),
-		Entry("escaping", "../review"), Entry("absolute", "/review"), Entry("nested", "skills/review"), Entry("backslash", `skills\review`))
+	DescribeTable(
+		"rejects unsafe destination names",
+		func(name string) {
+			_, err := skills.Install([]skills.DiscoveredSkill{{Name: name, Directory: source}}, spec)
+			Expect(errors.Is(err, skills.ErrInvalidSkillSource)).To(BeTrue())
+		},
+		Entry("empty", ""),
+		Entry("current directory", "."),
+		Entry("parent", ".."),
+		Entry(
+			"escaping",
+			"../review",
+		),
+		Entry("absolute", "/review"),
+		Entry("nested", "skills/review"),
+		Entry("backslash", `skills\review`),
+	)
 
 	It("removes a partial installation when a symlink is encountered", func() {
 		Expect(os.Symlink("SKILL.md", filepath.Join(source, "z-link"))).To(Succeed())

@@ -14,11 +14,14 @@ const (
 	toolName              = "submit_response"
 	serverName            = "axernel-submission"
 	serverVersion         = "0.1.0"
-	submissionDescription = `
-	Submit the turn outcome. Use result when the requested work is complete; value must match the output schema.
-	Use needs_input when required caller information is missing, or unable_to_complete when the requested work cannot be completed.
-	Correct reported validation errors and submit again within the attempt limit. After acceptance, stop using tools and finish.
-	`
+	submissionDescription = "\n" +
+		"\tSubmit the turn outcome. Use result when the requested work is complete; value must match the " +
+		"output schema.\n" +
+		"\tUse needs_input when required caller information is missing, or unable_to_complete when the " +
+		"requested work cannot be completed.\n" +
+		"\tCorrect reported validation errors and submit again within the attempt limit. After " +
+		"acceptance, stop using tools and finish.\n" +
+		"\t"
 )
 
 type HandlerSpec struct {

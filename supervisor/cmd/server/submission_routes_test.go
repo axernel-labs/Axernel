@@ -38,7 +38,12 @@ var _ = Describe("submission HTTP endpoints", func() {
 		_, _, err = store.Create(ctx, models.Run{
 			ID: "run-1", Status: models.RunStatus{RunAttempt: 1},
 			Spec: models.RunSpec{
-				Agent:     models.AgentSpec{OutputSchema: json.RawMessage(`{"type":"object","properties":{"summary":{"type":"string"}},"required":["summary"],"additionalProperties":false}`)},
+				Agent: models.AgentSpec{
+					OutputSchema: json.RawMessage(
+						`{"type":"object","properties":{"summary":{"type":"string"}},` +
+							`"required":["summary"],"additionalProperties":false}`,
+					),
+				},
 				Artifacts: []models.ArtifactRequirement{{Name: "report", FileName: "report.md", Required: true}},
 			},
 		})
@@ -48,8 +53,16 @@ var _ = Describe("submission HTTP endpoints", func() {
 		})
 		handler, err = NewServer(ServerSpec{
 			SupervisorService: services.NewSupervisorService(store),
-			RunStreamService:  services.NewRunStreamService(services.RunStreamServiceSpec{Runs: store, Events: sqlite.NewRunEventStore(store), Audit: sqlite.NewRunAuditStore(store)}),
-			RunService:        services.NewRunService(services.RunServiceSpec{Runs: store, Submissions: sqlite.NewRunSubmissionStore(store), Queue: routeEnqueuer{}}),
+			RunStreamService: services.NewRunStreamService(
+				services.RunStreamServiceSpec{
+					Runs:   store,
+					Events: sqlite.NewRunEventStore(store),
+					Audit:  sqlite.NewRunAuditStore(store),
+				},
+			),
+			RunService: services.NewRunService(
+				services.RunServiceSpec{Runs: store, Submissions: sqlite.NewRunSubmissionStore(store), Queue: routeEnqueuer{}},
+			),
 			SubmissionService: service,
 			APIToken:          "backend-token",
 		})
@@ -94,7 +107,9 @@ var _ = Describe("submission HTTP endpoints", func() {
 			response := get(path)
 			Expect(response.Code).To(Equal(http.StatusOK), response.Body.String())
 			Expect(response.Body.Bytes()).To(MatchJSON(`{
-    "outputSchema":{"type":"object","properties":{"summary":{"type":"string"}},"required":["summary"],"additionalProperties":false},
+    "outputSchema":{"type":"object",` +
+				`"properties":{"summary":{"type":"string"}},"required":["summary"],` +
+				`"additionalProperties":false},
     "maxAttempts":20,"submissionAttempts":0
    }`))
 		}
@@ -123,7 +138,9 @@ var _ = Describe("submission HTTP endpoints", func() {
 			Expect(state.Submission).NotTo(BeNil())
 			encoded, err := json.Marshal(state.Submission)
 			Expect(err).NotTo(HaveOccurred())
-			Expect(encoded).To(MatchJSON(`{"kind":"result","value":{"summary":"Done"},"artifacts":[{"name":"report","fileName":"report.md"}]}`))
+			Expect(encoded).To(MatchJSON(
+				`{"kind":"result","value":{"summary":"Done"},"artifacts":[{"name":"report","fileName":"report.md"}]}`,
+			))
 		}
 		run, err := store.Get(ctx, "run-1")
 		Expect(err).NotTo(HaveOccurred())
@@ -170,7 +187,8 @@ var _ = Describe("submission HTTP endpoints", func() {
 		Expect(response.Code).To(Equal(http.StatusOK), response.Body.String())
 		Expect(response.Body.Bytes()).To(MatchJSON(`{
    "attempt":2,"accepted":true,"errors":[],"attemptsRemaining":18,
-   "submission":{"kind":"result","value":{"summary":"Done"},"artifacts":[{"name":"report","fileName":"report.md"}]}
+   "submission":{"kind":"result","value":{"summary":"Done"},` +
+			`"artifacts":[{"name":"report","fileName":"report.md"}]}
   }`))
 		saved, err = submissions.Get(ctx, "run-1", 1)
 		Expect(err).NotTo(HaveOccurred())
@@ -215,7 +233,9 @@ var _ = Describe("submission HTTP endpoints", func() {
 		Expect(store.IncrementRunAttempt(ctx, "run-1")).To(Succeed())
 		response := post(path, result, "1")
 		Expect(response.Code).To(Equal(http.StatusConflict))
-		Expect(response.Body.Bytes()).To(MatchJSON(`{"code":"conflict","message":"Submission does not belong to the current run attempt"}`))
+		Expect(
+			response.Body.Bytes(),
+		).To(MatchJSON(`{"code":"conflict","message":"Submission does not belong to the current run attempt"}`))
 	})
 
 	It("reports an unknown run", func() {

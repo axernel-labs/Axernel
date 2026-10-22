@@ -7,7 +7,12 @@ var (
 	EnvAxernelEnv    = StringVar("AXERNEL_ENV", "Runtime environment (DEVELOPMENT, PRODUCTION)", ptr("DEVELOPMENT"), false)
 
 	EnvServerBindAddress            = StringVar("SERVER_BIND_ADDRESS", "Server bind address and port", ptr("0.0.0.0:8000"), false)
-	EnvPolicyRefreshIntervalSeconds = IntVar("POLICY_REFRESH_INTERVAL_SECONDS", "Interval between authorization policy reloads", ptr(30), false)
+	EnvPolicyRefreshIntervalSeconds = IntVar(
+		"POLICY_REFRESH_INTERVAL_SECONDS",
+		"Interval between authorization policy reloads",
+		ptr(30),
+		false,
+	)
 
 	EnvDBHost               = StringVar("DB_HOST", "PostgreSQL host", nil, true)
 	EnvDBPort               = IntVar("DB_PORT", "PostgreSQL port", nil, true)

@@ -20,7 +20,11 @@ func authenticate(next http.Handler, token string) http.Handler {
 		provided := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
 		if !strings.HasPrefix(r.Header.Get("Authorization"), "Bearer ") ||
 			subtle.ConstantTimeCompare([]byte(provided), []byte(token)) != 1 {
-			writeJSON(w, http.StatusUnauthorized, map[string]string{"code": "unauthorized", "message": "Backend authentication is required"})
+			writeJSON(
+				w,
+				http.StatusUnauthorized,
+				map[string]string{"code": "unauthorized", "message": "Backend authentication is required"},
+			)
 			return
 		}
 		next.ServeHTTP(w, r)

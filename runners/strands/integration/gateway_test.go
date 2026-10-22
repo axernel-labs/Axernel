@@ -227,7 +227,12 @@ func createVirtualKey(ctx context.Context, baseURL string, input map[string]any)
 	if err != nil {
 		return "", err
 	}
-	request, err := http.NewRequestWithContext(ctx, http.MethodPost, baseURL+"/api/governance/virtual-keys", bytes.NewReader(body))
+	request, err := http.NewRequestWithContext(
+		ctx,
+		http.MethodPost,
+		baseURL+"/api/governance/virtual-keys",
+		bytes.NewReader(body),
+	)
 	if err != nil {
 		return "", err
 	}

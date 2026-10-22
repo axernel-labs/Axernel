@@ -15,7 +15,9 @@ func (s *Server) routes() http.Handler {
 	supervisor := handlers.NewSupervisorHandler(s.spec.SupervisorService)
 	runs := handlers.NewRunHandler(s.spec.RunService)
 	submissions := handlers.NewSubmissionHandler(s.spec.SubmissionService)
-	streams := handlers.NewRunStreamHandler(handlers.RunStreamHandlerSpec{Runs: s.spec.RunService, Streams: s.spec.RunStreamService})
+	streams := handlers.NewRunStreamHandler(
+		handlers.RunStreamHandlerSpec{Runs: s.spec.RunService, Streams: s.spec.RunStreamService},
+	)
 	mux := http.NewServeMux()
 	mux.HandleFunc("PUT /internal/v1/runs/{runId}", runs.Assign)
 	mux.HandleFunc("GET /internal/v1/runs/{runId}", runs.Get)

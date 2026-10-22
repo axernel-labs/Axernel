@@ -86,60 +86,96 @@ var _ = Describe("completing runs from saved execution facts", func() {
 	}
 	saveFinished := func(status models.RunnerExecutionStatus) {
 		Expect(events.AppendEvent(ctx, &models.RunnerExecutionFinishedEvent{
-			RunnerEventEnvelope: models.RunnerEventEnvelope{RunID: run.ID, RunAttempt: 2, Type: models.RunnerEventExecutionFinished},
-			Status:              status,
+			RunnerEventEnvelope: models.RunnerEventEnvelope{
+				RunID:      run.ID,
+				RunAttempt: 2,
+				Type:       models.RunnerEventExecutionFinished,
+			},
+			Status: status,
 		})).To(Succeed())
 	}
 
-	DescribeTable("captures accepted outcomes without a pending condition", func(phase runnerprocess.Phase, submission models.AcceptedSubmission) {
-		execution.child.Phase = phase
-		saveSubmission(submission)
-		sessionID := "saved-session"
-		Expect(events.AppendEvent(ctx, models.RunnerProgressEvent{
-			RunnerEventEnvelope: models.RunnerEventEnvelope{RunID: run.ID, RunAttempt: 2, Type: models.RunnerEventSessionReady},
-			SessionID:           &sessionID,
-		})).To(Succeed())
-		Expect(reconcile()).To(Succeed())
-		saved := savedRun()
-		Expect(saved.Status.RunAttempt).To(Equal(2))
-		Expect(saved.Status.SessionID).To(HaveValue(Equal(sessionID)))
-		Expect(saved.Status.IsConditionTrue(models.RunExecutionCompletedCondition)).To(BeTrue())
-		Expect(saved.Status.IsConditionTrue(models.RunCheckpointReadyCondition)).To(BeTrue())
-		Expect(saved.Status.IsConditionTrue(models.RunCompletedCondition)).To(BeTrue())
-		Expect(saved.Status.Checkpoint.Path).To(Equal("/axernel/state/checkpoints/checkpoint-run.tar.gz"))
-		Expect(execution.started).To(BeEmpty())
-		Expect(captures).To(Equal(1))
-		Expect(reconcile()).To(Succeed())
-		Expect(savedRun().Status).To(Equal(saved.Status))
-		Expect(captures).To(Equal(1))
-	},
-		Entry("result after supervisor restart", runnerprocess.PhaseAbsent, models.AcceptedSubmission{Result: &models.AcceptedResult{Value: json.RawMessage(`{}`)}}),
-		Entry("needs input after supervisor restart", runnerprocess.PhaseAbsent, models.AcceptedSubmission{NeedsInput: &models.NeedsInputSubmission{Questions: []models.SubmissionQuestion{{ID: "repo", Prompt: "Which repository?"}}}}),
-		Entry("unable to complete after supervisor restart", runnerprocess.PhaseAbsent, models.AcceptedSubmission{UnableToComplete: &models.UnableToCompleteSubmission{Reason: "Required resource is unavailable."}}),
-		Entry("result after observed process exit", runnerprocess.PhaseExited, models.AcceptedSubmission{Result: &models.AcceptedResult{Value: json.RawMessage(`{}`)}}),
+	DescribeTable(
+		"captures accepted outcomes without a pending condition",
+		func(phase runnerprocess.Phase, submission models.AcceptedSubmission) {
+			execution.child.Phase = phase
+			saveSubmission(submission)
+			sessionID := "saved-session"
+			Expect(events.AppendEvent(ctx, models.RunnerProgressEvent{
+				RunnerEventEnvelope: models.RunnerEventEnvelope{
+					RunID:      run.ID,
+					RunAttempt: 2,
+					Type:       models.RunnerEventSessionReady,
+				},
+				SessionID: &sessionID,
+			})).To(Succeed())
+			Expect(reconcile()).To(Succeed())
+			saved := savedRun()
+			Expect(saved.Status.RunAttempt).To(Equal(2))
+			Expect(saved.Status.SessionID).To(HaveValue(Equal(sessionID)))
+			Expect(saved.Status.IsConditionTrue(models.RunExecutionCompletedCondition)).To(BeTrue())
+			Expect(saved.Status.IsConditionTrue(models.RunCheckpointReadyCondition)).To(BeTrue())
+			Expect(saved.Status.IsConditionTrue(models.RunCompletedCondition)).To(BeTrue())
+			Expect(saved.Status.Checkpoint.Path).To(Equal("/axernel/state/checkpoints/checkpoint-run.tar.gz"))
+			Expect(execution.started).To(BeEmpty())
+			Expect(captures).To(Equal(1))
+			Expect(reconcile()).To(Succeed())
+			Expect(savedRun().Status).To(Equal(saved.Status))
+			Expect(captures).To(Equal(1))
+		},
+		Entry(
+			"result after supervisor restart",
+			runnerprocess.PhaseAbsent,
+			models.AcceptedSubmission{Result: &models.AcceptedResult{Value: json.RawMessage(`{}`)}},
+		),
+		Entry(
+			"needs input after supervisor restart",
+			runnerprocess.PhaseAbsent,
+			models.AcceptedSubmission{
+				NeedsInput: &models.NeedsInputSubmission{
+					Questions: []models.SubmissionQuestion{{ID: "repo", Prompt: "Which repository?"}},
+				},
+			},
+		),
+		Entry(
+			"unable to complete after supervisor restart",
+			runnerprocess.PhaseAbsent,
+			models.AcceptedSubmission{
+				UnableToComplete: &models.UnableToCompleteSubmission{Reason: "Required resource is unavailable."},
+			},
+		),
+		Entry(
+			"result after observed process exit",
+			runnerprocess.PhaseExited,
+			models.AcceptedSubmission{Result: &models.AcceptedResult{Value: json.RawMessage(`{}`)}},
+		),
 	)
 
-	DescribeTable("recovers accepted runs regardless of previous checkpoint progress", func(status models.RunConditionStatus, reason string) {
-		saveResult()
-		if status == models.RunConditionTrue {
-			Expect(service.RecordCheckpointReady(ctx, run.ID, 2, models.RunCheckpoint{
-				Path: "/axernel/state/checkpoints/checkpoint-run.tar.gz", SizeBytes: 100,
-			})).To(Succeed())
-		} else {
-			Expect(service.RecordCheckpointNotReady(ctx, run.ID, 2, reason, "Previous capture progress.")).To(Succeed())
-		}
-		Expect(reconcile()).To(Succeed())
-		Expect(savedRun().Status.IsConditionTrue(models.RunCompletedCondition)).To(BeTrue())
-		Expect(execution.started).To(BeEmpty())
-		if status == models.RunConditionTrue {
-			Expect(captures).To(BeZero())
-		} else {
-			Expect(captures).To(Equal(1))
-		}
-	}, Entry("pending", models.RunConditionFalse, models.RunCheckpointPendingReason),
+	DescribeTable(
+		"recovers accepted runs regardless of previous checkpoint progress",
+		func(status models.RunConditionStatus, reason string) {
+			saveResult()
+			if status == models.RunConditionTrue {
+				Expect(service.RecordCheckpointReady(ctx, run.ID, 2, models.RunCheckpoint{
+					Path: "/axernel/state/checkpoints/checkpoint-run.tar.gz", SizeBytes: 100,
+				})).To(Succeed())
+			} else {
+				Expect(service.RecordCheckpointNotReady(ctx, run.ID, 2, reason, "Previous capture progress.")).To(Succeed())
+			}
+			Expect(reconcile()).To(Succeed())
+			Expect(savedRun().Status.IsConditionTrue(models.RunCompletedCondition)).To(BeTrue())
+			Expect(execution.started).To(BeEmpty())
+			if status == models.RunConditionTrue {
+				Expect(captures).To(BeZero())
+			} else {
+				Expect(captures).To(Equal(1))
+			}
+		},
+		Entry("pending", models.RunConditionFalse, models.RunCheckpointPendingReason),
 		Entry("capturing", models.RunConditionFalse, models.RunCheckpointCapturingReason),
 		Entry("previous capture failed", models.RunConditionFalse, models.RunCheckpointCaptureFailedReason),
-		Entry("ready", models.RunConditionTrue, models.RunCheckpointCapturedReason))
+		Entry("ready", models.RunConditionTrue, models.RunCheckpointCapturedReason),
+	)
 
 	It("retries only capture when a previous capture failed", func() {
 		saveResult()
@@ -150,7 +186,9 @@ var _ = Describe("completing runs from saved execution facts", func() {
 		Expect(executionCompleted.ObservedRunAttempt).To(Equal(2))
 		captureErr = nil
 		Expect(reconcile()).To(Succeed())
-		Expect(*models.FindStatusCondition(savedRun().Status.Conditions, models.RunExecutionCompletedCondition)).To(Equal(executionCompleted))
+		Expect(
+			*models.FindStatusCondition(savedRun().Status.Conditions, models.RunExecutionCompletedCondition),
+		).To(Equal(executionCompleted))
 		Expect(captures).To(Equal(2))
 		Expect(execution.started).To(BeEmpty())
 		Expect(savedRun().Status.RunAttempt).To(Equal(2))
@@ -194,16 +232,20 @@ var _ = Describe("completing runs from saved execution facts", func() {
 		Expect(savedRun().Status.IsConditionTrue(models.RunExecutionCompletedCondition)).To(BeFalse())
 	})
 
-	DescribeTable("completes nonaccepted outcomes without checkpointing", func(status models.RunnerExecutionStatus, condition models.RunConditionType) {
-		saveFinished(status)
-		Expect(reconcile()).To(Succeed())
-		saved := savedRun()
-		Expect(saved.Status.IsConditionTrue(condition)).To(BeTrue())
-		Expect(saved.Status.IsConditionTrue(models.RunCompletedCondition)).To(BeTrue())
-		Expect(captures).To(BeZero())
-		Expect(execution.started).To(BeEmpty())
-	}, Entry("failed", models.RunnerExecutionFailed, models.RunFailedCondition),
-		Entry("interrupted", models.RunnerExecutionCancelled, models.RunInterruptedCondition))
+	DescribeTable(
+		"completes nonaccepted outcomes without checkpointing",
+		func(status models.RunnerExecutionStatus, condition models.RunConditionType) {
+			saveFinished(status)
+			Expect(reconcile()).To(Succeed())
+			saved := savedRun()
+			Expect(saved.Status.IsConditionTrue(condition)).To(BeTrue())
+			Expect(saved.Status.IsConditionTrue(models.RunCompletedCondition)).To(BeTrue())
+			Expect(captures).To(BeZero())
+			Expect(execution.started).To(BeEmpty())
+		},
+		Entry("failed", models.RunnerExecutionFailed, models.RunFailedCondition),
+		Entry("interrupted", models.RunnerExecutionCancelled, models.RunInterruptedCondition),
+	)
 
 	It("records protocol failure for a success event without a submission", func() {
 		saveFinished(models.RunnerExecutionCompleted)

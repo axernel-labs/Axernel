@@ -67,7 +67,13 @@ func (o *Observer) Observe(ctx context.Context, runID string, runAttempt int, pr
 	}
 }
 
-func (o *Observer) readAudit(ctx context.Context, runID string, runAttempt int, input io.Reader, records stores.RunAuditStore) error {
+func (o *Observer) readAudit(
+	ctx context.Context,
+	runID string,
+	runAttempt int,
+	input io.Reader,
+	records stores.RunAuditStore,
+) error {
 	scanner := bufio.NewScanner(input)
 	scanner.Buffer(make([]byte, 64*1024), models.RunnerRecordMaxBytes+2)
 	nextSequence := uint64(1)
@@ -110,8 +116,11 @@ func (o *Observer) readEvents(ctx context.Context, runID string, runAttempt int,
 			return fmt.Errorf("decode runner event %d: %w", nextSequence, err)
 		}
 		envelope := record.Envelope()
-		if envelope.ProtocolVersion != models.RunnerProtocolVersion || envelope.RunID != runID || envelope.RunAttempt != runAttempt ||
-			envelope.Sequence != nextSequence || envelope.Timestamp.IsZero() || finished {
+		if envelope.ProtocolVersion != models.RunnerProtocolVersion ||
+			envelope.RunID != runID ||
+			envelope.RunAttempt != runAttempt ||
+			envelope.Sequence != nextSequence || envelope.Timestamp.IsZero() ||
+			finished {
 			return fmt.Errorf("invalid runner event envelope at sequence %d", nextSequence)
 		}
 		if event, ok := record.(*models.RunnerExecutionFinishedEvent); ok {

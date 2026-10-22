@@ -123,7 +123,11 @@ func (w *RunWorker) reconcileRunningRunner(ctx context.Context, run models.Run) 
 	return worker.Result{RequeueAfter: delayUntilDeadline(run)}, nil
 }
 
-func (w *RunWorker) reconcileStoppedRunner(ctx context.Context, run models.Run, process runnerprocess.State) (worker.Result, error) {
+func (w *RunWorker) reconcileStoppedRunner(
+	ctx context.Context,
+	run models.Run,
+	process runnerprocess.State,
+) (worker.Result, error) {
 	if run.Status.IsConditionTrue(models.RunCompletedCondition) {
 		return worker.Result{}, nil
 	}
@@ -149,7 +153,8 @@ func (w *RunWorker) reconcileStoppedRunner(ctx context.Context, run models.Run, 
 	switch outcome.Kind {
 	case runoutcome.RetryRunner:
 		if run.Status.RunAttempt > 0 {
-			w.logger.WithField("run_id", run.ID).Warn(ctx, "runner stopped without a final event or accepted submission; retry requested")
+			w.logger.WithField("run_id", run.ID).
+				Warn(ctx, "runner stopped without a final event or accepted submission; retry requested")
 		}
 		return w.startNextAttempt(ctx, run)
 	case runoutcome.Failed:

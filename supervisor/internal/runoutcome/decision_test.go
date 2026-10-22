@@ -83,21 +83,36 @@ var _ = Describe("evaluating runner outcomes", func() {
 	})
 
 	It("supplies a reason when cancellation has none", func() {
-		result := decide(&models.RunnerExecutionFinishedEvent{Status: models.RunnerExecutionCancelled}, runnerprocess.ProcessObservation{}, true)
+		result := decide(
+			&models.RunnerExecutionFinishedEvent{Status: models.RunnerExecutionCancelled},
+			runnerprocess.ProcessObservation{},
+			true,
+		)
 		Expect(result).To(Equal(Decision{Kind: Interrupted, Reason: "Runner reported cancellation."}))
 	})
 
 	It("checks for an accepted submission when no final event exists", func() {
-		Expect(decide(nil, runnerprocess.ProcessObservation{ExitError: errors.New("killed")}, true)).To(Equal(Decision{Kind: Accepted}))
+		Expect(
+			decide(nil, runnerprocess.ProcessObservation{ExitError: errors.New("killed")}, true),
+		).To(Equal(Decision{Kind: Accepted}))
 	})
 
-	DescribeTable("reports missing or unsupported terminal information as a protocol failure",
+	DescribeTable(
+		"reports missing or unsupported terminal information as a protocol failure",
 		func(event *models.RunnerExecutionFinishedEvent, message string) {
 			Expect(decide(event, runnerprocess.ProcessObservation{}, true)).To(Equal(Decision{
 				Kind: Failed, Failure: &models.RunFailure{Code: models.RunFailureRunnerProtocol, Message: message},
 			}))
 		},
-		Entry("failure without details", &models.RunnerExecutionFinishedEvent{Status: models.RunnerExecutionFailed}, "Runner reported failed without failure details."),
-		Entry("unsupported outcome", &models.RunnerExecutionFinishedEvent{Status: models.RunnerExecutionStatus("unsupported")}, "Runner reported an unsupported execution status."),
+		Entry(
+			"failure without details",
+			&models.RunnerExecutionFinishedEvent{Status: models.RunnerExecutionFailed},
+			"Runner reported failed without failure details.",
+		),
+		Entry(
+			"unsupported outcome",
+			&models.RunnerExecutionFinishedEvent{Status: models.RunnerExecutionStatus("unsupported")},
+			"Runner reported an unsupported execution status.",
+		),
 	)
 })

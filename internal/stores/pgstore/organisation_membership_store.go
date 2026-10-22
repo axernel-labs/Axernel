@@ -32,7 +32,10 @@ func (s *organisationMembershipStore) Create(ctx context.Context, membership *mo
 	return nil
 }
 
-func (s *organisationMembershipStore) Get(ctx context.Context, organisationID, userID string) (*models.OrganisationMembership, error) {
+func (s *organisationMembershipStore) Get(
+	ctx context.Context,
+	organisationID, userID string,
+) (*models.OrganisationMembership, error) {
 	database := s.sessionFactory.New(ctx)
 	var membership models.OrganisationMembership
 	err := database.Where("organisation_id = ? AND user_id = ?", organisationID, userID).
@@ -43,7 +46,11 @@ func (s *organisationMembershipStore) Get(ctx context.Context, organisationID, u
 	return &membership, nil
 }
 
-func (s *organisationMembershipStore) UpdateRole(ctx context.Context, organisationID, userID string, role auth.OrganisationRole) error {
+func (s *organisationMembershipStore) UpdateRole(
+	ctx context.Context,
+	organisationID, userID string,
+	role auth.OrganisationRole,
+) error {
 	database := s.sessionFactory.New(ctx)
 	result := database.Model(&models.OrganisationMembership{}).
 		Where("organisation_id = ? AND user_id = ?", organisationID, userID).
@@ -70,7 +77,11 @@ func (s *organisationMembershipStore) Delete(ctx context.Context, organisationID
 	return nil
 }
 
-func (s *organisationMembershipStore) List(ctx context.Context, organisationID string, params stores.ListParams) (*stores.PaginatedResult[models.OrganisationMembership], error) {
+func (s *organisationMembershipStore) List(
+	ctx context.Context,
+	organisationID string,
+	params stores.ListParams,
+) (*stores.PaginatedResult[models.OrganisationMembership], error) {
 	database := s.sessionFactory.New(ctx)
 	query := database.Model(&models.OrganisationMembership{}).
 		Where("organisation_id = ?", organisationID).

@@ -212,7 +212,12 @@ func (s *runService) RecordCheckpointNotReady(ctx context.Context, runID string,
 	})
 }
 
-func (s *runService) RecordCheckpointReady(ctx context.Context, runID string, runAttempt int, checkpoint models.RunCheckpoint) error {
+func (s *runService) RecordCheckpointReady(
+	ctx context.Context,
+	runID string,
+	runAttempt int,
+	checkpoint models.RunCheckpoint,
+) error {
 	return s.store.UpdateStatus(ctx, runID, models.RunStatusUpdate{
 		Checkpoint: &checkpoint,
 		Conditions: []models.RunCondition{{
@@ -239,7 +244,12 @@ func (s *runService) RecordProcessingCompleted(ctx context.Context, runID string
 	})
 }
 
-func (s *runService) RecordCompletedWithFailure(ctx context.Context, runID string, runAttempt int, failure models.RunFailure) error {
+func (s *runService) RecordCompletedWithFailure(
+	ctx context.Context,
+	runID string,
+	runAttempt int,
+	failure models.RunFailure,
+) error {
 	now := time.Now().UTC()
 	return s.store.UpdateStatus(ctx, runID, models.RunStatusUpdate{
 		Failure: &failure,

@@ -70,7 +70,11 @@ func (s *projectMembershipStore) Delete(ctx context.Context, projectID, userID s
 	return nil
 }
 
-func (s *projectMembershipStore) List(ctx context.Context, projectID string, params stores.ListParams) (*stores.PaginatedResult[models.ProjectMembership], error) {
+func (s *projectMembershipStore) List(
+	ctx context.Context,
+	projectID string,
+	params stores.ListParams,
+) (*stores.PaginatedResult[models.ProjectMembership], error) {
 	database := s.sessionFactory.New(ctx)
 	query := database.Model(&models.ProjectMembership{}).
 		Where("project_id = ?", projectID).

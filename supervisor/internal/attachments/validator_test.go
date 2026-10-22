@@ -69,7 +69,9 @@ var _ = Describe("validating staged attachments", func() {
 	It("rejects a mismatched hash", func() {
 		hash := strings.Repeat("a", 64)
 		attachment.SHA256 = &hash
-		Expect(validator.Validate(ctx, []models.PreparedAttachment{attachment})).To(MatchError(ContainSubstring("SHA-256 mismatch")))
+		Expect(
+			validator.Validate(ctx, []models.PreparedAttachment{attachment}),
+		).To(MatchError(ContainSubstring("SHA-256 mismatch")))
 	})
 
 	DescribeTable("classifies invalid attachments as terminal", func(invalid string) {
@@ -116,12 +118,16 @@ var _ = Describe("validating staged attachments", func() {
 
 	It("rejects relative paths", func() {
 		attachment.Path = "design.md"
-		Expect(validator.Validate(ctx, []models.PreparedAttachment{attachment})).To(MatchError(ContainSubstring("must be absolute")))
+		Expect(
+			validator.Validate(ctx, []models.PreparedAttachment{attachment}),
+		).To(MatchError(ContainSubstring("must be absolute")))
 	})
 
 	It("rejects a path outside the workspace", func() {
 		attachment.Path = filepath.Join(GinkgoT().TempDir(), "design.md")
-		Expect(validator.Validate(ctx, []models.PreparedAttachment{attachment})).To(MatchError(ContainSubstring("inside the workspace")))
+		Expect(
+			validator.Validate(ctx, []models.PreparedAttachment{attachment}),
+		).To(MatchError(ContainSubstring("inside the workspace")))
 	})
 
 	It("rejects a symlink escaping the workspace", func() {

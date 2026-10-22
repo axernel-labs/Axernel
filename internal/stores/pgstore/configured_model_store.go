@@ -47,7 +47,12 @@ func (s *configuredModelStore) Get(ctx context.Context, id string) (*models.Conf
 	return &model, nil
 }
 
-func (s *configuredModelStore) List(ctx context.Context, orgID *string, access auth.ResourceAccess, params stores.ListParams) (*stores.PaginatedResult[models.ConfiguredModel], error) {
+func (s *configuredModelStore) List(
+	ctx context.Context,
+	orgID *string,
+	access auth.ResourceAccess,
+	params stores.ListParams,
+) (*stores.PaginatedResult[models.ConfiguredModel], error) {
 	tx := s.sessionFactory.New(ctx)
 	query := tx.Model(&models.ConfiguredModel{}).
 		Select("configured_models.*").

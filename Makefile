@@ -1,6 +1,6 @@
 MAGE := $(CURDIR)/bin/mage
 
-.PHONY: mage generate-supervisor-api generate-backend-api test-supervisor-integration
+.PHONY: mage generate-supervisor-api generate-backend-api test-supervisor-integration lint-go fmt-go
 
 generate-supervisor-api: $(MAGE)
 	"$(MAGE)" generate:supervisorAPI
@@ -10,6 +10,12 @@ generate-backend-api: $(MAGE)
 
 test-supervisor-integration: $(MAGE)
 	"$(MAGE)" test:supervisorIntegration
+
+lint-go: $(MAGE)
+	"$(MAGE)" lint:go
+
+fmt-go: $(MAGE)
+	"$(MAGE)" format:go
 
 mage: $(MAGE)
 

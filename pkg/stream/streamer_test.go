@@ -46,7 +46,12 @@ var _ = Describe("replaying and following a stream", func() {
 	}
 
 	It("replays multiple pages after the supplied cursor without waiting between pages", func(ctx SpecContext) {
-		records = []stream.Record[string]{{Cursor: 1, Value: "already seen"}, {Cursor: 3, Value: "a"}, {Cursor: 5, Value: "b"}, {Cursor: 8, Value: "c"}}
+		records = []stream.Record[string]{
+			{Cursor: 1, Value: "already seen"},
+			{Cursor: 3, Value: "a"},
+			{Cursor: 5, Value: "b"},
+			{Cursor: 8, Value: "c"},
+		}
 		spec.PollInterval = time.Hour
 		Expect(stream.NewStreamer(spec).Stream(ctx, 1, send)).To(Succeed())
 		Expect(sent).To(Equal(records[1:]))
@@ -156,7 +161,9 @@ var _ = Describe("replaying and following a stream", func() {
 	DescribeTable("rejects configuration that would prevent bounded polling", func(batchSize int, interval time.Duration) {
 		spec.BatchSize = batchSize
 		spec.PollInterval = interval
-		Expect(stream.NewStreamer(spec).Stream(context.Background(), 0, send)).To(MatchError("stream batch size and poll interval must be positive"))
+		Expect(
+			stream.NewStreamer(spec).Stream(context.Background(), 0, send),
+		).To(MatchError("stream batch size and poll interval must be positive"))
 	}, Entry("zero batch", 0, time.Millisecond), Entry("negative batch", -1, time.Millisecond),
 		Entry("zero interval", 2, time.Duration(0)), Entry("negative interval", 2, -time.Millisecond))
 })

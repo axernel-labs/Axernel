@@ -99,7 +99,9 @@ var _ = Describe("preparing skills", func() {
 			DeferCleanup(server.Close)
 			serverURL, err := url.Parse(server.URL)
 			Expect(err).NotTo(HaveOccurred())
-			spec.HTTPClient = &http.Client{Transport: githubTestTransport{serverURL: serverURL, transport: server.Client().Transport}}
+			spec.HTTPClient = &http.Client{
+				Transport: githubTestTransport{serverURL: serverURL, transport: server.Client().Transport},
+			}
 			source = models.GitSkillSource{URL: "https://github.com/acme/skills", Ref: "main"}
 		})
 

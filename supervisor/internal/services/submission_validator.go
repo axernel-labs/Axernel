@@ -23,7 +23,10 @@ type SubmissionValidator struct {
 	artifactVerifier artifacts.ArtifactVerifier
 }
 
-func NewSubmissionValidator(outputSchema json.RawMessage, artifactVerifier artifacts.ArtifactVerifier) (*SubmissionValidator, error) {
+func NewSubmissionValidator(
+	outputSchema json.RawMessage,
+	artifactVerifier artifacts.ArtifactVerifier,
+) (*SubmissionValidator, error) {
 	document, err := jsonschema.UnmarshalJSON(bytes.NewReader(outputSchema))
 	if err != nil {
 		return nil, fmt.Errorf("decode output schema: %w", err)

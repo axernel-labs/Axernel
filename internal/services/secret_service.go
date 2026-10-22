@@ -35,7 +35,12 @@ func NewSecretService(spec SecretServiceSpec) SecretService {
 	}
 }
 
-func (s *secretService) CreateInternal(ctx context.Context, orgID *string, name string, data models.SecretData) (*models.Secret, error) {
+func (s *secretService) CreateInternal(
+	ctx context.Context,
+	orgID *string,
+	name string,
+	data models.SecretData,
+) (*models.Secret, error) {
 	secret := &models.Secret{
 		ID:       uuid.NewString(),
 		OrgID:    orgID,

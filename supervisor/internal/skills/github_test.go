@@ -99,13 +99,17 @@ var _ = Describe("downloading GitHub skill archives", func() {
 
 	It("reports GitHub API failures without creating a file", func() {
 		apiStatus = http.StatusNotFound
-		Expect(skills.DownloadGitHubArchive(context.Background(), client, source, destination)).To(MatchError(ContainSubstring("get GitHub skill archive")))
+		Expect(
+			skills.DownloadGitHubArchive(context.Background(), client, source, destination),
+		).To(MatchError(ContainSubstring("get GitHub skill archive")))
 		Expect(destination).NotTo(BeAnExistingFile())
 	})
 
 	It("reports download failures without creating a file", func() {
 		downloadStatus = http.StatusServiceUnavailable
-		Expect(skills.DownloadGitHubArchive(context.Background(), client, source, destination)).To(MatchError(ContainSubstring("HTTP 503")))
+		Expect(
+			skills.DownloadGitHubArchive(context.Background(), client, source, destination),
+		).To(MatchError(ContainSubstring("HTTP 503")))
 		Expect(destination).NotTo(BeAnExistingFile())
 	})
 

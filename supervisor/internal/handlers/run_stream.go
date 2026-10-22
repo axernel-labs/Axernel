@@ -27,29 +27,44 @@ func NewRunStreamHandler(spec RunStreamHandlerSpec) *RunStreamHandler {
 
 func (h *RunStreamHandler) Events(w http.ResponseWriter, r *http.Request) {
 	h.serve(w, r, models.RunFailureEventCapture, func(after int64, writer *sseWriter) error {
-		return h.streams.StreamEvents(r.Context(), r.PathValue("runId"), after, func(record stream.Record[models.RunnerEventRecord]) error {
-			event, err := presenters.PresentRunEvent(record)
-			if err != nil {
-				return err
-			}
-			return writer.write(record.Cursor, event.Type, event)
-		})
+		return h.streams.StreamEvents(
+			r.Context(),
+			r.PathValue("runId"),
+			after,
+			func(record stream.Record[models.RunnerEventRecord]) error {
+				event, err := presenters.PresentRunEvent(record)
+				if err != nil {
+					return err
+				}
+				return writer.write(record.Cursor, event.Type, event)
+			},
+		)
 	})
 }
 
 func (h *RunStreamHandler) Audit(w http.ResponseWriter, r *http.Request) {
 	h.serve(w, r, models.RunFailureAuditCapture, func(after int64, writer *sseWriter) error {
-		return h.streams.StreamAudit(r.Context(), r.PathValue("runId"), after, func(record stream.Record[models.RunnerAuditRecord]) error {
-			audit, err := presenters.PresentAuditRecord(record)
-			if err != nil {
-				return err
-			}
-			return writer.write(record.Cursor, audit.Type, audit)
-		})
+		return h.streams.StreamAudit(
+			r.Context(),
+			r.PathValue("runId"),
+			after,
+			func(record stream.Record[models.RunnerAuditRecord]) error {
+				audit, err := presenters.PresentAuditRecord(record)
+				if err != nil {
+					return err
+				}
+				return writer.write(record.Cursor, audit.Type, audit)
+			},
+		)
 	})
 }
 
-func (h *RunStreamHandler) serve(w http.ResponseWriter, r *http.Request, captureFailure models.RunFailureCode, send func(int64, *sseWriter) error) {
+func (h *RunStreamHandler) serve(
+	w http.ResponseWriter,
+	r *http.Request,
+	captureFailure models.RunFailureCode,
+	send func(int64, *sseWriter) error,
+) {
 	after, err := streamCursor(r)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "invalid_request", err.Error())
@@ -84,8 +99,16 @@ func (h *RunStreamHandler) finish(r *http.Request, writer *sseWriter, captureFai
 		_ = writer.write(0, streamError, api.APIError{Code: "unavailable", Message: "Run status could not be read."})
 		return
 	}
-	if run.Status.IsConditionTrue(models.RunFailedCondition) && run.Status.Failure != nil && run.Status.Failure.Code == captureFailure {
-		_ = writer.write(0, streamError, api.APIError{Code: strings.ToLower(string(captureFailure)), Message: "Stream capture failed; records may be incomplete."})
+	if run.Status.IsConditionTrue(models.RunFailedCondition) && run.Status.Failure != nil &&
+		run.Status.Failure.Code == captureFailure {
+		_ = writer.write(
+			0,
+			streamError,
+			api.APIError{
+				Code:    strings.ToLower(string(captureFailure)),
+				Message: "Stream capture failed; records may be incomplete.",
+			},
+		)
 		return
 	}
 	_ = writer.write(0, streamEnd, struct{}{})

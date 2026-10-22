@@ -3,7 +3,9 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -14,12 +16,65 @@ import (
 
 const supervisorIntegrationImage = "axernel-supervisor:integration"
 const openAPIGeneratorImage = "openapitools/openapi-generator-cli:v6.0.1"
+const golangciLintVersion = "v2.15.0"
 
 type Generate mg.Namespace
 
 type Build mg.Namespace
 
 type Test mg.Namespace
+
+type Lint mg.Namespace
+
+type Format mg.Namespace
+
+func (Lint) Go(ctx context.Context) error {
+	return runGolangciLint(ctx, "run", "--config=.golangci.yml", "./...")
+}
+
+func (Format) Go(ctx context.Context) error {
+	return runGolangciLint(ctx, "fmt", "--config=.golangci.yml", "./...")
+}
+
+func golangciLintPath() string {
+	return filepath.Join("bin", "golangci-lint", golangciLintVersion, "golangci-lint")
+}
+
+func installGolangciLint(ctx context.Context) error {
+	if _, err := os.Stat(golangciLintPath()); err == nil {
+		return nil
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("check golangci-lint installation: %w", err)
+	}
+
+	installerURL := "https://raw.githubusercontent.com/golangci/golangci-lint/" + golangciLintVersion + "/install.sh"
+	download := exec.CommandContext(ctx, "curl", "--fail", "--silent", "--show-error", "--location", installerURL)
+	download.Stderr = os.Stderr
+	installer, err := download.Output()
+	if err != nil {
+		return fmt.Errorf("download golangci-lint installer: %w", err)
+	}
+
+	command := exec.CommandContext(ctx, "sh", "-s", "--", "-b", filepath.Dir(golangciLintPath()), golangciLintVersion)
+	command.Stdin = bytes.NewReader(installer)
+	command.Stdout = os.Stdout
+	command.Stderr = os.Stderr
+	if err := command.Run(); err != nil {
+		return fmt.Errorf("install golangci-lint: %w", err)
+	}
+	return nil
+}
+
+func runGolangciLint(ctx context.Context, args ...string) error {
+	mg.CtxDeps(ctx, installGolangciLint)
+	command := exec.CommandContext(ctx, golangciLintPath(), args...)
+	command.Stdout = os.Stdout
+	command.Stderr = os.Stderr
+	if err := command.Run(); err != nil {
+		return fmt.Errorf("run golangci-lint: %w", err)
+	}
+	return nil
+}
 
 // SupervisorIntegration builds the supervisor image and runs its container integration suite.
 func (Test) SupervisorIntegration(ctx context.Context) error {

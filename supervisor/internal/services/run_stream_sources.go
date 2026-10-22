@@ -42,7 +42,11 @@ type runAuditSource struct {
 	audit stores.RunAuditStore
 }
 
-func (s *runAuditSource) ReadAfter(ctx context.Context, after int64, limit int) ([]stream.Record[models.RunnerAuditRecord], error) {
+func (s *runAuditSource) ReadAfter(
+	ctx context.Context,
+	after int64,
+	limit int,
+) ([]stream.Record[models.RunnerAuditRecord], error) {
 	rows, err := s.audit.ListAfter(ctx, s.runID, after, limit)
 	if err != nil {
 		return nil, err

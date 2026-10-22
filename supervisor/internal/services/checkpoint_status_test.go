@@ -88,7 +88,9 @@ var _ = Describe("recording checkpoint progress", func() {
 		run, err = store.Get(ctx, "run-1")
 		Expect(err).NotTo(HaveOccurred())
 		Expect(run.Status.Conditions).To(HaveLen(2))
-		Expect(models.FindStatusCondition(run.Status.Conditions, models.RunCheckpointReadyCondition).LastTransitionTime).To(Equal(transitionTime))
+		Expect(
+			models.FindStatusCondition(run.Status.Conditions, models.RunCheckpointReadyCondition).LastTransitionTime,
+		).To(Equal(transitionTime))
 
 		Expect(service.RecordProcessingCompleted(ctx, "run-1", 2)).To(Succeed())
 		run, err = store.Get(ctx, "run-1")
@@ -99,6 +101,11 @@ var _ = Describe("recording checkpoint progress", func() {
 
 	It("propagates persistence errors", func() {
 		Expect(errors.Is(service.RecordCheckpointReady(ctx, "missing", 1, checkpoint), stores.ErrNotFound)).To(BeTrue())
-		Expect(errors.Is(service.RecordCheckpointNotReady(ctx, "missing", 1, models.RunCheckpointPendingReason, "Pending."), stores.ErrNotFound)).To(BeTrue())
+		Expect(
+			errors.Is(
+				service.RecordCheckpointNotReady(ctx, "missing", 1, models.RunCheckpointPendingReason, "Pending."),
+				stores.ErrNotFound,
+			),
+		).To(BeTrue())
 	})
 })
