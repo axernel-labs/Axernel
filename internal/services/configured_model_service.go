@@ -56,11 +56,19 @@ func (s *configuredModelService) CreateForOrganisation(
 	params CreateConfiguredModelParams,
 ) (*models.ConfiguredModel, error) {
 	if strings.TrimSpace(orgID) == "" {
-		return nil, &apperrors.Error{
-			Code:    apperrors.CodeInvalidConfiguration,
-			Message: "Organisation ID is required.",
-		}
+		return nil, apperrors.InvalidRequest("Organisation ID is required.")
 	}
+
+	if err := s.permissions.Check(
+		ctx,
+		auth.OrganisationScope(orgID),
+		auth.ResourceConfiguredModels,
+		"",
+		auth.ActionCreate,
+	); err != nil {
+		return nil, err
+	}
+
 	return s.create(ctx, &orgID, params)
 }
 
@@ -68,6 +76,14 @@ func (s *configuredModelService) CreateForPlatform(
 	ctx context.Context,
 	params CreateConfiguredModelParams,
 ) (*models.ConfiguredModel, error) {
+	if err := s.permissions.CheckPlatformResourceAccess(
+		ctx,
+		auth.ResourceConfiguredModels,
+		auth.ActionCreate,
+	); err != nil {
+		return nil, err
+	}
+
 	return s.create(ctx, nil, params)
 }
 
@@ -101,17 +117,41 @@ func (s *configuredModelService) create(
 	return model, nil
 }
 
-func (s *configuredModelService) GetForOrganisation(ctx context.Context, orgID, id string) (*models.ConfiguredModel, error) {
+func (s *configuredModelService) GetForOrganisation(
+	ctx context.Context,
+	orgID, id string,
+) (*models.ConfiguredModel, error) {
 	if strings.TrimSpace(orgID) == "" {
-		return nil, &apperrors.Error{
-			Code:    apperrors.CodeInvalidConfiguration,
-			Message: "Organisation ID is required.",
-		}
+		return nil, apperrors.InvalidRequest("Organisation ID is required.")
 	}
-	return s.get(ctx, &orgID, id)
+
+	model, err := s.get(ctx, &orgID, id)
+	if err != nil {
+		return nil, err
+	}
+
+	if err := s.permissions.Check(
+		ctx,
+		auth.OrganisationScope(orgID),
+		auth.ResourceConfiguredModels,
+		model.ID,
+		auth.ActionRead,
+	); err != nil {
+		return nil, err
+	}
+
+	return model, nil
 }
 
 func (s *configuredModelService) GetForPlatform(ctx context.Context, id string) (*models.ConfiguredModel, error) {
+	if err := s.permissions.CheckPlatformResourceAccess(
+		ctx,
+		auth.ResourceConfiguredModels,
+		auth.ActionRead,
+	); err != nil {
+		return nil, err
+	}
+
 	return s.get(ctx, nil, id)
 }
 
@@ -129,6 +169,32 @@ func (s *configuredModelService) get(ctx context.Context, orgID *string, id stri
 		return nil, apperrors.NotFound("Configured model not found.")
 	}
 	return model, nil
+}
+
+func (s *configuredModelService) ListForOrganisation(
+	ctx context.Context,
+	orgID string,
+	params stores.ListParams,
+) (*stores.PaginatedResult[models.ConfiguredModel], error) {
+	if strings.TrimSpace(orgID) == "" {
+		return nil, apperrors.InvalidRequest("Organisation ID is required.")
+	}
+
+	access, err := s.permissions.ListAccess(ctx, auth.OrganisationScope(orgID), auth.ResourceConfiguredModels)
+	if err != nil {
+		return nil, err
+	}
+	return s.modelsStore.List(ctx, &orgID, access, params)
+}
+
+func (s *configuredModelService) ListForPlatform(
+	ctx context.Context,
+	params stores.ListParams,
+) (*stores.PaginatedResult[models.ConfiguredModel], error) {
+	if err := s.permissions.CheckPlatformResourceAccess(ctx, auth.ResourceConfiguredModels, auth.ActionList); err != nil {
+		return nil, err
+	}
+	return s.modelsStore.List(ctx, nil, auth.ResourceAccess{All: true}, params)
 }
 
 func validateConfiguredModel(params CreateConfiguredModelParams) error {
@@ -181,30 +247,4 @@ func validateModelOutputLimits(spec models.ConfiguredModelSpec) error {
 		}
 	}
 	return nil
-}
-
-func (s *configuredModelService) ListForOrganisation(
-	ctx context.Context,
-	orgID string,
-	params stores.ListParams,
-) (*stores.PaginatedResult[models.ConfiguredModel], error) {
-	if strings.TrimSpace(orgID) == "" {
-		return nil, apperrors.InvalidRequest("Organisation ID is required.")
-	}
-
-	access, err := s.permissions.ListAccess(ctx, auth.OrganisationScope(orgID), auth.ResourceConfiguredModels)
-	if err != nil {
-		return nil, err
-	}
-	return s.modelsStore.List(ctx, &orgID, access, params)
-}
-
-func (s *configuredModelService) ListForPlatform(
-	ctx context.Context,
-	params stores.ListParams,
-) (*stores.PaginatedResult[models.ConfiguredModel], error) {
-	if err := s.permissions.CheckPlatformResourceAccess(ctx, auth.ResourceConfiguredModels, auth.ActionList); err != nil {
-		return nil, err
-	}
-	return s.modelsStore.List(ctx, nil, auth.ResourceAccess{All: true}, params)
 }

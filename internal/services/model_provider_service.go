@@ -60,11 +60,19 @@ func (s *modelProviderService) CreateForOrganisation(
 	params CreateModelProviderParams,
 ) (*models.ModelProvider, error) {
 	if strings.TrimSpace(orgID) == "" {
-		return nil, &apperrors.Error{
-			Code:    apperrors.CodeInvalidConfiguration,
-			Message: "Organisation ID is required.",
-		}
+		return nil, apperrors.InvalidRequest("Organisation ID is required.")
 	}
+
+	if err := s.permissions.Check(
+		ctx,
+		auth.OrganisationScope(orgID),
+		auth.ResourceModelProviders,
+		"",
+		auth.ActionCreate,
+	); err != nil {
+		return nil, err
+	}
+
 	return s.create(ctx, &orgID, params)
 }
 
@@ -72,6 +80,14 @@ func (s *modelProviderService) CreateForPlatform(
 	ctx context.Context,
 	params CreateModelProviderParams,
 ) (*models.ModelProvider, error) {
+	if err := s.permissions.CheckPlatformResourceAccess(
+		ctx,
+		auth.ResourceModelProviders,
+		auth.ActionCreate,
+	); err != nil {
+		return nil, err
+	}
+
 	return s.create(ctx, nil, params)
 }
 
@@ -106,17 +122,41 @@ func (s *modelProviderService) create(
 	return provider, nil
 }
 
-func (s *modelProviderService) GetForOrganisation(ctx context.Context, orgID, id string) (*models.ModelProvider, error) {
+func (s *modelProviderService) GetForOrganisation(
+	ctx context.Context,
+	orgID, id string,
+) (*models.ModelProvider, error) {
 	if strings.TrimSpace(orgID) == "" {
-		return nil, &apperrors.Error{
-			Code:    apperrors.CodeInvalidConfiguration,
-			Message: "Organisation ID is required.",
-		}
+		return nil, apperrors.InvalidRequest("Organisation ID is required.")
 	}
-	return s.get(ctx, &orgID, id)
+
+	provider, err := s.get(ctx, &orgID, id)
+	if err != nil {
+		return nil, err
+	}
+
+	if err := s.permissions.Check(
+		ctx,
+		auth.OrganisationScope(orgID),
+		auth.ResourceModelProviders,
+		provider.ID,
+		auth.ActionRead,
+	); err != nil {
+		return nil, err
+	}
+
+	return provider, nil
 }
 
 func (s *modelProviderService) GetForPlatform(ctx context.Context, id string) (*models.ModelProvider, error) {
+	if err := s.permissions.CheckPlatformResourceAccess(
+		ctx,
+		auth.ResourceModelProviders,
+		auth.ActionRead,
+	); err != nil {
+		return nil, err
+	}
+
 	return s.get(ctx, nil, id)
 }
 
@@ -129,6 +169,29 @@ func (s *modelProviderService) get(ctx context.Context, orgID *string, id string
 		return nil, apperrors.NotFound("Model provider not found.")
 	}
 	return provider, nil
+}
+
+func (s *modelProviderService) ListForOrganisation(
+	ctx context.Context, orgID string, params stores.ListParams) (*stores.PaginatedResult[models.ModelProvider], error) {
+	if strings.TrimSpace(orgID) == "" {
+		return nil, apperrors.InvalidRequest("Organisation ID is required.")
+	}
+
+	access, err := s.permissions.ListAccess(ctx, auth.OrganisationScope(orgID), auth.ResourceModelProviders)
+	if err != nil {
+		return nil, err
+	}
+	return s.providers.List(ctx, &orgID, access, params)
+}
+
+func (s *modelProviderService) ListForPlatform(
+	ctx context.Context,
+	params stores.ListParams,
+) (*stores.PaginatedResult[models.ModelProvider], error) {
+	if err := s.permissions.CheckPlatformResourceAccess(ctx, auth.ResourceModelProviders, auth.ActionList); err != nil {
+		return nil, err
+	}
+	return s.providers.List(ctx, nil, auth.ResourceAccess{All: true}, params)
 }
 
 func providerBelongsToOwner(provider *models.ModelProvider, orgID *string) bool {
@@ -172,27 +235,4 @@ func validateModelProvider(params CreateModelProviderParams) error {
 		}
 	}
 	return nil
-}
-
-func (s *modelProviderService) ListForOrganisation(
-	ctx context.Context, orgID string, params stores.ListParams) (*stores.PaginatedResult[models.ModelProvider], error) {
-	if strings.TrimSpace(orgID) == "" {
-		return nil, apperrors.InvalidRequest("Organisation ID is required.")
-	}
-
-	access, err := s.permissions.ListAccess(ctx, auth.OrganisationScope(orgID), auth.ResourceModelProviders)
-	if err != nil {
-		return nil, err
-	}
-	return s.providers.List(ctx, &orgID, access, params)
-}
-
-func (s *modelProviderService) ListForPlatform(
-	ctx context.Context,
-	params stores.ListParams,
-) (*stores.PaginatedResult[models.ModelProvider], error) {
-	if err := s.permissions.CheckPlatformResourceAccess(ctx, auth.ResourceModelProviders, auth.ActionList); err != nil {
-		return nil, err
-	}
-	return s.providers.List(ctx, nil, auth.ResourceAccess{All: true}, params)
 }
