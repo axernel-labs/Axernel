@@ -1,0 +1,12 @@
+package stores
+
+import (
+	"context"
+
+	"github.com/Stackdome/Axernel-Strands/internal/models"
+)
+
+type EnvironmentVersionStore interface {
+	Create(ctx context.Context, version *models.EnvironmentVersion) error
+	Get(ctx context.Context, id string) (*models.EnvironmentVersion, error)
+}

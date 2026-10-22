@@ -11,4 +11,5 @@ var MigrationList = []*gormigrate.Migration{
 	createUsersTable(),
 	createOrganisationMembershipsTable(),
 	createProjectMembershipsTable(),
+	createEnvironmentsTables(),
 }
