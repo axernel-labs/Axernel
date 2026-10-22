@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 
+	"github.com/Stackdome/Axernel-Strands/internal/auth"
 	apperrors "github.com/Stackdome/Axernel-Strands/internal/errors"
 	"github.com/Stackdome/Axernel-Strands/internal/models"
 	"github.com/Stackdome/Axernel-Strands/internal/stores"
@@ -26,17 +27,20 @@ type ConfiguredModelService interface {
 }
 
 type ConfiguredModelServiceSpec struct {
+	PermissionService    auth.PermissionService
 	ConfiguredModelStore stores.ConfiguredModelStore
 	ModelProviderStore   stores.ModelProviderStore
 }
 
 type configuredModelService struct {
+	permissions    auth.PermissionService
 	modelsStore    stores.ConfiguredModelStore
 	providersStore stores.ModelProviderStore
 }
 
 func NewConfiguredModelService(spec ConfiguredModelServiceSpec) ConfiguredModelService {
 	return &configuredModelService{
+		permissions:    spec.PermissionService,
 		modelsStore:    spec.ConfiguredModelStore,
 		providersStore: spec.ModelProviderStore,
 	}
@@ -166,14 +170,19 @@ func validateModelOutputLimits(spec models.ConfiguredModelSpec) error {
 
 func (s *configuredModelService) ListForOrganisation(ctx context.Context, orgID string, params stores.ListParams) (*stores.PaginatedResult[models.ConfiguredModel], error) {
 	if strings.TrimSpace(orgID) == "" {
-		return nil, &apperrors.Error{
-			Code:    apperrors.CodeInvalidConfiguration,
-			Message: "Organisation ID is required.",
-		}
+		return nil, apperrors.InvalidRequest("Organisation ID is required.")
 	}
-	return s.modelsStore.List(ctx, &orgID, params)
+
+	access, err := s.permissions.ListAccess(ctx, auth.OrganisationScope(orgID), auth.ResourceConfiguredModels)
+	if err != nil {
+		return nil, err
+	}
+	return s.modelsStore.List(ctx, &orgID, access, params)
 }
 
 func (s *configuredModelService) ListForPlatform(ctx context.Context, params stores.ListParams) (*stores.PaginatedResult[models.ConfiguredModel], error) {
-	return s.modelsStore.List(ctx, nil, params)
+	if err := s.permissions.CheckPlatformResourceAccess(ctx, auth.ResourceConfiguredModels, auth.ActionList); err != nil {
+		return nil, err
+	}
+	return s.modelsStore.List(ctx, nil, auth.ResourceAccess{All: true}, params)
 }

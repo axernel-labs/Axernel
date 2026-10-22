@@ -5,6 +5,7 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/Stackdome/Axernel-Strands/internal/auth"
 	apperrors "github.com/Stackdome/Axernel-Strands/internal/errors"
 	"github.com/Stackdome/Axernel-Strands/internal/models"
 	"github.com/Stackdome/Axernel-Strands/internal/stores"
@@ -27,12 +28,14 @@ type ModelProviderService interface {
 }
 
 type ModelProviderServiceSpec struct {
+	PermissionService  auth.PermissionService
 	ModelProviderStore stores.ModelProviderStore
 	SecretService      SecretService
 	AtomicExecutor     stores.AtomicExecutor
 }
 
 type modelProviderService struct {
+	permissions    auth.PermissionService
 	providers      stores.ModelProviderStore
 	secrets        SecretService
 	atomicExecutor stores.AtomicExecutor
@@ -40,6 +43,7 @@ type modelProviderService struct {
 
 func NewModelProviderService(spec ModelProviderServiceSpec) ModelProviderService {
 	return &modelProviderService{
+		permissions:    spec.PermissionService,
 		providers:      spec.ModelProviderStore,
 		secrets:        spec.SecretService,
 		atomicExecutor: spec.AtomicExecutor,
@@ -155,16 +159,22 @@ func validateModelProvider(params CreateModelProviderParams) error {
 	return nil
 }
 
-func (s *modelProviderService) ListForOrganisation(ctx context.Context, orgID string, params stores.ListParams) (*stores.PaginatedResult[models.ModelProvider], error) {
+func (s *modelProviderService) ListForOrganisation(
+	ctx context.Context, orgID string, params stores.ListParams) (*stores.PaginatedResult[models.ModelProvider], error) {
 	if strings.TrimSpace(orgID) == "" {
-		return nil, &apperrors.Error{
-			Code:    apperrors.CodeInvalidConfiguration,
-			Message: "Organisation ID is required.",
-		}
+		return nil, apperrors.InvalidRequest("Organisation ID is required.")
 	}
-	return s.providers.List(ctx, &orgID, params)
+
+	access, err := s.permissions.ListAccess(ctx, auth.OrganisationScope(orgID), auth.ResourceModelProviders)
+	if err != nil {
+		return nil, err
+	}
+	return s.providers.List(ctx, &orgID, access, params)
 }
 
 func (s *modelProviderService) ListForPlatform(ctx context.Context, params stores.ListParams) (*stores.PaginatedResult[models.ModelProvider], error) {
-	return s.providers.List(ctx, nil, params)
+	if err := s.permissions.CheckPlatformResourceAccess(ctx, auth.ResourceModelProviders, auth.ActionList); err != nil {
+		return nil, err
+	}
+	return s.providers.List(ctx, nil, auth.ResourceAccess{All: true}, params)
 }

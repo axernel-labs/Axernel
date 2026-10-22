@@ -89,6 +89,14 @@ func (e *environmentImpl) initializePolicyManager(ctx context.Context) error {
 }
 
 func (e *environmentImpl) initializeServices(encryption services.EncryptionService) {
+	organisationResolver := pgstore.NewOrganisationResolver(pgstore.OrganisationResolverSpec{
+		SessionFactory: e.DBSession,
+	})
+	permissionService := auth.NewPermissionService(auth.PermissionServiceSpec{
+		PolicyManager:        e.PolicyManager,
+		OrganisationResolver: organisationResolver,
+	})
+
 	secretStore := pgstore.NewSecretStore(pgstore.SecretStoreSpec{
 		SessionFactory: e.DBSession,
 	})
@@ -111,11 +119,13 @@ func (e *environmentImpl) initializeServices(encryption services.EncryptionServi
 		EncryptionService: encryption,
 		SecretService:     secretService,
 		ModelProviderService: services.NewModelProviderService(services.ModelProviderServiceSpec{
+			PermissionService:  permissionService,
 			ModelProviderStore: providerStore,
 			SecretService:      secretService,
 			AtomicExecutor:     atomicExecutor,
 		}),
 		ConfiguredModelService: services.NewConfiguredModelService(services.ConfiguredModelServiceSpec{
+			PermissionService:    permissionService,
 			ConfiguredModelStore: modelStore,
 			ModelProviderStore:   providerStore,
 		}),

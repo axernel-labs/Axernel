@@ -3,11 +3,12 @@ package stores
 import (
 	"context"
 
+	"github.com/Stackdome/Axernel-Strands/internal/auth"
 	"github.com/Stackdome/Axernel-Strands/internal/models"
 )
 
 type ConfiguredModelStore interface {
-	List(ctx context.Context, orgID *string, params ListParams) (*PaginatedResult[models.ConfiguredModel], error)
+	List(ctx context.Context, orgID *string, access auth.ResourceAccess, params ListParams) (*PaginatedResult[models.ConfiguredModel], error)
 	Create(ctx context.Context, model *models.ConfiguredModel) error
 	Get(ctx context.Context, id string) (*models.ConfiguredModel, error)
 }

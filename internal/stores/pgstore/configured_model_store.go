@@ -3,10 +3,14 @@ package pgstore
 import (
 	"context"
 
+	"github.com/Stackdome/Axernel-Strands/internal/auth"
 	"github.com/Stackdome/Axernel-Strands/internal/db"
 	"github.com/Stackdome/Axernel-Strands/internal/models"
 	"github.com/Stackdome/Axernel-Strands/internal/stores"
+	"gorm.io/gorm/clause"
 )
+
+const configuredModelsTable = "configured_models"
 
 type ConfiguredModelStoreSpec struct {
 	SessionFactory db.SessionFactory
@@ -43,7 +47,7 @@ func (s *configuredModelStore) Get(ctx context.Context, id string) (*models.Conf
 	return &model, nil
 }
 
-func (s *configuredModelStore) List(ctx context.Context, orgID *string, params stores.ListParams) (*stores.PaginatedResult[models.ConfiguredModel], error) {
+func (s *configuredModelStore) List(ctx context.Context, orgID *string, access auth.ResourceAccess, params stores.ListParams) (*stores.PaginatedResult[models.ConfiguredModel], error) {
 	tx := s.sessionFactory.New(ctx)
 	query := tx.Model(&models.ConfiguredModel{}).
 		Select("configured_models.*").
@@ -54,5 +58,6 @@ func (s *configuredModelStore) List(ctx context.Context, orgID *string, params s
 	} else {
 		query = query.Where("model_providers.org_id = ?", *orgID)
 	}
+	query = applyResourceAccess(query, clause.Column{Table: configuredModelsTable, Name: resourceIDColumn}, access)
 	return paginate[models.ConfiguredModel](query, params)
 }
