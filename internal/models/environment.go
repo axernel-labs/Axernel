@@ -7,9 +7,10 @@ type Environment struct {
 	ProjectID        *string `gorm:"type:uuid"`
 	Name             string
 	Description      string
-	CurrentVersionID string `gorm:"type:uuid;not null"`
+	CurrentVersionID *string `gorm:"type:uuid"`
 	CreatedAt        time.Time
 	UpdatedAt        time.Time
+	CurrentVersion   *EnvironmentVersion `gorm:"foreignKey:CurrentVersionID"`
 }
 
 type EnvironmentVersion struct {

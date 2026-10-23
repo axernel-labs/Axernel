@@ -7,6 +7,6 @@ import (
 )
 
 type EnvironmentVersionStore interface {
-	Create(ctx context.Context, version *models.EnvironmentVersion) error
+	Create(ctx context.Context, version *models.EnvironmentVersion) (*models.EnvironmentVersion, error)
 	Get(ctx context.Context, id string) (*models.EnvironmentVersion, error)
 }

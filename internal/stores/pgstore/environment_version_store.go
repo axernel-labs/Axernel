@@ -22,14 +22,17 @@ func NewEnvironmentVersionStore(spec EnvironmentVersionStoreSpec) stores.Environ
 	}
 }
 
-func (s *environmentVersionStore) Create(ctx context.Context, version *models.EnvironmentVersion) error {
+func (s *environmentVersionStore) Create(
+	ctx context.Context,
+	version *models.EnvironmentVersion,
+) (*models.EnvironmentVersion, error) {
 	database := s.sessionFactory.New(ctx)
 
 	if err := database.Create(version).Error; err != nil {
-		return translateDatabaseError("create environment version", err)
+		return nil, translateDatabaseError("create environment version", err)
 	}
 
-	return nil
+	return version, nil
 }
 
 func (s *environmentVersionStore) Get(ctx context.Context, id string) (*models.EnvironmentVersion, error) {

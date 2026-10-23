@@ -12,4 +12,6 @@ var MigrationList = []*gormigrate.Migration{
 	createOrganisationMembershipsTable(),
 	createProjectMembershipsTable(),
 	createEnvironmentsTables(),
+	allowEnvironmentWithoutCurrentVersion(),
+	addEnvironmentNameUniqueness(),
 }
