@@ -6,12 +6,13 @@ import (
 )
 
 type ApplicationConfig struct {
-	Server                *ServerConfig
-	Database              *DatabaseConfig
-	EncryptionKey         string
-	LogLevel              string
-	LogFormat             string
-	PolicyRefreshInterval time.Duration
+	Server                   *ServerConfig
+	Database                 *DatabaseConfig
+	EncryptionKey            string
+	LogLevel                 string
+	LogFormat                string
+	PolicyRefreshInterval    time.Duration
+	PlatformEnvironmentsFile *string
 }
 
 func NewApplicationConfig() *ApplicationConfig {
@@ -36,6 +37,9 @@ func (c *ApplicationConfig) LoadEnvVariables() error {
 	}
 	if value, found := EnvPolicyRefreshIntervalSeconds.Lookup(); found {
 		c.PolicyRefreshInterval = time.Duration(value) * time.Second
+	}
+	if path, found := EnvPlatformEnvironmentsFile.Lookup(); found && path != "" {
+		c.PlatformEnvironmentsFile = &path
 	}
 	return nil
 }

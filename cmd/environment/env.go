@@ -52,7 +52,7 @@ func (e *environmentImpl) Init(ctx context.Context) error {
 		return err
 	}
 	e.initializeServices(encryptionService)
-	return nil
+	return e.seedPlatformResources(ctx)
 }
 
 func (e *environmentImpl) InitDatabase(ctx context.Context) error {
@@ -106,6 +106,12 @@ func (e *environmentImpl) initializeServices(encryption services.EncryptionServi
 	modelStore := pgstore.NewConfiguredModelStore(pgstore.ConfiguredModelStoreSpec{
 		SessionFactory: e.DBSession,
 	})
+	environmentStore := pgstore.NewEnvironmentStore(pgstore.EnvironmentStoreSpec{
+		SessionFactory: e.DBSession,
+	})
+	environmentVersionStore := pgstore.NewEnvironmentVersionStore(pgstore.EnvironmentVersionStoreSpec{
+		SessionFactory: e.DBSession,
+	})
 	atomicExecutor := pgstore.NewAtomicExecutor(pgstore.AtomicExecutorSpec{
 		SessionFactory: e.DBSession,
 	})
@@ -115,20 +121,32 @@ func (e *environmentImpl) initializeServices(encryption services.EncryptionServi
 		EncryptionService: encryption,
 	})
 
+	environmentService := services.NewEnvironmentService(services.EnvironmentServiceSpec{
+		PermissionService:       permissionService,
+		EnvironmentStore:        environmentStore,
+		EnvironmentVersionStore: environmentVersionStore,
+		AtomicExecutor:          atomicExecutor,
+	})
+
+	modelProviderService := services.NewModelProviderService(services.ModelProviderServiceSpec{
+		PermissionService:  permissionService,
+		ModelProviderStore: providerStore,
+		SecretService:      secretService,
+		AtomicExecutor:     atomicExecutor,
+	})
+
+	configuredModelService := services.NewConfiguredModelService(services.ConfiguredModelServiceSpec{
+		PermissionService:    permissionService,
+		ConfiguredModelStore: modelStore,
+		ModelProviderStore:   providerStore,
+	})
+
 	e.Services = Services{
-		EncryptionService: encryption,
-		SecretService:     secretService,
-		ModelProviderService: services.NewModelProviderService(services.ModelProviderServiceSpec{
-			PermissionService:  permissionService,
-			ModelProviderStore: providerStore,
-			SecretService:      secretService,
-			AtomicExecutor:     atomicExecutor,
-		}),
-		ConfiguredModelService: services.NewConfiguredModelService(services.ConfiguredModelServiceSpec{
-			PermissionService:    permissionService,
-			ConfiguredModelStore: modelStore,
-			ModelProviderStore:   providerStore,
-		}),
+		EncryptionService:      encryption,
+		SecretService:          secretService,
+		EnvironmentService:     environmentService,
+		ModelProviderService:   modelProviderService,
+		ConfiguredModelService: configuredModelService,
 	}
 }
 

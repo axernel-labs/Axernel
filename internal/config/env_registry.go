@@ -1,6 +1,13 @@
 package config
 
 var (
+	EnvPlatformEnvironmentsFile = StringVar(
+		"PLATFORM_ENVIRONMENTS_FILE",
+		"Path to the platform environments YAML file",
+		nil,
+		false,
+	)
+
 	EnvEncryptionKey = StringVar("ENCRYPTION_KEY", "64 hexadecimal characters for stored secret encryption", nil, true)
 	EnvLogLevel      = StringVar("LOG_LEVEL", "Logging level (debug, info, warn, error)", ptr("info"), false)
 	EnvLogFormat     = StringVar("LOG_FORMAT", "Log output format (json or text)", ptr("json"), false)

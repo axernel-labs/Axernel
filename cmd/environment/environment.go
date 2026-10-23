@@ -31,4 +31,5 @@ type Services struct {
 	SecretService          services.SecretService
 	ModelProviderService   services.ModelProviderService
 	ConfiguredModelService services.ConfiguredModelService
+	EnvironmentService     services.EnvironmentService
 }
