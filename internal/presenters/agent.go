@@ -1,0 +1,95 @@
+package presenters
+
+import (
+	"encoding/json"
+	"fmt"
+
+	api "github.com/Stackdome/Axernel-Strands/apis/backend"
+	"github.com/Stackdome/Axernel-Strands/internal/models"
+)
+
+func PresentAgent(agent models.Agent) (api.Agent, error) {
+	if agent.CurrentVersion == nil {
+		return api.Agent{}, fmt.Errorf("agent %s has no loaded current version", agent.ID)
+	}
+
+	version, err := presentAgentVersion(*agent.CurrentVersion)
+	if err != nil {
+		return api.Agent{}, err
+	}
+
+	return api.Agent{
+		Id:             agent.ID,
+		ProjectId:      agent.ProjectID,
+		Name:           agent.Name,
+		Description:    agent.Description,
+		CurrentVersion: version,
+		CreatedAt:      agent.CreatedAt,
+		UpdatedAt:      agent.UpdatedAt,
+	}, nil
+}
+
+func presentAgentVersion(version models.AgentVersion) (api.AgentVersion, error) {
+	spec, err := presentAgentSpec(version.Spec)
+	if err != nil {
+		return api.AgentVersion{}, err
+	}
+
+	return api.AgentVersion{
+		Id:                   version.ID,
+		Version:              int32(version.Version),
+		ConfiguredModelId:    version.ConfiguredModelID,
+		EnvironmentVersionId: version.EnvironmentVersionID,
+		Spec:                 spec,
+		CreatedAt:            version.CreatedAt,
+	}, nil
+}
+
+func presentAgentSpec(spec models.AgentSpec) (api.AgentSpec, error) {
+	var outputSchema map[string]any
+	if err := json.Unmarshal(spec.OutputSchema, &outputSchema); err != nil {
+		return api.AgentSpec{}, fmt.Errorf("decode agent output schema: %w", err)
+	}
+
+	var inputSchema map[string]any
+	if len(spec.InputSchema) > 0 {
+		if err := json.Unmarshal(spec.InputSchema, &inputSchema); err != nil {
+			return api.AgentSpec{}, fmt.Errorf("decode agent input schema: %w", err)
+		}
+	}
+
+	return api.AgentSpec{
+		Instructions:  spec.Instructions,
+		InputSchema:   inputSchema,
+		OutputSchema:  outputSchema,
+		ModelSettings: presentAgentModelSettings(spec.ModelSettings),
+		Artifacts:     presentAgentArtifacts(spec.Artifacts),
+		Limits: api.AgentLimits{
+			MaxSteps:       spec.Limits.MaxSteps,
+			TimeoutMinutes: spec.Limits.TimeoutMinutes,
+		},
+	}, nil
+}
+
+func presentAgentModelSettings(settings models.AgentModelSettings) *api.AgentModelSettings {
+	if settings.MaxOutputTokens == nil {
+		return nil
+	}
+	return &api.AgentModelSettings{MaxOutputTokens: settings.MaxOutputTokens}
+}
+
+func presentAgentArtifacts(requirements []models.AgentArtifactRequirement) []api.AgentArtifactRequirement {
+	artifacts := make([]api.AgentArtifactRequirement, 0, len(requirements))
+	for _, requirement := range requirements {
+		artifact := api.AgentArtifactRequirement{
+			Name:     requirement.Name,
+			FileName: requirement.FileName,
+			Required: requirement.Required,
+		}
+		if requirement.MediaType != "" {
+			artifact.MediaType = &requirement.MediaType
+		}
+		artifacts = append(artifacts, artifact)
+	}
+	return artifacts
+}

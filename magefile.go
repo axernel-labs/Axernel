@@ -28,6 +28,25 @@ type Lint mg.Namespace
 
 type Format mg.Namespace
 
+func Serve(ctx context.Context) error {
+	return runBackend(ctx, "serve")
+}
+
+func Migrate(ctx context.Context) error {
+	return runBackend(ctx, "migrate")
+}
+
+func runBackend(ctx context.Context, subcommand string) error {
+	command := exec.CommandContext(ctx, "go", "run", "./cmd", subcommand)
+	command.Stdin = os.Stdin
+	command.Stdout = os.Stdout
+	command.Stderr = os.Stderr
+	if err := command.Run(); err != nil {
+		return fmt.Errorf("run backend %s: %w", subcommand, err)
+	}
+	return nil
+}
+
 func (Lint) Go(ctx context.Context) error {
 	return runGolangciLint(ctx, "run", "--config=.golangci.yml", "./...")
 }

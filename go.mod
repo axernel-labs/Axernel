@@ -6,6 +6,7 @@ require (
 	github.com/adrg/frontmatter v0.2.0
 	github.com/casbin/casbin/v2 v2.100.0
 	github.com/casbin/gorm-adapter/v3 v3.32.0
+	github.com/dustinkirkland/golang-petname v0.0.0-20261016130456-fdd95a3d0543
 	github.com/getkin/kin-openapi v0.126.0
 	github.com/go-git/go-git/v5 v5.16.0
 	github.com/go-gormigrate/gormigrate/v2 v2.1.2

@@ -6,6 +6,8 @@ const (
 	ResourceModelProviders   Resource = "model_providers"
 	ResourceConfiguredModels Resource = "configured_models"
 	ResourceEnvironments     Resource = "environments"
+	ResourceAgents           Resource = "agents"
+	ResourceSessions         Resource = "sessions"
 )
 
 type Action string

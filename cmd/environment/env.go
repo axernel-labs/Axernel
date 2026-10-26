@@ -9,6 +9,7 @@ import (
 	"github.com/Stackdome/Axernel-Strands/internal/db"
 	"github.com/Stackdome/Axernel-Strands/internal/services"
 	"github.com/Stackdome/Axernel-Strands/internal/stores/pgstore"
+	agentvalidator "github.com/Stackdome/Axernel-Strands/internal/validator/agent"
 	"github.com/Stackdome/Axernel-Strands/pkg/logger"
 )
 
@@ -112,6 +113,15 @@ func (e *environmentImpl) initializeServices(encryption services.EncryptionServi
 	environmentVersionStore := pgstore.NewEnvironmentVersionStore(pgstore.EnvironmentVersionStoreSpec{
 		SessionFactory: e.DBSession,
 	})
+	agentStore := pgstore.NewAgentStore(pgstore.AgentStoreSpec{
+		SessionFactory: e.DBSession,
+	})
+	agentVersionStore := pgstore.NewAgentVersionStore(pgstore.AgentVersionStoreSpec{
+		SessionFactory: e.DBSession,
+	})
+	sessionStore := pgstore.NewSessionStore(pgstore.SessionStoreSpec{
+		SessionFactory: e.DBSession,
+	})
 	atomicExecutor := pgstore.NewAtomicExecutor(pgstore.AtomicExecutorSpec{
 		SessionFactory: e.DBSession,
 	})
@@ -141,12 +151,31 @@ func (e *environmentImpl) initializeServices(encryption services.EncryptionServi
 		ModelProviderStore:   providerStore,
 	})
 
+	agentService := services.NewAgentService(services.AgentServiceSpec{
+		AgentValidator:          agentvalidator.NewAgentValidator(),
+		PermissionService:       permissionService,
+		OrganisationResolver:    organisationResolver,
+		AgentStore:              agentStore,
+		AgentVersionStore:       agentVersionStore,
+		ConfiguredModelStore:    modelStore,
+		EnvironmentVersionStore: environmentVersionStore,
+		AtomicExecutor:          atomicExecutor,
+	})
+
+	sessionService := services.NewSessionService(services.SessionServiceSpec{
+		PermissionService: permissionService,
+		SessionStore:      sessionStore,
+		AgentVersionStore: agentVersionStore,
+	})
+
 	e.Services = Services{
 		EncryptionService:      encryption,
 		SecretService:          secretService,
 		EnvironmentService:     environmentService,
 		ModelProviderService:   modelProviderService,
 		ConfiguredModelService: configuredModelService,
+		AgentService:           agentService,
+		SessionService:         sessionService,
 	}
 }
 

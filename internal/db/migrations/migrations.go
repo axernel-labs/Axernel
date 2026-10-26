@@ -14,4 +14,6 @@ var MigrationList = []*gormigrate.Migration{
 	createEnvironmentsTables(),
 	allowEnvironmentWithoutCurrentVersion(),
 	addEnvironmentNameUniqueness(),
+	createAgentsTables(),
+	createSessionsTable(),
 }

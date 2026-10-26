@@ -1,0 +1,70 @@
+package converters
+
+import (
+	"encoding/json"
+	"fmt"
+
+	api "github.com/Stackdome/Axernel-Strands/apis/backend"
+	"github.com/Stackdome/Axernel-Strands/internal/models"
+	"github.com/Stackdome/Axernel-Strands/internal/services"
+)
+
+func ConvertCreateAgentRequest(request api.CreateAgentRequest) (services.CreateAgentInput, error) {
+	spec, err := agentSpec(request.Spec)
+	if err != nil {
+		return services.CreateAgentInput{}, err
+	}
+
+	return services.CreateAgentInput{
+		Name:                 request.Name,
+		Description:          request.GetDescription(),
+		ConfiguredModelID:    request.ConfiguredModelId,
+		EnvironmentVersionID: request.EnvironmentVersionId,
+		Spec:                 spec,
+	}, nil
+}
+
+func agentSpec(spec api.AgentSpec) (models.AgentSpec, error) {
+	outputSchema, err := json.Marshal(spec.OutputSchema)
+	if err != nil {
+		return models.AgentSpec{}, fmt.Errorf("encode agent output schema: %w", err)
+	}
+
+	var inputSchema json.RawMessage
+	if spec.InputSchema != nil {
+		inputSchema, err = json.Marshal(spec.InputSchema)
+		if err != nil {
+			return models.AgentSpec{}, fmt.Errorf("encode agent input schema: %w", err)
+		}
+	}
+
+	settings := models.AgentModelSettings{}
+	if spec.ModelSettings != nil {
+		settings.MaxOutputTokens = spec.ModelSettings.MaxOutputTokens
+	}
+
+	return models.AgentSpec{
+		Instructions:  spec.Instructions,
+		InputSchema:   inputSchema,
+		OutputSchema:  outputSchema,
+		ModelSettings: settings,
+		Artifacts:     agentArtifacts(spec.Artifacts),
+		Limits: models.AgentLimits{
+			MaxSteps:       spec.Limits.MaxSteps,
+			TimeoutMinutes: spec.Limits.TimeoutMinutes,
+		},
+	}, nil
+}
+
+func agentArtifacts(requirements []api.AgentArtifactRequirement) []models.AgentArtifactRequirement {
+	artifacts := make([]models.AgentArtifactRequirement, 0, len(requirements))
+	for _, requirement := range requirements {
+		artifacts = append(artifacts, models.AgentArtifactRequirement{
+			Name:      requirement.Name,
+			FileName:  requirement.FileName,
+			Required:  requirement.Required,
+			MediaType: requirement.GetMediaType(),
+		})
+	}
+	return artifacts
+}

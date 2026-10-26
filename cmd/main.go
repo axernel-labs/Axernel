@@ -7,6 +7,7 @@ import (
 	"syscall"
 
 	"github.com/Stackdome/Axernel-Strands/cmd/migratecmd"
+	"github.com/Stackdome/Axernel-Strands/cmd/server"
 	"github.com/Stackdome/Axernel-Strands/pkg/logger"
 	"github.com/spf13/cobra"
 )
@@ -21,7 +22,10 @@ func main() {
 		SilenceUsage:  true,
 		SilenceErrors: true,
 	}
-	root.AddCommand(migratecmd.NewMigrateCommand())
+	root.AddCommand(
+		migratecmd.NewMigrateCommand(),
+		server.NewServeCommand(),
+	)
 
 	err := root.ExecuteContext(ctx)
 	stop()

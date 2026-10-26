@@ -1,6 +1,13 @@
 package config
 
 var (
+	EnvAuthDisabled = BoolVar(
+		"AUTH_DISABLED",
+		"Run the API without authentication",
+		ptr(false),
+		false,
+	)
+
 	EnvPlatformEnvironmentsFile = StringVar(
 		"PLATFORM_ENVIRONMENTS_FILE",
 		"Path to the platform environments YAML file",

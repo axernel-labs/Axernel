@@ -47,6 +47,29 @@ func (s *configuredModelStore) Get(ctx context.Context, id string) (*models.Conf
 	return &model, nil
 }
 
+func (s *configuredModelStore) GetAvailableForOrganisation(
+	ctx context.Context,
+	organisationID, modelID string,
+) (*models.ConfiguredModel, error) {
+	database := s.sessionFactory.New(ctx)
+
+	var model models.ConfiguredModel
+	err := database.
+		Select("configured_models.*").
+		Joins("JOIN model_providers ON model_providers.id = configured_models.provider_id").
+		Where("configured_models.id = ?", modelID).
+		Where(
+			"(model_providers.org_id IS NULL OR model_providers.org_id = ?)",
+			organisationID,
+		).
+		First(&model).Error
+	if err != nil {
+		return nil, translateDatabaseError("get available configured model", err)
+	}
+
+	return &model, nil
+}
+
 func (s *configuredModelStore) List(
 	ctx context.Context,
 	orgID *string,

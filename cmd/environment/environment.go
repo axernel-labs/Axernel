@@ -32,4 +32,6 @@ type Services struct {
 	ModelProviderService   services.ModelProviderService
 	ConfiguredModelService services.ConfiguredModelService
 	EnvironmentService     services.EnvironmentService
+	AgentService           services.AgentService
+	SessionService         services.SessionService
 }

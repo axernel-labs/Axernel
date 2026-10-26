@@ -1,0 +1,70 @@
+package server
+
+import (
+	"net/http"
+
+	"github.com/Stackdome/Axernel-Strands/cmd/environment"
+	"github.com/Stackdome/Axernel-Strands/internal/handlers"
+	"github.com/gorilla/mux"
+)
+
+func newRouter(env *environment.Env) *mux.Router {
+	router := mux.NewRouter()
+	apiRouter := router.PathPrefix("/api/v1").Subrouter()
+
+	providerHandler := handlers.NewModelProviderHandler(
+		handlers.ModelProviderHandlerSpec{
+			ModelProviderService: env.Services.ModelProviderService,
+			Logger:               env.Logger,
+		},
+	)
+
+	modelHandler := handlers.NewConfiguredModelHandler(
+		handlers.ConfiguredModelHandlerSpec{
+			ConfiguredModelService: env.Services.ConfiguredModelService,
+			Logger:                 env.Logger,
+		},
+	)
+
+	agentHandler := handlers.NewAgentHandler(handlers.AgentHandlerSpec{
+		AgentService: env.Services.AgentService,
+		Logger:       env.Logger,
+	})
+
+	sessionHandler := handlers.NewSessionHandler(handlers.SessionHandlerSpec{
+		SessionService: env.Services.SessionService,
+		Logger:         env.Logger,
+	})
+
+	providers := apiRouter.
+		PathPrefix("/organisations/{orgId}/model-providers").
+		Subrouter()
+
+	providers.HandleFunc("", providerHandler.Create).Methods(http.MethodPost)
+	providers.HandleFunc("", providerHandler.List).Methods(http.MethodGet)
+	providers.HandleFunc("/{providerId}", providerHandler.Get).Methods(http.MethodGet)
+
+	models := apiRouter.
+		PathPrefix("/organisations/{orgId}/configured-models").
+		Subrouter()
+
+	models.HandleFunc("", modelHandler.Create).Methods(http.MethodPost)
+	models.HandleFunc("", modelHandler.List).Methods(http.MethodGet)
+	models.HandleFunc("/{modelId}", modelHandler.Get).Methods(http.MethodGet)
+
+	agents := apiRouter.
+		PathPrefix("/projects/{projectId}/agents").
+		Subrouter()
+
+	agents.HandleFunc("", agentHandler.Create).Methods(http.MethodPost)
+	agents.HandleFunc("/{agentId}", agentHandler.Get).Methods(http.MethodGet)
+
+	sessions := apiRouter.
+		PathPrefix("/projects/{projectId}/sessions").
+		Subrouter()
+
+	sessions.HandleFunc("", sessionHandler.Create).Methods(http.MethodPost)
+	sessions.HandleFunc("/{sessionId}", sessionHandler.Get).Methods(http.MethodGet)
+
+	return router
+}

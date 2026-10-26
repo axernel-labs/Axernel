@@ -46,3 +46,26 @@ func (s *environmentVersionStore) Get(ctx context.Context, id string) (*models.E
 
 	return &version, nil
 }
+
+func (s *environmentVersionStore) GetAvailableForProject(
+	ctx context.Context,
+	projectID, versionID string,
+) (*models.EnvironmentVersion, error) {
+	database := s.sessionFactory.New(ctx)
+
+	var version models.EnvironmentVersion
+	err := database.
+		Select("environment_versions.*").
+		Joins("JOIN environments ON environments.id = environment_versions.environment_id").
+		Where("environment_versions.id = ?", versionID).
+		Where(
+			"(environments.project_id IS NULL OR environments.project_id = ?)",
+			projectID,
+		).
+		First(&version).Error
+	if err != nil {
+		return nil, translateDatabaseError("get available environment version", err)
+	}
+
+	return &version, nil
+}

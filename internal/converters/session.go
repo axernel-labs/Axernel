@@ -1,0 +1,15 @@
+package converters
+
+import (
+	api "github.com/Stackdome/Axernel-Strands/apis/backend"
+	"github.com/Stackdome/Axernel-Strands/internal/services"
+)
+
+func ConvertCreateSessionRequest(
+	request api.CreateSessionRequest,
+) services.CreateSessionInput {
+	return services.CreateSessionInput{
+		AgentVersionID: request.AgentVersionId,
+		Name:           request.GetName(),
+	}
+}
