@@ -1,0 +1,46 @@
+package models
+
+import "time"
+
+type ComputeProvider struct {
+	ID                 string                       `gorm:"type:uuid;primaryKey;default:gen_random_uuid()"`
+	OrgID              *string                      `gorm:"type:uuid"`
+	Name               string                       `gorm:"not null"`
+	Type               ComputeProviderType          `gorm:"not null"`
+	CredentialSecretID *string                      `gorm:"type:uuid"`
+	Configuration      ComputeProviderConfiguration `gorm:"type:jsonb;serializer:json;not null"`
+	DeletionTimestamp  *time.Time
+	CreatedAt          time.Time
+	UpdatedAt          time.Time
+}
+
+func (p ComputeProvider) IsPlatformManaged() bool {
+	return p.OrgID == nil
+}
+
+type ComputeProviderType string
+
+const (
+	ComputeProviderDocker      ComputeProviderType = "docker"
+	ComputeProviderModal       ComputeProviderType = "modal"
+	ComputeProviderOpenSandbox ComputeProviderType = "opensandbox"
+)
+
+type ComputeProviderConfiguration struct {
+	Docker      *DockerProviderConfiguration      `json:"docker,omitempty"`
+	Modal       *ModalProviderConfiguration       `json:"modal,omitempty"`
+	OpenSandbox *OpenSandboxProviderConfiguration `json:"opensandbox,omitempty"`
+}
+
+type DockerProviderConfiguration struct {
+	Host string `json:"host"`
+}
+
+type ModalProviderConfiguration struct {
+	AppName     string `json:"appName"`
+	Environment string `json:"environment,omitempty"`
+}
+
+type OpenSandboxProviderConfiguration struct {
+	BaseURL string `json:"baseUrl"`
+}
