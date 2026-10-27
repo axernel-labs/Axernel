@@ -6,6 +6,7 @@ import (
 	"github.com/Stackdome/Axernel-Strands/internal/db"
 	"github.com/Stackdome/Axernel-Strands/internal/models"
 	"github.com/Stackdome/Axernel-Strands/internal/stores"
+	"gorm.io/gorm"
 )
 
 type SessionStoreSpec struct {
@@ -48,4 +49,27 @@ func (s *sessionStore) Get(
 	}
 
 	return &session, nil
+}
+
+func (s *sessionStore) SetCurrentComputeInstance(
+	ctx context.Context,
+	sessionID string,
+	instanceID string,
+) error {
+	database := s.sessionFactory.New(ctx)
+
+	result := database.Model(&models.Session{}).
+		Where("id = ?", sessionID).
+		Update("status", gorm.Expr(
+			"jsonb_set(status, '{currentComputeInstanceId}', to_jsonb(?::text))",
+			instanceID,
+		))
+	if result.Error != nil {
+		return translateDatabaseError("set session current compute instance", result.Error)
+	}
+	if result.RowsAffected == 0 {
+		return translateDatabaseError("set session current compute instance", gorm.ErrRecordNotFound)
+	}
+
+	return nil
 }
