@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Stackdome/Axernel-Strands/internal/db"
 	"github.com/Stackdome/Axernel-Strands/pkg/logger"
 	"github.com/Stackdome/Axernel-Strands/pkg/worker"
 )
@@ -107,6 +108,23 @@ func (m *WorkerManager) Enqueue(operand worker.Operand) error {
 		return errors.New("worker queue is stopped")
 	}
 	w.EnqueueNow(operand)
+	return nil
+}
+
+func (m *WorkerManager) EnqueueAfterCommit(ctx context.Context, operand worker.Operand) error {
+	w := m.Find(operand)
+	if w == nil {
+		return fmt.Errorf("no worker registered for operand %T", operand)
+	}
+	if w.WorkQueue().ShuttingDown() {
+		return errors.New("worker queue is stopped")
+	}
+
+	db.OnPostCommit(ctx, func() {
+		if err := m.Enqueue(operand); err != nil {
+			m.spec.Logger.WithField("worker", w.Name()).Error(ctx, "enqueue after commit failed: %v", err)
+		}
+	})
 	return nil
 }
 

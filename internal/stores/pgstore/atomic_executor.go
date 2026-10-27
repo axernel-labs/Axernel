@@ -27,9 +27,10 @@ func (a *atomicExecutor) WithTransaction(ctx context.Context, fn func(ctx contex
 		return fn(ctx)
 	}
 
+	hookCtx, hooks := db.CtxWithPostCommitHooks(ctx)
 	var callbackErr error
 	err := a.sessionFactory.New(ctx).Transaction(func(tx *gorm.DB) error {
-		txCtx := db.CtxWithTransaction(ctx, tx)
+		txCtx := db.CtxWithTransaction(hookCtx, tx)
 		callbackErr = fn(txCtx)
 		return callbackErr
 	})
@@ -40,6 +41,7 @@ func (a *atomicExecutor) WithTransaction(ctx context.Context, fn func(ctx contex
 	case err != nil:
 		return translateDatabaseError("execute transaction", err)
 	default:
+		hooks.Run()
 		return nil
 	}
 }
