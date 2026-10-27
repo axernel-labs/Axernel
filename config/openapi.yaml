@@ -12,10 +12,71 @@ security:
   - BearerAuth: []
 tags:
   - name: ModelProviders
+  - name: ComputeProviders
   - name: ConfiguredModels
   - name: Agents
   - name: Sessions
 paths:
+  /api/v1/organisations/{orgId}/compute-providers:
+    parameters:
+      - $ref: '#/components/parameters/OrganisationId'
+    post:
+      tags: [ComputeProviders]
+      operationId: createComputeProvider
+      summary: Create an organization-owned compute provider
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateComputeProviderRequest'
+      responses:
+        '201':
+          description: Compute provider created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ComputeProvider'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/AlreadyExists'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/organisations/{orgId}/compute-providers/{providerId}:
+    parameters:
+      - $ref: '#/components/parameters/OrganisationId'
+      - name: providerId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [ComputeProviders]
+      operationId: getComputeProvider
+      summary: Get an organization-owned compute provider
+      responses:
+        '200':
+          description: Requested compute provider.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ComputeProvider'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
   /api/v1/projects/{projectId}/sessions:
     parameters:
       - $ref: '#/components/parameters/ProjectId'
@@ -405,6 +466,93 @@ components:
             code: internal_error
             message: An internal error occurred.
   schemas:
+    ComputeProviderType:
+      type: string
+      enum: [docker, modal, opensandbox]
+    CreateComputeProviderRequest:
+      type: object
+      additionalProperties: false
+      required: [name, type, configuration]
+      properties:
+        name:
+          type: string
+          minLength: 1
+        type:
+          $ref: '#/components/schemas/ComputeProviderType'
+        configuration:
+          $ref: '#/components/schemas/ComputeProviderConfiguration'
+        credentials:
+          type: object
+          writeOnly: true
+          additionalProperties:
+            type: string
+          description: Provider credentials. Omit for local Docker.
+    ComputeProvider:
+      type: object
+      additionalProperties: false
+      required: [id, orgId, name, type, configuration, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        orgId:
+          type: string
+          format: uuid
+        name:
+          type: string
+        type:
+          $ref: '#/components/schemas/ComputeProviderType'
+        configuration:
+          $ref: '#/components/schemas/ComputeProviderConfiguration'
+        deletionTimestamp:
+          type: string
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    ComputeProviderConfiguration:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      maxProperties: 1
+      description: Configuration matching the provider type.
+      properties:
+        docker:
+          $ref: '#/components/schemas/DockerProviderConfiguration'
+        modal:
+          $ref: '#/components/schemas/ModalProviderConfiguration'
+        opensandbox:
+          $ref: '#/components/schemas/OpenSandboxProviderConfiguration'
+    DockerProviderConfiguration:
+      type: object
+      additionalProperties: false
+      required: [host]
+      properties:
+        host:
+          type: string
+          format: uri
+          example: unix:///var/run/docker.sock
+    ModalProviderConfiguration:
+      type: object
+      additionalProperties: false
+      required: [appName]
+      properties:
+        appName:
+          type: string
+          minLength: 1
+        environment:
+          type: string
+    OpenSandboxProviderConfiguration:
+      type: object
+      additionalProperties: false
+      required: [baseUrl]
+      properties:
+        baseUrl:
+          type: string
+          format: uri
     CreateSessionRequest:
       type: object
       additionalProperties: false

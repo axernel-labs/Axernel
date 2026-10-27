@@ -104,6 +104,9 @@ func (e *environmentImpl) initializeServices(encryption services.EncryptionServi
 	providerStore := pgstore.NewModelProviderStore(pgstore.ModelProviderStoreSpec{
 		SessionFactory: e.DBSession,
 	})
+	computeProviderStore := pgstore.NewComputeProviderStore(pgstore.ComputeProviderStoreSpec{
+		SessionFactory: e.DBSession,
+	})
 	modelStore := pgstore.NewConfiguredModelStore(pgstore.ConfiguredModelStoreSpec{
 		SessionFactory: e.DBSession,
 	})
@@ -168,6 +171,13 @@ func (e *environmentImpl) initializeServices(encryption services.EncryptionServi
 		AgentVersionStore: agentVersionStore,
 	})
 
+	computeProviderService := services.NewComputeProviderService(services.ComputeProviderServiceSpec{
+		PermissionService:    permissionService,
+		ComputeProviderStore: computeProviderStore,
+		SecretService:        secretService,
+		AtomicExecutor:       atomicExecutor,
+	})
+
 	e.Services = Services{
 		EncryptionService:      encryption,
 		SecretService:          secretService,
@@ -176,6 +186,7 @@ func (e *environmentImpl) initializeServices(encryption services.EncryptionServi
 		ConfiguredModelService: configuredModelService,
 		AgentService:           agentService,
 		SessionService:         sessionService,
+		ComputeProviderService: computeProviderService,
 	}
 }
 

@@ -1,0 +1,45 @@
+package converters
+
+import (
+	api "github.com/Stackdome/Axernel-Strands/apis/backend"
+	"github.com/Stackdome/Axernel-Strands/internal/models"
+	"github.com/Stackdome/Axernel-Strands/internal/services"
+)
+
+func ConvertCreateComputeProviderRequest(
+	request api.CreateComputeProviderRequest,
+) services.CreateComputeProviderInput {
+	return services.CreateComputeProviderInput{
+		Name:          request.Name,
+		Type:          models.ComputeProviderType(request.Type),
+		Configuration: convertComputeProviderConfiguration(request.Configuration),
+		Credentials:   models.SecretData(request.GetCredentials()),
+	}
+}
+
+func convertComputeProviderConfiguration(
+	configuration api.ComputeProviderConfiguration,
+) models.ComputeProviderConfiguration {
+	var result models.ComputeProviderConfiguration
+
+	if configuration.Docker != nil {
+		result.Docker = &models.DockerProviderConfiguration{
+			Host: configuration.Docker.Host,
+		}
+	}
+
+	if configuration.Modal != nil {
+		result.Modal = &models.ModalProviderConfiguration{
+			AppName:     configuration.Modal.AppName,
+			Environment: configuration.Modal.GetEnvironment(),
+		}
+	}
+
+	if configuration.Opensandbox != nil {
+		result.OpenSandbox = &models.OpenSandboxProviderConfiguration{
+			BaseURL: configuration.Opensandbox.BaseUrl,
+		}
+	}
+
+	return result
+}

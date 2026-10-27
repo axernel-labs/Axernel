@@ -26,6 +26,12 @@ const (
 	ComputeProviderOpenSandbox ComputeProviderType = "opensandbox"
 )
 
+const (
+	ModalCredentialTokenID      = "tokenId"
+	ModalCredentialTokenSecret  = "tokenSecret"
+	OpenSandboxCredentialAPIKey = "apiKey"
+)
+
 type ComputeProviderConfiguration struct {
 	Docker      *DockerProviderConfiguration      `json:"docker,omitempty"`
 	Modal       *ModalProviderConfiguration       `json:"modal,omitempty"`

@@ -36,6 +36,11 @@ func newRouter(env *environment.Env) *mux.Router {
 		Logger:         env.Logger,
 	})
 
+	computeProviderHandler := handlers.NewComputeProviderHandler(handlers.ComputeProviderHandlerSpec{
+		ComputeProviderService: env.Services.ComputeProviderService,
+		Logger:                 env.Logger,
+	})
+
 	providers := apiRouter.
 		PathPrefix("/organisations/{orgId}/model-providers").
 		Subrouter()
@@ -43,6 +48,13 @@ func newRouter(env *environment.Env) *mux.Router {
 	providers.HandleFunc("", providerHandler.Create).Methods(http.MethodPost)
 	providers.HandleFunc("", providerHandler.List).Methods(http.MethodGet)
 	providers.HandleFunc("/{providerId}", providerHandler.Get).Methods(http.MethodGet)
+
+	computeProviders := apiRouter.
+		PathPrefix("/organisations/{orgId}/compute-providers").
+		Subrouter()
+
+	computeProviders.HandleFunc("", computeProviderHandler.Create).Methods(http.MethodPost)
+	computeProviders.HandleFunc("/{providerId}", computeProviderHandler.Get).Methods(http.MethodGet)
 
 	models := apiRouter.
 		PathPrefix("/organisations/{orgId}/configured-models").

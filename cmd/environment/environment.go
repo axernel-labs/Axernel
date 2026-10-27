@@ -34,4 +34,5 @@ type Services struct {
 	EnvironmentService     services.EnvironmentService
 	AgentService           services.AgentService
 	SessionService         services.SessionService
+	ComputeProviderService services.ComputeProviderService
 }

@@ -8,6 +8,7 @@ const (
 	ResourceEnvironments     Resource = "environments"
 	ResourceAgents           Resource = "agents"
 	ResourceSessions         Resource = "sessions"
+	ResourceComputeProviders Resource = "compute_providers"
 )
 
 type Action string
