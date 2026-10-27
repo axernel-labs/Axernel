@@ -479,6 +479,9 @@ components:
           minLength: 1
         type:
           $ref: '#/components/schemas/ComputeProviderType'
+        preloadImages:
+          type: boolean
+          default: false
         configuration:
           $ref: '#/components/schemas/ComputeProviderConfiguration'
         credentials:
@@ -490,7 +493,7 @@ components:
     ComputeProvider:
       type: object
       additionalProperties: false
-      required: [id, orgId, name, type, configuration, createdAt, updatedAt]
+      required: [id, orgId, name, type, preloadImages, configuration, createdAt, updatedAt]
       properties:
         id:
           type: string
@@ -502,6 +505,9 @@ components:
           type: string
         type:
           $ref: '#/components/schemas/ComputeProviderType'
+        preloadImages:
+          type: boolean
+          default: false
         configuration:
           $ref: '#/components/schemas/ComputeProviderConfiguration'
         deletionTimestamp:

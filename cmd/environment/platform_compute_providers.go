@@ -63,6 +63,7 @@ func PrepareComputeProviderSeeds(
 			Name:          provider.Name,
 			Type:          models.ComputeProviderType(provider.Type),
 			Configuration: convertComputeProviderConfiguration(provider.Configuration),
+			PreloadImages: provider.PreloadImages,
 			Credentials:   credentials,
 		})
 	}

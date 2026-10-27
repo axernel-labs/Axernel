@@ -13,6 +13,7 @@ import (
 )
 
 type CreateComputeProviderInput struct {
+	PreloadImages bool
 	Name          string
 	Type          models.ComputeProviderType
 	Configuration models.ComputeProviderConfiguration
@@ -129,6 +130,7 @@ func (s *computeProviderService) createProvider(
 		Name:          input.Name,
 		Type:          input.Type,
 		Configuration: input.Configuration,
+		PreloadImages: input.PreloadImages,
 	}
 
 	if len(input.Credentials) > 0 {
@@ -149,6 +151,9 @@ func validateComputeProviderInput(input CreateComputeProviderInput) error {
 	}
 	if err := computeprovider.ValidateConfiguration(input.Type, input.Configuration); err != nil {
 		return err
+	}
+	if input.PreloadImages && input.Type != models.ComputeProviderDocker {
+		return apperrors.InvalidRequest("Image preloading is currently supported only for Docker providers.")
 	}
 	return computeprovider.ValidateCredentials(input.Type, input.Credentials)
 }
@@ -263,16 +268,19 @@ func (s *computeProviderService) updatePlatformProvider(
 	if err != nil {
 		return nil, err
 	}
-	if !changed {
+	if !changed && provider.PreloadImages == input.PreloadImages {
 		return provider, nil
 	}
 
-	if err := s.credentialVerifier.Verify(ctx, *provider, input.Credentials); err != nil {
-		return nil, err
+	if changed {
+		if err := s.credentialVerifier.Verify(ctx, *provider, input.Credentials); err != nil {
+			return nil, err
+		}
+		if err := s.secrets.UpdateInternal(ctx, provider.OrgID, *provider.CredentialSecretID, input.Credentials); err != nil {
+			return nil, err
+		}
 	}
-	if err := s.secrets.UpdateInternal(ctx, provider.OrgID, *provider.CredentialSecretID, input.Credentials); err != nil {
-		return nil, err
-	}
+	provider.PreloadImages = input.PreloadImages
 
 	return s.providersStore.UpdatePlatform(ctx, provider)
 }

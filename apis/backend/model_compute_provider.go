@@ -21,6 +21,7 @@ type ComputeProvider struct {
 	OrgId             string                       `json:"orgId"`
 	Name              string                       `json:"name"`
 	Type              ComputeProviderType          `json:"type"`
+	PreloadImages     bool                         `json:"preloadImages"`
 	Configuration     ComputeProviderConfiguration `json:"configuration"`
 	DeletionTimestamp *time.Time                   `json:"deletionTimestamp,omitempty"`
 	CreatedAt         time.Time                    `json:"createdAt"`
@@ -31,12 +32,13 @@ type ComputeProvider struct {
 // This constructor will assign default values to properties that have it defined,
 // and makes sure properties required by API are set, but the set of arguments
 // will change when the set of required properties is changed
-func NewComputeProvider(id string, orgId string, name string, type_ ComputeProviderType, configuration ComputeProviderConfiguration, createdAt time.Time, updatedAt time.Time) *ComputeProvider {
+func NewComputeProvider(id string, orgId string, name string, type_ ComputeProviderType, preloadImages bool, configuration ComputeProviderConfiguration, createdAt time.Time, updatedAt time.Time) *ComputeProvider {
 	this := ComputeProvider{}
 	this.Id = id
 	this.OrgId = orgId
 	this.Name = name
 	this.Type = type_
+	this.PreloadImages = preloadImages
 	this.Configuration = configuration
 	this.CreatedAt = createdAt
 	this.UpdatedAt = updatedAt
@@ -48,6 +50,8 @@ func NewComputeProvider(id string, orgId string, name string, type_ ComputeProvi
 // but it doesn't guarantee that properties required by API are set
 func NewComputeProviderWithDefaults() *ComputeProvider {
 	this := ComputeProvider{}
+	var preloadImages bool = false
+	this.PreloadImages = preloadImages
 	return &this
 }
 
@@ -145,6 +149,30 @@ func (o *ComputeProvider) GetTypeOk() (*ComputeProviderType, bool) {
 // SetType sets field value
 func (o *ComputeProvider) SetType(v ComputeProviderType) {
 	o.Type = v
+}
+
+// GetPreloadImages returns the PreloadImages field value
+func (o *ComputeProvider) GetPreloadImages() bool {
+	if o == nil {
+		var ret bool
+		return ret
+	}
+
+	return o.PreloadImages
+}
+
+// GetPreloadImagesOk returns a tuple with the PreloadImages field value
+// and a boolean to check if the value has been set.
+func (o *ComputeProvider) GetPreloadImagesOk() (*bool, bool) {
+	if o == nil {
+		return nil, false
+	}
+	return &o.PreloadImages, true
+}
+
+// SetPreloadImages sets field value
+func (o *ComputeProvider) SetPreloadImages(v bool) {
+	o.PreloadImages = v
 }
 
 // GetConfiguration returns the Configuration field value
@@ -264,6 +292,9 @@ func (o ComputeProvider) MarshalJSON() ([]byte, error) {
 	}
 	if true {
 		toSerialize["type"] = o.Type
+	}
+	if true {
+		toSerialize["preloadImages"] = o.PreloadImages
 	}
 	if true {
 		toSerialize["configuration"] = o.Configuration

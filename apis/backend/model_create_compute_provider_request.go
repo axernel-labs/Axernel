@@ -18,6 +18,7 @@ import (
 type CreateComputeProviderRequest struct {
 	Name          string                       `json:"name"`
 	Type          ComputeProviderType          `json:"type"`
+	PreloadImages *bool                        `json:"preloadImages,omitempty"`
 	Configuration ComputeProviderConfiguration `json:"configuration"`
 	// Provider credentials. Omit for local Docker.
 	Credentials *map[string]string `json:"credentials,omitempty"`
@@ -31,6 +32,8 @@ func NewCreateComputeProviderRequest(name string, type_ ComputeProviderType, con
 	this := CreateComputeProviderRequest{}
 	this.Name = name
 	this.Type = type_
+	var preloadImages bool = false
+	this.PreloadImages = &preloadImages
 	this.Configuration = configuration
 	return &this
 }
@@ -40,6 +43,8 @@ func NewCreateComputeProviderRequest(name string, type_ ComputeProviderType, con
 // but it doesn't guarantee that properties required by API are set
 func NewCreateComputeProviderRequestWithDefaults() *CreateComputeProviderRequest {
 	this := CreateComputeProviderRequest{}
+	var preloadImages bool = false
+	this.PreloadImages = &preloadImages
 	return &this
 }
 
@@ -89,6 +94,38 @@ func (o *CreateComputeProviderRequest) GetTypeOk() (*ComputeProviderType, bool) 
 // SetType sets field value
 func (o *CreateComputeProviderRequest) SetType(v ComputeProviderType) {
 	o.Type = v
+}
+
+// GetPreloadImages returns the PreloadImages field value if set, zero value otherwise.
+func (o *CreateComputeProviderRequest) GetPreloadImages() bool {
+	if o == nil || o.PreloadImages == nil {
+		var ret bool
+		return ret
+	}
+	return *o.PreloadImages
+}
+
+// GetPreloadImagesOk returns a tuple with the PreloadImages field value if set, nil otherwise
+// and a boolean to check if the value has been set.
+func (o *CreateComputeProviderRequest) GetPreloadImagesOk() (*bool, bool) {
+	if o == nil || o.PreloadImages == nil {
+		return nil, false
+	}
+	return o.PreloadImages, true
+}
+
+// HasPreloadImages returns a boolean if a field has been set.
+func (o *CreateComputeProviderRequest) HasPreloadImages() bool {
+	if o != nil && o.PreloadImages != nil {
+		return true
+	}
+
+	return false
+}
+
+// SetPreloadImages gets a reference to the given bool and assigns it to the PreloadImages field.
+func (o *CreateComputeProviderRequest) SetPreloadImages(v bool) {
+	o.PreloadImages = &v
 }
 
 // GetConfiguration returns the Configuration field value
@@ -154,6 +191,9 @@ func (o CreateComputeProviderRequest) MarshalJSON() ([]byte, error) {
 	}
 	if true {
 		toSerialize["type"] = o.Type
+	}
+	if o.PreloadImages != nil {
+		toSerialize["preloadImages"] = o.PreloadImages
 	}
 	if true {
 		toSerialize["configuration"] = o.Configuration

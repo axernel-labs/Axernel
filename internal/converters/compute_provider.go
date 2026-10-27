@@ -11,6 +11,7 @@ func ConvertCreateComputeProviderRequest(
 ) services.CreateComputeProviderInput {
 	return services.CreateComputeProviderInput{
 		Name:          request.Name,
+		PreloadImages: request.GetPreloadImages(),
 		Type:          models.ComputeProviderType(request.Type),
 		Configuration: convertComputeProviderConfiguration(request.Configuration),
 		Credentials:   models.SecretData(request.GetCredentials()),

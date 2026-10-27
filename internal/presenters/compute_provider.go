@@ -10,6 +10,7 @@ func PresentComputeProvider(provider models.ComputeProvider) api.ComputeProvider
 		Id:                provider.ID,
 		OrgId:             *provider.OrgID,
 		Name:              provider.Name,
+		PreloadImages:     provider.PreloadImages,
 		Type:              api.ComputeProviderType(provider.Type),
 		Configuration:     presentComputeProviderConfiguration(provider.Configuration),
 		DeletionTimestamp: provider.DeletionTimestamp,

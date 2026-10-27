@@ -13,6 +13,7 @@ type PlatformComputeProvidersConfig struct {
 }
 
 type PlatformComputeProviderConfig struct {
+	PreloadImages                  bool                         `json:"preloadImages,omitempty"`
 	Name                           string                       `json:"name"`
 	Type                           string                       `json:"type"`
 	Configuration                  ComputeProviderConfiguration `json:"configuration"`
