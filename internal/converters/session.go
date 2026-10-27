@@ -9,7 +9,8 @@ func ConvertCreateSessionRequest(
 	request api.CreateSessionRequest,
 ) services.CreateSessionInput {
 	return services.CreateSessionInput{
-		AgentVersionID: request.AgentVersionId,
-		Name:           request.GetName(),
+		AgentVersionID:    request.AgentVersionId,
+		ComputeProviderID: request.ComputeProviderId,
+		Name:              request.GetName(),
 	}
 }

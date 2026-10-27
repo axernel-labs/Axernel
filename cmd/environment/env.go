@@ -165,18 +165,20 @@ func (e *environmentImpl) initializeServices(encryption services.EncryptionServi
 		AtomicExecutor:          atomicExecutor,
 	})
 
-	sessionService := services.NewSessionService(services.SessionServiceSpec{
-		PermissionService: permissionService,
-		SessionStore:      sessionStore,
-		AgentVersionStore: agentVersionStore,
-	})
-
 	computeProviderService := services.NewComputeProviderService(services.ComputeProviderServiceSpec{
 		PermissionService:    permissionService,
 		ComputeProviderStore: computeProviderStore,
 		SecretService:        secretService,
 		AtomicExecutor:       atomicExecutor,
 		CredentialVerifier:   services.StubComputeProviderCredentialVerifier{},
+	})
+
+	sessionService := services.NewSessionService(services.SessionServiceSpec{
+		PermissionService:      permissionService,
+		SessionStore:           sessionStore,
+		AgentVersionStore:      agentVersionStore,
+		OrganisationResolver:   organisationResolver,
+		ComputeProviderService: computeProviderService,
 	})
 
 	e.Services = Services{

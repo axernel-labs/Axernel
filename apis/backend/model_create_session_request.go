@@ -18,6 +18,8 @@ import (
 type CreateSessionRequest struct {
 	// An agent version belonging to this project.
 	AgentVersionId string `json:"agentVersionId"`
+	// Optional provider selection. Defaults to the organisation default, then the platform default.
+	ComputeProviderId *string `json:"computeProviderId,omitempty"`
 	// Optional display name. Generated when omitted or blank; does not need to be unique.
 	Name *string `json:"name,omitempty"`
 }
@@ -64,6 +66,38 @@ func (o *CreateSessionRequest) SetAgentVersionId(v string) {
 	o.AgentVersionId = v
 }
 
+// GetComputeProviderId returns the ComputeProviderId field value if set, zero value otherwise.
+func (o *CreateSessionRequest) GetComputeProviderId() string {
+	if o == nil || o.ComputeProviderId == nil {
+		var ret string
+		return ret
+	}
+	return *o.ComputeProviderId
+}
+
+// GetComputeProviderIdOk returns a tuple with the ComputeProviderId field value if set, nil otherwise
+// and a boolean to check if the value has been set.
+func (o *CreateSessionRequest) GetComputeProviderIdOk() (*string, bool) {
+	if o == nil || o.ComputeProviderId == nil {
+		return nil, false
+	}
+	return o.ComputeProviderId, true
+}
+
+// HasComputeProviderId returns a boolean if a field has been set.
+func (o *CreateSessionRequest) HasComputeProviderId() bool {
+	if o != nil && o.ComputeProviderId != nil {
+		return true
+	}
+
+	return false
+}
+
+// SetComputeProviderId gets a reference to the given string and assigns it to the ComputeProviderId field.
+func (o *CreateSessionRequest) SetComputeProviderId(v string) {
+	o.ComputeProviderId = &v
+}
+
 // GetName returns the Name field value if set, zero value otherwise.
 func (o *CreateSessionRequest) GetName() string {
 	if o == nil || o.Name == nil {
@@ -100,6 +134,9 @@ func (o CreateSessionRequest) MarshalJSON() ([]byte, error) {
 	toSerialize := map[string]interface{}{}
 	if true {
 		toSerialize["agentVersionId"] = o.AgentVersionId
+	}
+	if o.ComputeProviderId != nil {
+		toSerialize["computeProviderId"] = o.ComputeProviderId
 	}
 	if o.Name != nil {
 		toSerialize["name"] = o.Name

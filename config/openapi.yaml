@@ -562,13 +562,17 @@ components:
           type: string
           format: uuid
           description: An agent version belonging to this project.
+        computeProviderId:
+          type: string
+          format: uuid
+          description: Optional provider selection. Defaults to the organisation default, then the platform default.
         name:
           type: string
           description: Optional display name. Generated when omitted or blank; does not need to be unique.
     Session:
       type: object
       additionalProperties: false
-      required: [id, projectId, agentVersionId, name, createdAt, updatedAt]
+      required: [id, projectId, agentVersionId, computeProviderId, name, createdAt, updatedAt]
       properties:
         id:
           type: string
@@ -579,6 +583,10 @@ components:
         agentVersionId:
           type: string
           format: uuid
+        computeProviderId:
+          type: string
+          format: uuid
+          description: Provider selected when the session was created.
         name:
           type: string
           description: Caller-supplied or generated display name.

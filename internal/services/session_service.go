@@ -12,8 +12,9 @@ import (
 )
 
 type CreateSessionInput struct {
-	AgentVersionID string
-	Name           string
+	AgentVersionID    string
+	ComputeProviderID *string
+	Name              string
 }
 
 type SessionService interface {
@@ -22,22 +23,28 @@ type SessionService interface {
 }
 
 type SessionServiceSpec struct {
-	PermissionService auth.PermissionService
-	SessionStore      stores.SessionStore
-	AgentVersionStore stores.AgentVersionStore
+	PermissionService      auth.PermissionService
+	SessionStore           stores.SessionStore
+	AgentVersionStore      stores.AgentVersionStore
+	OrganisationResolver   auth.OrganisationResolver
+	ComputeProviderService ComputeProviderService
 }
 
 type sessionService struct {
-	permissions        auth.PermissionService
-	sessionsStore      stores.SessionStore
-	agentVersionsStore stores.AgentVersionStore
+	permissions          auth.PermissionService
+	sessionsStore        stores.SessionStore
+	agentVersionsStore   stores.AgentVersionStore
+	organisationResolver auth.OrganisationResolver
+	computeProviders     ComputeProviderService
 }
 
 func NewSessionService(spec SessionServiceSpec) SessionService {
 	return &sessionService{
-		permissions:        spec.PermissionService,
-		sessionsStore:      spec.SessionStore,
-		agentVersionsStore: spec.AgentVersionStore,
+		permissions:          spec.PermissionService,
+		sessionsStore:        spec.SessionStore,
+		agentVersionsStore:   spec.AgentVersionStore,
+		organisationResolver: spec.OrganisationResolver,
+		computeProviders:     spec.ComputeProviderService,
 	}
 
 }
@@ -66,15 +73,26 @@ func (s *sessionService) Create(
 		return nil, err
 	}
 
+	organisationID, err := s.organisationResolver.OrganisationID(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+
+	provider, err := s.computeProviders.ResolveForOrganisation(ctx, organisationID, input.ComputeProviderID)
+	if err != nil {
+		return nil, err
+	}
+
 	name := input.Name
 	if strings.TrimSpace(name) == "" {
 		name = petname.Generate(2, "-")
 	}
 
 	return s.sessionsStore.Create(ctx, &models.Session{
-		ProjectID:      projectID,
-		AgentVersionID: version.ID,
-		Name:           name,
+		ProjectID:         projectID,
+		AgentVersionID:    version.ID,
+		ComputeProviderID: provider.ID,
+		Name:              name,
 	})
 }
 

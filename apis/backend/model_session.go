@@ -20,6 +20,8 @@ type Session struct {
 	Id             string `json:"id"`
 	ProjectId      string `json:"projectId"`
 	AgentVersionId string `json:"agentVersionId"`
+	// Provider selected when the session was created.
+	ComputeProviderId string `json:"computeProviderId"`
 	// Caller-supplied or generated display name.
 	Name      string    `json:"name"`
 	CreatedAt time.Time `json:"createdAt"`
@@ -30,11 +32,12 @@ type Session struct {
 // This constructor will assign default values to properties that have it defined,
 // and makes sure properties required by API are set, but the set of arguments
 // will change when the set of required properties is changed
-func NewSession(id string, projectId string, agentVersionId string, name string, createdAt time.Time, updatedAt time.Time) *Session {
+func NewSession(id string, projectId string, agentVersionId string, computeProviderId string, name string, createdAt time.Time, updatedAt time.Time) *Session {
 	this := Session{}
 	this.Id = id
 	this.ProjectId = projectId
 	this.AgentVersionId = agentVersionId
+	this.ComputeProviderId = computeProviderId
 	this.Name = name
 	this.CreatedAt = createdAt
 	this.UpdatedAt = updatedAt
@@ -121,6 +124,30 @@ func (o *Session) SetAgentVersionId(v string) {
 	o.AgentVersionId = v
 }
 
+// GetComputeProviderId returns the ComputeProviderId field value
+func (o *Session) GetComputeProviderId() string {
+	if o == nil {
+		var ret string
+		return ret
+	}
+
+	return o.ComputeProviderId
+}
+
+// GetComputeProviderIdOk returns a tuple with the ComputeProviderId field value
+// and a boolean to check if the value has been set.
+func (o *Session) GetComputeProviderIdOk() (*string, bool) {
+	if o == nil {
+		return nil, false
+	}
+	return &o.ComputeProviderId, true
+}
+
+// SetComputeProviderId sets field value
+func (o *Session) SetComputeProviderId(v string) {
+	o.ComputeProviderId = v
+}
+
 // GetName returns the Name field value
 func (o *Session) GetName() string {
 	if o == nil {
@@ -203,6 +230,9 @@ func (o Session) MarshalJSON() ([]byte, error) {
 	}
 	if true {
 		toSerialize["agentVersionId"] = o.AgentVersionId
+	}
+	if true {
+		toSerialize["computeProviderId"] = o.ComputeProviderId
 	}
 	if true {
 		toSerialize["name"] = o.Name
