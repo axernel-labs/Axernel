@@ -52,8 +52,19 @@ func (e *environmentImpl) Init(ctx context.Context) error {
 	if err := e.initializePolicyManager(ctx); err != nil {
 		return err
 	}
+	e.initializeWorkerManager()
 	e.initializeServices(encryptionService)
-	return e.seedPlatformResources(ctx)
+	if err := e.registerWorkers(); err != nil {
+		return err
+	}
+	if err := e.seedPlatformResources(ctx); err != nil {
+		return err
+	}
+
+	if err := e.WorkerManager.Start(); err != nil {
+		return fmt.Errorf("start worker manager: %w", err)
+	}
+	return nil
 }
 
 func (e *environmentImpl) InitDatabase(ctx context.Context) error {
@@ -134,11 +145,20 @@ func (e *environmentImpl) initializeServices(encryption services.EncryptionServi
 		EncryptionService: encryption,
 	})
 
+	preloadsStore := pgstore.NewImagePreloadStore(pgstore.ImagePreloadStoreSpec{
+		SessionFactory: e.DBSession,
+	})
+	imagePreloadService := services.NewImagePreloadService(services.ImagePreloadServiceSpec{
+		ImagePreloadStore: preloadsStore,
+		Enqueuer:          e.WorkerManager,
+	})
+
 	environmentService := services.NewEnvironmentService(services.EnvironmentServiceSpec{
 		PermissionService:       permissionService,
 		EnvironmentStore:        environmentStore,
 		EnvironmentVersionStore: environmentVersionStore,
 		AtomicExecutor:          atomicExecutor,
+		ImagePreloads:           imagePreloadService,
 	})
 
 	modelProviderService := services.NewModelProviderService(services.ModelProviderServiceSpec{
@@ -182,6 +202,7 @@ func (e *environmentImpl) initializeServices(encryption services.EncryptionServi
 	})
 
 	e.Services = Services{
+		ImagePreloadService:    imagePreloadService,
 		EncryptionService:      encryption,
 		SecretService:          secretService,
 		EnvironmentService:     environmentService,
@@ -194,6 +215,9 @@ func (e *environmentImpl) initializeServices(encryption services.EncryptionServi
 }
 
 func (e *environmentImpl) Shutdown(ctx context.Context) error {
+	if e.WorkerManager != nil {
+		e.WorkerManager.Stop()
+	}
 	if e.PolicyManager != nil {
 		e.PolicyManager.Close()
 	}

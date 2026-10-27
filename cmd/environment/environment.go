@@ -8,6 +8,7 @@ import (
 	"github.com/Stackdome/Axernel-Strands/internal/db"
 	"github.com/Stackdome/Axernel-Strands/internal/services"
 	"github.com/Stackdome/Axernel-Strands/pkg/logger"
+	"github.com/Stackdome/Axernel-Strands/pkg/worker/workermanager"
 )
 
 type EnvImpl interface {
@@ -24,9 +25,11 @@ type Env struct {
 	PolicyManager auth.PolicyManager
 	Services      Services
 	Logger        logger.Logger
+	WorkerManager *workermanager.WorkerManager
 }
 
 type Services struct {
+	ImagePreloadService    services.ImagePreloadService
 	EncryptionService      services.EncryptionService
 	SecretService          services.SecretService
 	ModelProviderService   services.ModelProviderService

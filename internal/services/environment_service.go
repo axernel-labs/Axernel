@@ -23,11 +23,16 @@ type EnvironmentService interface {
 	UpsertForPlatform(ctx context.Context, input CreateEnvironmentInput) (*models.Environment, error)
 }
 
+type ImagePreloadScheduler interface {
+	ScheduleForEnvironment(ctx context.Context, environmentID string) error
+}
+
 type EnvironmentServiceSpec struct {
 	PermissionService       auth.PermissionService
 	EnvironmentStore        stores.EnvironmentStore
 	EnvironmentVersionStore stores.EnvironmentVersionStore
 	AtomicExecutor          stores.AtomicExecutor
+	ImagePreloads           ImagePreloadScheduler
 }
 
 type environmentService struct {
@@ -35,6 +40,7 @@ type environmentService struct {
 	environmentsStore stores.EnvironmentStore
 	versionsStore     stores.EnvironmentVersionStore
 	atomicExecutor    stores.AtomicExecutor
+	imagePreloads     ImagePreloadScheduler
 }
 
 func NewEnvironmentService(spec EnvironmentServiceSpec) EnvironmentService {
@@ -43,6 +49,7 @@ func NewEnvironmentService(spec EnvironmentServiceSpec) EnvironmentService {
 		environmentsStore: spec.EnvironmentStore,
 		versionsStore:     spec.EnvironmentVersionStore,
 		atomicExecutor:    spec.AtomicExecutor,
+		imagePreloads:     spec.ImagePreloads,
 	}
 }
 
@@ -112,6 +119,10 @@ func (s *environmentService) create(
 			return err
 		}
 		if err := s.environmentsStore.SetCurrentVersion(txCtx, created.ID, version.ID); err != nil {
+			return err
+		}
+
+		if err := s.imagePreloads.ScheduleForEnvironment(txCtx, created.ID); err != nil {
 			return err
 		}
 
@@ -187,6 +198,10 @@ func (s *environmentService) publishEnvironmentVersion(
 	}
 
 	if err := s.environmentsStore.SetCurrentVersion(ctx, environment.ID, version.ID); err != nil {
+		return nil, err
+	}
+
+	if err := s.imagePreloads.ScheduleForEnvironment(ctx, environment.ID); err != nil {
 		return nil, err
 	}
 
