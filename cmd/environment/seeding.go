@@ -11,5 +11,9 @@ func (e *environmentImpl) seedPlatformResources(ctx context.Context) error {
 		AuthMethod: auth.AuthMethodSystem,
 	})
 
-	return e.seedPlatformEnvironments(systemCtx)
+	if err := e.seedPlatformEnvironments(systemCtx); err != nil {
+		return err
+	}
+
+	return e.seedPlatformComputeProviders(systemCtx)
 }

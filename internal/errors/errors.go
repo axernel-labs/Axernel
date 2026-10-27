@@ -1,5 +1,7 @@
 package errors
 
+import "errors"
+
 type Code string
 
 const (
@@ -28,6 +30,11 @@ func (e *Error) Error() string {
 
 func (e *Error) Unwrap() error {
 	return e.Cause
+}
+
+func IsNotFound(err error) bool {
+	var applicationError *Error
+	return errors.As(err, &applicationError) && applicationError.Code == CodeNotFound
 }
 
 func Internal(message string, cause error) *Error {

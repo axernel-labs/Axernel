@@ -17,4 +17,5 @@ var MigrationList = []*gormigrate.Migration{
 	createAgentsTables(),
 	createSessionsTable(),
 	createComputeProvidersTable(),
+	addComputeProviderDefault(),
 }

@@ -6,13 +6,14 @@ import (
 )
 
 type ApplicationConfig struct {
-	Server                   *ServerConfig
-	Database                 *DatabaseConfig
-	EncryptionKey            string
-	LogLevel                 string
-	LogFormat                string
-	PolicyRefreshInterval    time.Duration
-	PlatformEnvironmentsFile *string
+	Server                       *ServerConfig
+	Database                     *DatabaseConfig
+	EncryptionKey                string
+	LogLevel                     string
+	LogFormat                    string
+	PolicyRefreshInterval        time.Duration
+	PlatformEnvironmentsFile     *string
+	PlatformComputeProvidersFile *string
 }
 
 func NewApplicationConfig() *ApplicationConfig {
@@ -40,6 +41,9 @@ func (c *ApplicationConfig) LoadEnvVariables() error {
 	}
 	if path, found := EnvPlatformEnvironmentsFile.Lookup(); found && path != "" {
 		c.PlatformEnvironmentsFile = &path
+	}
+	if path, found := EnvPlatformComputeProvidersFile.Lookup(); found && path != "" {
+		c.PlatformComputeProvidersFile = &path
 	}
 	return nil
 }

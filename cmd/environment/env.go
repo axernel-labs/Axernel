@@ -176,6 +176,7 @@ func (e *environmentImpl) initializeServices(encryption services.EncryptionServi
 		ComputeProviderStore: computeProviderStore,
 		SecretService:        secretService,
 		AtomicExecutor:       atomicExecutor,
+		CredentialVerifier:   services.StubComputeProviderCredentialVerifier{},
 	})
 
 	e.Services = Services{

@@ -6,6 +6,7 @@ import (
 	"github.com/Stackdome/Axernel-Strands/internal/db"
 	"github.com/Stackdome/Axernel-Strands/internal/models"
 	"github.com/Stackdome/Axernel-Strands/internal/stores"
+	"gorm.io/gorm"
 )
 
 type SecretStoreSpec struct {
@@ -40,4 +41,30 @@ func (s *secretStore) Get(ctx context.Context, id string) (*models.Secret, error
 		return nil, translateDatabaseError("get secret", err)
 	}
 	return &secret, nil
+}
+
+func (s *secretStore) UpdateData(
+	ctx context.Context,
+	secretID string,
+	encryptedData []byte,
+	keys models.SecretKeys,
+) error {
+	database := s.sessionFactory.New(ctx)
+
+	result := database.
+		Model(&models.Secret{}).
+		Where("id = ?", secretID).
+		Select("EncryptedData", "Keys").
+		Updates(&models.Secret{
+			EncryptedData: encryptedData,
+			Keys:          keys,
+		})
+	if result.Error != nil {
+		return translateDatabaseError("update secret data", result.Error)
+	}
+	if result.RowsAffected == 0 {
+		return translateDatabaseError("update secret data", gorm.ErrRecordNotFound)
+	}
+
+	return nil
 }

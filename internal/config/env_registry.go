@@ -15,6 +15,13 @@ var (
 		false,
 	)
 
+	EnvPlatformComputeProvidersFile = StringVar(
+		"PLATFORM_COMPUTE_PROVIDERS_FILE",
+		"Path to the platform compute providers YAML file",
+		nil,
+		false,
+	)
+
 	EnvEncryptionKey = StringVar("ENCRYPTION_KEY", "64 hexadecimal characters for stored secret encryption", nil, true)
 	EnvLogLevel      = StringVar("LOG_LEVEL", "Logging level (debug, info, warn, error)", ptr("info"), false)
 	EnvLogFormat     = StringVar("LOG_FORMAT", "Log output format (json or text)", ptr("json"), false)

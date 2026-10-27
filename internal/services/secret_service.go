@@ -15,6 +15,7 @@ import (
 
 type SecretService interface {
 	CreateInternal(ctx context.Context, orgID *string, name string, data models.SecretData) (*models.Secret, error)
+	UpdateInternal(ctx context.Context, orgID *string, secretID string, data models.SecretData) error
 	ResolveInternal(ctx context.Context, orgID *string, secretID string, key string) (string, error)
 }
 
@@ -69,6 +70,39 @@ func (s *secretService) CreateInternal(
 		return nil, err
 	}
 	return secret, nil
+}
+
+func (s *secretService) UpdateInternal(
+	ctx context.Context,
+	orgID *string,
+	secretID string,
+	data models.SecretData,
+) error {
+	secret, err := s.secrets.Get(ctx, secretID)
+	if err != nil {
+		return err
+	}
+	if !secret.Internal || !sameSecretOwner(secret.OrgID, orgID) {
+		return apperrors.NotFound("Resource not found.")
+	}
+
+	plaintext, err := json.Marshal(data)
+	if err != nil {
+		return apperrors.Internal(
+			"Unable to update secret.",
+			fmt.Errorf("encode secret data: %w", err),
+		)
+	}
+
+	encryptedData, err := s.encryption.Encrypt(plaintext, []byte(secret.ID))
+	if err != nil {
+		return apperrors.Internal(
+			"Unable to update secret.",
+			fmt.Errorf("encrypt secret data: %w", err),
+		)
+	}
+
+	return s.secrets.UpdateData(ctx, secret.ID, encryptedData, slices.Sorted(maps.Keys(data)))
 }
 
 func (s *secretService) ResolveInternal(ctx context.Context, orgID *string, secretID string, key string) (string, error) {

@@ -6,6 +6,7 @@ type ComputeProvider struct {
 	ID                 string                       `gorm:"type:uuid;primaryKey;default:gen_random_uuid()"`
 	OrgID              *string                      `gorm:"type:uuid"`
 	Name               string                       `gorm:"not null"`
+	IsDefault          bool                         `gorm:"not null;default:false"`
 	Type               ComputeProviderType          `gorm:"not null"`
 	CredentialSecretID *string                      `gorm:"type:uuid"`
 	Configuration      ComputeProviderConfiguration `gorm:"type:jsonb;serializer:json;not null"`

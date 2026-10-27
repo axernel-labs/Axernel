@@ -9,6 +9,7 @@ import (
 	"github.com/Stackdome/Axernel-Strands/internal/models"
 	"github.com/Stackdome/Axernel-Strands/internal/stores"
 	"github.com/Stackdome/Axernel-Strands/internal/validator/computeprovider"
+	apiequality "k8s.io/apimachinery/pkg/api/equality"
 )
 
 type CreateComputeProviderInput struct {
@@ -25,8 +26,12 @@ type ComputeProviderService interface {
 		input CreateComputeProviderInput,
 	) (*models.ComputeProvider, error)
 	CreateForPlatform(ctx context.Context, input CreateComputeProviderInput) (*models.ComputeProvider, error)
+	UpsertForPlatform(ctx context.Context, input CreateComputeProviderInput) (*models.ComputeProvider, error)
 	GetForOrganisation(ctx context.Context, orgID string, providerID string) (*models.ComputeProvider, error)
 	GetForPlatform(ctx context.Context, providerID string) (*models.ComputeProvider, error)
+	SetDefaultForOrganisation(ctx context.Context, orgID string, providerID string) error
+	SetDefaultForPlatform(ctx context.Context, providerID string) error
+	ResolveForOrganisation(ctx context.Context, orgID string, providerID *string) (*models.ComputeProvider, error)
 }
 
 type ComputeProviderServiceSpec struct {
@@ -34,21 +39,24 @@ type ComputeProviderServiceSpec struct {
 	ComputeProviderStore stores.ComputeProviderStore
 	SecretService        SecretService
 	AtomicExecutor       stores.AtomicExecutor
+	CredentialVerifier   ComputeProviderCredentialVerifier
 }
 
 type computeProviderService struct {
-	permissions    auth.PermissionService
-	providersStore stores.ComputeProviderStore
-	secrets        SecretService
-	atomicExecutor stores.AtomicExecutor
+	permissions        auth.PermissionService
+	providersStore     stores.ComputeProviderStore
+	secrets            SecretService
+	atomicExecutor     stores.AtomicExecutor
+	credentialVerifier ComputeProviderCredentialVerifier
 }
 
 func NewComputeProviderService(spec ComputeProviderServiceSpec) ComputeProviderService {
 	return &computeProviderService{
-		permissions:    spec.PermissionService,
-		providersStore: spec.ComputeProviderStore,
-		secrets:        spec.SecretService,
-		atomicExecutor: spec.AtomicExecutor,
+		permissions:        spec.PermissionService,
+		providersStore:     spec.ComputeProviderStore,
+		secrets:            spec.SecretService,
+		atomicExecutor:     spec.AtomicExecutor,
+		credentialVerifier: spec.CredentialVerifier,
 	}
 }
 
@@ -94,39 +102,14 @@ func (s *computeProviderService) create(
 	orgID *string,
 	input CreateComputeProviderInput,
 ) (*models.ComputeProvider, error) {
-	if strings.TrimSpace(input.Name) == "" {
-		return nil, apperrors.InvalidRequest("Compute provider name is required.")
-	}
-
-	if err := computeprovider.ValidateConfiguration(input.Type, input.Configuration); err != nil {
+	if err := validateComputeProviderInput(input); err != nil {
 		return nil, err
-	}
-
-	if err := computeprovider.ValidateCredentials(input.Type, input.Credentials); err != nil {
-		return nil, err
-	}
-
-	provider := &models.ComputeProvider{
-		OrgID:         orgID,
-		Name:          input.Name,
-		Type:          input.Type,
-		Configuration: input.Configuration,
 	}
 
 	var created *models.ComputeProvider
-
 	err := s.atomicExecutor.WithTransaction(ctx, func(txCtx context.Context) error {
-		if len(input.Credentials) > 0 {
-			secret, err := s.secrets.CreateInternal(txCtx, orgID, input.Name, input.Credentials)
-			if err != nil {
-				return err
-			}
-
-			provider.CredentialSecretID = &secret.ID
-		}
-
 		var err error
-		created, err = s.providersStore.Create(txCtx, provider)
+		created, err = s.createProvider(txCtx, orgID, input)
 		return err
 	})
 	if err != nil {
@@ -134,6 +117,40 @@ func (s *computeProviderService) create(
 	}
 
 	return created, nil
+}
+
+func (s *computeProviderService) createProvider(
+	ctx context.Context,
+	orgID *string,
+	input CreateComputeProviderInput,
+) (*models.ComputeProvider, error) {
+	provider := &models.ComputeProvider{
+		OrgID:         orgID,
+		Name:          input.Name,
+		Type:          input.Type,
+		Configuration: input.Configuration,
+	}
+
+	if len(input.Credentials) > 0 {
+		secret, err := s.secrets.CreateInternal(ctx, orgID, input.Name, input.Credentials)
+		if err != nil {
+			return nil, err
+		}
+
+		provider.CredentialSecretID = &secret.ID
+	}
+
+	return s.providersStore.Create(ctx, provider)
+}
+
+func validateComputeProviderInput(input CreateComputeProviderInput) error {
+	if strings.TrimSpace(input.Name) == "" {
+		return apperrors.InvalidRequest("Compute provider name is required.")
+	}
+	if err := computeprovider.ValidateConfiguration(input.Type, input.Configuration); err != nil {
+		return err
+	}
+	return computeprovider.ValidateCredentials(input.Type, input.Credentials)
 }
 
 func (s *computeProviderService) GetForOrganisation(
@@ -189,4 +206,214 @@ func (s *computeProviderService) GetForPlatform(
 	}
 
 	return provider, nil
+}
+
+func (s *computeProviderService) UpsertForPlatform(
+	ctx context.Context,
+	input CreateComputeProviderInput,
+) (*models.ComputeProvider, error) {
+	if err := s.permissions.CheckPlatformResourceAccess(
+		ctx,
+		auth.ResourceComputeProviders,
+		auth.ActionWrite,
+	); err != nil {
+		return nil, err
+	}
+	if err := validateComputeProviderInput(input); err != nil {
+		return nil, err
+	}
+
+	var provider *models.ComputeProvider
+	err := s.atomicExecutor.WithTransaction(ctx, func(txCtx context.Context) error {
+		existing, err := s.providersStore.GetPlatformProviderByName(txCtx, input.Name)
+		switch {
+		case apperrors.IsNotFound(err):
+			provider, err = s.createProvider(txCtx, nil, input)
+		case err != nil:
+			return err
+		default:
+			provider, err = s.updatePlatformProvider(txCtx, existing, input)
+		}
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	return provider, nil
+}
+
+func (s *computeProviderService) updatePlatformProvider(
+	ctx context.Context,
+	provider *models.ComputeProvider,
+	input CreateComputeProviderInput,
+) (*models.ComputeProvider, error) {
+	switch {
+	case provider.DeletionTimestamp != nil:
+		return nil, apperrors.InvalidRequest("Seeded compute provider is pending deletion.")
+	case provider.Type != input.Type:
+		return nil, apperrors.InvalidRequest("Seeded compute provider type differs. Use a new provider name.")
+	case !apiequality.Semantic.DeepEqual(provider.Configuration, input.Configuration):
+		return nil, apperrors.InvalidRequest(
+			"Seeded compute provider configuration differs. Update the provider explicitly.",
+		)
+	}
+
+	changed, err := s.providerCredentialsChanged(ctx, provider, input.Credentials)
+	if err != nil {
+		return nil, err
+	}
+	if !changed {
+		return provider, nil
+	}
+
+	if err := s.credentialVerifier.Verify(ctx, *provider, input.Credentials); err != nil {
+		return nil, err
+	}
+	if err := s.secrets.UpdateInternal(ctx, provider.OrgID, *provider.CredentialSecretID, input.Credentials); err != nil {
+		return nil, err
+	}
+
+	return s.providersStore.UpdatePlatform(ctx, provider)
+}
+
+func (s *computeProviderService) providerCredentialsChanged(
+	ctx context.Context,
+	provider *models.ComputeProvider,
+	credentials models.SecretData,
+) (bool, error) {
+	if len(credentials) == 0 {
+		return false, nil
+	}
+	if provider.CredentialSecretID == nil {
+		return false, apperrors.Internal("Compute provider credentials are missing.", nil)
+	}
+
+	for key, expected := range credentials {
+		current, err := s.secrets.ResolveInternal(ctx, provider.OrgID, *provider.CredentialSecretID, key)
+		if err != nil {
+			return false, err
+		}
+		if current != expected {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+func (s *computeProviderService) SetDefaultForOrganisation(
+	ctx context.Context,
+	orgID string,
+	providerID string,
+) error {
+	if strings.TrimSpace(orgID) == "" {
+		return apperrors.InvalidRequest("Organisation ID is required.")
+	}
+
+	provider, err := s.providersStore.Get(ctx, providerID)
+	if err != nil {
+		return err
+	}
+
+	if provider.OrgID == nil || *provider.OrgID != orgID {
+		return apperrors.NotFound("Compute provider not found.")
+	}
+
+	if err := s.permissions.Check(
+		ctx,
+		auth.OrganisationScope(orgID),
+		auth.ResourceComputeProviders,
+		provider.ID,
+		auth.ActionWrite,
+	); err != nil {
+		return err
+	}
+
+	return s.setDefault(ctx, provider)
+}
+
+func (s *computeProviderService) SetDefaultForPlatform(
+	ctx context.Context,
+	providerID string,
+) error {
+	if err := s.permissions.CheckPlatformResourceAccess(
+		ctx,
+		auth.ResourceComputeProviders,
+		auth.ActionWrite,
+	); err != nil {
+		return err
+	}
+
+	provider, err := s.providersStore.Get(ctx, providerID)
+	if err != nil {
+		return err
+	}
+
+	if !provider.IsPlatformManaged() {
+		return apperrors.NotFound("Compute provider not found.")
+	}
+
+	return s.setDefault(ctx, provider)
+}
+
+func (s *computeProviderService) setDefault(
+	ctx context.Context,
+	provider *models.ComputeProvider,
+) error {
+	if provider.DeletionTimestamp != nil {
+		return apperrors.InvalidRequest(
+			"A compute provider pending deletion cannot be the default.",
+		)
+	}
+
+	return s.atomicExecutor.WithTransaction(ctx, func(txCtx context.Context) error {
+		if err := s.providersStore.ClearDefault(txCtx, provider.OrgID); err != nil {
+			return err
+		}
+
+		return s.providersStore.SetDefault(txCtx, provider.ID)
+	})
+}
+
+func (s *computeProviderService) ResolveForOrganisation(
+	ctx context.Context,
+	orgID string,
+	providerID *string,
+) (*models.ComputeProvider, error) {
+	if strings.TrimSpace(orgID) == "" {
+		return nil, apperrors.InvalidRequest("Organisation ID is required.")
+	}
+
+	if providerID != nil {
+		if strings.TrimSpace(*providerID) == "" {
+			return nil, apperrors.InvalidRequest("Compute provider ID must not be blank.")
+		}
+
+		return s.providersStore.GetAvailableForOrganisation(ctx, orgID, *providerID)
+	}
+
+	return s.resolveDefault(ctx, orgID)
+}
+
+func (s *computeProviderService) resolveDefault(
+	ctx context.Context,
+	orgID string,
+) (*models.ComputeProvider, error) {
+	provider, err := s.providersStore.GetDefault(ctx, &orgID)
+	switch {
+	case err == nil:
+		return provider, nil
+	case !apperrors.IsNotFound(err):
+		return nil, err
+	}
+
+	provider, err = s.providersStore.GetDefault(ctx, nil)
+	if apperrors.IsNotFound(err) {
+		return nil, &apperrors.Error{
+			Code:    apperrors.CodeInvalidConfiguration,
+			Message: "No default compute provider is configured for this organisation or the platform.",
+		}
+	}
+
+	return provider, err
 }
