@@ -1,17 +1,25 @@
 package docker
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"io"
+	"io/fs"
 	"maps"
 	"net"
 	"net/netip"
+	"path"
 	"slices"
 	"strconv"
+	"strings"
+	"time"
 
 	"github.com/Stackdome/Axernel-Strands/pkg/compute"
 	"github.com/containerd/errdefs"
+	"github.com/google/uuid"
+	"github.com/moby/moby/api/pkg/stdcopy"
 	"github.com/moby/moby/api/types/container"
 	"github.com/moby/moby/api/types/network"
 	"github.com/moby/moby/client"
@@ -22,6 +30,28 @@ const (
 	instanceIDLabel     = "axernel.instance-id"
 )
 
+const writeUploadScript = `
+set -eu
+umask 077
+
+parent="$1"
+temporary="$2"
+
+mkdir -p -- "$parent"
+cat > "$temporary"
+`
+
+const publishUploadScript = `
+set -eu
+
+temporary="$1"
+destination="$2"
+mode="$3"
+
+chmod "$mode" "$temporary"
+mv -fT -- "$temporary" "$destination"
+`
+
 type ProviderSpec struct {
 	Host string
 }
@@ -31,6 +61,8 @@ type Provider struct {
 }
 
 var _ compute.Provider = (*Provider)(nil)
+
+var _ compute.CommandExecutor = (*Provider)(nil)
 
 var _ compute.EndpointProvider = (*Provider)(nil)
 
@@ -148,7 +180,8 @@ func (p *Provider) GetServiceEndpoint(
 	reference compute.InstanceReference,
 	port int,
 ) (compute.Endpoint, error) {
-	ownedContainer, err := p.inspectOwnedContainer(ctx, containerLookupReference(reference), reference.InstanceID)
+	containerID := containerLookupReference(reference)
+	ownedContainer, err := p.inspectOwnedContainer(ctx, containerID, reference.InstanceID)
 	if err != nil {
 		return compute.Endpoint{}, err
 	}
@@ -166,6 +199,45 @@ func (p *Provider) GetServiceEndpoint(
 	binding := bindings[0]
 	address := net.JoinHostPort(binding.HostIP.String(), binding.HostPort)
 	return compute.Endpoint{URL: "http://" + address}, nil
+}
+
+func (p *Provider) Execute(
+	ctx context.Context,
+	reference compute.InstanceReference,
+	command compute.Command,
+) (compute.CommandResult, error) {
+	containerID := containerLookupReference(reference)
+	ownedContainer, err := p.inspectOwnedContainer(ctx, containerID, reference.InstanceID)
+	if err != nil {
+		return compute.CommandResult{}, err
+	}
+	return p.executeCommand(ctx, ownedContainer.ID, command)
+}
+
+func (p *Provider) Upload(
+	ctx context.Context,
+	reference compute.InstanceReference,
+	file compute.UploadFile,
+) error {
+	if !path.IsAbs(file.DestinationPath) {
+		return fmt.Errorf("upload destination must be an absolute path")
+	}
+
+	destination := path.Clean(file.DestinationPath)
+	if destination == "/" {
+		return fmt.Errorf("upload destination must identify a file")
+	}
+
+	parentDestinationDirectory := path.Dir(destination)
+	temporaryFilePath := path.Join(parentDestinationDirectory, ".axernel-upload-"+uuid.NewString())
+
+	if err := p.writeUploadFile(ctx, reference, parentDestinationDirectory, temporaryFilePath, file.Content); err != nil {
+		return fmt.Errorf("transfer upload %q: %w", destination, err)
+	}
+	if err := p.publishUploadFile(ctx, reference, temporaryFilePath, destination, file.Mode); err != nil {
+		return fmt.Errorf("publish upload %q: %w", destination, err)
+	}
+	return nil
 }
 
 func (p *Provider) findOrCreateContainer(
@@ -205,12 +277,12 @@ func (p *Provider) findInstanceContainer(ctx context.Context, instanceID string)
 
 func (p *Provider) inspectOwnedContainer(
 	ctx context.Context,
-	reference string,
+	containerID string,
 	instanceID string,
 ) (*container.InspectResponse, error) {
-	result, err := p.client.ContainerInspect(ctx, reference, client.ContainerInspectOptions{})
+	result, err := p.client.ContainerInspect(ctx, containerID, client.ContainerInspectOptions{})
 	if err != nil {
-		return nil, fmt.Errorf("inspect container %q: %w", reference, err)
+		return nil, fmt.Errorf("inspect container %q: %w", containerID, err)
 	}
 	if err := verifyInstanceOwnership(result.Container, instanceID); err != nil {
 		return nil, err
@@ -352,4 +424,167 @@ func instanceState(status container.ContainerState) (compute.InstanceState, erro
 	default:
 		return "", fmt.Errorf("unsupported Docker container state %q", status)
 	}
+}
+
+func (p *Provider) executeCommand(
+	ctx context.Context,
+	containerID string,
+	command compute.Command,
+) (compute.CommandResult, error) {
+	execution, err := p.client.ExecCreate(ctx, containerID, commandOptions(command))
+	if err != nil {
+		return compute.CommandResult{}, fmt.Errorf("create command in container %q: %w", containerID, err)
+	}
+
+	connection, err := p.client.ExecAttach(ctx, execution.ID, client.ExecAttachOptions{})
+	if err != nil {
+		return compute.CommandResult{}, fmt.Errorf("start command execution %q: %w", execution.ID, err)
+	}
+	defer connection.Close()
+
+	if err := transferCommandStreams(ctx, connection, command); err != nil {
+		return compute.CommandResult{}, fmt.Errorf("transfer command execution %q streams: %w", execution.ID, err)
+	}
+
+	return p.waitForCommandExit(ctx, execution.ID)
+}
+
+func commandOptions(command compute.Command) client.ExecCreateOptions {
+	return client.ExecCreateOptions{
+		Cmd:          command.Args,
+		WorkingDir:   command.WorkingDirectory,
+		Env:          containerEnvironment(command.Environment),
+		AttachStdin:  command.Stdin != nil,
+		AttachStdout: true,
+		AttachStderr: true,
+	}
+}
+
+func transferCommandStreams(
+	ctx context.Context,
+	connection client.ExecAttachResult,
+	command compute.Command,
+) error {
+	inputFinished := make(chan error, 1)
+	outputFinished := make(chan error, 1)
+
+	go func() {
+		inputFinished <- sendCommandInput(connection, command.Stdin)
+	}()
+
+	go func() {
+		_, err := stdcopy.StdCopy(
+			commandOutput(command.Stdout),
+			commandOutput(command.Stderr),
+			connection.Reader,
+		)
+		outputFinished <- err
+	}()
+
+	for inputFinished != nil || outputFinished != nil {
+		select {
+		case <-ctx.Done():
+			connection.Close()
+			return ctx.Err()
+		case err := <-inputFinished:
+			if err != nil {
+				connection.Close()
+				return fmt.Errorf("send command input: %w", err)
+			}
+			inputFinished = nil
+		case err := <-outputFinished:
+			connection.Close()
+			if err != nil {
+				return fmt.Errorf("read command output: %w", err)
+			}
+			outputFinished = nil
+		}
+	}
+	return nil
+}
+
+func sendCommandInput(connection client.ExecAttachResult, input io.Reader) error {
+	if input == nil {
+		return nil
+	}
+	if _, err := io.Copy(connection.Conn, input); err != nil {
+		return err
+	}
+	return connection.CloseWrite()
+}
+
+func commandOutput(output io.Writer) io.Writer {
+	if output == nil {
+		return io.Discard
+	}
+	return output
+}
+
+func (p *Provider) waitForCommandExit(ctx context.Context, executionID string) (compute.CommandResult, error) {
+	const inspectionInterval = 100 * time.Millisecond
+
+	ticker := time.NewTicker(inspectionInterval)
+	defer ticker.Stop()
+
+	for {
+		execution, err := p.client.ExecInspect(ctx, executionID, client.ExecInspectOptions{})
+		if err != nil {
+			return compute.CommandResult{}, fmt.Errorf("inspect command execution %q: %w", executionID, err)
+		}
+		if !execution.Running {
+			return compute.CommandResult{ExitCode: execution.ExitCode}, nil
+		}
+
+		select {
+		case <-ctx.Done():
+			return compute.CommandResult{}, ctx.Err()
+		case <-ticker.C:
+		}
+	}
+}
+
+func (p *Provider) writeUploadFile(
+	ctx context.Context,
+	reference compute.InstanceReference,
+	parentDestinationDirectory string,
+	temporaryFilePath string,
+	content io.Reader,
+) error {
+	return p.executeUploadCommand(ctx, reference, compute.Command{
+		Args:  []string{"sh", "-c", writeUploadScript, "write-upload", parentDestinationDirectory, temporaryFilePath},
+		Stdin: content,
+	})
+}
+
+func (p *Provider) publishUploadFile(
+	ctx context.Context,
+	reference compute.InstanceReference,
+	temporaryFilePath string,
+	destination string,
+	mode fs.FileMode,
+) error {
+	return p.executeUploadCommand(ctx, reference, compute.Command{
+		Args: []string{
+			"sh", "-c", publishUploadScript, "publish-upload",
+			temporaryFilePath, destination, strconv.FormatUint(uint64(mode.Perm()), 8),
+		},
+	})
+}
+
+func (p *Provider) executeUploadCommand(
+	ctx context.Context,
+	reference compute.InstanceReference,
+	command compute.Command,
+) error {
+	var stderr bytes.Buffer
+	command.Stderr = &stderr
+
+	result, err := p.Execute(ctx, reference, command)
+	if err != nil {
+		return err
+	}
+	if result.ExitCode != 0 {
+		return fmt.Errorf("upload command exited with code %d: %s", result.ExitCode, strings.TrimSpace(stderr.String()))
+	}
+	return nil
 }
