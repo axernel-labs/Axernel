@@ -1,6 +1,7 @@
 package docker
 
 import (
+	"archive/tar"
 	"bytes"
 	"context"
 	"errors"
@@ -61,6 +62,8 @@ type Provider struct {
 }
 
 var _ compute.Provider = (*Provider)(nil)
+
+var _ compute.FileTransfer = (*Provider)(nil)
 
 var _ compute.CommandExecutor = (*Provider)(nil)
 
@@ -238,6 +241,35 @@ func (p *Provider) Upload(
 		return fmt.Errorf("publish upload %q: %w", destination, err)
 	}
 	return nil
+}
+
+func (p *Provider) Download(
+	ctx context.Context,
+	reference compute.InstanceReference,
+	sourcePath string,
+	destination io.Writer,
+) error {
+	if !path.IsAbs(sourcePath) {
+		return fmt.Errorf("download source must be an absolute path")
+	}
+
+	containerID := containerLookupReference(reference)
+	ownedContainer, err := p.inspectOwnedContainer(ctx, containerID, reference.InstanceID)
+	if err != nil {
+		return err
+	}
+
+	response, err := p.client.CopyFromContainer(ctx, ownedContainer.ID, client.CopyFromContainerOptions{
+		SourcePath: sourcePath,
+	})
+	if err != nil {
+		return fmt.Errorf("download file %q: %w", sourcePath, err)
+	}
+	defer func() {
+		_ = response.Content.Close()
+	}()
+
+	return copyDownloadedFile(response.Content, destination)
 }
 
 func (p *Provider) findOrCreateContainer(
@@ -585,6 +617,23 @@ func (p *Provider) executeUploadCommand(
 	}
 	if result.ExitCode != 0 {
 		return fmt.Errorf("upload command exited with code %d: %s", result.ExitCode, strings.TrimSpace(stderr.String()))
+	}
+	return nil
+}
+
+func copyDownloadedFile(archiveContent io.Reader, destination io.Writer) error {
+	archive := tar.NewReader(archiveContent)
+
+	header, err := archive.Next()
+	if err != nil {
+		return fmt.Errorf("read downloaded file header: %w", err)
+	}
+	if !header.FileInfo().Mode().IsRegular() {
+		return fmt.Errorf("download source %q must be a regular file", header.Name)
+	}
+
+	if _, err := io.Copy(destination, archive); err != nil {
+		return fmt.Errorf("copy downloaded file %q: %w", header.Name, err)
 	}
 	return nil
 }
