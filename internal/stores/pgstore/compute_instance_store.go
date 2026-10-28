@@ -71,3 +71,26 @@ func (s *computeInstanceStore) UpdateStatus(
 
 	return nil
 }
+
+func (s *computeInstanceStore) ListReconcilableIDs(ctx context.Context) ([]string, error) {
+	database := s.sessionFactory.New(ctx)
+
+	activePhases := []models.ComputeInstancePhase{
+		models.ComputeInstancePending,
+		models.ComputeInstanceStarting,
+		models.ComputeInstanceReady,
+		models.ComputeInstanceDeleting,
+	}
+
+	var instanceIDs []string
+	err := database.Model(&models.ComputeInstance{}).
+		Where("status->>'phase' <> ?", models.ComputeInstanceGone).
+		Where("(status->>'phase' IN ? OR deletion_timestamp IS NOT NULL)", activePhases).
+		Order("id").
+		Pluck("id", &instanceIDs).
+		Error
+	if err != nil {
+		return nil, translateDatabaseError("list reconcilable compute instances", err)
+	}
+	return instanceIDs, nil
+}

@@ -41,3 +41,11 @@ const (
 )
 
 const ComputeInstanceReadyCondition = "Ready"
+
+const (
+	ComputeInstanceReasonStarting = "ProviderInstanceStarting"
+	ComputeInstanceReasonRunning  = "ProviderInstanceRunning"
+	ComputeInstanceReasonStopped  = "ProviderInstanceStopped"
+	ComputeInstanceReasonDeleting = "DeletionRequested"
+	ComputeInstanceReasonGone     = "ProviderInstanceAbsent"
+)

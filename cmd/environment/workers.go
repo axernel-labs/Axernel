@@ -5,6 +5,7 @@ import (
 
 	"github.com/Stackdome/Axernel-Strands/internal/compute"
 	"github.com/Stackdome/Axernel-Strands/internal/stores/pgstore"
+	"github.com/Stackdome/Axernel-Strands/internal/worker/computeinstance"
 	"github.com/Stackdome/Axernel-Strands/internal/worker/imagepreload"
 	"github.com/Stackdome/Axernel-Strands/pkg/worker/workermanager"
 )
@@ -21,6 +22,20 @@ func (e *environmentImpl) initializeWorkerManager() {
 }
 
 func (e *environmentImpl) registerWorkers() error {
+	workerRegisterFns := []func() error{
+		e.registerImagePreloadWorker,
+		e.registerComputeInstanceWorker,
+	}
+
+	for _, fn := range workerRegisterFns {
+		if err := fn(); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (e *environmentImpl) registerImagePreloadWorker() error {
 	preloadsStore := pgstore.NewImagePreloadStore(pgstore.ImagePreloadStoreSpec{
 		SessionFactory: e.DBSession,
 	})
@@ -44,5 +59,22 @@ func (e *environmentImpl) registerWorkers() error {
 		return fmt.Errorf("register image preload worker: %w", err)
 	}
 
+	return nil
+}
+
+func (e *environmentImpl) registerComputeInstanceWorker() error {
+	instancesStore := pgstore.NewComputeInstanceStore(pgstore.ComputeInstanceStoreSpec{
+		SessionFactory: e.DBSession,
+	})
+
+	instanceWorker := computeinstance.NewComputeInstanceWorker(computeinstance.ComputeInstanceWorkerSpec{
+		InstancesStore: instancesStore,
+		Provider:       e.Services.ComputeProviderOperationsService,
+		StatusRecorder: e.Services.ComputeInstanceService,
+	})
+
+	if err := e.WorkerManager.RegisterWorker(instanceWorker, computeinstance.ComputeInstanceOperand{}); err != nil {
+		return fmt.Errorf("register compute instance worker: %w", err)
+	}
 	return nil
 }

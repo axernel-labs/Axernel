@@ -29,13 +29,15 @@ type Env struct {
 }
 
 type Services struct {
-	ImagePreloadService    services.ImagePreloadService
-	EncryptionService      services.EncryptionService
-	SecretService          services.SecretService
-	ModelProviderService   services.ModelProviderService
-	ConfiguredModelService services.ConfiguredModelService
-	EnvironmentService     services.EnvironmentService
-	AgentService           services.AgentService
-	SessionService         services.SessionService
-	ComputeProviderService services.ComputeProviderService
+	ComputeInstanceService           services.ComputeInstanceService
+	ComputeProviderOperationsService services.ComputeProviderOperationsService
+	ImagePreloadService              services.ImagePreloadService
+	EncryptionService                services.EncryptionService
+	SecretService                    services.SecretService
+	ModelProviderService             services.ModelProviderService
+	ConfiguredModelService           services.ConfiguredModelService
+	EnvironmentService               services.EnvironmentService
+	AgentService                     services.AgentService
+	SessionService                   services.SessionService
+	ComputeProviderService           services.ComputeProviderService
 }

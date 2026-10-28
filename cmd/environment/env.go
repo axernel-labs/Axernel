@@ -118,6 +118,9 @@ func (e *environmentImpl) initializeServices(encryption services.EncryptionServi
 	computeProviderStore := pgstore.NewComputeProviderStore(pgstore.ComputeProviderStoreSpec{
 		SessionFactory: e.DBSession,
 	})
+	computeInstanceStore := pgstore.NewComputeInstanceStore(pgstore.ComputeInstanceStoreSpec{
+		SessionFactory: e.DBSession,
+	})
 	modelStore := pgstore.NewConfiguredModelStore(pgstore.ConfiguredModelStoreSpec{
 		SessionFactory: e.DBSession,
 	})
@@ -193,6 +196,20 @@ func (e *environmentImpl) initializeServices(encryption services.EncryptionServi
 		CredentialVerifier:   services.StubComputeProviderCredentialVerifier{},
 	})
 
+	computeInstanceService := services.NewComputeInstanceService(services.ComputeInstanceServiceSpec{
+		ComputeInstanceStore: computeInstanceStore,
+		SessionStore:         sessionStore,
+		AgentVersionStore:    agentVersionStore,
+		AtomicExecutor:       atomicExecutor,
+		Enqueuer:             e.WorkerManager,
+	})
+	computeProviderOperationsService := services.NewComputeProviderOperationsService(
+		services.ComputeProviderOperationsServiceSpec{
+			ProvidersStore:           computeProviderStore,
+			EnvironmentVersionsStore: environmentVersionStore,
+		},
+	)
+
 	sessionService := services.NewSessionService(services.SessionServiceSpec{
 		PermissionService:      permissionService,
 		SessionStore:           sessionStore,
@@ -202,15 +219,17 @@ func (e *environmentImpl) initializeServices(encryption services.EncryptionServi
 	})
 
 	e.Services = Services{
-		ImagePreloadService:    imagePreloadService,
-		EncryptionService:      encryption,
-		SecretService:          secretService,
-		EnvironmentService:     environmentService,
-		ModelProviderService:   modelProviderService,
-		ConfiguredModelService: configuredModelService,
-		AgentService:           agentService,
-		SessionService:         sessionService,
-		ComputeProviderService: computeProviderService,
+		ComputeInstanceService:           computeInstanceService,
+		ComputeProviderOperationsService: computeProviderOperationsService,
+		ImagePreloadService:              imagePreloadService,
+		EncryptionService:                encryption,
+		SecretService:                    secretService,
+		EnvironmentService:               environmentService,
+		ModelProviderService:             modelProviderService,
+		ConfiguredModelService:           configuredModelService,
+		AgentService:                     agentService,
+		SessionService:                   sessionService,
+		ComputeProviderService:           computeProviderService,
 	}
 }
 
