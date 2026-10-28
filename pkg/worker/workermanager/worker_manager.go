@@ -163,27 +163,32 @@ func (m *WorkerManager) Stop() {
 
 func (m *WorkerManager) runWorker(ctx context.Context, operandType reflect.Type, w worker.Worker) {
 	queue := w.WorkQueue()
-	stopShutdown := context.AfterFunc(ctx, queue.ShutDown)
-	defer stopShutdown()
+	unregisterQueueShutdown := context.AfterFunc(ctx, queue.ShutDown)
+	defer unregisterQueueShutdown()
 
-	m.enqueueInputs(ctx, operandType, w)
+	// enqueue the worker's inputs once at the start, required during restarts.
+	relistOnStartUpDone := make(chan struct{})
+	go func() {
+		defer close(relistOnStartUpDone)
+		m.enqueueInputs(ctx, operandType, w)
+	}()
 	var periodicDone chan struct{}
 	if periodic, ok := w.(worker.PeriodicReconcilable); ok {
 		periodicDone = make(chan struct{})
 		go func() {
 			defer close(periodicDone)
+			// We start the periodic relist after the initial relist is done.
+			<-relistOnStartUpDone
 			m.relistPeriodically(ctx, operandType, w, periodic.Interval())
 		}()
 	}
 
 	var consumers sync.WaitGroup
 	for range m.spec.MaxConcurrentReconciles {
-		consumers.Add(1)
-		go func() {
-			defer consumers.Done()
+		consumers.Go(func() {
 			for m.processNext(ctx, w) {
 			}
-		}()
+		})
 	}
 	// Wait for all consumers to exit.
 	consumers.Wait()
@@ -191,6 +196,8 @@ func (m *WorkerManager) runWorker(ctx context.Context, operandType reflect.Type,
 	if periodicDone != nil {
 		<-periodicDone
 	}
+	// Wait for the relist on start up go routine to exit.
+	<-relistOnStartUpDone
 }
 
 func (m *WorkerManager) relistPeriodically(
