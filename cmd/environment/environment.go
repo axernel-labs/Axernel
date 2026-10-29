@@ -31,6 +31,7 @@ type Env struct {
 }
 
 type Services struct {
+	ArtifactService                  services.ArtifactService
 	RunService                       services.RunService
 	ComputeInstanceService           services.ComputeInstanceService
 	ComputeProviderOperationsService services.ComputeProviderOperationsService

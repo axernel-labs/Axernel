@@ -130,6 +130,31 @@ func (s *localStorage) Open(ctx context.Context, key string) (io.ReadCloser, err
 	return file, nil
 }
 
+func (s *localStorage) Exists(ctx context.Context, key string) (bool, error) {
+	if err := validateKey(key); err != nil {
+		return false, err
+	}
+	if err := ctx.Err(); err != nil {
+		return false, err
+	}
+
+	root, err := os.OpenRoot(s.directory)
+	if err != nil {
+		return false, fmt.Errorf("open storage directory: %w", err)
+	}
+	defer func() { _ = root.Close() }()
+
+	_, err = root.Stat(key)
+	switch {
+	case errors.Is(err, os.ErrNotExist):
+		return false, nil
+	case err != nil:
+		return false, fmt.Errorf("inspect object %q: %w", key, err)
+	default:
+		return true, nil
+	}
+}
+
 func (s *localStorage) Delete(ctx context.Context, key string) error {
 	if err := validateKey(key); err != nil {
 		return err

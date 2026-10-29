@@ -248,22 +248,22 @@ func (p *Provider) Download(
 	reference compute.InstanceReference,
 	sourcePath string,
 	destination io.Writer,
-) error {
+) (int64, error) {
 	if !path.IsAbs(sourcePath) {
-		return fmt.Errorf("download source must be an absolute path")
+		return 0, fmt.Errorf("download source must be an absolute path")
 	}
 
 	containerID := containerLookupReference(reference)
 	ownedContainer, err := p.inspectOwnedContainer(ctx, containerID, reference.InstanceID)
 	if err != nil {
-		return err
+		return 0, err
 	}
 
 	response, err := p.client.CopyFromContainer(ctx, ownedContainer.ID, client.CopyFromContainerOptions{
 		SourcePath: sourcePath,
 	})
 	if err != nil {
-		return fmt.Errorf("download file %q: %w", sourcePath, err)
+		return 0, fmt.Errorf("download file %q: %w", sourcePath, err)
 	}
 	defer func() {
 		_ = response.Content.Close()
@@ -621,19 +621,20 @@ func (p *Provider) executeUploadCommand(
 	return nil
 }
 
-func copyDownloadedFile(archiveContent io.Reader, destination io.Writer) error {
+func copyDownloadedFile(archiveContent io.Reader, destination io.Writer) (int64, error) {
 	archive := tar.NewReader(archiveContent)
 
 	header, err := archive.Next()
 	if err != nil {
-		return fmt.Errorf("read downloaded file header: %w", err)
+		return 0, fmt.Errorf("read downloaded file header: %w", err)
 	}
 	if !header.FileInfo().Mode().IsRegular() {
-		return fmt.Errorf("download source %q must be a regular file", header.Name)
+		return 0, fmt.Errorf("download source %q must be a regular file", header.Name)
 	}
 
-	if _, err := io.Copy(destination, archive); err != nil {
-		return fmt.Errorf("copy downloaded file %q: %w", header.Name, err)
+	bytesWritten, err := io.Copy(destination, archive)
+	if err != nil {
+		return bytesWritten, fmt.Errorf("copy downloaded file %q: %w", header.Name, err)
 	}
-	return nil
+	return bytesWritten, nil
 }

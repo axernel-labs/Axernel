@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 
 	"github.com/Stackdome/Axernel-Strands/internal/compute/docker"
 	"github.com/Stackdome/Axernel-Strands/internal/models"
@@ -14,6 +15,12 @@ import (
 const supervisorPort = 8080
 
 type ComputeProviderOperationsService interface {
+	Download(
+		ctx context.Context,
+		instance *models.ComputeInstance,
+		sourcePath string,
+		destination io.Writer,
+	) (int64, error)
 	Create(ctx context.Context, instance *models.ComputeInstance) (compute.Instance, error)
 	Inspect(ctx context.Context, instance *models.ComputeInstance) (compute.Instance, error)
 	Delete(ctx context.Context, instance *models.ComputeInstance) error
@@ -31,6 +38,7 @@ type computeProviderOperationsService struct {
 
 type computeProviderClient interface {
 	compute.Provider
+	compute.FileTransfer
 	Close() error
 }
 
@@ -97,6 +105,23 @@ func (s *computeProviderOperationsService) Delete(
 	}()
 
 	return provider.Delete(ctx, providerInstanceReference(instance))
+}
+
+func (s *computeProviderOperationsService) Download(
+	ctx context.Context,
+	instance *models.ComputeInstance,
+	sourcePath string,
+	destination io.Writer,
+) (bytesWritten int64, operationErr error) {
+	provider, err := s.openProvider(ctx, instance.Spec.ProviderID)
+	if err != nil {
+		return 0, err
+	}
+	defer func() {
+		operationErr = errors.Join(operationErr, provider.Close())
+	}()
+
+	return provider.Download(ctx, providerInstanceReference(instance), sourcePath, destination)
 }
 
 func (s *computeProviderOperationsService) openProvider(

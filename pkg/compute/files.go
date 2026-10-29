@@ -8,7 +8,12 @@ import (
 
 type FileTransfer interface {
 	Upload(ctx context.Context, reference InstanceReference, file UploadFile) error
-	Download(ctx context.Context, reference InstanceReference, sourcePath string, destination io.Writer) error
+	Download(
+		ctx context.Context,
+		reference InstanceReference,
+		sourcePath string,
+		destination io.Writer,
+	) (int64, error)
 }
 
 type UploadFile struct {

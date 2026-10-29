@@ -25,4 +25,5 @@ var MigrationList = []*gormigrate.Migration{
 	addSessionCheckpointEnabled(),
 	createRunsTable(),
 	createArtifactsTable(),
+	addArtifactStatus(),
 }

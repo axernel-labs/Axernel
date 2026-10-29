@@ -233,7 +233,20 @@ func (e *environmentImpl) initializeServices(encryption services.EncryptionServi
 		AtomicExecutor:    atomicExecutor,
 	})
 
+	artifactStore := pgstore.NewArtifactStore(pgstore.ArtifactStoreSpec{SessionFactory: e.DBSession})
+	artifactService := services.NewArtifactService(services.ArtifactServiceSpec{
+		ArtifactStore:                    artifactStore,
+		RunStore:                         runStore,
+		SessionStore:                     sessionStore,
+		ComputeInstanceStore:             computeInstanceStore,
+		OrganisationResolver:             organisationResolver,
+		AtomicExecutor:                   atomicExecutor,
+		StorageBackend:                   e.StorageBackend,
+		ComputeProviderOperationsService: computeProviderOperationsService,
+	})
+
 	e.Services = Services{
+		ArtifactService:                  artifactService,
 		RunService:                       runService,
 		ComputeInstanceService:           computeInstanceService,
 		ComputeProviderOperationsService: computeProviderOperationsService,
