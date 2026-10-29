@@ -6,6 +6,7 @@ import (
 )
 
 type ApplicationConfig struct {
+	Storage                      *StorageConfig
 	Server                       *ServerConfig
 	Database                     *DatabaseConfig
 	EncryptionKey                string
@@ -19,6 +20,7 @@ type ApplicationConfig struct {
 func NewApplicationConfig() *ApplicationConfig {
 	return &ApplicationConfig{
 		Server:   NewServerConfig(),
+		Storage:  NewStorageConfig(),
 		Database: NewDatabaseConfig(),
 	}
 }
@@ -26,6 +28,7 @@ func NewApplicationConfig() *ApplicationConfig {
 func (c *ApplicationConfig) LoadEnvVariables() error {
 	c.Server.LoadEnvVariables()
 	c.Database.LoadEnvVariables()
+	c.Storage.LoadEnvVariables()
 
 	if value, found := EnvEncryptionKey.Lookup(); found {
 		c.EncryptionKey = value
@@ -53,6 +56,9 @@ func (c *ApplicationConfig) Validate() error {
 		return err
 	}
 	if err := c.Database.Validate(); err != nil {
+		return err
+	}
+	if err := c.Storage.Validate(); err != nil {
 		return err
 	}
 	if c.EncryptionKey == "" {

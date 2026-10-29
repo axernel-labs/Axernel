@@ -53,6 +53,10 @@ func (e *environmentImpl) Init(ctx context.Context) error {
 	if err := e.initializePolicyManager(ctx); err != nil {
 		return err
 	}
+	if err := e.initializeStorage(ctx); err != nil {
+		return err
+	}
+
 	e.initializeWorkerManager()
 	e.initializeServices(encryptionService)
 	if err := e.registerWorkers(); err != nil {

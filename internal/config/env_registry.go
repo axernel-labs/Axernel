@@ -1,6 +1,43 @@
 package config
 
 var (
+	EnvStorageBackend = StringVar(
+		"STORAGE_BACKEND",
+		"Storage backend: local or s3",
+		nil,
+		true,
+	)
+	EnvStorageLocalDirectory = StringVar(
+		"STORAGE_LOCAL_DIRECTORY",
+		"Directory for retained artifacts and checkpoints",
+		nil,
+		false,
+	)
+	EnvStorageS3Bucket = StringVar(
+		"STORAGE_S3_BUCKET",
+		"S3 bucket for retained artifacts and checkpoints",
+		nil,
+		false,
+	)
+	EnvStorageS3Region = StringVar(
+		"STORAGE_S3_REGION",
+		"S3 region",
+		nil,
+		false,
+	)
+	EnvStorageS3Endpoint = StringVar(
+		"STORAGE_S3_ENDPOINT",
+		"Optional endpoint for S3-compatible storage",
+		nil,
+		false,
+	)
+	EnvStorageS3ForcePathStyle = BoolVar(
+		"STORAGE_S3_FORCE_PATH_STYLE",
+		"Address the bucket through the URL path",
+		ptr(false),
+		false,
+	)
+
 	EnvAuthDisabled = BoolVar(
 		"AUTH_DISABLED",
 		"Run the API without authentication",
