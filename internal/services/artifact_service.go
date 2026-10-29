@@ -192,7 +192,7 @@ func (s *artifactService) artifactSourceInstance(
 		return nil, err
 	}
 	if instance.Spec.SessionID != run.SessionID {
-		return nil, apperrors.InvalidRequest("Artifact source instance must belong to the run's session.")
+		return nil, apperrors.ArtifactSourceMismatch(instance.ID, run.ID)
 	}
 
 	return instance, nil
@@ -209,7 +209,7 @@ func (s *artifactService) streamArtifactToStorage(
 	}
 
 	if providerInstance.State != compute.InstanceRunning {
-		return artifactContentMetadata{}, apperrors.InvalidRequest("Artifact source instance must be running.")
+		return artifactContentMetadata{}, apperrors.ArtifactSourceUnavailable(instance.ID)
 	}
 
 	hasher := sha256.New()

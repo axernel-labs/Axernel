@@ -1,0 +1,52 @@
+package errors
+
+const (
+	CodeUnauthenticated           Code = "unauthenticated"
+	CodeForbidden                 Code = "forbidden"
+	CodeInvalidRequest            Code = "invalid_request"
+	CodeNotFound                  Code = "not_found"
+	CodeAlreadyExists             Code = "already_exists"
+	CodeReferencedResourceMissing Code = "referenced_resource_missing"
+	CodeInvalidConfiguration      Code = "invalid_configuration"
+	CodeInternal                  Code = "internal_error"
+)
+
+func IsNotFound(err error) bool {
+	return IsCode(err, CodeNotFound)
+}
+
+func Internal(message string, cause error) *Error {
+	return &Error{
+		Code:    CodeInternal,
+		Message: message,
+		Cause:   cause,
+	}
+}
+
+func NotFound(message string) *Error {
+	return &Error{
+		Code:    CodeNotFound,
+		Message: message,
+	}
+}
+
+func InvalidRequest(message string) *Error {
+	return &Error{
+		Code:    CodeInvalidRequest,
+		Message: message,
+	}
+}
+
+func Unauthenticated(message string) *Error {
+	return &Error{
+		Code:    CodeUnauthenticated,
+		Message: message,
+	}
+}
+
+func Forbidden(message string) *Error {
+	return &Error{
+		Code:    CodeForbidden,
+		Message: message,
+	}
+}
