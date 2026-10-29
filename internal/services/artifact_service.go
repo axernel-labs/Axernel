@@ -34,10 +34,13 @@ type artifactContentMetadata struct {
 }
 
 type ArtifactService interface {
+	Get(ctx context.Context, projectID string, artifactID string) (*models.Artifact, error)
+	OpenContent(ctx context.Context, projectID string, artifactID string) (*models.Artifact, io.ReadCloser, error)
 	InternalPublish(ctx context.Context, input PublishArtifactInput) (*models.Artifact, error)
 }
 
 type ArtifactServiceSpec struct {
+	PermissionService                auth.PermissionService
 	ComputeProviderOperationsService ComputeProviderOperationsService
 	ArtifactStore                    stores.ArtifactStore
 	RunStore                         stores.RunStore
@@ -49,6 +52,7 @@ type ArtifactServiceSpec struct {
 }
 
 type artifactService struct {
+	permissions                      auth.PermissionService
 	artifactsStore                   stores.ArtifactStore
 	runsStore                        stores.RunStore
 	sessionsStore                    stores.SessionStore
@@ -61,6 +65,7 @@ type artifactService struct {
 
 func NewArtifactService(spec ArtifactServiceSpec) ArtifactService {
 	return &artifactService{
+		permissions:                      spec.PermissionService,
 		computeProviderOperationsService: spec.ComputeProviderOperationsService,
 		artifactsStore:                   spec.ArtifactStore,
 		runsStore:                        spec.RunStore,
@@ -70,6 +75,65 @@ func NewArtifactService(spec ArtifactServiceSpec) ArtifactService {
 		atomicExecutor:                   spec.AtomicExecutor,
 		storageBackend:                   spec.StorageBackend,
 	}
+}
+
+func (s *artifactService) Get(
+	ctx context.Context,
+	projectID string,
+	artifactID string,
+) (*models.Artifact, error) {
+	artifact, err := s.artifactsStore.Get(ctx, artifactID)
+	if err != nil {
+		return nil, err
+	}
+
+	run, err := s.runsStore.Get(ctx, artifact.RunID)
+	if err != nil {
+		return nil, err
+	}
+
+	session, err := s.sessionsStore.Get(ctx, run.SessionID)
+	if err != nil {
+		return nil, err
+	}
+
+	if session.ProjectID != projectID {
+		return nil, apperrors.NotFound("Artifact not found.")
+	}
+
+	if err := s.permissions.Check(
+		ctx,
+		auth.ProjectScope(session.ProjectID),
+		auth.ResourceArtifacts,
+		artifact.ID,
+		auth.ActionRead,
+	); err != nil {
+		return nil, err
+	}
+
+	return artifact, nil
+}
+
+func (s *artifactService) OpenContent(
+	ctx context.Context,
+	projectID string,
+	artifactID string,
+) (*models.Artifact, io.ReadCloser, error) {
+	artifact, err := s.Get(ctx, projectID, artifactID)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	if !meta.IsStatusConditionTrue(artifact.Status.Conditions, models.ArtifactReadyCondition) {
+		return nil, nil, apperrors.ArtifactNotReady(artifact.ID)
+	}
+
+	content, err := s.storageBackend.Open(ctx, artifact.StorageKey)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	return artifact, content, nil
 }
 
 func (s *artifactService) InternalPublish(ctx context.Context, input PublishArtifactInput) (*models.Artifact, error) {

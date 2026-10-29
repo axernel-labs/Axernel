@@ -41,6 +41,11 @@ func newRouter(env *environment.Env) *mux.Router {
 		Logger:     env.Logger,
 	})
 
+	artifactHandler := handlers.NewArtifactHandler(handlers.ArtifactHandlerSpec{
+		ArtifactService: env.Services.ArtifactService,
+		Logger:          env.Logger,
+	})
+
 	computeProviderHandler := handlers.NewComputeProviderHandler(handlers.ComputeProviderHandlerSpec{
 		ComputeProviderService: env.Services.ComputeProviderService,
 		Logger:                 env.Logger,
@@ -86,6 +91,13 @@ func newRouter(env *environment.Env) *mux.Router {
 	runs := sessions.PathPrefix("/{sessionId}/runs").Subrouter()
 	runs.HandleFunc("", runHandler.Create).Methods(http.MethodPost)
 	runs.HandleFunc("/{runId}", runHandler.Get).Methods(http.MethodGet)
+
+	artifacts := apiRouter.
+		PathPrefix("/projects/{projectId}/artifacts").
+		Subrouter()
+
+	artifacts.HandleFunc("/{artifactId}", artifactHandler.Get).Methods(http.MethodGet)
+	artifacts.HandleFunc("/{artifactId}/content", artifactHandler.Download).Methods(http.MethodGet)
 
 	return router
 }

@@ -17,7 +17,69 @@ tags:
   - name: Agents
   - name: Sessions
   - name: Runs
+  - name: Artifacts
 paths:
+  /api/v1/projects/{projectId}/artifacts/{artifactId}:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+      - $ref: '#/components/parameters/ArtifactId'
+    get:
+      tags: [Artifacts]
+      operationId: getArtifact
+      summary: Get artifact metadata
+      responses:
+        '200':
+          description: Requested artifact.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Artifact'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/projects/{projectId}/artifacts/{artifactId}/content:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+      - $ref: '#/components/parameters/ArtifactId'
+    get:
+      tags: [Artifacts]
+      operationId: downloadArtifact
+      summary: Download artifact content
+      responses:
+        '200':
+          description: Artifact content.
+          headers:
+            Content-Disposition:
+              schema:
+                type: string
+              example: attachment
+            Content-Length:
+              schema:
+                type: integer
+                format: int64
+                minimum: 0
+          content:
+            '*/*':
+              schema:
+                type: string
+                format: binary
+        '400':
+          $ref: '#/components/responses/ArtifactDownloadBadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
   /api/v1/organisations/{orgId}/compute-providers:
     parameters:
       - $ref: '#/components/parameters/OrganisationId'
@@ -463,6 +525,13 @@ components:
       type: http
       scheme: bearer
   parameters:
+    ArtifactId:
+      name: artifactId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
     ProjectId:
       name: projectId
       in: path
@@ -501,6 +570,15 @@ components:
         type: integer
         default: 30
   responses:
+    ArtifactDownloadBadRequest:
+      description: Invalid request or artifact content is not ready for download.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/APIError'
+          example:
+            code: artifact_not_ready
+            message: Artifact content is not ready for download.
     BadRequest:
       description: Malformed request, invalid configuration, or missing referenced resource.
       content:
@@ -556,6 +634,68 @@ components:
             code: internal_error
             message: An internal error occurred.
   schemas:
+    Artifact:
+      type: object
+      additionalProperties: false
+      required: [id, runId, name, status, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        runId:
+          type: string
+          format: uuid
+        name:
+          type: string
+        mediaType:
+          type: string
+        status:
+          $ref: '#/components/schemas/ArtifactStatus'
+        createdAt:
+          type: string
+          format: date-time
+    ArtifactStatus:
+      type: object
+      additionalProperties: false
+      required: [phase]
+      properties:
+        phase:
+          type: string
+          enum: [Pending, Available, Failed]
+        conditions:
+          type: array
+          items:
+            $ref: '#/components/schemas/ArtifactCondition'
+        sizeBytes:
+          type: integer
+          format: int64
+          minimum: 0
+        sha256:
+          type: string
+        publishedAt:
+          type: string
+          format: date-time
+    ArtifactCondition:
+      type: object
+      additionalProperties: false
+      required: [type, status, lastTransitionTime, reason, message]
+      properties:
+        type:
+          type: string
+        status:
+          type: string
+          enum: ['True', 'False', 'Unknown']
+        observedGeneration:
+          type: integer
+          format: int64
+          minimum: 0
+        lastTransitionTime:
+          type: string
+          format: date-time
+        reason:
+          type: string
+        message:
+          type: string
     ComputeProviderType:
       type: string
       enum: [docker, modal, opensandbox]

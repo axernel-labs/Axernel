@@ -3,6 +3,7 @@ package errors
 import "fmt"
 
 const (
+	CodeArtifactNotReady          Code = "artifact_not_ready"
 	CodeArtifactSourceUnavailable Code = "artifact_source_unavailable"
 	CodeArtifactSourceMismatch    Code = "artifact_source_mismatch"
 )
@@ -25,5 +26,12 @@ func ArtifactSourceMismatch(instanceID string, runID string) *Error {
 			instanceID,
 			runID,
 		),
+	}
+}
+
+func ArtifactNotReady(artifactID string) *Error {
+	return &Error{
+		Code:    CodeArtifactNotReady,
+		Message: fmt.Sprintf("Artifact %q is not ready for download.", artifactID),
 	}
 }

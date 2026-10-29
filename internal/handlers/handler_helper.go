@@ -101,7 +101,8 @@ func errorStatusCode(code apperrors.Code) int {
 		return http.StatusForbidden
 	case apperrors.CodeInvalidRequest,
 		apperrors.CodeInvalidConfiguration,
-		apperrors.CodeReferencedResourceMissing:
+		apperrors.CodeReferencedResourceMissing,
+		apperrors.CodeArtifactNotReady:
 		return http.StatusBadRequest
 	case apperrors.CodeNotFound:
 		return http.StatusNotFound

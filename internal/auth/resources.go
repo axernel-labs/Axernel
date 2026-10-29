@@ -9,6 +9,7 @@ const (
 	ResourceAgents           Resource = "agents"
 	ResourceSessions         Resource = "sessions"
 	ResourceRuns             Resource = "runs"
+	ResourceArtifacts        Resource = "artifacts"
 	ResourceComputeProviders Resource = "compute_providers"
 )
 
