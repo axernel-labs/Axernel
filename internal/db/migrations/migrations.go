@@ -22,4 +22,7 @@ var MigrationList = []*gormigrate.Migration{
 	createComputeInstancesTable(),
 	createImagePreloadsTable(),
 	addComputeProviderPreloadImages(),
+	addSessionCheckpointEnabled(),
+	createRunsTable(),
+	createArtifactsTable(),
 }

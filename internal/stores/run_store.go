@@ -1,0 +1,19 @@
+package stores
+
+import (
+	"context"
+
+	"github.com/Stackdome/Axernel-Strands/internal/models"
+)
+
+//go:generate go run go.uber.org/mock/mockgen@v0.6.0 -source=run_store.go -destination=../mocks/mock_run_store.go -package=mocks
+type RunStore interface {
+	Create(ctx context.Context, run *models.Run) (*models.Run, error)
+	Get(ctx context.Context, runID string) (*models.Run, error)
+	HasUnfinishedRun(ctx context.Context, sessionID string) (bool, error)
+	GetByIdempotencyKey(
+		ctx context.Context,
+		sessionID string,
+		idempotencyKey string,
+	) (*models.Run, error)
+}

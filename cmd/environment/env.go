@@ -10,6 +10,7 @@ import (
 	"github.com/Stackdome/Axernel-Strands/internal/services"
 	"github.com/Stackdome/Axernel-Strands/internal/stores/pgstore"
 	agentvalidator "github.com/Stackdome/Axernel-Strands/internal/validator/agent"
+	runvalidator "github.com/Stackdome/Axernel-Strands/internal/validator/run"
 	"github.com/Stackdome/Axernel-Strands/pkg/logger"
 )
 
@@ -218,7 +219,18 @@ func (e *environmentImpl) initializeServices(encryption services.EncryptionServi
 		ComputeProviderService: computeProviderService,
 	})
 
+	runStore := pgstore.NewRunStore(pgstore.RunStoreSpec{SessionFactory: e.DBSession})
+	runService := services.NewRunService(services.RunServiceSpec{
+		PermissionService: permissionService,
+		RunStore:          runStore,
+		SessionStore:      sessionStore,
+		AgentVersionStore: agentVersionStore,
+		Validator:         runvalidator.NewRunValidator(runvalidator.RunValidatorSpec{RunStore: runStore}),
+		AtomicExecutor:    atomicExecutor,
+	})
+
 	e.Services = Services{
+		RunService:                       runService,
 		ComputeInstanceService:           computeInstanceService,
 		ComputeProviderOperationsService: computeProviderOperationsService,
 		ImagePreloadService:              imagePreloadService,

@@ -20,6 +20,8 @@ type CreateSessionRequest struct {
 	AgentVersionId string `json:"agentVersionId"`
 	// Optional provider selection. Defaults to the organisation default, then the platform default.
 	ComputeProviderId *string `json:"computeProviderId,omitempty"`
+	// Enable recovery checkpoints for this session. Defaults to true.
+	CheckpointEnabled *bool `json:"checkpointEnabled,omitempty"`
 	// Optional display name. Generated when omitted or blank; does not need to be unique.
 	Name *string `json:"name,omitempty"`
 }
@@ -98,6 +100,38 @@ func (o *CreateSessionRequest) SetComputeProviderId(v string) {
 	o.ComputeProviderId = &v
 }
 
+// GetCheckpointEnabled returns the CheckpointEnabled field value if set, zero value otherwise.
+func (o *CreateSessionRequest) GetCheckpointEnabled() bool {
+	if o == nil || o.CheckpointEnabled == nil {
+		var ret bool
+		return ret
+	}
+	return *o.CheckpointEnabled
+}
+
+// GetCheckpointEnabledOk returns a tuple with the CheckpointEnabled field value if set, nil otherwise
+// and a boolean to check if the value has been set.
+func (o *CreateSessionRequest) GetCheckpointEnabledOk() (*bool, bool) {
+	if o == nil || o.CheckpointEnabled == nil {
+		return nil, false
+	}
+	return o.CheckpointEnabled, true
+}
+
+// HasCheckpointEnabled returns a boolean if a field has been set.
+func (o *CreateSessionRequest) HasCheckpointEnabled() bool {
+	if o != nil && o.CheckpointEnabled != nil {
+		return true
+	}
+
+	return false
+}
+
+// SetCheckpointEnabled gets a reference to the given bool and assigns it to the CheckpointEnabled field.
+func (o *CreateSessionRequest) SetCheckpointEnabled(v bool) {
+	o.CheckpointEnabled = &v
+}
+
 // GetName returns the Name field value if set, zero value otherwise.
 func (o *CreateSessionRequest) GetName() string {
 	if o == nil || o.Name == nil {
@@ -137,6 +171,9 @@ func (o CreateSessionRequest) MarshalJSON() ([]byte, error) {
 	}
 	if o.ComputeProviderId != nil {
 		toSerialize["computeProviderId"] = o.ComputeProviderId
+	}
+	if o.CheckpointEnabled != nil {
+		toSerialize["checkpointEnabled"] = o.CheckpointEnabled
 	}
 	if o.Name != nil {
 		toSerialize["name"] = o.Name

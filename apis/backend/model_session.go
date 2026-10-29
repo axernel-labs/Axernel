@@ -22,6 +22,7 @@ type Session struct {
 	AgentVersionId string `json:"agentVersionId"`
 	// Provider selected when the session was created.
 	ComputeProviderId string `json:"computeProviderId"`
+	CheckpointEnabled bool   `json:"checkpointEnabled"`
 	// Caller-supplied or generated display name.
 	Name      string    `json:"name"`
 	CreatedAt time.Time `json:"createdAt"`
@@ -32,12 +33,13 @@ type Session struct {
 // This constructor will assign default values to properties that have it defined,
 // and makes sure properties required by API are set, but the set of arguments
 // will change when the set of required properties is changed
-func NewSession(id string, projectId string, agentVersionId string, computeProviderId string, name string, createdAt time.Time, updatedAt time.Time) *Session {
+func NewSession(id string, projectId string, agentVersionId string, computeProviderId string, checkpointEnabled bool, name string, createdAt time.Time, updatedAt time.Time) *Session {
 	this := Session{}
 	this.Id = id
 	this.ProjectId = projectId
 	this.AgentVersionId = agentVersionId
 	this.ComputeProviderId = computeProviderId
+	this.CheckpointEnabled = checkpointEnabled
 	this.Name = name
 	this.CreatedAt = createdAt
 	this.UpdatedAt = updatedAt
@@ -148,6 +150,30 @@ func (o *Session) SetComputeProviderId(v string) {
 	o.ComputeProviderId = v
 }
 
+// GetCheckpointEnabled returns the CheckpointEnabled field value
+func (o *Session) GetCheckpointEnabled() bool {
+	if o == nil {
+		var ret bool
+		return ret
+	}
+
+	return o.CheckpointEnabled
+}
+
+// GetCheckpointEnabledOk returns a tuple with the CheckpointEnabled field value
+// and a boolean to check if the value has been set.
+func (o *Session) GetCheckpointEnabledOk() (*bool, bool) {
+	if o == nil {
+		return nil, false
+	}
+	return &o.CheckpointEnabled, true
+}
+
+// SetCheckpointEnabled sets field value
+func (o *Session) SetCheckpointEnabled(v bool) {
+	o.CheckpointEnabled = v
+}
+
 // GetName returns the Name field value
 func (o *Session) GetName() string {
 	if o == nil {
@@ -233,6 +259,9 @@ func (o Session) MarshalJSON() ([]byte, error) {
 	}
 	if true {
 		toSerialize["computeProviderId"] = o.ComputeProviderId
+	}
+	if true {
+		toSerialize["checkpointEnabled"] = o.CheckpointEnabled
 	}
 	if true {
 		toSerialize["name"] = o.Name

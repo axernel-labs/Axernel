@@ -16,6 +16,7 @@ tags:
   - name: ConfiguredModels
   - name: Agents
   - name: Sessions
+  - name: Runs
 paths:
   /api/v1/organisations/{orgId}/compute-providers:
     parameters:
@@ -128,6 +129,88 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Session'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/projects/{projectId}/sessions/{sessionId}/runs:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+      - $ref: '#/components/parameters/SessionId'
+    post:
+      tags: [Runs]
+      operationId: createRun
+      summary: Create a session run
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          description: Reuse the key when retrying the same request.
+          schema:
+            type: string
+            minLength: 1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateRunRequest'
+      responses:
+        '201':
+          description: Run created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Run'
+        '200':
+          description: Existing run for an identical request.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Run'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Idempotency key has different input or the session has an unfinished run.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/projects/{projectId}/sessions/{sessionId}/runs/{runId}:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+      - $ref: '#/components/parameters/SessionId'
+      - name: runId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [Runs]
+      operationId: getRun
+      summary: Get a session run
+      responses:
+        '200':
+          description: Requested run.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Run'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -388,6 +471,13 @@ components:
       schema:
         type: string
         format: uuid
+    SessionId:
+      name: sessionId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
     OrganisationId:
       name: orgId
       in: path
@@ -559,6 +649,235 @@ components:
         baseUrl:
           type: string
           format: uri
+    CreateRunRequest:
+      type: object
+      additionalProperties: false
+      required: [input]
+      properties:
+        input:
+          $ref: '#/components/schemas/RunInput'
+        timeoutMinutes:
+          type: integer
+          format: int32
+          minimum: 1
+          description: Defaults to the agent version's timeout.
+    RunInput:
+      oneOf:
+        - $ref: '#/components/schemas/RunDataInput'
+        - $ref: '#/components/schemas/RunReplyInput'
+    RunDataInput:
+      type: object
+      additionalProperties: false
+      required: [data]
+      properties:
+        data:
+          format: json-value
+          nullable: true
+    RunReplyInput:
+      type: object
+      additionalProperties: false
+      required: [reply]
+      properties:
+        reply:
+          $ref: '#/components/schemas/RunReply'
+    RunReply:
+      type: object
+      additionalProperties: false
+      required: [toRunId, answers]
+      properties:
+        toRunId:
+          type: string
+          format: uuid
+        answers:
+          type: array
+          minItems: 1
+          maxItems: 128
+          items:
+            $ref: '#/components/schemas/RunReplyAnswer'
+    RunReplyAnswer:
+      type: object
+      additionalProperties: false
+      required: [questionId, value]
+      properties:
+        questionId:
+          type: string
+          minLength: 1
+        value:
+          type: string
+          minLength: 1
+    Run:
+      type: object
+      additionalProperties: false
+      required: [id, sessionId, spec, status, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        sessionId:
+          type: string
+          format: uuid
+        spec:
+          $ref: '#/components/schemas/RunSpec'
+        status:
+          $ref: '#/components/schemas/RunStatus'
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    RunSpec:
+      type: object
+      additionalProperties: false
+      required: [input, timeoutMinutes]
+      properties:
+        input:
+          $ref: '#/components/schemas/RunInput'
+        timeoutMinutes:
+          type: integer
+          format: int32
+          minimum: 1
+    RunStatus:
+      type: object
+      additionalProperties: false
+      required: [phase]
+      properties:
+        phase:
+          type: string
+          enum: [Pending, Preparing, Running, Publishing, Completed, Failed]
+        conditions:
+          type: array
+          items:
+            $ref: '#/components/schemas/RunCondition'
+        submission:
+          $ref: '#/components/schemas/RunSubmission'
+        artifacts:
+          type: array
+          items:
+            $ref: '#/components/schemas/RunArtifact'
+        checkpoint:
+          $ref: '#/components/schemas/RunCheckpoint'
+        failure:
+          $ref: '#/components/schemas/RunFailure'
+        startedAt:
+          type: string
+          format: date-time
+        completedAt:
+          type: string
+          format: date-time
+    RunCondition:
+      type: object
+      additionalProperties: false
+      required: [type, status, lastTransitionTime, reason, message]
+      properties:
+        type:
+          type: string
+        status:
+          type: string
+          enum: ['True', 'False', 'Unknown']
+        observedGeneration:
+          type: integer
+          format: int64
+          minimum: 0
+        lastTransitionTime:
+          type: string
+          format: date-time
+        reason:
+          type: string
+        message:
+          type: string
+    RunSubmission:
+      oneOf:
+        - $ref: '#/components/schemas/RunResultSubmission'
+        - $ref: '#/components/schemas/RunNeedsInputSubmission'
+        - $ref: '#/components/schemas/RunUnableToCompleteSubmission'
+    RunResultSubmission:
+      type: object
+      additionalProperties: false
+      required: [result]
+      properties:
+        result:
+          $ref: '#/components/schemas/RunResult'
+    RunNeedsInputSubmission:
+      type: object
+      additionalProperties: false
+      required: [needsInput]
+      properties:
+        needsInput:
+          $ref: '#/components/schemas/RunNeedsInput'
+    RunUnableToCompleteSubmission:
+      type: object
+      additionalProperties: false
+      required: [unableToComplete]
+      properties:
+        unableToComplete:
+          $ref: '#/components/schemas/RunUnableToComplete'
+    RunResult:
+      type: object
+      additionalProperties: false
+      required: [value]
+      properties:
+        value:
+          format: json-value
+          nullable: true
+    RunNeedsInput:
+      type: object
+      additionalProperties: false
+      required: [questions]
+      properties:
+        questions:
+          type: array
+          minItems: 1
+          maxItems: 10
+          items:
+            $ref: '#/components/schemas/RunQuestion'
+    RunQuestion:
+      type: object
+      additionalProperties: false
+      required: [id, prompt]
+      properties:
+        id:
+          type: string
+          minLength: 1
+        prompt:
+          type: string
+          minLength: 1
+    RunUnableToComplete:
+      type: object
+      additionalProperties: false
+      required: [reason]
+      properties:
+        reason:
+          type: string
+          minLength: 1
+    RunArtifact:
+      type: object
+      additionalProperties: false
+      required: [name, artifactId]
+      properties:
+        name:
+          type: string
+        artifactId:
+          type: string
+          format: uuid
+    RunCheckpoint:
+      type: object
+      additionalProperties: false
+      required: [sizeBytes]
+      properties:
+        sizeBytes:
+          type: integer
+          format: int64
+          minimum: 0
+    RunFailure:
+      type: object
+      additionalProperties: false
+      required: [code, message]
+      properties:
+        code:
+          type: string
+        message:
+          type: string
     CreateSessionRequest:
       type: object
       additionalProperties: false
@@ -572,13 +891,16 @@ components:
           type: string
           format: uuid
           description: Optional provider selection. Defaults to the organisation default, then the platform default.
+        checkpointEnabled:
+          type: boolean
+          description: Enable recovery checkpoints for this session. Defaults to true.
         name:
           type: string
           description: Optional display name. Generated when omitted or blank; does not need to be unique.
     Session:
       type: object
       additionalProperties: false
-      required: [id, projectId, agentVersionId, computeProviderId, name, createdAt, updatedAt]
+      required: [id, projectId, agentVersionId, computeProviderId, checkpointEnabled, name, createdAt, updatedAt]
       properties:
         id:
           type: string
@@ -593,6 +915,8 @@ components:
           type: string
           format: uuid
           description: Provider selected when the session was created.
+        checkpointEnabled:
+          type: boolean
         name:
           type: string
           description: Caller-supplied or generated display name.

@@ -36,6 +36,11 @@ func newRouter(env *environment.Env) *mux.Router {
 		Logger:         env.Logger,
 	})
 
+	runHandler := handlers.NewRunHandler(handlers.RunHandlerSpec{
+		RunService: env.Services.RunService,
+		Logger:     env.Logger,
+	})
+
 	computeProviderHandler := handlers.NewComputeProviderHandler(handlers.ComputeProviderHandlerSpec{
 		ComputeProviderService: env.Services.ComputeProviderService,
 		Logger:                 env.Logger,
@@ -77,6 +82,10 @@ func newRouter(env *environment.Env) *mux.Router {
 
 	sessions.HandleFunc("", sessionHandler.Create).Methods(http.MethodPost)
 	sessions.HandleFunc("/{sessionId}", sessionHandler.Get).Methods(http.MethodGet)
+
+	runs := sessions.PathPrefix("/{sessionId}/runs").Subrouter()
+	runs.HandleFunc("", runHandler.Create).Methods(http.MethodPost)
+	runs.HandleFunc("/{runId}", runHandler.Get).Methods(http.MethodGet)
 
 	return router
 }

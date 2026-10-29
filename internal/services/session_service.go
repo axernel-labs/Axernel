@@ -14,6 +14,7 @@ import (
 type CreateSessionInput struct {
 	AgentVersionID    string
 	ComputeProviderID *string
+	CheckpointEnabled *bool
 	Name              string
 }
 
@@ -88,10 +89,16 @@ func (s *sessionService) Create(
 		name = petname.Generate(2, "-")
 	}
 
+	checkpointEnabled := true
+	if input.CheckpointEnabled != nil {
+		checkpointEnabled = *input.CheckpointEnabled
+	}
+
 	return s.sessionsStore.Create(ctx, &models.Session{
 		ProjectID:         projectID,
 		AgentVersionID:    version.ID,
 		ComputeProviderID: provider.ID,
+		CheckpointEnabled: checkpointEnabled,
 		Name:              name,
 	})
 }

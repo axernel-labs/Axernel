@@ -7,6 +7,7 @@ type Session struct {
 	ProjectID         string        `gorm:"type:uuid;not null"`
 	AgentVersionID    string        `gorm:"type:uuid;not null"`
 	ComputeProviderID string        `gorm:"type:uuid;not null"`
+	CheckpointEnabled bool          `gorm:"not null"`
 	Status            SessionStatus `gorm:"type:jsonb;serializer:json;not null"`
 	Name              string
 	CreatedAt         time.Time

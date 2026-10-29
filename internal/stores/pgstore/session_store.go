@@ -7,7 +7,10 @@ import (
 	"github.com/Stackdome/Axernel-Strands/internal/models"
 	"github.com/Stackdome/Axernel-Strands/internal/stores"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
+
+const rowLockStrengthUpdate = "UPDATE"
 
 type SessionStoreSpec struct {
 	SessionFactory db.SessionFactory
@@ -46,6 +49,25 @@ func (s *sessionStore) Get(
 	err := database.Where("id = ?", sessionID).First(&session).Error
 	if err != nil {
 		return nil, translateDatabaseError("get session", err)
+	}
+
+	return &session, nil
+}
+
+func (s *sessionStore) GetForUpdate(
+	ctx context.Context,
+	sessionID string,
+) (*models.Session, error) {
+	database := s.sessionFactory.New(ctx)
+
+	var session models.Session
+	err := database.
+		Clauses(clause.Locking{Strength: rowLockStrengthUpdate}).
+		Where("id = ?", sessionID).
+		First(&session).
+		Error
+	if err != nil {
+		return nil, translateDatabaseError("lock session for update", err)
 	}
 
 	return &session, nil

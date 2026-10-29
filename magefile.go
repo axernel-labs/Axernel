@@ -139,6 +139,7 @@ type apiGenerationSpec struct {
 	SourcePath      string
 	OutputDirectory string
 	PackageName     string
+	TypeMappings    []string
 }
 
 func (Generate) SupervisorAPI(ctx context.Context) error {
@@ -154,6 +155,7 @@ func (Generate) BackendAPI(ctx context.Context) error {
 		SourcePath:      "config/openapi.yaml",
 		OutputDirectory: "apis/backend",
 		PackageName:     "backend",
+		TypeMappings:    []string{"null+json-value=json.RawMessage"},
 	})
 }
 
@@ -175,13 +177,17 @@ func generateAPIClient(ctx context.Context, spec apiGenerationSpec) error {
 	if err := os.RemoveAll(spec.OutputDirectory); err != nil {
 		return fmt.Errorf("remove generated %s API: %w", spec.PackageName, err)
 	}
-	command := exec.CommandContext(ctx, containerRuntime(), "run", "--rm",
+	arguments := []string{"run", "--rm",
 		"--user", fmt.Sprintf("%d:%d", os.Getuid(), os.Getgid()),
-		"-v", directory+":/local:rw", openAPIGeneratorImage, "generate",
-		"-i", "/local/"+spec.SourcePath, "-g", "go", "-o", "/local/"+spec.OutputDirectory,
-		"--additional-properties=packageName="+spec.PackageName,
+		"-v", directory + ":/local:rw", openAPIGeneratorImage, "generate",
+		"-i", "/local/" + spec.SourcePath, "-g", "go", "-o", "/local/" + spec.OutputDirectory,
+		"--additional-properties=packageName=" + spec.PackageName,
 		"--global-property=modelDocs=false,apiDocs=false,modelTests=false,apiTests=false",
-	)
+	}
+	for _, mapping := range spec.TypeMappings {
+		arguments = append(arguments, "--type-mappings", mapping)
+	}
+	command := exec.CommandContext(ctx, containerRuntime(), arguments...)
 	command.Stdout = os.Stdout
 	command.Stderr = os.Stderr
 	if err := command.Run(); err != nil {
