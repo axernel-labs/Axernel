@@ -433,6 +433,42 @@ paths:
           $ref: '#/components/responses/NotFound'
         '500':
           $ref: '#/components/responses/InternalError'
+  /api/v1/organisations/{orgId}/model-providers/{providerId}/credentials:
+    parameters:
+      - $ref: '#/components/parameters/OrganisationId'
+      - name: providerId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    put:
+      tags: [ModelProviders]
+      operationId: rotateModelProviderCredentials
+      summary: Rotate model provider credentials
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RotateModelProviderCredentialsRequest'
+      responses:
+        '200':
+          description: Credentials saved. Gateway synchronization runs in the background when enabled.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModelProvider'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
   /api/v1/organisations/{orgId}/configured-models:
     parameters:
       - $ref: '#/components/parameters/OrganisationId'
@@ -1241,10 +1277,21 @@ components:
           additionalProperties:
             type: string
           description: Credential entries encrypted into an internal secret; never returned by this API.
+    RotateModelProviderCredentialsRequest:
+      type: object
+      additionalProperties: false
+      required: [credentials]
+      properties:
+        credentials:
+          type: object
+          minProperties: 1
+          additionalProperties:
+            type: string
+          description: Replacement credentials; never returned by this API.
     ModelProvider:
       type: object
       additionalProperties: false
-      required: [id, orgId, name, apiFormat, baseUrl, createdAt, updatedAt]
+      required: [id, orgId, name, apiFormat, baseUrl, generation, status, createdAt, updatedAt]
       properties:
         id:
           type: string
@@ -1259,12 +1306,48 @@ components:
         baseUrl:
           type: string
           format: uri
+        generation:
+          type: integer
+          format: int64
+          minimum: 1
+          readOnly: true
+        status:
+          $ref: '#/components/schemas/ModelProviderStatus'
         createdAt:
           type: string
           format: date-time
         updatedAt:
           type: string
           format: date-time
+    ModelProviderStatus:
+      type: object
+      additionalProperties: false
+      properties:
+        conditions:
+          type: array
+          items:
+            $ref: '#/components/schemas/ModelProviderCondition'
+    ModelProviderCondition:
+      type: object
+      additionalProperties: false
+      required: [type, status, observedGeneration, lastTransitionTime, reason, message]
+      properties:
+        type:
+          type: string
+        status:
+          type: string
+          enum: ['True', 'False', 'Unknown']
+        observedGeneration:
+          type: integer
+          format: int64
+          minimum: 0
+        lastTransitionTime:
+          type: string
+          format: date-time
+        reason:
+          type: string
+        message:
+          type: string
     CreateConfiguredModelRequest:
       type: object
       additionalProperties: false

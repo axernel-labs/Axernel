@@ -1,6 +1,18 @@
 package config
 
 var (
+	EnvAIGatewayEnabled = BoolVar(
+		"AI_GATEWAY_ENABLED",
+		"Route model requests through the AI gateway",
+		ptr(true),
+		false,
+	)
+
+	EnvBifrostAdminURL      = StringVar("BIFROST_ADMIN_URL", "Bifrost management URL reachable by the backend", nil, false)
+	EnvBifrostGatewayURL    = StringVar("BIFROST_GATEWAY_URL", "Bifrost gateway URL reachable by runners", nil, false)
+	EnvBifrostAdminUsername = StringVar("BIFROST_ADMIN_USERNAME", "Bifrost management username", nil, false)
+	EnvBifrostAdminPassword = StringVar("BIFROST_ADMIN_PASSWORD", "Bifrost management password", nil, false)
+
 	EnvStorageBackend = StringVar(
 		"STORAGE_BACKEND",
 		"Storage backend: local or s3",

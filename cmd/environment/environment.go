@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/Stackdome/Axernel-Strands/internal/auth"
+	"github.com/Stackdome/Axernel-Strands/internal/bifrost"
 	"github.com/Stackdome/Axernel-Strands/internal/config"
 	"github.com/Stackdome/Axernel-Strands/internal/db"
 	"github.com/Stackdome/Axernel-Strands/internal/services"
@@ -20,6 +21,7 @@ type EnvImpl interface {
 }
 
 type Env struct {
+	BifrostClient  *bifrost.Client
 	StorageBackend storage.StorageBackend
 	Name           string
 	Config         *config.ApplicationConfig
@@ -31,6 +33,7 @@ type Env struct {
 }
 
 type Services struct {
+	ModelGatewayService              services.ModelGatewayService
 	ArtifactService                  services.ArtifactService
 	RunService                       services.RunService
 	ComputeInstanceService           services.ComputeInstanceService

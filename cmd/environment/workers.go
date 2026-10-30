@@ -7,6 +7,7 @@ import (
 	"github.com/Stackdome/Axernel-Strands/internal/stores/pgstore"
 	"github.com/Stackdome/Axernel-Strands/internal/worker/computeinstance"
 	"github.com/Stackdome/Axernel-Strands/internal/worker/imagepreload"
+	"github.com/Stackdome/Axernel-Strands/internal/worker/modelprovider"
 	"github.com/Stackdome/Axernel-Strands/pkg/worker/workermanager"
 )
 
@@ -25,6 +26,7 @@ func (e *environmentImpl) registerWorkers() error {
 	workerRegisterFns := []func() error{
 		e.registerImagePreloadWorker,
 		e.registerComputeInstanceWorker,
+		e.registerModelProviderWorker,
 	}
 
 	for _, fn := range workerRegisterFns {
@@ -32,6 +34,26 @@ func (e *environmentImpl) registerWorkers() error {
 			return err
 		}
 	}
+	return nil
+}
+
+func (e *environmentImpl) registerModelProviderWorker() error {
+	if !e.Config.AIGatewayEnabled {
+		return nil
+	}
+
+	providersStore := pgstore.NewModelProviderStore(pgstore.ModelProviderStoreSpec{
+		SessionFactory: e.DBSession,
+	})
+	providerWorker := modelprovider.NewModelProviderWorker(modelprovider.ModelProviderWorkerSpec{
+		ProvidersStore: providersStore,
+		Gateway:        e.Services.ModelGatewayService,
+	})
+
+	if err := e.WorkerManager.RegisterWorker(providerWorker, modelprovider.ModelProviderOperand{}); err != nil {
+		return fmt.Errorf("register model provider worker: %w", err)
+	}
+
 	return nil
 }
 

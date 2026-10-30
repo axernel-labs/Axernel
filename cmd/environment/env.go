@@ -57,6 +57,9 @@ func (e *environmentImpl) Init(ctx context.Context) error {
 		return err
 	}
 
+	if e.Config.AIGatewayEnabled {
+		e.initializeBifrost()
+	}
 	e.initializeWorkerManager()
 	e.initializeServices(encryptionService)
 	if err := e.registerWorkers(); err != nil {
@@ -169,11 +172,22 @@ func (e *environmentImpl) initializeServices(encryption services.EncryptionServi
 		ImagePreloads:           imagePreloadService,
 	})
 
+	var modelGatewayService services.ModelGatewayService
+	if e.Config.AIGatewayEnabled {
+		modelGatewayService = services.NewModelGatewayService(services.ModelGatewayServiceSpec{
+			ProvidersStore: providerStore,
+			SecretService:  secretService,
+			Gateway:        e.BifrostClient,
+		})
+	}
+
 	modelProviderService := services.NewModelProviderService(services.ModelProviderServiceSpec{
+		AIGatewayEnabled:   e.Config.AIGatewayEnabled,
 		PermissionService:  permissionService,
 		ModelProviderStore: providerStore,
 		SecretService:      secretService,
 		AtomicExecutor:     atomicExecutor,
+		Enqueuer:           e.WorkerManager,
 	})
 
 	configuredModelService := services.NewConfiguredModelService(services.ConfiguredModelServiceSpec{
@@ -247,6 +261,7 @@ func (e *environmentImpl) initializeServices(encryption services.EncryptionServi
 	})
 
 	e.Services = Services{
+		ModelGatewayService:              modelGatewayService,
 		ArtifactService:                  artifactService,
 		RunService:                       runService,
 		ComputeInstanceService:           computeInstanceService,

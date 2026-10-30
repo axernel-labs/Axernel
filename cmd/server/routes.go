@@ -58,6 +58,7 @@ func newRouter(env *environment.Env) *mux.Router {
 	providers.HandleFunc("", providerHandler.Create).Methods(http.MethodPost)
 	providers.HandleFunc("", providerHandler.List).Methods(http.MethodGet)
 	providers.HandleFunc("/{providerId}", providerHandler.Get).Methods(http.MethodGet)
+	providers.HandleFunc("/{providerId}/credentials", providerHandler.RotateCredentials).Methods(http.MethodPut)
 
 	computeProviders := apiRouter.
 		PathPrefix("/organisations/{orgId}/compute-providers").

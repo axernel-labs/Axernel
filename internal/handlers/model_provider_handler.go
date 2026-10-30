@@ -54,6 +54,33 @@ func (h *modelProviderHandler) Create(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+func (h *modelProviderHandler) RotateCredentials(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	params := mux.Vars(r)
+
+	var request api.RotateModelProviderCredentialsRequest
+	if err := decodeRequest(r, &request); err != nil {
+		writeError(ctx, w, h.logger, err)
+		return
+	}
+
+	provider, err := h.modelProviderService.RotateCredentialsForOrganisation(
+		ctx,
+		params["orgId"],
+		params["providerId"],
+		converters.RotateModelProviderCredentials(request),
+	)
+	if err != nil {
+		writeError(ctx, w, h.logger, err)
+		return
+	}
+
+	response := presenters.PresentModelProvider(*provider)
+	if err := writeJSON(w, http.StatusOK, response); err != nil {
+		h.logger.Error(ctx, "write model provider response: %v", err)
+	}
+}
+
 func (h *modelProviderHandler) Get(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	params := mux.Vars(r)

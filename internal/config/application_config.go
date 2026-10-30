@@ -6,6 +6,8 @@ import (
 )
 
 type ApplicationConfig struct {
+	AIGatewayEnabled             bool
+	Bifrost                      *BifrostConfig
 	Storage                      *StorageConfig
 	Server                       *ServerConfig
 	Database                     *DatabaseConfig
@@ -19,6 +21,7 @@ type ApplicationConfig struct {
 
 func NewApplicationConfig() *ApplicationConfig {
 	return &ApplicationConfig{
+		Bifrost:  NewBifrostConfig(),
 		Server:   NewServerConfig(),
 		Storage:  NewStorageConfig(),
 		Database: NewDatabaseConfig(),
@@ -26,6 +29,11 @@ func NewApplicationConfig() *ApplicationConfig {
 }
 
 func (c *ApplicationConfig) LoadEnvVariables() error {
+	if value, found := EnvAIGatewayEnabled.Lookup(); found {
+		c.AIGatewayEnabled = value
+	}
+
+	c.Bifrost.LoadEnvVariables()
 	c.Server.LoadEnvVariables()
 	c.Database.LoadEnvVariables()
 	c.Storage.LoadEnvVariables()
@@ -52,6 +60,11 @@ func (c *ApplicationConfig) LoadEnvVariables() error {
 }
 
 func (c *ApplicationConfig) Validate() error {
+	if c.AIGatewayEnabled {
+		if err := c.Bifrost.Validate(); err != nil {
+			return err
+		}
+	}
 	if err := c.Server.Validate(); err != nil {
 		return err
 	}

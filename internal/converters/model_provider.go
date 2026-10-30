@@ -14,3 +14,7 @@ func CreateModelProvider(request api.CreateModelProviderRequest) services.Create
 		Credentials: models.SecretData(request.Credentials),
 	}
 }
+
+func RotateModelProviderCredentials(request api.RotateModelProviderCredentialsRequest) models.SecretData {
+	return models.SecretData(request.Credentials)
+}

@@ -17,26 +17,30 @@ import (
 
 // ModelProvider struct for ModelProvider
 type ModelProvider struct {
-	Id        string         `json:"id"`
-	OrgId     string         `json:"orgId"`
-	Name      string         `json:"name"`
-	ApiFormat ModelAPIFormat `json:"apiFormat"`
-	BaseUrl   string         `json:"baseUrl"`
-	CreatedAt time.Time      `json:"createdAt"`
-	UpdatedAt time.Time      `json:"updatedAt"`
+	Id         string              `json:"id"`
+	OrgId      string              `json:"orgId"`
+	Name       string              `json:"name"`
+	ApiFormat  ModelAPIFormat      `json:"apiFormat"`
+	BaseUrl    string              `json:"baseUrl"`
+	Generation int64               `json:"generation"`
+	Status     ModelProviderStatus `json:"status"`
+	CreatedAt  time.Time           `json:"createdAt"`
+	UpdatedAt  time.Time           `json:"updatedAt"`
 }
 
 // NewModelProvider instantiates a new ModelProvider object
 // This constructor will assign default values to properties that have it defined,
 // and makes sure properties required by API are set, but the set of arguments
 // will change when the set of required properties is changed
-func NewModelProvider(id string, orgId string, name string, apiFormat ModelAPIFormat, baseUrl string, createdAt time.Time, updatedAt time.Time) *ModelProvider {
+func NewModelProvider(id string, orgId string, name string, apiFormat ModelAPIFormat, baseUrl string, generation int64, status ModelProviderStatus, createdAt time.Time, updatedAt time.Time) *ModelProvider {
 	this := ModelProvider{}
 	this.Id = id
 	this.OrgId = orgId
 	this.Name = name
 	this.ApiFormat = apiFormat
 	this.BaseUrl = baseUrl
+	this.Generation = generation
+	this.Status = status
 	this.CreatedAt = createdAt
 	this.UpdatedAt = updatedAt
 	return &this
@@ -170,6 +174,54 @@ func (o *ModelProvider) SetBaseUrl(v string) {
 	o.BaseUrl = v
 }
 
+// GetGeneration returns the Generation field value
+func (o *ModelProvider) GetGeneration() int64 {
+	if o == nil {
+		var ret int64
+		return ret
+	}
+
+	return o.Generation
+}
+
+// GetGenerationOk returns a tuple with the Generation field value
+// and a boolean to check if the value has been set.
+func (o *ModelProvider) GetGenerationOk() (*int64, bool) {
+	if o == nil {
+		return nil, false
+	}
+	return &o.Generation, true
+}
+
+// SetGeneration sets field value
+func (o *ModelProvider) SetGeneration(v int64) {
+	o.Generation = v
+}
+
+// GetStatus returns the Status field value
+func (o *ModelProvider) GetStatus() ModelProviderStatus {
+	if o == nil {
+		var ret ModelProviderStatus
+		return ret
+	}
+
+	return o.Status
+}
+
+// GetStatusOk returns a tuple with the Status field value
+// and a boolean to check if the value has been set.
+func (o *ModelProvider) GetStatusOk() (*ModelProviderStatus, bool) {
+	if o == nil {
+		return nil, false
+	}
+	return &o.Status, true
+}
+
+// SetStatus sets field value
+func (o *ModelProvider) SetStatus(v ModelProviderStatus) {
+	o.Status = v
+}
+
 // GetCreatedAt returns the CreatedAt field value
 func (o *ModelProvider) GetCreatedAt() time.Time {
 	if o == nil {
@@ -234,6 +286,12 @@ func (o ModelProvider) MarshalJSON() ([]byte, error) {
 	}
 	if true {
 		toSerialize["baseUrl"] = o.BaseUrl
+	}
+	if true {
+		toSerialize["generation"] = o.Generation
+	}
+	if true {
+		toSerialize["status"] = o.Status
 	}
 	if true {
 		toSerialize["createdAt"] = o.CreatedAt

@@ -4,18 +4,38 @@ import (
 	api "github.com/Stackdome/Axernel-Strands/apis/backend"
 	"github.com/Stackdome/Axernel-Strands/internal/models"
 	"github.com/Stackdome/Axernel-Strands/internal/stores"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
 func PresentModelProvider(provider models.ModelProvider) api.ModelProvider {
 	return api.ModelProvider{
-		Id:        provider.ID,
-		OrgId:     *provider.OrgID,
-		Name:      provider.Name,
-		ApiFormat: api.ModelAPIFormat(provider.APIFormat),
-		BaseUrl:   provider.BaseURL,
+		Id:         provider.ID,
+		OrgId:      *provider.OrgID,
+		Name:       provider.Name,
+		ApiFormat:  api.ModelAPIFormat(provider.APIFormat),
+		BaseUrl:    provider.BaseURL,
+		Generation: provider.Generation,
+		Status: api.ModelProviderStatus{
+			Conditions: presentModelProviderConditions(provider.Status.Conditions),
+		},
 		CreatedAt: provider.CreatedAt,
 		UpdatedAt: provider.UpdatedAt,
 	}
+}
+
+func presentModelProviderConditions(conditions []metav1.Condition) []api.ModelProviderCondition {
+	var presented []api.ModelProviderCondition
+	for _, condition := range conditions {
+		presented = append(presented, api.ModelProviderCondition{
+			Type:               condition.Type,
+			Status:             string(condition.Status),
+			ObservedGeneration: condition.ObservedGeneration,
+			LastTransitionTime: condition.LastTransitionTime.Time,
+			Reason:             condition.Reason,
+			Message:            condition.Message,
+		})
+	}
+	return presented
 }
 
 func PresentModelProviderList(result *stores.PaginatedResult[models.ModelProvider]) api.ModelProviderList {

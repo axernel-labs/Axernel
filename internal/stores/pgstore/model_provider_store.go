@@ -8,6 +8,7 @@ import (
 	"github.com/Stackdome/Axernel-Strands/internal/models"
 	"github.com/Stackdome/Axernel-Strands/internal/stores"
 	"gorm.io/gorm/clause"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
 const modelProvidersTable = "model_providers"
@@ -45,6 +46,94 @@ func (s *modelProviderStore) Get(ctx context.Context, id string) (*models.ModelP
 		return nil, translateDatabaseError("get model provider", err)
 	}
 	return &provider, nil
+}
+
+func (s *modelProviderStore) GetForUpdate(
+	ctx context.Context,
+	providerID string,
+) (*models.ModelProvider, error) {
+	database := s.sessionFactory.New(ctx)
+
+	var provider models.ModelProvider
+	err := database.
+		Clauses(clause.Locking{Strength: rowLockStrengthUpdate}).
+		Where("id = ?", providerID).
+		First(&provider).
+		Error
+	if err != nil {
+		return nil, translateDatabaseError("lock model provider", err)
+	}
+
+	return &provider, nil
+}
+
+func (s *modelProviderStore) UpdateGenerationAndStatus(
+	ctx context.Context,
+	provider *models.ModelProvider,
+) error {
+	database := s.sessionFactory.New(ctx)
+
+	err := database.
+		Model(provider).
+		Select("Generation", "Status").
+		Updates(provider).
+		Error
+	if err != nil {
+		return translateDatabaseError("update model provider generation and status", err)
+	}
+
+	return nil
+}
+
+func (s *modelProviderStore) RecordGatewaySyncStatus(
+	ctx context.Context,
+	providerID string,
+	generation int64,
+	status models.ModelProviderStatus,
+) (bool, error) {
+	database := s.sessionFactory.New(ctx)
+
+	result := database.
+		Model(&models.ModelProvider{}).
+		Where("id = ? AND generation = ?", providerID, generation).
+		Select("Status").
+		Updates(&models.ModelProvider{Status: status})
+	if result.Error != nil {
+		return false, translateDatabaseError(
+			"update model provider synchronization status",
+			result.Error,
+		)
+	}
+
+	return result.RowsAffected > 0, nil
+}
+
+func (s *modelProviderStore) ListUnsynchronizedIDs(ctx context.Context) ([]string, error) {
+	database := s.sessionFactory.New(ctx)
+
+	synchronizedCondition := database.
+		Table(`
+			jsonb_array_elements(
+				COALESCE(model_providers.status->'conditions', '[]'::jsonb)
+			) AS condition
+		`).
+		Select("1").
+		Where("condition->>'type' = ?", models.ModelProviderGatewaySyncedCondition).
+		Where("condition->>'status' = ?", metav1.ConditionTrue).
+		Where("condition->>'observedGeneration' = model_providers.generation::text")
+
+	var providerIDs []string
+	err := database.
+		Model(&models.ModelProvider{}).
+		Where("NOT EXISTS (?)", synchronizedCondition).
+		Order("id ASC").
+		Pluck("id", &providerIDs).
+		Error
+	if err != nil {
+		return nil, translateDatabaseError("list unsynchronized model providers", err)
+	}
+
+	return providerIDs, nil
 }
 
 func (s *modelProviderStore) List(

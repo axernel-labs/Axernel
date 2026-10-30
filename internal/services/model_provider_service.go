@@ -9,7 +9,17 @@ import (
 	apperrors "github.com/Stackdome/Axernel-Strands/internal/errors"
 	"github.com/Stackdome/Axernel-Strands/internal/models"
 	"github.com/Stackdome/Axernel-Strands/internal/stores"
+	"github.com/Stackdome/Axernel-Strands/internal/worker/modelprovider"
+	"github.com/Stackdome/Axernel-Strands/pkg/worker"
+	"k8s.io/apimachinery/pkg/api/meta"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
+
+const modelProviderAPIKey = "apiKey"
+
+type ModelProviderEnqueuer interface {
+	EnqueueAfterCommit(ctx context.Context, operand worker.Operand) error
+}
 
 type CreateModelProviderParams struct {
 	Name        string
@@ -29,28 +39,45 @@ type ModelProviderService interface {
 	CreateForPlatform(ctx context.Context, params CreateModelProviderParams) (*models.ModelProvider, error)
 	GetForOrganisation(ctx context.Context, orgID, id string) (*models.ModelProvider, error)
 	GetForPlatform(ctx context.Context, id string) (*models.ModelProvider, error)
+	RotateCredentialsForOrganisation(
+		ctx context.Context,
+		orgID string,
+		providerID string,
+		credentials models.SecretData,
+	) (*models.ModelProvider, error)
+	RotateCredentialsForPlatform(
+		ctx context.Context,
+		providerID string,
+		credentials models.SecretData,
+	) (*models.ModelProvider, error)
 }
 
 type ModelProviderServiceSpec struct {
+	AIGatewayEnabled   bool
 	PermissionService  auth.PermissionService
 	ModelProviderStore stores.ModelProviderStore
 	SecretService      SecretService
 	AtomicExecutor     stores.AtomicExecutor
+	Enqueuer           ModelProviderEnqueuer
 }
 
 type modelProviderService struct {
-	permissions    auth.PermissionService
-	providers      stores.ModelProviderStore
-	secrets        SecretService
-	atomicExecutor stores.AtomicExecutor
+	aiGatewayEnabled bool
+	permissions      auth.PermissionService
+	providers        stores.ModelProviderStore
+	secrets          SecretService
+	atomicExecutor   stores.AtomicExecutor
+	enqueuer         ModelProviderEnqueuer
 }
 
 func NewModelProviderService(spec ModelProviderServiceSpec) ModelProviderService {
 	return &modelProviderService{
-		permissions:    spec.PermissionService,
-		providers:      spec.ModelProviderStore,
-		secrets:        spec.SecretService,
-		atomicExecutor: spec.AtomicExecutor,
+		aiGatewayEnabled: spec.AIGatewayEnabled,
+		permissions:      spec.PermissionService,
+		providers:        spec.ModelProviderStore,
+		secrets:          spec.SecretService,
+		atomicExecutor:   spec.AtomicExecutor,
+		enqueuer:         spec.Enqueuer,
 	}
 }
 
@@ -101,10 +128,14 @@ func (s *modelProviderService) create(
 	}
 
 	provider := &models.ModelProvider{
-		OrgID:     orgID,
-		Name:      params.Name,
-		APIFormat: params.APIFormat,
-		BaseURL:   params.BaseURL,
+		OrgID:      orgID,
+		Name:       params.Name,
+		APIFormat:  params.APIFormat,
+		BaseURL:    params.BaseURL,
+		Generation: 1,
+	}
+	if s.aiGatewayEnabled {
+		markModelProviderSyncPending(provider)
 	}
 
 	err := s.atomicExecutor.WithTransaction(ctx, func(txCtx context.Context) error {
@@ -114,7 +145,11 @@ func (s *modelProviderService) create(
 		}
 
 		provider.CredentialSecretID = secret.ID
-		return s.providers.Create(txCtx, provider)
+		if err := s.providers.Create(txCtx, provider); err != nil {
+			return err
+		}
+
+		return s.enqueueSynchronization(txCtx, provider.ID)
 	})
 	if err != nil {
 		return nil, err
@@ -201,6 +236,118 @@ func providerBelongsToOwner(provider *models.ModelProvider, orgID *string) bool 
 	return provider.OrgID != nil && *provider.OrgID == *orgID
 }
 
+func (s *modelProviderService) RotateCredentialsForOrganisation(
+	ctx context.Context,
+	orgID string,
+	providerID string,
+	credentials models.SecretData,
+) (*models.ModelProvider, error) {
+	if strings.TrimSpace(orgID) == "" {
+		return nil, apperrors.InvalidRequest("Organisation ID is required.")
+	}
+
+	if err := s.permissions.Check(
+		ctx,
+		auth.OrganisationScope(orgID),
+		auth.ResourceModelProviders,
+		providerID,
+		auth.ActionWrite,
+	); err != nil {
+		return nil, err
+	}
+
+	return s.rotateCredentials(ctx, &orgID, providerID, credentials)
+}
+
+func (s *modelProviderService) RotateCredentialsForPlatform(
+	ctx context.Context,
+	providerID string,
+	credentials models.SecretData,
+) (*models.ModelProvider, error) {
+	if err := s.permissions.CheckPlatformResourceAccess(
+		ctx,
+		auth.ResourceModelProviders,
+		auth.ActionWrite,
+	); err != nil {
+		return nil, err
+	}
+
+	return s.rotateCredentials(ctx, nil, providerID, credentials)
+}
+
+func (s *modelProviderService) rotateCredentials(
+	ctx context.Context,
+	orgID *string,
+	providerID string,
+	credentials models.SecretData,
+) (*models.ModelProvider, error) {
+	var provider *models.ModelProvider
+
+	err := s.atomicExecutor.WithTransaction(ctx, func(txCtx context.Context) error {
+		locked, err := s.providers.GetForUpdate(txCtx, providerID)
+		if err != nil {
+			return err
+		}
+
+		if !providerBelongsToOwner(locked, orgID) {
+			return apperrors.NotFound("Model provider not found.")
+		}
+
+		if err := validateModelProviderCredentials(locked.APIFormat, credentials); err != nil {
+			return err
+		}
+
+		if err := s.secrets.UpdateInternal(txCtx, locked.OrgID, locked.CredentialSecretID, credentials); err != nil {
+			return err
+		}
+
+		locked.Generation++
+		if s.aiGatewayEnabled {
+			markModelProviderSyncPending(locked)
+		} else {
+			meta.RemoveStatusCondition(&locked.Status.Conditions, models.ModelProviderGatewaySyncedCondition)
+		}
+
+		if err := s.providers.UpdateGenerationAndStatus(txCtx, locked); err != nil {
+			return err
+		}
+		if err := s.enqueueSynchronization(txCtx, locked.ID); err != nil {
+			return err
+		}
+
+		provider = locked
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	return provider, nil
+}
+
+func (s *modelProviderService) enqueueSynchronization(
+	ctx context.Context,
+	providerID string,
+) error {
+	if s.aiGatewayEnabled {
+		return s.enqueuer.EnqueueAfterCommit(ctx, modelprovider.ModelProviderOperand{ID: providerID})
+	}
+	return nil
+}
+
+func markModelProviderSyncPending(provider *models.ModelProvider) {
+	meta.SetStatusCondition(
+		&provider.Status.Conditions,
+		metav1.Condition{
+			Type:               models.ModelProviderGatewaySyncedCondition,
+			Status:             metav1.ConditionFalse,
+			ObservedGeneration: provider.Generation,
+			Reason:             models.ModelProviderReasonSyncPending,
+			Message:            "Provider configuration requires gateway synchronization.",
+		},
+	)
+}
+
 func validateModelProvider(params CreateModelProviderParams) error {
 	if strings.TrimSpace(params.Name) == "" {
 		return &apperrors.Error{
@@ -228,11 +375,18 @@ func validateModelProvider(params CreateModelProviderParams) error {
 		}
 	}
 
-	if len(params.Credentials) == 0 {
-		return &apperrors.Error{
-			Code:    apperrors.CodeInvalidConfiguration,
-			Message: "Model provider credentials are required.",
+	return validateModelProviderCredentials(params.APIFormat, params.Credentials)
+}
+
+func validateModelProviderCredentials(format models.ModelAPIFormat, credentials models.SecretData) error {
+	switch format {
+	case models.ModelAPIFormatOpenAIChatCompletions,
+		models.ModelAPIFormatAnthropicMessages:
+		if strings.TrimSpace(credentials[modelProviderAPIKey]) == "" {
+			return apperrors.InvalidRequest("Model provider credentials must contain a nonempty apiKey.")
 		}
+		return nil
+	default:
+		return apperrors.InvalidRequest("Model provider API format is unsupported.")
 	}
-	return nil
 }

@@ -8,6 +8,7 @@ import (
 )
 
 type ModelProviderStore interface {
+	ListUnsynchronizedIDs(ctx context.Context) ([]string, error)
 	List(
 		ctx context.Context,
 		orgID *string,
@@ -16,4 +17,12 @@ type ModelProviderStore interface {
 	) (*PaginatedResult[models.ModelProvider], error)
 	Create(ctx context.Context, provider *models.ModelProvider) error
 	Get(ctx context.Context, id string) (*models.ModelProvider, error)
+	GetForUpdate(ctx context.Context, providerID string) (*models.ModelProvider, error)
+	UpdateGenerationAndStatus(ctx context.Context, provider *models.ModelProvider) error
+	RecordGatewaySyncStatus(
+		ctx context.Context,
+		providerID string,
+		generation int64,
+		status models.ModelProviderStatus,
+	) (bool, error)
 }

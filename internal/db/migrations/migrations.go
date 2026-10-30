@@ -26,4 +26,5 @@ var MigrationList = []*gormigrate.Migration{
 	createRunsTable(),
 	createArtifactsTable(),
 	addArtifactStatus(),
+	addModelProviderStatus(),
 }
