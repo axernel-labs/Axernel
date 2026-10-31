@@ -20,6 +20,7 @@ type VirtualKeyProviderAccess struct {
 type CreateVirtualKeyRequest struct {
 	VirtualKeyName  string                     `json:"name"`
 	ProviderConfigs []VirtualKeyProviderAccess `json:"provider_configs"`
+	CustomerID      *string                    `json:"customer_id,omitempty"`
 }
 
 type VirtualKeyProviderConfig struct {
