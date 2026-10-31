@@ -22,7 +22,9 @@ type Session struct {
 	AgentVersionId string `json:"agentVersionId"`
 	// Provider selected when the session was created.
 	ComputeProviderId string `json:"computeProviderId"`
-	CheckpointEnabled bool   `json:"checkpointEnabled"`
+	// Resolved idle timeout for this session. Zero disables idle deletion; omitted when no timeout is configured.
+	ComputeIdleTimeoutMinutes *int32 `json:"computeIdleTimeoutMinutes,omitempty"`
+	CheckpointEnabled         bool   `json:"checkpointEnabled"`
 	// Caller-supplied or generated display name.
 	Name      string    `json:"name"`
 	CreatedAt time.Time `json:"createdAt"`
@@ -150,6 +152,38 @@ func (o *Session) SetComputeProviderId(v string) {
 	o.ComputeProviderId = v
 }
 
+// GetComputeIdleTimeoutMinutes returns the ComputeIdleTimeoutMinutes field value if set, zero value otherwise.
+func (o *Session) GetComputeIdleTimeoutMinutes() int32 {
+	if o == nil || o.ComputeIdleTimeoutMinutes == nil {
+		var ret int32
+		return ret
+	}
+	return *o.ComputeIdleTimeoutMinutes
+}
+
+// GetComputeIdleTimeoutMinutesOk returns a tuple with the ComputeIdleTimeoutMinutes field value if set, nil otherwise
+// and a boolean to check if the value has been set.
+func (o *Session) GetComputeIdleTimeoutMinutesOk() (*int32, bool) {
+	if o == nil || o.ComputeIdleTimeoutMinutes == nil {
+		return nil, false
+	}
+	return o.ComputeIdleTimeoutMinutes, true
+}
+
+// HasComputeIdleTimeoutMinutes returns a boolean if a field has been set.
+func (o *Session) HasComputeIdleTimeoutMinutes() bool {
+	if o != nil && o.ComputeIdleTimeoutMinutes != nil {
+		return true
+	}
+
+	return false
+}
+
+// SetComputeIdleTimeoutMinutes gets a reference to the given int32 and assigns it to the ComputeIdleTimeoutMinutes field.
+func (o *Session) SetComputeIdleTimeoutMinutes(v int32) {
+	o.ComputeIdleTimeoutMinutes = &v
+}
+
 // GetCheckpointEnabled returns the CheckpointEnabled field value
 func (o *Session) GetCheckpointEnabled() bool {
 	if o == nil {
@@ -259,6 +293,9 @@ func (o Session) MarshalJSON() ([]byte, error) {
 	}
 	if true {
 		toSerialize["computeProviderId"] = o.ComputeProviderId
+	}
+	if o.ComputeIdleTimeoutMinutes != nil {
+		toSerialize["computeIdleTimeoutMinutes"] = o.ComputeIdleTimeoutMinutes
 	}
 	if true {
 		toSerialize["checkpointEnabled"] = o.CheckpointEnabled

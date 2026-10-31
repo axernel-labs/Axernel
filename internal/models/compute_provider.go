@@ -3,11 +3,13 @@ package models
 import "time"
 
 type ComputeProvider struct {
-	ID                 string                       `gorm:"type:uuid;primaryKey;default:gen_random_uuid()"`
-	OrgID              *string                      `gorm:"type:uuid"`
-	Name               string                       `gorm:"not null"`
-	PreloadImages      bool                         `gorm:"not null;default:false"`
-	IsDefault          bool                         `gorm:"not null;default:false"`
+	ID                 string  `gorm:"type:uuid;primaryKey;default:gen_random_uuid()"`
+	OrgID              *string `gorm:"type:uuid"`
+	Name               string  `gorm:"not null"`
+	PreloadImages      bool    `gorm:"not null;default:false"`
+	IsDefault          bool    `gorm:"not null;default:false"`
+	MaxLifetimeMinutes *int32
+	IdleTimeoutMinutes *int32
 	Type               ComputeProviderType          `gorm:"not null"`
 	CredentialSecretID *string                      `gorm:"type:uuid"`
 	Configuration      ComputeProviderConfiguration `gorm:"type:jsonb;serializer:json;not null"`

@@ -12,6 +12,7 @@ type ComputeInstance struct {
 	Annotations       map[string]string     `gorm:"type:jsonb;serializer:json"`
 	Spec              ComputeInstanceSpec   `gorm:"embedded"`
 	Status            ComputeInstanceStatus `gorm:"type:jsonb;serializer:json;not null"`
+	ActiveRunID       *string               `gorm:"type:uuid"`
 	DeletionTimestamp *time.Time
 	CreatedAt         time.Time
 	UpdatedAt         time.Time
@@ -21,12 +22,16 @@ type ComputeInstanceSpec struct {
 	SessionID            string `gorm:"type:uuid;not null" json:"sessionId"`
 	ProviderID           string `gorm:"type:uuid;not null" json:"providerId"`
 	EnvironmentVersionID string `gorm:"type:uuid;not null" json:"environmentVersionId"`
+	MaxLifetimeMinutes   *int32 `json:"maxLifetimeMinutes,omitempty"`
+	IdleTimeoutMinutes   *int32 `json:"idleTimeoutMinutes,omitempty"`
 }
 
 type ComputeInstanceStatus struct {
 	ProviderResourceID string               `json:"providerResourceId,omitempty"`
 	Phase              ComputeInstancePhase `json:"phase,omitempty"`
 	Conditions         []metav1.Condition   `json:"conditions,omitempty"`
+	ExpiresAt          *time.Time           `json:"expiresAt,omitempty"`
+	IdleSince          *time.Time           `json:"idleSince,omitempty"`
 }
 
 type ComputeInstancePhase string

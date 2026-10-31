@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"strconv"
+	"strings"
 
 	api "github.com/Stackdome/Axernel-Strands/apis/backend"
 	apperrors "github.com/Stackdome/Axernel-Strands/internal/errors"
@@ -14,14 +15,39 @@ import (
 	"github.com/Stackdome/Axernel-Strands/pkg/logger"
 )
 
-func decodeRequest(r *http.Request, destination any) error {
+func decodeRequest(r *http.Request, destination any, nonNullableFields ...string) error {
 	body, err := io.ReadAll(r.Body)
 	if err != nil {
 		return apperrors.InvalidRequest("Unable to read request body.")
 	}
 
+	if len(nonNullableFields) > 0 {
+		if err := rejectNullFields(body, nonNullableFields); err != nil {
+			return err
+		}
+	}
+
 	if err := json.Unmarshal(body, destination); err != nil {
 		return apperrors.InvalidRequest("Invalid JSON request body.")
+	}
+	return nil
+}
+
+func rejectNullFields(body []byte, fieldNames []string) error {
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(body, &fields); err != nil {
+		return apperrors.InvalidRequest("Invalid JSON request body.")
+	}
+
+	for name, value := range fields {
+		if string(value) != "null" {
+			continue
+		}
+		for _, fieldName := range fieldNames {
+			if strings.EqualFold(name, fieldName) {
+				return apperrors.InvalidRequest(fieldName + " must not be null.")
+			}
+		}
 	}
 	return nil
 }

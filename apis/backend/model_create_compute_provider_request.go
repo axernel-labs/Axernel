@@ -16,10 +16,14 @@ import (
 
 // CreateComputeProviderRequest struct for CreateComputeProviderRequest
 type CreateComputeProviderRequest struct {
-	Name          string                       `json:"name"`
-	Type          ComputeProviderType          `json:"type"`
-	PreloadImages *bool                        `json:"preloadImages,omitempty"`
-	Configuration ComputeProviderConfiguration `json:"configuration"`
+	Name          string              `json:"name"`
+	Type          ComputeProviderType `json:"type"`
+	PreloadImages *bool               `json:"preloadImages,omitempty"`
+	// Maximum instance lifetime. Omit for no Axernel-configured limit.
+	MaxLifetimeMinutes *int32 `json:"maxLifetimeMinutes,omitempty"`
+	// Default session idle timeout. Zero disables idle deletion; omit for no configured timeout.
+	IdleTimeoutMinutes *int32                       `json:"idleTimeoutMinutes,omitempty"`
+	Configuration      ComputeProviderConfiguration `json:"configuration"`
 	// Provider credentials. Omit for local Docker.
 	Credentials *map[string]string `json:"credentials,omitempty"`
 }
@@ -128,6 +132,70 @@ func (o *CreateComputeProviderRequest) SetPreloadImages(v bool) {
 	o.PreloadImages = &v
 }
 
+// GetMaxLifetimeMinutes returns the MaxLifetimeMinutes field value if set, zero value otherwise.
+func (o *CreateComputeProviderRequest) GetMaxLifetimeMinutes() int32 {
+	if o == nil || o.MaxLifetimeMinutes == nil {
+		var ret int32
+		return ret
+	}
+	return *o.MaxLifetimeMinutes
+}
+
+// GetMaxLifetimeMinutesOk returns a tuple with the MaxLifetimeMinutes field value if set, nil otherwise
+// and a boolean to check if the value has been set.
+func (o *CreateComputeProviderRequest) GetMaxLifetimeMinutesOk() (*int32, bool) {
+	if o == nil || o.MaxLifetimeMinutes == nil {
+		return nil, false
+	}
+	return o.MaxLifetimeMinutes, true
+}
+
+// HasMaxLifetimeMinutes returns a boolean if a field has been set.
+func (o *CreateComputeProviderRequest) HasMaxLifetimeMinutes() bool {
+	if o != nil && o.MaxLifetimeMinutes != nil {
+		return true
+	}
+
+	return false
+}
+
+// SetMaxLifetimeMinutes gets a reference to the given int32 and assigns it to the MaxLifetimeMinutes field.
+func (o *CreateComputeProviderRequest) SetMaxLifetimeMinutes(v int32) {
+	o.MaxLifetimeMinutes = &v
+}
+
+// GetIdleTimeoutMinutes returns the IdleTimeoutMinutes field value if set, zero value otherwise.
+func (o *CreateComputeProviderRequest) GetIdleTimeoutMinutes() int32 {
+	if o == nil || o.IdleTimeoutMinutes == nil {
+		var ret int32
+		return ret
+	}
+	return *o.IdleTimeoutMinutes
+}
+
+// GetIdleTimeoutMinutesOk returns a tuple with the IdleTimeoutMinutes field value if set, nil otherwise
+// and a boolean to check if the value has been set.
+func (o *CreateComputeProviderRequest) GetIdleTimeoutMinutesOk() (*int32, bool) {
+	if o == nil || o.IdleTimeoutMinutes == nil {
+		return nil, false
+	}
+	return o.IdleTimeoutMinutes, true
+}
+
+// HasIdleTimeoutMinutes returns a boolean if a field has been set.
+func (o *CreateComputeProviderRequest) HasIdleTimeoutMinutes() bool {
+	if o != nil && o.IdleTimeoutMinutes != nil {
+		return true
+	}
+
+	return false
+}
+
+// SetIdleTimeoutMinutes gets a reference to the given int32 and assigns it to the IdleTimeoutMinutes field.
+func (o *CreateComputeProviderRequest) SetIdleTimeoutMinutes(v int32) {
+	o.IdleTimeoutMinutes = &v
+}
+
 // GetConfiguration returns the Configuration field value
 func (o *CreateComputeProviderRequest) GetConfiguration() ComputeProviderConfiguration {
 	if o == nil {
@@ -194,6 +262,12 @@ func (o CreateComputeProviderRequest) MarshalJSON() ([]byte, error) {
 	}
 	if o.PreloadImages != nil {
 		toSerialize["preloadImages"] = o.PreloadImages
+	}
+	if o.MaxLifetimeMinutes != nil {
+		toSerialize["maxLifetimeMinutes"] = o.MaxLifetimeMinutes
+	}
+	if o.IdleTimeoutMinutes != nil {
+		toSerialize["idleTimeoutMinutes"] = o.IdleTimeoutMinutes
 	}
 	if true {
 		toSerialize["configuration"] = o.Configuration

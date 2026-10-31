@@ -78,7 +78,13 @@ func (s *computeProviderStore) UpdatePlatform(
 	result := database.
 		Model(&models.ComputeProvider{}).
 		Where("id = ? AND org_id IS NULL", provider.ID).
-		Select("Configuration", "CredentialSecretID", "PreloadImages").
+		Select(
+			"Configuration",
+			"CredentialSecretID",
+			"PreloadImages",
+			"MaxLifetimeMinutes",
+			"IdleTimeoutMinutes",
+		).
 		Updates(provider)
 	if result.Error != nil {
 		return nil, translateDatabaseError("update platform compute provider", result.Error)

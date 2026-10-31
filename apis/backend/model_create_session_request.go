@@ -20,6 +20,8 @@ type CreateSessionRequest struct {
 	AgentVersionId string `json:"agentVersionId"`
 	// Optional provider selection. Defaults to the organisation default, then the platform default.
 	ComputeProviderId *string `json:"computeProviderId,omitempty"`
+	// Omit to inherit the provider idle timeout. Zero disables idle deletion; positive values override it.
+	ComputeIdleTimeoutMinutes *int32 `json:"computeIdleTimeoutMinutes,omitempty"`
 	// Enable recovery checkpoints for this session. Defaults to true.
 	CheckpointEnabled *bool `json:"checkpointEnabled,omitempty"`
 	// Optional display name. Generated when omitted or blank; does not need to be unique.
@@ -100,6 +102,38 @@ func (o *CreateSessionRequest) SetComputeProviderId(v string) {
 	o.ComputeProviderId = &v
 }
 
+// GetComputeIdleTimeoutMinutes returns the ComputeIdleTimeoutMinutes field value if set, zero value otherwise.
+func (o *CreateSessionRequest) GetComputeIdleTimeoutMinutes() int32 {
+	if o == nil || o.ComputeIdleTimeoutMinutes == nil {
+		var ret int32
+		return ret
+	}
+	return *o.ComputeIdleTimeoutMinutes
+}
+
+// GetComputeIdleTimeoutMinutesOk returns a tuple with the ComputeIdleTimeoutMinutes field value if set, nil otherwise
+// and a boolean to check if the value has been set.
+func (o *CreateSessionRequest) GetComputeIdleTimeoutMinutesOk() (*int32, bool) {
+	if o == nil || o.ComputeIdleTimeoutMinutes == nil {
+		return nil, false
+	}
+	return o.ComputeIdleTimeoutMinutes, true
+}
+
+// HasComputeIdleTimeoutMinutes returns a boolean if a field has been set.
+func (o *CreateSessionRequest) HasComputeIdleTimeoutMinutes() bool {
+	if o != nil && o.ComputeIdleTimeoutMinutes != nil {
+		return true
+	}
+
+	return false
+}
+
+// SetComputeIdleTimeoutMinutes gets a reference to the given int32 and assigns it to the ComputeIdleTimeoutMinutes field.
+func (o *CreateSessionRequest) SetComputeIdleTimeoutMinutes(v int32) {
+	o.ComputeIdleTimeoutMinutes = &v
+}
+
 // GetCheckpointEnabled returns the CheckpointEnabled field value if set, zero value otherwise.
 func (o *CreateSessionRequest) GetCheckpointEnabled() bool {
 	if o == nil || o.CheckpointEnabled == nil {
@@ -171,6 +205,9 @@ func (o CreateSessionRequest) MarshalJSON() ([]byte, error) {
 	}
 	if o.ComputeProviderId != nil {
 		toSerialize["computeProviderId"] = o.ComputeProviderId
+	}
+	if o.ComputeIdleTimeoutMinutes != nil {
+		toSerialize["computeIdleTimeoutMinutes"] = o.ComputeIdleTimeoutMinutes
 	}
 	if o.CheckpointEnabled != nil {
 		toSerialize["checkpointEnabled"] = o.CheckpointEnabled

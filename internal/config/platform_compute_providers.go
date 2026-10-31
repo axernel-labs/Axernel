@@ -13,6 +13,8 @@ type PlatformComputeProvidersConfig struct {
 }
 
 type PlatformComputeProviderConfig struct {
+	MaxLifetimeMinutes             *int32                       `json:"maxLifetimeMinutes,omitempty"`
+	IdleTimeoutMinutes             *int32                       `json:"idleTimeoutMinutes,omitempty"`
 	PreloadImages                  bool                         `json:"preloadImages,omitempty"`
 	Name                           string                       `json:"name"`
 	Type                           string                       `json:"type"`

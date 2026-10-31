@@ -10,11 +10,13 @@ func ConvertCreateComputeProviderRequest(
 	request api.CreateComputeProviderRequest,
 ) services.CreateComputeProviderInput {
 	return services.CreateComputeProviderInput{
-		Name:          request.Name,
-		PreloadImages: request.GetPreloadImages(),
-		Type:          models.ComputeProviderType(request.Type),
-		Configuration: convertComputeProviderConfiguration(request.Configuration),
-		Credentials:   models.SecretData(request.GetCredentials()),
+		Name:               request.Name,
+		MaxLifetimeMinutes: request.MaxLifetimeMinutes,
+		IdleTimeoutMinutes: request.IdleTimeoutMinutes,
+		PreloadImages:      request.GetPreloadImages(),
+		Type:               models.ComputeProviderType(request.Type),
+		Configuration:      convertComputeProviderConfiguration(request.Configuration),
+		Credentials:        models.SecretData(request.GetCredentials()),
 	}
 }
 

@@ -9,9 +9,10 @@ func ConvertCreateSessionRequest(
 	request api.CreateSessionRequest,
 ) services.CreateSessionInput {
 	return services.CreateSessionInput{
-		AgentVersionID:    request.AgentVersionId,
-		ComputeProviderID: request.ComputeProviderId,
-		CheckpointEnabled: request.CheckpointEnabled,
-		Name:              request.GetName(),
+		AgentVersionID:            request.AgentVersionId,
+		ComputeProviderID:         request.ComputeProviderId,
+		CheckpointEnabled:         request.CheckpointEnabled,
+		Name:                      request.GetName(),
+		ComputeIdleTimeoutMinutes: request.ComputeIdleTimeoutMinutes,
 	}
 }

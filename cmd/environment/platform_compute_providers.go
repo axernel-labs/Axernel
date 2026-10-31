@@ -59,11 +59,13 @@ func PrepareComputeProviderSeeds(
 		}
 
 		inputs = append(inputs, services.CreateComputeProviderInput{
-			Name:          provider.Name,
-			Type:          models.ComputeProviderType(provider.Type),
-			Configuration: convertComputeProviderConfiguration(provider.Configuration),
-			PreloadImages: provider.PreloadImages,
-			Credentials:   credentials,
+			Name:               provider.Name,
+			Type:               models.ComputeProviderType(provider.Type),
+			Configuration:      convertComputeProviderConfiguration(provider.Configuration),
+			PreloadImages:      provider.PreloadImages,
+			MaxLifetimeMinutes: provider.MaxLifetimeMinutes,
+			IdleTimeoutMinutes: provider.IdleTimeoutMinutes,
+			Credentials:        credentials,
 		})
 	}
 

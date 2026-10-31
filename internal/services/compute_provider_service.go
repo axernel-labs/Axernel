@@ -13,11 +13,13 @@ import (
 )
 
 type CreateComputeProviderInput struct {
-	PreloadImages bool
-	Name          string
-	Type          models.ComputeProviderType
-	Configuration models.ComputeProviderConfiguration
-	Credentials   models.SecretData
+	MaxLifetimeMinutes *int32
+	IdleTimeoutMinutes *int32
+	PreloadImages      bool
+	Name               string
+	Type               models.ComputeProviderType
+	Configuration      models.ComputeProviderConfiguration
+	Credentials        models.SecretData
 }
 
 type ComputeProviderService interface {
@@ -126,11 +128,13 @@ func (s *computeProviderService) createProvider(
 	input CreateComputeProviderInput,
 ) (*models.ComputeProvider, error) {
 	provider := &models.ComputeProvider{
-		OrgID:         orgID,
-		Name:          input.Name,
-		Type:          input.Type,
-		Configuration: input.Configuration,
-		PreloadImages: input.PreloadImages,
+		OrgID:              orgID,
+		Name:               input.Name,
+		Type:               input.Type,
+		Configuration:      input.Configuration,
+		PreloadImages:      input.PreloadImages,
+		MaxLifetimeMinutes: input.MaxLifetimeMinutes,
+		IdleTimeoutMinutes: input.IdleTimeoutMinutes,
 	}
 
 	if len(input.Credentials) > 0 {
@@ -146,6 +150,16 @@ func (s *computeProviderService) createProvider(
 }
 
 func validateComputeProviderInput(input CreateComputeProviderInput) error {
+	switch {
+	case input.MaxLifetimeMinutes != nil && *input.MaxLifetimeMinutes <= 0:
+		return apperrors.InvalidRequest("Compute provider maximum lifetime must be positive.")
+	case input.IdleTimeoutMinutes != nil && *input.IdleTimeoutMinutes < 0:
+		return apperrors.InvalidRequest("Compute provider idle timeout must be nonnegative.")
+	case input.MaxLifetimeMinutes != nil && input.IdleTimeoutMinutes != nil &&
+		*input.IdleTimeoutMinutes >= *input.MaxLifetimeMinutes:
+		return apperrors.InvalidRequest("Compute provider idle timeout must be less than its maximum lifetime.")
+	}
+
 	if strings.TrimSpace(input.Name) == "" {
 		return apperrors.InvalidRequest("Compute provider name is required.")
 	}
@@ -268,7 +282,9 @@ func (s *computeProviderService) updatePlatformProvider(
 	if err != nil {
 		return nil, err
 	}
-	if !changed && provider.PreloadImages == input.PreloadImages {
+	if !changed && provider.PreloadImages == input.PreloadImages &&
+		apiequality.Semantic.DeepEqual(provider.MaxLifetimeMinutes, input.MaxLifetimeMinutes) &&
+		apiequality.Semantic.DeepEqual(provider.IdleTimeoutMinutes, input.IdleTimeoutMinutes) {
 		return provider, nil
 	}
 
@@ -281,6 +297,8 @@ func (s *computeProviderService) updatePlatformProvider(
 		}
 	}
 	provider.PreloadImages = input.PreloadImages
+	provider.MaxLifetimeMinutes = input.MaxLifetimeMinutes
+	provider.IdleTimeoutMinutes = input.IdleTimeoutMinutes
 
 	return s.providersStore.UpdatePlatform(ctx, provider)
 }

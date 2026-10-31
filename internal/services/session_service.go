@@ -12,10 +12,11 @@ import (
 )
 
 type CreateSessionInput struct {
-	AgentVersionID    string
-	ComputeProviderID *string
-	CheckpointEnabled *bool
-	Name              string
+	AgentVersionID            string
+	ComputeProviderID         *string
+	ComputeIdleTimeoutMinutes *int32
+	CheckpointEnabled         *bool
+	Name                      string
 }
 
 type SessionService interface {
@@ -84,6 +85,11 @@ func (s *sessionService) Create(
 		return nil, err
 	}
 
+	idleTimeout, err := resolveSessionIdleTimeout(provider, input.ComputeIdleTimeoutMinutes)
+	if err != nil {
+		return nil, err
+	}
+
 	name := input.Name
 	if strings.TrimSpace(name) == "" {
 		name = petname.Generate(2, "-")
@@ -95,12 +101,42 @@ func (s *sessionService) Create(
 	}
 
 	return s.sessionsStore.Create(ctx, &models.Session{
-		ProjectID:         projectID,
-		AgentVersionID:    version.ID,
-		ComputeProviderID: provider.ID,
-		CheckpointEnabled: checkpointEnabled,
-		Name:              name,
+		ProjectID:                 projectID,
+		AgentVersionID:            version.ID,
+		ComputeProviderID:         provider.ID,
+		ComputeIdleTimeoutMinutes: idleTimeout,
+		CheckpointEnabled:         checkpointEnabled,
+		Name:                      name,
 	})
+}
+
+func resolveSessionIdleTimeout(
+	provider *models.ComputeProvider,
+	override *int32,
+) (*int32, error) {
+	idleTimeout := provider.IdleTimeoutMinutes
+	if override != nil {
+		idleTimeout = override
+	}
+	if idleTimeout == nil {
+		return nil, nil
+	}
+
+	minutes := *idleTimeout
+	switch {
+	case minutes < 0:
+		return nil, apperrors.InvalidRequest(
+			"Compute idle timeout must be nonnegative.",
+		)
+	case minutes > 0 &&
+		provider.MaxLifetimeMinutes != nil &&
+		minutes >= *provider.MaxLifetimeMinutes:
+		return nil, apperrors.InvalidRequest(
+			"Compute idle timeout must be less than the provider's maximum lifetime.",
+		)
+	default:
+		return &minutes, nil
+	}
 }
 
 func (s *sessionService) Get(

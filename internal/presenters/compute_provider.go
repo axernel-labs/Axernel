@@ -7,15 +7,17 @@ import (
 
 func PresentComputeProvider(provider models.ComputeProvider) api.ComputeProvider {
 	return api.ComputeProvider{
-		Id:                provider.ID,
-		OrgId:             *provider.OrgID,
-		Name:              provider.Name,
-		PreloadImages:     provider.PreloadImages,
-		Type:              api.ComputeProviderType(provider.Type),
-		Configuration:     presentComputeProviderConfiguration(provider.Configuration),
-		DeletionTimestamp: provider.DeletionTimestamp,
-		CreatedAt:         provider.CreatedAt,
-		UpdatedAt:         provider.UpdatedAt,
+		Id:                 provider.ID,
+		OrgId:              *provider.OrgID,
+		Name:               provider.Name,
+		MaxLifetimeMinutes: provider.MaxLifetimeMinutes,
+		IdleTimeoutMinutes: provider.IdleTimeoutMinutes,
+		PreloadImages:      provider.PreloadImages,
+		Type:               api.ComputeProviderType(provider.Type),
+		Configuration:      presentComputeProviderConfiguration(provider.Configuration),
+		DeletionTimestamp:  provider.DeletionTimestamp,
+		CreatedAt:          provider.CreatedAt,
+		UpdatedAt:          provider.UpdatedAt,
 	}
 }
 

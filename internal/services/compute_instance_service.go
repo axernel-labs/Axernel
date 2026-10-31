@@ -28,6 +28,7 @@ type ComputeInstanceService interface {
 
 type ComputeInstanceServiceSpec struct {
 	ComputeInstanceStore stores.ComputeInstanceStore
+	ComputeProviderStore stores.ComputeProviderStore
 	SessionStore         stores.SessionStore
 	AgentVersionStore    stores.AgentVersionStore
 	AtomicExecutor       stores.AtomicExecutor
@@ -36,6 +37,7 @@ type ComputeInstanceServiceSpec struct {
 
 type computeInstanceService struct {
 	instancesStore     stores.ComputeInstanceStore
+	providersStore     stores.ComputeProviderStore
 	sessionsStore      stores.SessionStore
 	agentVersionsStore stores.AgentVersionStore
 	atomicExecutor     stores.AtomicExecutor
@@ -45,6 +47,7 @@ type computeInstanceService struct {
 func NewComputeInstanceService(spec ComputeInstanceServiceSpec) ComputeInstanceService {
 	return &computeInstanceService{
 		instancesStore:     spec.ComputeInstanceStore,
+		providersStore:     spec.ComputeProviderStore,
 		sessionsStore:      spec.SessionStore,
 		agentVersionsStore: spec.AgentVersionStore,
 		atomicExecutor:     spec.AtomicExecutor,
@@ -94,11 +97,25 @@ func (s *computeInstanceService) createInstance(
 		return nil, err
 	}
 
+	provider, err := s.providersStore.Get(ctx, session.ComputeProviderID)
+	if err != nil {
+		return nil, err
+	}
+
+	if err := validateInstanceIdleTimeout(
+		session.ComputeIdleTimeoutMinutes,
+		provider.MaxLifetimeMinutes,
+	); err != nil {
+		return nil, err
+	}
+
 	instance, err := s.instancesStore.Create(ctx, &models.ComputeInstance{
 		Spec: models.ComputeInstanceSpec{
 			SessionID:            session.ID,
-			ProviderID:           session.ComputeProviderID,
+			ProviderID:           provider.ID,
 			EnvironmentVersionID: version.EnvironmentVersionID,
+			MaxLifetimeMinutes:   provider.MaxLifetimeMinutes,
+			IdleTimeoutMinutes:   session.ComputeIdleTimeoutMinutes,
 		},
 		Status: models.ComputeInstanceStatus{
 			Phase: models.ComputeInstancePending,
@@ -113,6 +130,24 @@ func (s *computeInstanceService) createInstance(
 	}
 
 	return instance, nil
+}
+
+func validateInstanceIdleTimeout(
+	idleTimeoutMinutes *int32,
+	maxLifetimeMinutes *int32,
+) error {
+	if idleTimeoutMinutes == nil || *idleTimeoutMinutes == 0 {
+		return nil
+	}
+
+	if maxLifetimeMinutes != nil &&
+		*idleTimeoutMinutes >= *maxLifetimeMinutes {
+		return apperrors.InvalidRequest(
+			"Session idle timeout must be less than the compute provider's maximum lifetime.",
+		)
+	}
+
+	return nil
 }
 
 func (s *computeInstanceService) InternalRecordProviderResourceID(

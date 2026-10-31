@@ -748,6 +748,16 @@ components:
         preloadImages:
           type: boolean
           default: false
+        maxLifetimeMinutes:
+          type: integer
+          format: int32
+          minimum: 1
+          description: Maximum instance lifetime. Omit for no Axernel-configured limit.
+        idleTimeoutMinutes:
+          type: integer
+          format: int32
+          minimum: 0
+          description: Default session idle timeout. Zero disables idle deletion; omit for no configured timeout.
         configuration:
           $ref: '#/components/schemas/ComputeProviderConfiguration'
         credentials:
@@ -774,6 +784,16 @@ components:
         preloadImages:
           type: boolean
           default: false
+        maxLifetimeMinutes:
+          type: integer
+          format: int32
+          minimum: 1
+          description: Maximum instance lifetime. Omit for no Axernel-configured limit.
+        idleTimeoutMinutes:
+          type: integer
+          format: int32
+          minimum: 0
+          description: Default session idle timeout. Zero disables idle deletion; omit for no configured timeout.
         configuration:
           $ref: '#/components/schemas/ComputeProviderConfiguration'
         deletionTimestamp:
@@ -1067,6 +1087,11 @@ components:
           type: string
           format: uuid
           description: Optional provider selection. Defaults to the organisation default, then the platform default.
+        computeIdleTimeoutMinutes:
+          type: integer
+          format: int32
+          minimum: 0
+          description: Omit to inherit the provider idle timeout. Zero disables idle deletion; positive values override it.
         checkpointEnabled:
           type: boolean
           description: Enable recovery checkpoints for this session. Defaults to true.
@@ -1091,6 +1116,11 @@ components:
           type: string
           format: uuid
           description: Provider selected when the session was created.
+        computeIdleTimeoutMinutes:
+          type: integer
+          format: int32
+          minimum: 0
+          description: Resolved idle timeout for this session. Zero disables idle deletion; omitted when no timeout is configured.
         checkpointEnabled:
           type: boolean
         name:
