@@ -17,6 +17,7 @@ type ApplicationConfig struct {
 	PolicyRefreshInterval        time.Duration
 	PlatformEnvironmentsFile     *string
 	PlatformComputeProvidersFile *string
+	PlatformModelsFile           *string
 }
 
 func NewApplicationConfig() *ApplicationConfig {
@@ -55,6 +56,9 @@ func (c *ApplicationConfig) LoadEnvVariables() error {
 	}
 	if path, found := EnvPlatformComputeProvidersFile.Lookup(); found && path != "" {
 		c.PlatformComputeProvidersFile = &path
+	}
+	if path, found := EnvPlatformModelsFile.Lookup(); found && path != "" {
+		c.PlatformModelsFile = &path
 	}
 	return nil
 }

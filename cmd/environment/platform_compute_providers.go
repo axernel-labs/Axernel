@@ -3,7 +3,6 @@ package environment
 import (
 	"context"
 	"fmt"
-	"os"
 	"strings"
 
 	"github.com/Stackdome/Axernel-Strands/internal/config"
@@ -54,7 +53,7 @@ func PrepareComputeProviderSeeds(
 
 	inputs := make([]services.CreateComputeProviderInput, 0, len(configuration.Providers))
 	for _, provider := range configuration.Providers {
-		credentials, err := resolveComputeProviderCredentials(provider.CredentialEnvironmentVariables)
+		credentials, err := resolveSeedCredentials(provider.CredentialEnvironmentVariables)
 		if err != nil {
 			return nil, fmt.Errorf("prepare compute provider %q: %w", provider.Name, err)
 		}
@@ -92,23 +91,6 @@ func validateComputeProviderSeeds(configuration config.PlatformComputeProvidersC
 	}
 
 	return nil
-}
-
-func resolveComputeProviderCredentials(variables map[string]string) (models.SecretData, error) {
-	credentials := make(models.SecretData, len(variables))
-	for key, variable := range variables {
-		if strings.TrimSpace(variable) == "" {
-			return nil, fmt.Errorf("environment variable name for credential %q is required", key)
-		}
-
-		value, found := os.LookupEnv(variable)
-		if !found || strings.TrimSpace(value) == "" {
-			return nil, fmt.Errorf("credential environment variable %q is missing or blank", variable)
-		}
-		credentials[key] = value
-	}
-
-	return credentials, nil
 }
 
 func convertComputeProviderConfiguration(

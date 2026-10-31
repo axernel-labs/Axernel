@@ -48,6 +48,25 @@ func (s *modelProviderStore) Get(ctx context.Context, id string) (*models.ModelP
 	return &provider, nil
 }
 
+func (s *modelProviderStore) GetPlatformProviderByName(
+	ctx context.Context,
+	name string,
+) (*models.ModelProvider, error) {
+	database := s.sessionFactory.New(ctx)
+
+	var provider models.ModelProvider
+	err := database.
+		Where("org_id IS NULL").
+		Where("name = ?", name).
+		First(&provider).
+		Error
+	if err != nil {
+		return nil, translateDatabaseError("get platform model provider by name", err)
+	}
+
+	return &provider, nil
+}
+
 func (s *modelProviderStore) GetForUpdate(
 	ctx context.Context,
 	providerID string,

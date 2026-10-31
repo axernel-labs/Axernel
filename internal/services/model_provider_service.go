@@ -37,6 +37,7 @@ type ModelProviderService interface {
 	ListForPlatform(ctx context.Context, params stores.ListParams) (*stores.PaginatedResult[models.ModelProvider], error)
 	CreateForOrganisation(ctx context.Context, orgID string, params CreateModelProviderParams) (*models.ModelProvider, error)
 	CreateForPlatform(ctx context.Context, params CreateModelProviderParams) (*models.ModelProvider, error)
+	UpsertForPlatform(ctx context.Context, params CreateModelProviderParams) (*models.ModelProvider, error)
 	GetForOrganisation(ctx context.Context, orgID, id string) (*models.ModelProvider, error)
 	GetForPlatform(ctx context.Context, id string) (*models.ModelProvider, error)
 	RotateCredentialsForOrganisation(
@@ -297,21 +298,7 @@ func (s *modelProviderService) rotateCredentials(
 			return err
 		}
 
-		if err := s.secrets.UpdateInternal(txCtx, locked.OrgID, locked.CredentialSecretID, credentials); err != nil {
-			return err
-		}
-
-		locked.Generation++
-		if s.aiGatewayEnabled {
-			markModelProviderSyncPending(locked)
-		} else {
-			meta.RemoveStatusCondition(&locked.Status.Conditions, models.ModelProviderGatewaySyncedCondition)
-		}
-
-		if err := s.providers.UpdateGenerationAndStatus(txCtx, locked); err != nil {
-			return err
-		}
-		if err := s.enqueueSynchronization(txCtx, locked.ID); err != nil {
+		if err := s.updateProviderCredentials(txCtx, locked, credentials); err != nil {
 			return err
 		}
 
@@ -389,4 +376,123 @@ func validateModelProviderCredentials(format models.ModelAPIFormat, credentials 
 	default:
 		return apperrors.InvalidRequest("Model provider API format is unsupported.")
 	}
+}
+
+func (s *modelProviderService) UpsertForPlatform(
+	ctx context.Context,
+	params CreateModelProviderParams,
+) (*models.ModelProvider, error) {
+	if err := s.permissions.CheckPlatformResourceAccess(
+		ctx,
+		auth.ResourceModelProviders,
+		auth.ActionWrite,
+	); err != nil {
+		return nil, err
+	}
+	if err := validateModelProvider(params); err != nil {
+		return nil, err
+	}
+
+	var provider *models.ModelProvider
+	err := s.atomicExecutor.WithTransaction(ctx, func(txCtx context.Context) error {
+		existing, err := s.providers.GetPlatformProviderByName(txCtx, params.Name)
+		switch {
+		case apperrors.IsNotFound(err):
+			provider, err = s.create(txCtx, nil, params)
+		case err != nil:
+			return err
+		default:
+			provider, err = s.updateSeededProvider(txCtx, existing.ID, params)
+		}
+
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	return provider, nil
+}
+
+func (s *modelProviderService) updateSeededProvider(
+	ctx context.Context,
+	providerID string,
+	params CreateModelProviderParams,
+) (*models.ModelProvider, error) {
+	provider, err := s.providers.GetForUpdate(ctx, providerID)
+	if err != nil {
+		return nil, err
+	}
+
+	if err := validateSeededProviderConfiguration(provider, params); err != nil {
+		return nil, err
+	}
+
+	currentAPIKey, err := s.secrets.ResolveInternal(
+		ctx,
+		provider.OrgID,
+		provider.CredentialSecretID,
+		modelProviderAPIKey,
+	)
+	if err != nil {
+		return nil, err
+	}
+	if currentAPIKey == params.Credentials[modelProviderAPIKey] {
+		return provider, nil
+	}
+
+	if err := s.updateProviderCredentials(ctx, provider, params.Credentials); err != nil {
+		return nil, err
+	}
+
+	return provider, nil
+}
+
+func validateSeededProviderConfiguration(
+	provider *models.ModelProvider,
+	params CreateModelProviderParams,
+) error {
+	switch {
+	case provider.APIFormat != params.APIFormat:
+		return apperrors.InvalidRequest(
+			"Seeded model provider API format differs. Use a new provider name.",
+		)
+	case provider.BaseURL != params.BaseURL:
+		return apperrors.InvalidRequest(
+			"Seeded model provider base URL differs. Use a new provider name.",
+		)
+	default:
+		return nil
+	}
+}
+
+func (s *modelProviderService) updateProviderCredentials(
+	ctx context.Context,
+	provider *models.ModelProvider,
+	credentials models.SecretData,
+) error {
+	if err := s.secrets.UpdateInternal(
+		ctx,
+		provider.OrgID,
+		provider.CredentialSecretID,
+		credentials,
+	); err != nil {
+		return err
+	}
+
+	provider.Generation++
+	if s.aiGatewayEnabled {
+		markModelProviderSyncPending(provider)
+	} else {
+		meta.RemoveStatusCondition(
+			&provider.Status.Conditions,
+			models.ModelProviderGatewaySyncedCondition,
+		)
+	}
+
+	if err := s.providers.UpdateGenerationAndStatus(ctx, provider); err != nil {
+		return err
+	}
+
+	return s.enqueueSynchronization(ctx, provider.ID)
 }

@@ -47,6 +47,44 @@ func (s *configuredModelStore) Get(ctx context.Context, id string) (*models.Conf
 	return &model, nil
 }
 
+func (s *configuredModelStore) GetByProviderAndName(
+	ctx context.Context,
+	providerID string,
+	name string,
+) (*models.ConfiguredModel, error) {
+	database := s.sessionFactory.New(ctx)
+
+	var model models.ConfiguredModel
+	err := database.
+		Where("provider_id = ?", providerID).
+		Where("name = ?", name).
+		First(&model).
+		Error
+	if err != nil {
+		return nil, translateDatabaseError("get configured model by provider and name", err)
+	}
+
+	return &model, nil
+}
+
+func (s *configuredModelStore) UpdateSpec(
+	ctx context.Context,
+	model *models.ConfiguredModel,
+) error {
+	database := s.sessionFactory.New(ctx)
+
+	err := database.
+		Model(model).
+		Select("Spec").
+		Updates(model).
+		Error
+	if err != nil {
+		return translateDatabaseError("update configured model specification", err)
+	}
+
+	return nil
+}
+
 func (s *configuredModelStore) GetAvailableForOrganisation(
 	ctx context.Context,
 	organisationID, modelID string,

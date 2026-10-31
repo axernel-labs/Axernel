@@ -28,4 +28,6 @@ var MigrationList = []*gormigrate.Migration{
 	addArtifactStatus(),
 	addModelProviderStatus(),
 	createModelUsagePoliciesTable(),
+	addPlatformModelProviderNameUniqueness(),
+	addConfiguredModelNameUniqueness(),
 }

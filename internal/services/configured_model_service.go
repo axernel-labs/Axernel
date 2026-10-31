@@ -8,6 +8,7 @@ import (
 	apperrors "github.com/Stackdome/Axernel-Strands/internal/errors"
 	"github.com/Stackdome/Axernel-Strands/internal/models"
 	"github.com/Stackdome/Axernel-Strands/internal/stores"
+	apiequality "k8s.io/apimachinery/pkg/api/equality"
 )
 
 type CreateConfiguredModelParams struct {
@@ -26,6 +27,7 @@ type ConfiguredModelService interface {
 	ListForPlatform(ctx context.Context, params stores.ListParams) (*stores.PaginatedResult[models.ConfiguredModel], error)
 	CreateForOrganisation(ctx context.Context, orgID string, params CreateConfiguredModelParams) (*models.ConfiguredModel, error)
 	CreateForPlatform(ctx context.Context, params CreateConfiguredModelParams) (*models.ConfiguredModel, error)
+	UpsertForPlatform(ctx context.Context, params CreateConfiguredModelParams) (*models.ConfiguredModel, error)
 	GetForOrganisation(ctx context.Context, orgID, id string) (*models.ConfiguredModel, error)
 	GetForPlatform(ctx context.Context, id string) (*models.ConfiguredModel, error)
 }
@@ -85,6 +87,72 @@ func (s *configuredModelService) CreateForPlatform(
 	}
 
 	return s.create(ctx, nil, params)
+}
+
+func (s *configuredModelService) UpsertForPlatform(
+	ctx context.Context,
+	params CreateConfiguredModelParams,
+) (*models.ConfiguredModel, error) {
+	if err := s.permissions.CheckPlatformResourceAccess(
+		ctx,
+		auth.ResourceConfiguredModels,
+		auth.ActionWrite,
+	); err != nil {
+		return nil, err
+	}
+	if err := validateConfiguredModel(params); err != nil {
+		return nil, err
+	}
+
+	provider, err := s.providersStore.Get(ctx, params.ProviderID)
+	if err != nil {
+		return nil, err
+	}
+	if !provider.IsPlatformManaged() {
+		return nil, apperrors.NotFound("Model provider not found.")
+	}
+
+	existing, err := s.modelsStore.GetByProviderAndName(ctx, provider.ID, params.Name)
+	switch {
+	case apperrors.IsNotFound(err):
+		model := &models.ConfiguredModel{
+			ProviderID: provider.ID,
+			ModelID:    params.ModelID,
+			Name:       params.Name,
+			Spec:       params.Spec,
+		}
+		if err := s.modelsStore.Create(ctx, model); err != nil {
+			return nil, err
+		}
+
+		return model, nil
+	case err != nil:
+		return nil, err
+	default:
+		return s.updateSeededModel(ctx, existing, params)
+	}
+}
+
+func (s *configuredModelService) updateSeededModel(
+	ctx context.Context,
+	model *models.ConfiguredModel,
+	params CreateConfiguredModelParams,
+) (*models.ConfiguredModel, error) {
+	switch {
+	case model.ModelID != params.ModelID:
+		return nil, apperrors.InvalidRequest(
+			"Seeded model ID differs. Use a new configured-model name.",
+		)
+	case apiequality.Semantic.DeepEqual(model.Spec, params.Spec):
+		return model, nil
+	default:
+		model.Spec = params.Spec
+		if err := s.modelsStore.UpdateSpec(ctx, model); err != nil {
+			return nil, err
+		}
+
+		return model, nil
+	}
 }
 
 func (s *configuredModelService) create(

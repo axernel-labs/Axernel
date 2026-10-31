@@ -17,6 +17,7 @@ type ModelProviderStore interface {
 	) (*PaginatedResult[models.ModelProvider], error)
 	Create(ctx context.Context, provider *models.ModelProvider) error
 	Get(ctx context.Context, id string) (*models.ModelProvider, error)
+	GetPlatformProviderByName(ctx context.Context, name string) (*models.ModelProvider, error)
 	GetForUpdate(ctx context.Context, providerID string) (*models.ModelProvider, error)
 	UpdateGenerationAndStatus(ctx context.Context, provider *models.ModelProvider) error
 	RecordGatewaySyncStatus(
