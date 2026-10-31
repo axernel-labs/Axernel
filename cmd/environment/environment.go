@@ -33,6 +33,7 @@ type Env struct {
 }
 
 type Services struct {
+	ModelUsagePolicyService          services.ModelUsagePolicyService
 	ModelGatewayService              services.ModelGatewayService
 	ArtifactService                  services.ArtifactService
 	RunService                       services.RunService

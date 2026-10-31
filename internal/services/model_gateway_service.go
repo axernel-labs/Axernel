@@ -23,9 +23,18 @@ type RegisteredModelProvider struct {
 
 type ModelGatewayService interface {
 	InternalSynchronizeProvider(ctx context.Context, providerID string) error
+	InternalSynchronizePolicy(ctx context.Context, policyID string) error
 }
 
-type ModelProviderGateway interface {
+type ModelGateway interface {
+	GetCustomer(ctx context.Context, customerID string) (*bifrost.Customer, error)
+	FindCustomerByName(ctx context.Context, customerName string) (*bifrost.Customer, error)
+	CreateCustomer(ctx context.Context, input bifrost.CreateCustomerRequest) (*bifrost.Customer, error)
+	UpdateCustomer(
+		ctx context.Context,
+		customerID string,
+		input bifrost.UpdateCustomerRequest,
+	) (*bifrost.Customer, error)
 	GetProvider(ctx context.Context, providerName string) (*bifrost.Provider, error)
 	CreateProvider(ctx context.Context, input bifrost.CreateProviderRequest) (*bifrost.Provider, error)
 	ListProviderKeys(ctx context.Context, providerName string) ([]bifrost.ProviderKey, error)
@@ -44,20 +53,23 @@ type ModelProviderGateway interface {
 
 type ModelGatewayServiceSpec struct {
 	ProvidersStore stores.ModelProviderStore
+	PoliciesStore  stores.ModelUsagePolicyStore
 	SecretService  SecretService
-	Gateway        ModelProviderGateway
+	Gateway        ModelGateway
 }
 
 type modelGatewayService struct {
 	syncMutex      sync.Mutex
 	providersStore stores.ModelProviderStore
+	policiesStore  stores.ModelUsagePolicyStore
 	secrets        SecretService
-	gateway        ModelProviderGateway
+	gateway        ModelGateway
 }
 
 func NewModelGatewayService(spec ModelGatewayServiceSpec) ModelGatewayService {
 	return &modelGatewayService{
 		providersStore: spec.ProvidersStore,
+		policiesStore:  spec.PoliciesStore,
 		secrets:        spec.SecretService,
 		gateway:        spec.Gateway,
 	}
@@ -347,4 +359,148 @@ func bifrostProviderKeyName(providerName string) string {
 
 func bifrostProviderName(providerID string) string {
 	return "axernel-" + providerID
+}
+
+func (s *modelGatewayService) InternalSynchronizePolicy(
+	ctx context.Context,
+	policyID string,
+) error {
+	s.syncMutex.Lock()
+	defer s.syncMutex.Unlock()
+
+	policy, err := s.policiesStore.Get(ctx, policyID)
+	if err != nil {
+		return err
+	}
+
+	customer, syncErr := s.synchronizePolicy(ctx, policy)
+	statusErr := s.recordPolicySynchronizationResult(ctx, policy, customer, syncErr)
+	return errors.Join(syncErr, statusErr)
+}
+
+func (s *modelGatewayService) synchronizePolicy(
+	ctx context.Context,
+	policy *models.ModelUsagePolicy,
+) (*bifrost.Customer, error) {
+	customer, err := s.ensurePolicyCustomer(ctx, policy)
+	if err != nil {
+		return nil, err
+	}
+
+	return s.synchronizeCustomerBudget(ctx, policy, customer)
+}
+
+func (s *modelGatewayService) ensurePolicyCustomer(
+	ctx context.Context,
+	policy *models.ModelUsagePolicy,
+) (*bifrost.Customer, error) {
+	if policy.Status.GatewayCustomerID != "" {
+		return s.gateway.GetCustomer(ctx, policy.Status.GatewayCustomerID)
+	}
+
+	customerName := bifrostCustomerName(policy.OrgID)
+	customer, err := s.gateway.FindCustomerByName(ctx, customerName)
+	if err != nil {
+		return nil, err
+	}
+	if customer != nil {
+		return customer, nil
+	}
+
+	customer, err = s.gateway.CreateCustomer(ctx, bifrost.CreateCustomerRequest{
+		CustomerName: customerName,
+	})
+	if !bifrost.IsAlreadyExists(err) {
+		return customer, err
+	}
+
+	existing, lookupErr := s.gateway.FindCustomerByName(ctx, customerName)
+	if lookupErr != nil {
+		return nil, lookupErr
+	}
+	if existing != nil {
+		return existing, nil
+	}
+
+	return nil, err
+}
+
+func bifrostCustomerName(orgID string) string {
+	return "axernel-org-" + orgID
+}
+
+func (s *modelGatewayService) synchronizeCustomerBudget(
+	ctx context.Context,
+	policy *models.ModelUsagePolicy,
+	customer *bifrost.Customer,
+) (*bifrost.Customer, error) {
+	budget := bifrost.BudgetConfiguration{
+		MaxLimitUSD:   policy.MaxLimitUSD,
+		ResetDuration: policy.ResetDuration,
+	}
+
+	switch len(customer.Budgets) {
+	case 0:
+	case 1:
+		current := customer.Budgets[0]
+		if current.MaxLimitUSD == policy.MaxLimitUSD &&
+			current.ResetDuration == policy.ResetDuration {
+			return customer, nil
+		}
+		budget.ID = current.ID
+	default:
+		return nil, fmt.Errorf(
+			"Bifrost customer %s has multiple budgets; expected one Axernel-managed budget",
+			customer.ID,
+		)
+	}
+
+	budgets := []bifrost.BudgetConfiguration{budget}
+	updated, err := s.gateway.UpdateCustomer(ctx, customer.ID, bifrost.UpdateCustomerRequest{
+		Budgets: &budgets,
+	})
+	if err != nil {
+		return nil, err
+	}
+	if len(updated.Budgets) != 1 {
+		return nil, fmt.Errorf("Bifrost customer %s did not return its synchronized budget", customer.ID)
+	}
+
+	return updated, nil
+}
+
+func (s *modelGatewayService) recordPolicySynchronizationResult(
+	ctx context.Context,
+	policy *models.ModelUsagePolicy,
+	customer *bifrost.Customer,
+	syncErr error,
+) error {
+	condition := metav1.Condition{
+		Type:               models.ModelUsagePolicyGatewaySyncedCondition,
+		ObservedGeneration: policy.Generation,
+	}
+
+	switch {
+	case syncErr != nil:
+		condition.Status = metav1.ConditionFalse
+		condition.Reason = models.ModelUsagePolicyReasonSyncFailed
+		condition.Message = "Gateway synchronization failed."
+	default:
+		policy.Status.GatewayCustomerID = customer.ID
+		policy.Status.GatewayBudgetID = customer.Budgets[0].ID
+		condition.Status = metav1.ConditionTrue
+		condition.Reason = models.ModelUsagePolicyReasonSynced
+		condition.Message = "Model usage policy synchronized with the gateway."
+	}
+
+	meta.SetStatusCondition(&policy.Status.Conditions, condition)
+	updated, err := s.policiesStore.RecordGatewaySyncStatus(ctx, policy.ID, policy.Generation, policy.Status)
+	if err != nil {
+		return err
+	}
+	if !updated {
+		return fmt.Errorf("model usage policy %s changed or was removed during gateway synchronization", policy.ID)
+	}
+
+	return nil
 }

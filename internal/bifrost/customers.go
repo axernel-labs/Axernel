@@ -7,9 +7,12 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"strconv"
 )
 
 const customersPath = "/api/governance/customers"
+
+const customerSearchPageSize = 100
 
 type BudgetConfiguration struct {
 	ID            string  `json:"id,omitempty"`
@@ -42,6 +45,63 @@ type Customer struct {
 
 type customerResponse struct {
 	Customer Customer `json:"customer"`
+}
+
+type customerSearchResponse struct {
+	Customers  []Customer `json:"customers"`
+	TotalCount int        `json:"total_count"`
+}
+
+func (c *Client) FindCustomerByName(
+	ctx context.Context,
+	customerName string,
+) (*Customer, error) {
+	offset := 0
+
+	for {
+		page, err := c.searchCustomers(ctx, customerName, offset)
+		if err != nil {
+			return nil, err
+		}
+
+		for _, customer := range page.Customers {
+			if customer.CustomerName == customerName {
+				return &customer, nil
+			}
+		}
+
+		offset += len(page.Customers)
+		if len(page.Customers) == 0 || offset >= page.TotalCount {
+			return nil, nil
+		}
+	}
+}
+
+func (c *Client) searchCustomers(
+	ctx context.Context,
+	customerName string,
+	offset int,
+) (*customerSearchResponse, error) {
+	query := url.Values{
+		"search": {customerName},
+		"limit":  {strconv.Itoa(customerSearchPageSize)},
+		"offset": {strconv.Itoa(offset)},
+	}
+
+	path := customersPath + "?" + query.Encode()
+
+	var response customerSearchResponse
+	if err := c.requestJSON(
+		ctx,
+		http.MethodGet,
+		path,
+		nil,
+		&response,
+	); err != nil {
+		return nil, err
+	}
+
+	return &response, nil
 }
 
 func (c *Client) CreateCustomer(

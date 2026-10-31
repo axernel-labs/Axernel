@@ -8,6 +8,7 @@ import (
 	"github.com/Stackdome/Axernel-Strands/internal/worker/computeinstance"
 	"github.com/Stackdome/Axernel-Strands/internal/worker/imagepreload"
 	"github.com/Stackdome/Axernel-Strands/internal/worker/modelprovider"
+	"github.com/Stackdome/Axernel-Strands/internal/worker/modelusagepolicy"
 	"github.com/Stackdome/Axernel-Strands/pkg/worker/workermanager"
 )
 
@@ -27,6 +28,7 @@ func (e *environmentImpl) registerWorkers() error {
 		e.registerImagePreloadWorker,
 		e.registerComputeInstanceWorker,
 		e.registerModelProviderWorker,
+		e.registerModelUsagePolicyWorker,
 	}
 
 	for _, fn := range workerRegisterFns {
@@ -98,5 +100,25 @@ func (e *environmentImpl) registerComputeInstanceWorker() error {
 	if err := e.WorkerManager.RegisterWorker(instanceWorker, computeinstance.ComputeInstanceOperand{}); err != nil {
 		return fmt.Errorf("register compute instance worker: %w", err)
 	}
+	return nil
+}
+
+func (e *environmentImpl) registerModelUsagePolicyWorker() error {
+	if !e.Config.AIGatewayEnabled {
+		return nil
+	}
+
+	policiesStore := pgstore.NewModelUsagePolicyStore(pgstore.ModelUsagePolicyStoreSpec{
+		SessionFactory: e.DBSession,
+	})
+	policyWorker := modelusagepolicy.NewModelUsagePolicyWorker(modelusagepolicy.ModelUsagePolicyWorkerSpec{
+		PoliciesStore: policiesStore,
+		Gateway:       e.Services.ModelGatewayService,
+	})
+
+	if err := e.WorkerManager.RegisterWorker(policyWorker, modelusagepolicy.ModelUsagePolicyOperand{}); err != nil {
+		return fmt.Errorf("register model usage policy worker: %w", err)
+	}
+
 	return nil
 }

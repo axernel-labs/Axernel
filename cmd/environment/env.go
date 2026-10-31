@@ -172,10 +172,21 @@ func (e *environmentImpl) initializeServices(encryption services.EncryptionServi
 		ImagePreloads:           imagePreloadService,
 	})
 
+	policyStore := pgstore.NewModelUsagePolicyStore(pgstore.ModelUsagePolicyStoreSpec{
+		SessionFactory: e.DBSession,
+	})
+	modelUsagePolicyService := services.NewModelUsagePolicyService(services.ModelUsagePolicyServiceSpec{
+		AIGatewayEnabled: e.Config.AIGatewayEnabled,
+		PoliciesStore:    policyStore,
+		AtomicExecutor:   atomicExecutor,
+		Enqueuer:         e.WorkerManager,
+	})
+
 	var modelGatewayService services.ModelGatewayService
 	if e.Config.AIGatewayEnabled {
 		modelGatewayService = services.NewModelGatewayService(services.ModelGatewayServiceSpec{
 			ProvidersStore: providerStore,
+			PoliciesStore:  policyStore,
 			SecretService:  secretService,
 			Gateway:        e.BifrostClient,
 		})
@@ -261,6 +272,7 @@ func (e *environmentImpl) initializeServices(encryption services.EncryptionServi
 	})
 
 	e.Services = Services{
+		ModelUsagePolicyService:          modelUsagePolicyService,
 		ModelGatewayService:              modelGatewayService,
 		ArtifactService:                  artifactService,
 		RunService:                       runService,
