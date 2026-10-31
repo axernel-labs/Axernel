@@ -75,13 +75,33 @@ func (w *ComputeInstanceWorker) Execute(ctx context.Context, operand worker.Oper
 		return worker.Result{}, fmt.Errorf("load compute instance %s: %w", instanceID, err)
 	}
 
+	idleResult, err := w.reconcileIdleDeletionIntent(ctx, instance)
+	if err != nil {
+		return worker.Result{}, err
+	}
+	if idleResult.Requeue {
+		return idleResult, nil
+	}
+
+	instanceResult, err := w.reconcileInstance(ctx, instance)
+	if err != nil {
+		return worker.Result{}, err
+	}
+
+	return earliestRequeue(instanceResult, idleResult), nil
+}
+
+func (w *ComputeInstanceWorker) reconcileInstance(
+	ctx context.Context,
+	instance *models.ComputeInstance,
+) (worker.Result, error) {
 	providerInstance, err := w.provider.Inspect(ctx, instance)
 	if err != nil {
-		return worker.Result{}, fmt.Errorf("inspect compute instance %s: %w", instanceID, err)
+		return worker.Result{}, fmt.Errorf("inspect compute instance %s: %w", instance.ID, err)
 	}
 
 	w.Logger().WithFields(map[string]any{
-		"instance_id":          instanceID,
+		"instance_id":          instance.ID,
 		"provider_resource_id": providerInstance.ProviderResourceID,
 		"provider_state":       providerInstance.State,
 	}).Debug(ctx, "observed compute instance")
@@ -222,4 +242,62 @@ func (w *ComputeInstanceWorker) recordObservedState(
 
 func unsupportedProviderState(instanceID string, state compute.InstanceState) error {
 	return fmt.Errorf("compute instance %s has unsupported provider state %q", instanceID, state)
+}
+
+func (w *ComputeInstanceWorker) reconcileIdleDeletionIntent(
+	ctx context.Context,
+	instance *models.ComputeInstance,
+) (worker.Result, error) {
+	if instance.DeletionTimestamp != nil {
+		return worker.Result{}, nil
+	}
+	if instance.ActiveRunID != nil {
+		return worker.Result{}, nil
+	}
+	if instance.Status.IdleSince == nil {
+		return worker.Result{}, nil
+	}
+
+	timeoutMinutes := instance.Spec.IdleTimeoutMinutes
+	if timeoutMinutes == nil || *timeoutMinutes == 0 {
+		return worker.Result{}, nil
+	}
+
+	idleDeadline := instance.Status.IdleSince.Add(
+		time.Duration(*timeoutMinutes) * time.Minute,
+	)
+
+	if remaining := time.Until(idleDeadline); remaining > 0 {
+		return worker.Result{RequeueAfter: remaining}, nil
+	}
+
+	_, err := w.statusRecorder.InternalMarkForDeletionIfStillIdle(
+		ctx,
+		instance.ID,
+		*instance.Status.IdleSince,
+	)
+	if err != nil {
+		return worker.Result{}, fmt.Errorf(
+			"mark idle compute instance %s for deletion: %w",
+			instance.ID,
+			err,
+		)
+	}
+
+	return worker.Result{Requeue: true}, nil
+}
+
+func earliestRequeue(left, right worker.Result) worker.Result {
+	switch {
+	case left.Requeue || right.Requeue:
+		return worker.Result{Requeue: true}
+	case left.RequeueAfter == 0:
+		return right
+	case right.RequeueAfter == 0:
+		return left
+	case left.RequeueAfter < right.RequeueAfter:
+		return left
+	default:
+		return right
+	}
 }

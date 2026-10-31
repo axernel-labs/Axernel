@@ -2,6 +2,7 @@ package services
 
 import (
 	"context"
+	"time"
 
 	apperrors "github.com/Stackdome/Axernel-Strands/internal/errors"
 	"github.com/Stackdome/Axernel-Strands/internal/models"
@@ -17,6 +18,13 @@ type ComputeInstanceEnqueuer interface {
 }
 
 type ComputeInstanceService interface {
+	InternalMarkForDeletionIfStillIdle(
+		ctx context.Context,
+		instanceID string,
+		observedIdleSince time.Time,
+	) (bool, error)
+	InternalClaimForRun(ctx context.Context, instanceID string, runID string) error
+	InternalReleaseFromRun(ctx context.Context, instanceID string, runID string) error
 	Create(ctx context.Context, sessionID string) (*models.ComputeInstance, error)
 	InternalRecordProviderResourceID(ctx context.Context, instanceID string, providerResourceID string) error
 	InternalRecordStarting(ctx context.Context, instanceID string) error
@@ -231,4 +239,45 @@ func (s *computeInstanceService) recordReadiness(
 
 	instance.Status.Phase = phase
 	return s.instancesStore.UpdateStatus(ctx, instanceID, instance.Status)
+}
+
+func (s *computeInstanceService) InternalClaimForRun(
+	ctx context.Context,
+	instanceID string,
+	runID string,
+) error {
+	claimed, err := s.instancesStore.ClaimForRun(ctx, instanceID, runID)
+	if err != nil {
+		return err
+	}
+	if !claimed {
+		return apperrors.ComputeInstanceUnavailable(instanceID)
+	}
+	return nil
+}
+
+func (s *computeInstanceService) InternalReleaseFromRun(
+	ctx context.Context,
+	instanceID string,
+	runID string,
+) error {
+	return s.instancesStore.ReleaseFromRun(
+		ctx,
+		instanceID,
+		runID,
+		time.Now().UTC(),
+	)
+}
+
+func (s *computeInstanceService) InternalMarkForDeletionIfStillIdle(
+	ctx context.Context,
+	instanceID string,
+	observedIdleSince time.Time,
+) (bool, error) {
+	return s.instancesStore.MarkForDeletionIfStillIdle(
+		ctx,
+		instanceID,
+		observedIdleSince,
+		time.Now().UTC(),
+	)
 }

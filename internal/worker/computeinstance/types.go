@@ -2,6 +2,7 @@ package computeinstance
 
 import (
 	"context"
+	"time"
 
 	"github.com/Stackdome/Axernel-Strands/internal/models"
 	"github.com/Stackdome/Axernel-Strands/pkg/compute"
@@ -18,6 +19,11 @@ type ComputeProvider interface {
 }
 
 type ComputeInstanceStatusRecorder interface {
+	InternalMarkForDeletionIfStillIdle(
+		ctx context.Context,
+		instanceID string,
+		observedIdleSince time.Time,
+	) (bool, error)
 	InternalRecordProviderResourceID(ctx context.Context, instanceID string, providerResourceID string) error
 	InternalRecordStarting(ctx context.Context, instanceID string) error
 	InternalRecordReady(ctx context.Context, instanceID string) error

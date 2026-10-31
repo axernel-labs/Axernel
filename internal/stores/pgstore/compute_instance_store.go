@@ -2,6 +2,9 @@ package pgstore
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
+	"time"
 
 	"github.com/Stackdome/Axernel-Strands/internal/db"
 	"github.com/Stackdome/Axernel-Strands/internal/models"
@@ -58,10 +61,20 @@ func (s *computeInstanceStore) UpdateStatus(
 ) error {
 	database := s.sessionFactory.New(ctx)
 
+	encodedStatus, err := json.Marshal(status)
+	if err != nil {
+		return fmt.Errorf("encode compute instance status: %w", err)
+	}
+
 	result := database.Model(&models.ComputeInstance{}).
 		Where("id = ?", instanceID).
-		Select("Status").
-		Updates(&models.ComputeInstance{Status: status})
+		Update(
+			"status",
+			gorm.Expr(
+				"status || (?::jsonb - 'idleSince' - 'expiresAt')",
+				string(encodedStatus),
+			),
+		)
 	if result.Error != nil {
 		return translateDatabaseError("update compute instance status", result.Error)
 	}
@@ -93,4 +106,83 @@ func (s *computeInstanceStore) ListReconcilableIDs(ctx context.Context) ([]strin
 		return nil, translateDatabaseError("list reconcilable compute instances", err)
 	}
 	return instanceIDs, nil
+}
+
+func (s *computeInstanceStore) ClaimForRun(
+	ctx context.Context,
+	instanceID string,
+	runID string,
+) (bool, error) {
+	database := s.sessionFactory.New(ctx)
+
+	result := database.Model(&models.ComputeInstance{}).
+		Where("id = ?", instanceID).
+		Where("deletion_timestamp IS NULL").
+		Where("active_run_id IS NULL OR active_run_id = ?", runID).
+		Updates(map[string]any{
+			"active_run_id": runID,
+			"status":        gorm.Expr("status - 'idleSince'"),
+		})
+	if result.Error != nil {
+		return false, translateDatabaseError(
+			"claim compute instance for run",
+			result.Error,
+		)
+	}
+
+	return result.RowsAffected > 0, nil
+}
+
+func (s *computeInstanceStore) ReleaseFromRun(
+	ctx context.Context,
+	instanceID string,
+	runID string,
+	idleSince time.Time,
+) error {
+	database := s.sessionFactory.New(ctx)
+
+	result := database.Model(&models.ComputeInstance{}).
+		Where("id = ? AND active_run_id = ?", instanceID, runID).
+		Updates(map[string]any{
+			"active_run_id": nil,
+			"status": gorm.Expr(
+				"jsonb_set(status, '{idleSince}', to_jsonb(?::text))",
+				idleSince.Format(time.RFC3339Nano),
+			),
+		})
+	if result.Error != nil {
+		return translateDatabaseError(
+			"release compute instance from run",
+			result.Error,
+		)
+	}
+
+	return nil
+}
+
+func (s *computeInstanceStore) MarkForDeletionIfStillIdle(
+	ctx context.Context,
+	instanceID string,
+	observedIdleSince time.Time,
+	deletionTimestamp time.Time,
+) (bool, error) {
+	database := s.sessionFactory.New(ctx)
+
+	result := database.Model(&models.ComputeInstance{}).
+		Where("id = ?", instanceID).
+		Where("deletion_timestamp IS NULL").
+		Where("active_run_id IS NULL").
+		Where(
+			"status->>'idleSince' = ?",
+			observedIdleSince.Format(time.RFC3339Nano),
+		).
+		Update("deletion_timestamp", deletionTimestamp)
+	if result.Error != nil {
+		return false, translateDatabaseError(
+			"mark idle compute instance for deletion",
+			result.Error,
+		)
+	}
+
+	return result.RowsAffected > 0, nil
 }
