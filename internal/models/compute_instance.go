@@ -18,12 +18,20 @@ type ComputeInstance struct {
 	UpdatedAt         time.Time
 }
 
+type ComputeInstanceStartupMode string
+
+const (
+	ComputeInstanceStartupDefault ComputeInstanceStartupMode = "Default"
+	ComputeInstanceStartupWait    ComputeInstanceStartupMode = "Wait"
+)
+
 type ComputeInstanceSpec struct {
-	SessionID            string `gorm:"type:uuid;not null" json:"sessionId"`
-	ProviderID           string `gorm:"type:uuid;not null" json:"providerId"`
-	EnvironmentVersionID string `gorm:"type:uuid;not null" json:"environmentVersionId"`
-	MaxLifetimeMinutes   *int32 `json:"maxLifetimeMinutes,omitempty"`
-	IdleTimeoutMinutes   *int32 `json:"idleTimeoutMinutes,omitempty"`
+	StartupMode          ComputeInstanceStartupMode `gorm:"not null" json:"startupMode"`
+	SessionID            string                     `gorm:"type:uuid;not null" json:"sessionId"`
+	ProviderID           string                     `gorm:"type:uuid;not null" json:"providerId"`
+	EnvironmentVersionID string                     `gorm:"type:uuid;not null" json:"environmentVersionId"`
+	MaxLifetimeMinutes   *int32                     `json:"maxLifetimeMinutes,omitempty"`
+	IdleTimeoutMinutes   *int32                     `json:"idleTimeoutMinutes,omitempty"`
 }
 
 type ComputeInstanceStatus struct {

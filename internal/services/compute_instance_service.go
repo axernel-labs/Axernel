@@ -25,7 +25,11 @@ type ComputeInstanceService interface {
 	) (bool, error)
 	InternalClaimForRun(ctx context.Context, instanceID string, runID string) error
 	InternalReleaseFromRun(ctx context.Context, instanceID string, runID string) error
-	Create(ctx context.Context, sessionID string) (*models.ComputeInstance, error)
+	CreateAndAssociateWithSession(
+		ctx context.Context,
+		sessionID string,
+		startupMode models.ComputeInstanceStartupMode,
+	) (*models.ComputeInstance, error)
 	InternalRecordProviderResourceID(ctx context.Context, instanceID string, providerResourceID string) error
 	InternalRecordStarting(ctx context.Context, instanceID string) error
 	InternalRecordReady(ctx context.Context, instanceID string) error
@@ -63,9 +67,10 @@ func NewComputeInstanceService(spec ComputeInstanceServiceSpec) ComputeInstanceS
 	}
 }
 
-func (s *computeInstanceService) Create(
+func (s *computeInstanceService) CreateAndAssociateWithSession(
 	ctx context.Context,
 	sessionID string,
+	startupMode models.ComputeInstanceStartupMode,
 ) (*models.ComputeInstance, error) {
 	var instance *models.ComputeInstance
 
@@ -82,7 +87,7 @@ func (s *computeInstanceService) Create(
 			}
 		}
 
-		instance, err = s.createInstance(txCtx, session)
+		instance, err = s.createInstanceAndAssociateWithSession(txCtx, session, startupMode)
 		if err != nil {
 			return err
 		}
@@ -96,9 +101,10 @@ func (s *computeInstanceService) Create(
 	return instance, nil
 }
 
-func (s *computeInstanceService) createInstance(
+func (s *computeInstanceService) createInstanceAndAssociateWithSession(
 	ctx context.Context,
 	session *models.Session,
+	startupMode models.ComputeInstanceStartupMode,
 ) (*models.ComputeInstance, error) {
 	version, err := s.agentVersionsStore.Get(ctx, session.AgentVersionID)
 	if err != nil {
@@ -119,6 +125,7 @@ func (s *computeInstanceService) createInstance(
 
 	instance, err := s.instancesStore.Create(ctx, &models.ComputeInstance{
 		Spec: models.ComputeInstanceSpec{
+			StartupMode:          startupMode,
 			SessionID:            session.ID,
 			ProviderID:           provider.ID,
 			EnvironmentVersionID: version.EnvironmentVersionID,

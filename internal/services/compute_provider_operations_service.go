@@ -66,13 +66,18 @@ func (s *computeProviderOperationsService) Create(
 		operationErr = errors.Join(operationErr, provider.Close())
 	}()
 
+	command, err := instanceStartupCommand(instance.Spec.StartupMode)
+	if err != nil {
+		return compute.Instance{}, err
+	}
+
 	return provider.Create(ctx, compute.CreateRequest{
 		InstanceID:  instance.ID,
 		Image:       version.Spec.Image,
 		CPU:         version.Spec.Resources.CPU,
 		MemoryMiB:   version.Spec.Resources.MemoryMiB,
 		Environment: version.Spec.Variables,
-		Command:     []string{"sleep", "infinity"},
+		Command:     command,
 		Ports:       []int{supervisorPort},
 	})
 }
@@ -147,5 +152,21 @@ func providerInstanceReference(instance *models.ComputeInstance) compute.Instanc
 	return compute.InstanceReference{
 		InstanceID:         instance.ID,
 		ProviderResourceID: instance.Status.ProviderResourceID,
+	}
+}
+
+func instanceStartupCommand(
+	mode models.ComputeInstanceStartupMode,
+) ([]string, error) {
+	switch mode {
+	case models.ComputeInstanceStartupDefault:
+		return nil, nil
+	case models.ComputeInstanceStartupWait:
+		return []string{"sleep", "infinity"}, nil
+	default:
+		return nil, fmt.Errorf(
+			"unsupported compute instance startup mode %q",
+			mode,
+		)
 	}
 }

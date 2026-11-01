@@ -31,4 +31,5 @@ var MigrationList = []*gormigrate.Migration{
 	addPlatformModelProviderNameUniqueness(),
 	addConfiguredModelNameUniqueness(),
 	addComputeLifecycle(),
+	addComputeInstanceStartupMode(),
 }
