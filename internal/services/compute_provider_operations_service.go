@@ -5,14 +5,19 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 
+	"github.com/Stackdome/Axernel-Strands/internal/auth"
 	"github.com/Stackdome/Axernel-Strands/internal/compute/docker"
 	"github.com/Stackdome/Axernel-Strands/internal/models"
 	"github.com/Stackdome/Axernel-Strands/internal/stores"
 	"github.com/Stackdome/Axernel-Strands/pkg/compute"
 )
 
-const supervisorPort = 8080
+const (
+	supervisorPort                     = 8080
+	supervisorTokenEnvironmentVariable = "AXERNEL_SUPERVISOR_TOKEN"
+)
 
 type ComputeProviderOperationsService interface {
 	Download(
@@ -27,11 +32,17 @@ type ComputeProviderOperationsService interface {
 }
 
 type ComputeProviderOperationsServiceSpec struct {
+	SessionsStore            stores.SessionStore
+	OrganisationResolver     auth.OrganisationResolver
+	SecretService            SecretService
 	ProvidersStore           stores.ComputeProviderStore
 	EnvironmentVersionsStore stores.EnvironmentVersionStore
 }
 
 type computeProviderOperationsService struct {
+	sessionsStore            stores.SessionStore
+	organisationResolver     auth.OrganisationResolver
+	secrets                  SecretService
 	providersStore           stores.ComputeProviderStore
 	environmentVersionsStore stores.EnvironmentVersionStore
 }
@@ -44,6 +55,9 @@ type computeProviderClient interface {
 
 func NewComputeProviderOperationsService(spec ComputeProviderOperationsServiceSpec) ComputeProviderOperationsService {
 	return &computeProviderOperationsService{
+		sessionsStore:            spec.SessionsStore,
+		organisationResolver:     spec.OrganisationResolver,
+		secrets:                  spec.SecretService,
 		providersStore:           spec.ProvidersStore,
 		environmentVersionsStore: spec.EnvironmentVersionsStore,
 	}
@@ -54,6 +68,15 @@ func (s *computeProviderOperationsService) Create(
 	instance *models.ComputeInstance,
 ) (providerInstance compute.Instance, operationErr error) {
 	version, err := s.environmentVersionsStore.Get(ctx, instance.Spec.EnvironmentVersionID)
+	if err != nil {
+		return compute.Instance{}, err
+	}
+
+	environment, err := s.buildInstanceEnvironment(
+		ctx,
+		instance,
+		version.Spec.Variables,
+	)
 	if err != nil {
 		return compute.Instance{}, err
 	}
@@ -76,7 +99,7 @@ func (s *computeProviderOperationsService) Create(
 		Image:       version.Spec.Image,
 		CPU:         version.Spec.Resources.CPU,
 		MemoryMiB:   version.Spec.Resources.MemoryMiB,
-		Environment: version.Spec.Variables,
+		Environment: environment,
 		Command:     command,
 		Ports:       []int{supervisorPort},
 	})
@@ -169,4 +192,52 @@ func instanceStartupCommand(
 			mode,
 		)
 	}
+}
+
+func (s *computeProviderOperationsService) buildInstanceEnvironment(
+	ctx context.Context,
+	instance *models.ComputeInstance,
+	variables map[string]string,
+) (map[string]string, error) {
+	environment := make(map[string]string, len(variables)+1)
+	maps.Copy(environment, variables)
+
+	reference := instance.Spec.SupervisorToken
+	if reference == nil {
+		return environment, nil
+	}
+
+	token, err := s.resolveSupervisorToken(ctx, instance, reference)
+	if err != nil {
+		return nil, err
+	}
+
+	environment[supervisorTokenEnvironmentVariable] = token
+	return environment, nil
+}
+
+func (s *computeProviderOperationsService) resolveSupervisorToken(
+	ctx context.Context,
+	instance *models.ComputeInstance,
+	reference *models.SupervisorToken,
+) (string, error) {
+	session, err := s.sessionsStore.Get(ctx, instance.Spec.SessionID)
+	if err != nil {
+		return "", err
+	}
+
+	organisationID, err := s.organisationResolver.OrganisationID(
+		ctx,
+		session.ProjectID,
+	)
+	if err != nil {
+		return "", err
+	}
+
+	return s.secrets.ResolveInternal(
+		ctx,
+		&organisationID,
+		reference.SecretID,
+		reference.SecretKeyName,
+	)
 }

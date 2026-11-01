@@ -3,6 +3,7 @@ WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
 COPY pkg ./pkg
+COPY internal ./internal
 COPY apis/supervisor ./apis/supervisor
 COPY supervisor ./supervisor
 RUN CGO_ENABLED=0 go build -trimpath -o /out/supervisor ./supervisor/cmd/supervisor

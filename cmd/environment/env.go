@@ -238,6 +238,9 @@ func (e *environmentImpl) initializeServices(encryption services.EncryptionServi
 	})
 	computeProviderOperationsService := services.NewComputeProviderOperationsService(
 		services.ComputeProviderOperationsServiceSpec{
+			SessionsStore:            sessionStore,
+			OrganisationResolver:     organisationResolver,
+			SecretService:            secretService,
 			ProvidersStore:           computeProviderStore,
 			EnvironmentVersionsStore: environmentVersionStore,
 		},
