@@ -25,7 +25,13 @@ const (
 	ComputeInstanceStartupWait    ComputeInstanceStartupMode = "Wait"
 )
 
+type SupervisorToken struct {
+	SecretID      string `gorm:"type:uuid" json:"secretId"`
+	SecretKeyName string `json:"secretKeyName"`
+}
+
 type ComputeInstanceSpec struct {
+	SupervisorToken      *SupervisorToken           `gorm:"embedded;embeddedPrefix:supervisor_token_" json:"supervisorToken,omitempty"`
 	StartupMode          ComputeInstanceStartupMode `gorm:"not null" json:"startupMode"`
 	SessionID            string                     `gorm:"type:uuid;not null" json:"sessionId"`
 	ProviderID           string                     `gorm:"type:uuid;not null" json:"providerId"`

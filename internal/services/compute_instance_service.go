@@ -2,8 +2,10 @@ package services
 
 import (
 	"context"
+	"crypto/rand"
 	"time"
 
+	"github.com/Stackdome/Axernel-Strands/internal/auth"
 	apperrors "github.com/Stackdome/Axernel-Strands/internal/errors"
 	"github.com/Stackdome/Axernel-Strands/internal/models"
 	"github.com/Stackdome/Axernel-Strands/internal/stores"
@@ -12,6 +14,8 @@ import (
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
+
+const supervisorTokenSecretKey = "token"
 
 type ComputeInstanceEnqueuer interface {
 	EnqueueAfterCommit(ctx context.Context, operand worker.Operand) error
@@ -39,6 +43,8 @@ type ComputeInstanceService interface {
 }
 
 type ComputeInstanceServiceSpec struct {
+	SecretService        SecretService
+	OrganisationResolver auth.OrganisationResolver
 	ComputeInstanceStore stores.ComputeInstanceStore
 	ComputeProviderStore stores.ComputeProviderStore
 	SessionStore         stores.SessionStore
@@ -48,22 +54,26 @@ type ComputeInstanceServiceSpec struct {
 }
 
 type computeInstanceService struct {
-	instancesStore     stores.ComputeInstanceStore
-	providersStore     stores.ComputeProviderStore
-	sessionsStore      stores.SessionStore
-	agentVersionsStore stores.AgentVersionStore
-	atomicExecutor     stores.AtomicExecutor
-	enqueuer           ComputeInstanceEnqueuer
+	secrets              SecretService
+	organisationResolver auth.OrganisationResolver
+	instancesStore       stores.ComputeInstanceStore
+	providersStore       stores.ComputeProviderStore
+	sessionsStore        stores.SessionStore
+	agentVersionsStore   stores.AgentVersionStore
+	atomicExecutor       stores.AtomicExecutor
+	enqueuer             ComputeInstanceEnqueuer
 }
 
 func NewComputeInstanceService(spec ComputeInstanceServiceSpec) ComputeInstanceService {
 	return &computeInstanceService{
-		instancesStore:     spec.ComputeInstanceStore,
-		providersStore:     spec.ComputeProviderStore,
-		sessionsStore:      spec.SessionStore,
-		agentVersionsStore: spec.AgentVersionStore,
-		atomicExecutor:     spec.AtomicExecutor,
-		enqueuer:           spec.Enqueuer,
+		secrets:              spec.SecretService,
+		organisationResolver: spec.OrganisationResolver,
+		instancesStore:       spec.ComputeInstanceStore,
+		providersStore:       spec.ComputeProviderStore,
+		sessionsStore:        spec.SessionStore,
+		agentVersionsStore:   spec.AgentVersionStore,
+		atomicExecutor:       spec.AtomicExecutor,
+		enqueuer:             spec.Enqueuer,
 	}
 }
 
@@ -123,8 +133,17 @@ func (s *computeInstanceService) createInstanceAndAssociateWithSession(
 		return nil, err
 	}
 
+	tokenSecret, err := s.createSupervisorTokenSecret(ctx, session)
+	if err != nil {
+		return nil, err
+	}
+
 	instance, err := s.instancesStore.Create(ctx, &models.ComputeInstance{
 		Spec: models.ComputeInstanceSpec{
+			SupervisorToken: &models.SupervisorToken{
+				SecretID:      tokenSecret.ID,
+				SecretKeyName: supervisorTokenSecretKey,
+			},
 			StartupMode:          startupMode,
 			SessionID:            session.ID,
 			ProviderID:           provider.ID,
@@ -286,5 +305,27 @@ func (s *computeInstanceService) InternalMarkForDeletionIfStillIdle(
 		instanceID,
 		observedIdleSince,
 		time.Now().UTC(),
+	)
+}
+
+func (s *computeInstanceService) createSupervisorTokenSecret(
+	ctx context.Context,
+	session *models.Session,
+) (*models.Secret, error) {
+	organisationID, err := s.organisationResolver.OrganisationID(
+		ctx,
+		session.ProjectID,
+	)
+	if err != nil {
+		return nil, err
+	}
+
+	return s.secrets.CreateInternal(
+		ctx,
+		&organisationID,
+		"supervisor-token",
+		models.SecretData{
+			supervisorTokenSecretKey: rand.Text(),
+		},
 	)
 }
