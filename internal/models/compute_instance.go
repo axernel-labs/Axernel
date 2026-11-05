@@ -30,7 +30,12 @@ type SupervisorToken struct {
 	SecretKeyName string `json:"secretKeyName"`
 }
 
+type CheckpointRestoreSpec struct {
+	CheckpointRunID string `gorm:"type:uuid" json:"checkpointRunId"`
+}
+
 type ComputeInstanceSpec struct {
+	CheckpointRestore    *CheckpointRestoreSpec     `gorm:"embedded" json:"checkpointRestore,omitempty"`
 	SupervisorToken      *SupervisorToken           `gorm:"embedded;embeddedPrefix:supervisor_token_" json:"supervisorToken,omitempty"`
 	StartupMode          ComputeInstanceStartupMode `gorm:"not null" json:"startupMode"`
 	SessionID            string                     `gorm:"type:uuid;not null" json:"sessionId"`
@@ -41,11 +46,12 @@ type ComputeInstanceSpec struct {
 }
 
 type ComputeInstanceStatus struct {
-	ProviderResourceID string               `json:"providerResourceId,omitempty"`
-	Phase              ComputeInstancePhase `json:"phase,omitempty"`
-	Conditions         []metav1.Condition   `json:"conditions,omitempty"`
-	ExpiresAt          *time.Time           `json:"expiresAt,omitempty"`
-	IdleSince          *time.Time           `json:"idleSince,omitempty"`
+	RestoredCheckpointRunID *string              `json:"restoredCheckpointRunId,omitempty"`
+	ProviderResourceID      string               `json:"providerResourceId,omitempty"`
+	Phase                   ComputeInstancePhase `json:"phase,omitempty"`
+	Conditions              []metav1.Condition   `json:"conditions,omitempty"`
+	ExpiresAt               *time.Time           `json:"expiresAt,omitempty"`
+	IdleSince               *time.Time           `json:"idleSince,omitempty"`
 }
 
 type ComputeInstancePhase string
@@ -59,7 +65,10 @@ const (
 	ComputeInstanceGone     ComputeInstancePhase = "Gone"
 )
 
-const ComputeInstanceReadyCondition = "Ready"
+const (
+	ComputeInstanceReadyCondition              = "Ready"
+	ComputeInstanceCheckpointRestoredCondition = "CheckpointRestored"
+)
 
 const (
 	ComputeInstanceReasonInspectionFailed = "ProviderInspectionFailed"
@@ -68,4 +77,11 @@ const (
 	ComputeInstanceReasonStopped          = "ProviderInstanceStopped"
 	ComputeInstanceReasonDeleting         = "DeletionRequested"
 	ComputeInstanceReasonGone             = "ProviderInstanceAbsent"
+)
+
+const (
+	ComputeInstanceReasonComputeLost      = "ComputeLost"
+	ComputeInstanceReasonComputeExpired   = "ComputeExpired"
+	ComputeInstanceReasonRestoreFailed    = "RestoreFailed"
+	ComputeInstanceReasonRestoreCompleted = "RestoreCompleted"
 )

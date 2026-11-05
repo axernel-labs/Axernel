@@ -33,4 +33,5 @@ var MigrationList = []*gormigrate.Migration{
 	addComputeLifecycle(),
 	addComputeInstanceStartupMode(),
 	addComputeInstanceSupervisorToken(),
+	addComputeInstanceCheckpointRestore(),
 }
