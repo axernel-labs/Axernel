@@ -40,7 +40,7 @@ func PresentRun(run models.Run) (api.Run, error) {
 	}
 	for _, condition := range run.Status.Conditions {
 		conditions = append(conditions, api.RunCondition{
-			Type: string(condition.Type), Status: string(condition.Status),
+			Type: api.RunConditionType(condition.Type), Status: api.RunConditionStatus(condition.Status),
 			ObservedRunAttempt: int32(condition.ObservedRunAttempt),
 			LastTransitionTime: condition.LastTransitionTime,
 			Reason:             condition.Reason, Message: condition.Message,

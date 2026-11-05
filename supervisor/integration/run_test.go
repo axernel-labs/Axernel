@@ -433,7 +433,7 @@ var _ = Describe("supervisor sandbox", func() {
 
 		Expect(completed.Status.Phase).To(Equal("completed"))
 		Expect(completed.Status.Failure).To(BeNil())
-		for _, conditionType := range []string{"ExecutionCompleted", "CheckpointReady", "Completed"} {
+		for _, conditionType := range []api.RunConditionType{api.EXECUTION_COMPLETED, api.CHECKPOINT_READY, api.COMPLETED} {
 			expectRunConditionTrue(completed, conditionType)
 		}
 		Expect(completed.Status.Checkpoint).NotTo(BeNil())

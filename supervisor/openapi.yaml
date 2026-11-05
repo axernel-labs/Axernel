@@ -730,17 +730,21 @@ components:
           type: integer
           format: int64
           minimum: 0
+    RunConditionType:
+      type: string
+      enum: [AwaitingCredentials, ExecutionStarted, ExecutionCompleted, CheckpointReady, Completed, Failed, Interrupted]
+    RunConditionStatus:
+      type: string
+      enum: ["True", "False", "Unknown"]
     RunCondition:
       type: object
       additionalProperties: false
       required: [type, status, observedRunAttempt, lastTransitionTime, reason, message]
       properties:
         type:
-          type: string
-          enum: [AwaitingCredentials, ExecutionStarted, ExecutionCompleted, CheckpointReady, Completed, Failed, Interrupted]
+          $ref: '#/components/schemas/RunConditionType'
         status:
-          type: string
-          enum: ["True", "False", "Unknown"]
+          $ref: '#/components/schemas/RunConditionStatus'
         observedRunAttempt:
           type: integer
           minimum: 0

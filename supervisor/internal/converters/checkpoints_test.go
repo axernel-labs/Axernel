@@ -64,7 +64,7 @@ var _ = Describe("checkpoint contract", func() {
 			SizeBytes: 48210,
 		}))
 		Expect(response.Status.Conditions).To(HaveLen(1))
-		Expect(response.Status.Conditions[0].Type).To(Equal("CheckpointReady"))
+		Expect(response.Status.Conditions[0].Type).To(Equal(api.CHECKPOINT_READY))
 		encoded, err := json.Marshal(response.Status)
 		Expect(err).NotTo(HaveOccurred())
 		var value any
