@@ -2,10 +2,14 @@ package pgstore
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
 
 	"github.com/Stackdome/Axernel-Strands/internal/db"
 	"github.com/Stackdome/Axernel-Strands/internal/models"
 	"github.com/Stackdome/Axernel-Strands/internal/stores"
+	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
@@ -98,4 +102,108 @@ func (s *runStore) GetByIdempotencyKey(
 	}
 
 	return &run, nil
+}
+
+func (s *runStore) RecordComputeInstance(
+	ctx context.Context,
+	runID string,
+	computeInstanceID string,
+) error {
+	database := s.sessionFactory.New(ctx)
+
+	result := database.Model(&models.Run{}).
+		Where("id = ?", runID).
+		Update(
+			"status",
+			gorm.Expr(
+				"jsonb_set(status, '{computeInstanceId}', to_jsonb(?::text))",
+				computeInstanceID,
+			),
+		)
+	if result.Error != nil {
+		return translateDatabaseError(
+			"record run compute instance",
+			result.Error,
+		)
+	}
+	if result.RowsAffected == 0 {
+		return translateDatabaseError(
+			"record run compute instance",
+			gorm.ErrRecordNotFound,
+		)
+	}
+
+	return nil
+}
+
+func (s *runStore) ListUnfinishedIDsForSession(
+	ctx context.Context,
+	sessionID string,
+) ([]string, error) {
+	database := s.sessionFactory.New(ctx)
+
+	var runIDs []string
+	err := database.Model(&models.Run{}).
+		Where("session_id = ?", sessionID).
+		Where(`
+			NOT EXISTS (
+				SELECT 1
+				FROM jsonb_array_elements(
+					COALESCE(status->'conditions', '[]'::jsonb)
+				) AS condition
+				WHERE condition->>'type' = ?
+					AND condition->>'status' = ?
+			)
+		`,
+			models.RunCompletedCondition,
+			metav1.ConditionTrue,
+		).
+		Order("id").
+		Pluck("id", &runIDs).
+		Error
+	if err != nil {
+		return nil, translateDatabaseError(
+			"list unfinished session runs",
+			err,
+		)
+	}
+
+	return runIDs, nil
+}
+
+func (s *runStore) GetForUpdate(ctx context.Context, runID string) (*models.Run, error) {
+	database := s.sessionFactory.New(ctx)
+
+	var run models.Run
+	err := database.
+		Clauses(clause.Locking{Strength: rowLockStrengthUpdate}).
+		Where("id = ?", runID).
+		First(&run).
+		Error
+	if err != nil {
+		return nil, translateDatabaseError("lock run for update", err)
+	}
+
+	return &run, nil
+}
+
+func (s *runStore) UpdateStatus(ctx context.Context, runID string, status models.RunStatus) error {
+	database := s.sessionFactory.New(ctx)
+
+	encodedStatus, err := json.Marshal(status)
+	if err != nil {
+		return fmt.Errorf("encode run status: %w", err)
+	}
+
+	result := database.Model(&models.Run{}).
+		Where("id = ?", runID).
+		Update("status", gorm.Expr("?::jsonb", string(encodedStatus)))
+	if result.Error != nil {
+		return translateDatabaseError("update run status", result.Error)
+	}
+	if result.RowsAffected == 0 {
+		return translateDatabaseError("update run status", gorm.ErrRecordNotFound)
+	}
+
+	return nil
 }

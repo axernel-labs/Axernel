@@ -6,12 +6,21 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
+	"fmt"
+	"slices"
+	"time"
 
 	"github.com/Stackdome/Axernel-Strands/internal/auth"
 	apperrors "github.com/Stackdome/Axernel-Strands/internal/errors"
 	"github.com/Stackdome/Axernel-Strands/internal/models"
 	"github.com/Stackdome/Axernel-Strands/internal/stores"
 	"github.com/Stackdome/Axernel-Strands/internal/validator"
+	runworker "github.com/Stackdome/Axernel-Strands/internal/worker/run"
+	"github.com/Stackdome/Axernel-Strands/pkg/worker"
+	"k8s.io/apimachinery/pkg/api/equality"
+	"k8s.io/apimachinery/pkg/api/meta"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
 type CreateRunInput struct {
@@ -20,7 +29,25 @@ type CreateRunInput struct {
 	TimeoutMinutes *int32          `json:"timeoutMinutes,omitempty"`
 }
 
+type RunEnqueuer interface {
+	Enqueue(operand worker.Operand) error
+}
+
 type RunService interface {
+	InternalRecordComputeCondition(
+		ctx context.Context,
+		runID string,
+		condition metav1.Condition,
+	) (changed bool, err error)
+	InternalRecordExecutionStarted(ctx context.Context, runID string, startedAt time.Time) error
+	InternalRecordExecutionCompleted(ctx context.Context, runID string, submission models.RunSubmission) error
+	InternalRecordFailure(ctx context.Context, runID string, failure models.RunFailure) (bool, error)
+	InternalEnqueueUnfinishedForSession(ctx context.Context, sessionID string) error
+	InternalRecordComputeInstance(
+		ctx context.Context,
+		runID string,
+		computeInstanceID string,
+	) error
 	Create(
 		ctx context.Context,
 		projectID string,
@@ -36,6 +63,7 @@ type RunService interface {
 }
 
 type RunServiceSpec struct {
+	Enqueuer          RunEnqueuer
 	PermissionService auth.PermissionService
 	RunStore          stores.RunStore
 	SessionStore      stores.SessionStore
@@ -45,6 +73,7 @@ type RunServiceSpec struct {
 }
 
 type runService struct {
+	enqueuer           RunEnqueuer
 	permissions        auth.PermissionService
 	runsStore          stores.RunStore
 	sessionsStore      stores.SessionStore
@@ -55,6 +84,7 @@ type runService struct {
 
 func NewRunService(spec RunServiceSpec) RunService {
 	return &runService{
+		enqueuer:           spec.Enqueuer,
 		permissions:        spec.PermissionService,
 		runsStore:          spec.RunStore,
 		sessionsStore:      spec.SessionStore,
@@ -263,4 +293,153 @@ func hashRunRequest(input CreateRunInput) (string, error) {
 
 	digest := sha256.Sum256(normalized)
 	return hex.EncodeToString(digest[:]), nil
+}
+
+func (s *runService) InternalRecordComputeInstance(
+	ctx context.Context,
+	runID string,
+	computeInstanceID string,
+) error {
+	return s.runsStore.RecordComputeInstance(
+		ctx,
+		runID,
+		computeInstanceID,
+	)
+}
+
+func (s *runService) InternalEnqueueUnfinishedForSession(
+	ctx context.Context,
+	sessionID string,
+) error {
+	runIDs, err := s.runsStore.ListUnfinishedIDsForSession(ctx, sessionID)
+	if err != nil {
+		return err
+	}
+
+	var enqueueErr error
+	for _, runID := range runIDs {
+		err := s.enqueuer.Enqueue(runworker.RunOperand{ID: runID})
+		if err != nil {
+			enqueueErr = errors.Join(enqueueErr, fmt.Errorf(
+				"enqueue run %s: %w",
+				runID,
+				err,
+			))
+		}
+	}
+	return enqueueErr
+}
+
+func (s *runService) InternalRecordComputeCondition(
+	ctx context.Context,
+	runID string,
+	condition metav1.Condition,
+) (bool, error) {
+	return s.updateRunStatus(ctx, runID, func(status *models.RunStatus) {
+		meta.SetStatusCondition(&status.Conditions, condition)
+	})
+}
+
+func (s *runService) InternalRecordExecutionStarted(
+	ctx context.Context,
+	runID string,
+	startedAt time.Time,
+) error {
+	_, err := s.updateRunStatus(ctx, runID, func(status *models.RunStatus) {
+		if status.StartedAt == nil {
+			status.StartedAt = &startedAt
+		}
+
+		meta.SetStatusCondition(&status.Conditions, metav1.Condition{
+			Type:    models.RunExecutionStartedCondition,
+			Status:  metav1.ConditionTrue,
+			Reason:  models.RunReasonExecutionStarted,
+			Message: "The supervisor reported execution started.",
+		})
+	})
+	return err
+}
+
+func (s *runService) InternalRecordExecutionCompleted(
+	ctx context.Context,
+	runID string,
+	submission models.RunSubmission,
+) error {
+	_, err := s.updateRunStatus(ctx, runID, func(status *models.RunStatus) {
+		status.Submission = &submission
+
+		meta.SetStatusCondition(&status.Conditions, metav1.Condition{
+			Type:    models.RunExecutionCompletedCondition,
+			Status:  metav1.ConditionTrue,
+			Reason:  models.RunReasonExecutionCompleted,
+			Message: "Execution finished with an accepted submission.",
+		})
+	})
+	return err
+}
+
+func (s *runService) InternalRecordFailure(
+	ctx context.Context,
+	runID string,
+	failure models.RunFailure,
+) (bool, error) {
+	return s.updateRunStatus(ctx, runID, func(status *models.RunStatus) {
+		status.Failure = &failure
+
+		meta.SetStatusCondition(&status.Conditions, metav1.Condition{
+			Type:    models.RunFailedCondition,
+			Status:  metav1.ConditionTrue,
+			Reason:  models.RunReasonTerminalFailure,
+			Message: failure.Message,
+		})
+	})
+}
+
+func (s *runService) updateRunStatus(
+	ctx context.Context,
+	runID string,
+	update func(*models.RunStatus),
+) (bool, error) {
+	changed := false
+
+	err := s.atomicExecutor.WithTransaction(ctx, func(txCtx context.Context) error {
+		run, err := s.runsStore.GetForUpdate(txCtx, runID)
+		if err != nil {
+			return err
+		}
+
+		status := run.Status
+		status.Conditions = slices.Clone(run.Status.Conditions)
+
+		update(&status)
+		status.Phase = phaseForRunStatus(status)
+
+		if equality.Semantic.DeepEqual(run.Status, status) {
+			return nil
+		}
+
+		if err := s.runsStore.UpdateStatus(txCtx, runID, status); err != nil {
+			return err
+		}
+
+		changed = true
+		return nil
+	})
+	return changed, err
+}
+
+func phaseForRunStatus(status models.RunStatus) models.RunPhase {
+	switch {
+	case meta.IsStatusConditionTrue(status.Conditions, models.RunFailedCondition):
+		return models.RunFailed
+	case meta.IsStatusConditionTrue(status.Conditions, models.RunCompletedCondition):
+		return models.RunCompleted
+	case meta.IsStatusConditionTrue(status.Conditions, models.RunExecutionCompletedCondition):
+		return models.RunPublishing
+	case meta.IsStatusConditionTrue(status.Conditions, models.RunExecutionStartedCondition):
+		return models.RunRunning
+	case meta.FindStatusCondition(status.Conditions, models.RunComputeReadyCondition) != nil:
+		return models.RunPreparing
+	}
+	return status.Phase
 }

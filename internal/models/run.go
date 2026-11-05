@@ -39,14 +39,15 @@ type RunReplyAnswer struct {
 }
 
 type RunStatus struct {
-	Phase       RunPhase           `json:"phase"`
-	Conditions  []metav1.Condition `json:"conditions,omitempty"`
-	Submission  *RunSubmission     `json:"submission,omitempty"`
-	Artifacts   []RunArtifact      `json:"artifacts,omitempty"`
-	Checkpoint  *RunCheckpoint     `json:"checkpoint,omitempty"`
-	Failure     *RunFailure        `json:"failure,omitempty"`
-	StartedAt   *time.Time         `json:"startedAt,omitempty"`
-	CompletedAt *time.Time         `json:"completedAt,omitempty"`
+	ComputeInstanceID *string            `json:"computeInstanceId,omitempty"`
+	Phase             RunPhase           `json:"phase"`
+	Conditions        []metav1.Condition `json:"conditions,omitempty"`
+	Submission        *RunSubmission     `json:"submission,omitempty"`
+	Artifacts         []RunArtifact      `json:"artifacts,omitempty"`
+	Checkpoint        *RunCheckpoint     `json:"checkpoint,omitempty"`
+	Failure           *RunFailure        `json:"failure,omitempty"`
+	StartedAt         *time.Time         `json:"startedAt,omitempty"`
+	CompletedAt       *time.Time         `json:"completedAt,omitempty"`
 }
 
 type RunSubmission struct {
@@ -106,4 +107,18 @@ const (
 	RunCheckpointPublishedCondition = "CheckpointPublished"
 	RunCompletedCondition           = "Completed"
 	RunFailedCondition              = "Failed"
+)
+
+const RunComputeReadyCondition = "ComputeReady"
+
+const (
+	RunComputeReasonInstanceCreating = "InstanceCreating"
+	RunComputeReasonInstanceStarting = "InstanceStarting"
+	RunComputeReasonInstanceRunning  = "InstanceRunning"
+)
+
+const (
+	RunReasonExecutionStarted   = "ExecutionStarted"
+	RunReasonExecutionCompleted = "ExecutionCompleted"
+	RunReasonTerminalFailure    = "TerminalFailure"
 )

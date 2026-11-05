@@ -256,6 +256,7 @@ func (e *environmentImpl) initializeServices(encryption services.EncryptionServi
 
 	runStore := pgstore.NewRunStore(pgstore.RunStoreSpec{SessionFactory: e.DBSession})
 	runService := services.NewRunService(services.RunServiceSpec{
+		Enqueuer:          e.WorkerManager,
 		PermissionService: permissionService,
 		RunStore:          runStore,
 		SessionStore:      sessionStore,

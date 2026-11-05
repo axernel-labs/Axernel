@@ -8,6 +8,14 @@ import (
 
 //go:generate go run go.uber.org/mock/mockgen@v0.6.0 -source=run_store.go -destination=../mocks/mock_run_store.go -package=mocks
 type RunStore interface {
+	GetForUpdate(ctx context.Context, runID string) (*models.Run, error)
+	UpdateStatus(ctx context.Context, runID string, status models.RunStatus) error
+	ListUnfinishedIDsForSession(ctx context.Context, sessionID string) ([]string, error)
+	RecordComputeInstance(
+		ctx context.Context,
+		runID string,
+		computeInstanceID string,
+	) error
 	Create(ctx context.Context, run *models.Run) (*models.Run, error)
 	Get(ctx context.Context, runID string) (*models.Run, error)
 	HasUnfinishedRun(ctx context.Context, sessionID string) (bool, error)

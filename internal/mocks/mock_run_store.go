@@ -86,6 +86,21 @@ func (mr *MockRunStoreMockRecorder) GetByIdempotencyKey(ctx, sessionID, idempote
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetByIdempotencyKey", reflect.TypeOf((*MockRunStore)(nil).GetByIdempotencyKey), ctx, sessionID, idempotencyKey)
 }
 
+// GetForUpdate mocks base method.
+func (m *MockRunStore) GetForUpdate(ctx context.Context, runID string) (*models.Run, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "GetForUpdate", ctx, runID)
+	ret0, _ := ret[0].(*models.Run)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// GetForUpdate indicates an expected call of GetForUpdate.
+func (mr *MockRunStoreMockRecorder) GetForUpdate(ctx, runID any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetForUpdate", reflect.TypeOf((*MockRunStore)(nil).GetForUpdate), ctx, runID)
+}
+
 // HasUnfinishedRun mocks base method.
 func (m *MockRunStore) HasUnfinishedRun(ctx context.Context, sessionID string) (bool, error) {
 	m.ctrl.T.Helper()
@@ -99,4 +114,47 @@ func (m *MockRunStore) HasUnfinishedRun(ctx context.Context, sessionID string) (
 func (mr *MockRunStoreMockRecorder) HasUnfinishedRun(ctx, sessionID any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "HasUnfinishedRun", reflect.TypeOf((*MockRunStore)(nil).HasUnfinishedRun), ctx, sessionID)
+}
+
+// ListUnfinishedIDsForSession mocks base method.
+func (m *MockRunStore) ListUnfinishedIDsForSession(ctx context.Context, sessionID string) ([]string, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "ListUnfinishedIDsForSession", ctx, sessionID)
+	ret0, _ := ret[0].([]string)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// ListUnfinishedIDsForSession indicates an expected call of ListUnfinishedIDsForSession.
+func (mr *MockRunStoreMockRecorder) ListUnfinishedIDsForSession(ctx, sessionID any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ListUnfinishedIDsForSession", reflect.TypeOf((*MockRunStore)(nil).ListUnfinishedIDsForSession), ctx, sessionID)
+}
+
+// RecordComputeInstance mocks base method.
+func (m *MockRunStore) RecordComputeInstance(ctx context.Context, runID, computeInstanceID string) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "RecordComputeInstance", ctx, runID, computeInstanceID)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// RecordComputeInstance indicates an expected call of RecordComputeInstance.
+func (mr *MockRunStoreMockRecorder) RecordComputeInstance(ctx, runID, computeInstanceID any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "RecordComputeInstance", reflect.TypeOf((*MockRunStore)(nil).RecordComputeInstance), ctx, runID, computeInstanceID)
+}
+
+// UpdateStatus mocks base method.
+func (m *MockRunStore) UpdateStatus(ctx context.Context, runID string, status models.RunStatus) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "UpdateStatus", ctx, runID, status)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// UpdateStatus indicates an expected call of UpdateStatus.
+func (mr *MockRunStoreMockRecorder) UpdateStatus(ctx, runID, status any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "UpdateStatus", reflect.TypeOf((*MockRunStore)(nil).UpdateStatus), ctx, runID, status)
 }
