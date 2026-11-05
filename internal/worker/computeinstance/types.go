@@ -19,15 +19,16 @@ type ComputeProvider interface {
 }
 
 type ComputeInstanceStatusRecorder interface {
+	InternalRecordProviderInspectionFailure(ctx context.Context, instanceID string) error
+	InternalRecordProviderObservation(
+		ctx context.Context,
+		instanceID string,
+		observation compute.Instance,
+	) (changed bool, err error)
 	InternalMarkForDeletionIfStillIdle(
 		ctx context.Context,
 		instanceID string,
 		observedIdleSince time.Time,
 	) (bool, error)
-	InternalRecordProviderResourceID(ctx context.Context, instanceID string, providerResourceID string) error
-	InternalRecordStarting(ctx context.Context, instanceID string) error
-	InternalRecordReady(ctx context.Context, instanceID string) error
-	InternalRecordStopped(ctx context.Context, instanceID string) error
 	InternalRecordDeleting(ctx context.Context, instanceID string) error
-	InternalRecordGone(ctx context.Context, instanceID string) error
 }

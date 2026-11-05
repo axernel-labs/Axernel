@@ -2,6 +2,7 @@ package computeinstance
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -15,7 +16,7 @@ import (
 const (
 	ComputeInstanceWorkerName   = "compute-instances"
 	PeriodicReconcileInterval   = 15 * time.Minute
-	instanceObservationInterval = 2 * time.Second
+	instanceObservationInterval = 1 * time.Second
 	watchdogInterval            = 30 * time.Second
 )
 
@@ -75,6 +76,10 @@ func (w *ComputeInstanceWorker) Execute(ctx context.Context, operand worker.Oper
 		return worker.Result{}, fmt.Errorf("load compute instance %s: %w", instanceID, err)
 	}
 
+	if instance.DeletionTimestamp != nil {
+		return w.reconcileDeletion(ctx, instance)
+	}
+
 	idleResult, err := w.reconcileIdleDeletionIntent(ctx, instance)
 	if err != nil {
 		return worker.Result{}, err
@@ -83,7 +88,7 @@ func (w *ComputeInstanceWorker) Execute(ctx context.Context, operand worker.Oper
 		return idleResult, nil
 	}
 
-	instanceResult, err := w.reconcileInstance(ctx, instance)
+	instanceResult, err := w.reconcileProviderInstance(ctx, instance)
 	if err != nil {
 		return worker.Result{}, err
 	}
@@ -91,108 +96,79 @@ func (w *ComputeInstanceWorker) Execute(ctx context.Context, operand worker.Oper
 	return earliestRequeue(instanceResult, idleResult), nil
 }
 
-func (w *ComputeInstanceWorker) reconcileInstance(
+func (w *ComputeInstanceWorker) reconcileProviderInstance(
 	ctx context.Context,
 	instance *models.ComputeInstance,
 ) (worker.Result, error) {
-	providerInstance, err := w.provider.Inspect(ctx, instance)
+	observed, err := w.inspectProviderInstance(ctx, instance)
 	if err != nil {
-		return worker.Result{}, fmt.Errorf("inspect compute instance %s: %w", instance.ID, err)
+		return worker.Result{}, err
 	}
 
-	w.Logger().WithFields(map[string]any{
-		"instance_id":          instance.ID,
-		"provider_resource_id": providerInstance.ProviderResourceID,
-		"provider_state":       providerInstance.State,
-	}).Debug(ctx, "observed compute instance")
-
-	if instance.DeletionTimestamp != nil {
-		return w.reconcileDeletion(ctx, instance, providerInstance)
-	}
-
-	switch providerInstance.State {
+	switch observed.State {
 	case compute.InstanceAbsent:
-		return w.reconcileAbsentInstance(ctx, instance)
+		if instance.Status.ProviderResourceID == "" {
+			observed, err = w.provider.Create(ctx, instance)
+		}
 	case compute.InstanceStarting:
-		return w.reconcileInstanceCreation(ctx, instance)
-	case compute.InstanceRunning:
-		return w.reconcileRunningInstance(ctx, instance, providerInstance)
-	case compute.InstanceStopped:
-		return w.reconcileStoppedInstance(ctx, instance, providerInstance)
+		// Create is idempotent.
+		observed, err = w.provider.Create(ctx, instance)
+	case compute.InstanceRunning, compute.InstanceStopped:
 	default:
-		return worker.Result{}, unsupportedProviderState(instance.ID, providerInstance.State)
+		return worker.Result{}, unsupportedProviderState(instance.ID, observed.State)
 	}
-}
-
-func (w *ComputeInstanceWorker) reconcileRunningInstance(
-	ctx context.Context,
-	instance *models.ComputeInstance,
-	providerInstance compute.Instance,
-) (worker.Result, error) {
-	if instance.Status.ProviderResourceID != providerInstance.ProviderResourceID {
-		return worker.Result{Requeue: true}, w.statusRecorder.InternalRecordProviderResourceID(
-			ctx,
-			instance.ID,
-			providerInstance.ProviderResourceID,
-		)
-	}
-	return worker.Result{RequeueAfter: watchdogInterval}, w.recordObservedState(ctx, instance.ID, providerInstance.State)
-}
-
-func (w *ComputeInstanceWorker) reconcileStoppedInstance(
-	ctx context.Context,
-	instance *models.ComputeInstance,
-	providerInstance compute.Instance,
-) (worker.Result, error) {
-	if err := w.recordProviderResourceID(ctx, instance, providerInstance.ProviderResourceID); err != nil {
-		return worker.Result{}, err
-	}
-	return worker.Result{}, w.statusRecorder.InternalRecordStopped(ctx, instance.ID)
-}
-
-func (w *ComputeInstanceWorker) reconcileAbsentInstance(
-	ctx context.Context,
-	instance *models.ComputeInstance,
-) (worker.Result, error) {
-	if instance.Status.ProviderResourceID != "" {
-		return worker.Result{}, w.statusRecorder.InternalRecordGone(ctx, instance.ID)
-	}
-
-	return w.reconcileInstanceCreation(ctx, instance)
-}
-
-func (w *ComputeInstanceWorker) reconcileInstanceCreation(
-	ctx context.Context,
-	instance *models.ComputeInstance,
-) (worker.Result, error) {
-	providerInstance, err := w.provider.Create(ctx, instance)
 	if err != nil {
-		return worker.Result{}, fmt.Errorf("create compute instance %s: %w", instance.ID, err)
+		return worker.Result{}, fmt.Errorf("provision compute instance %s: %w", instance.ID, err)
 	}
 
-	if err := w.recordProviderResourceID(ctx, instance, providerInstance.ProviderResourceID); err != nil {
-		return worker.Result{}, err
-	}
-	if err := w.recordObservedState(ctx, instance.ID, providerInstance.State); err != nil {
+	if err := w.recordProviderObservation(ctx, instance, observed); err != nil {
 		return worker.Result{}, err
 	}
 
-	if providerInstance.State == compute.InstanceStarting {
-		return worker.Result{RequeueAfter: instanceObservationInterval}, nil
+	return nextProviderObservation(observed.State), nil
+}
+
+func (w *ComputeInstanceWorker) recordProviderObservation(
+	ctx context.Context,
+	instance *models.ComputeInstance,
+	observed compute.Instance,
+) error {
+	changed, err := w.statusRecorder.InternalRecordProviderObservation(ctx, instance.ID, observed)
+	if err != nil {
+		return fmt.Errorf("record observation for compute instance %s: %w", instance.ID, err)
 	}
-	if providerInstance.State == compute.InstanceRunning {
-		return worker.Result{RequeueAfter: watchdogInterval}, nil
+	if changed {
+		w.Logger().WithFields(map[string]any{
+			"compute_instance_id": instance.ID,
+			"session_id":          instance.Spec.SessionID,
+			"provider_state":      observed.State,
+		}).Info(ctx, "compute instance state updated")
 	}
-	return worker.Result{}, nil
+	return nil
+}
+
+func nextProviderObservation(state compute.InstanceState) worker.Result {
+	switch state {
+	case compute.InstanceStarting:
+		return worker.Result{RequeueAfter: instanceObservationInterval}
+	case compute.InstanceRunning:
+		return worker.Result{RequeueAfter: watchdogInterval}
+	default:
+		return worker.Result{}
+	}
 }
 
 func (w *ComputeInstanceWorker) reconcileDeletion(
 	ctx context.Context,
 	instance *models.ComputeInstance,
-	providerInstance compute.Instance,
 ) (worker.Result, error) {
-	if providerInstance.State == compute.InstanceAbsent {
-		return worker.Result{}, w.statusRecorder.InternalRecordGone(ctx, instance.ID)
+	observed, err := w.inspectProviderInstance(ctx, instance)
+	if err != nil {
+		return worker.Result{}, err
+	}
+
+	if observed.State == compute.InstanceAbsent {
+		return worker.Result{}, w.recordProviderObservation(ctx, instance, observed)
 	}
 
 	if err := w.statusRecorder.InternalRecordDeleting(ctx, instance.ID); err != nil {
@@ -203,41 +179,6 @@ func (w *ComputeInstanceWorker) reconcileDeletion(
 	}
 
 	return worker.Result{RequeueAfter: instanceObservationInterval}, nil
-}
-
-func (w *ComputeInstanceWorker) recordProviderResourceID(
-	ctx context.Context,
-	instance *models.ComputeInstance,
-	providerResourceID string,
-) error {
-	if providerResourceID == "" || providerResourceID == instance.Status.ProviderResourceID {
-		return nil
-	}
-
-	if err := w.statusRecorder.InternalRecordProviderResourceID(ctx, instance.ID, providerResourceID); err != nil {
-		return fmt.Errorf("record provider resource ID for compute instance %s: %w", instance.ID, err)
-	}
-	instance.Status.ProviderResourceID = providerResourceID
-	return nil
-}
-
-func (w *ComputeInstanceWorker) recordObservedState(
-	ctx context.Context,
-	instanceID string,
-	state compute.InstanceState,
-) error {
-	switch state {
-	case compute.InstanceAbsent:
-		return w.statusRecorder.InternalRecordGone(ctx, instanceID)
-	case compute.InstanceStarting:
-		return w.statusRecorder.InternalRecordStarting(ctx, instanceID)
-	case compute.InstanceRunning:
-		return w.statusRecorder.InternalRecordReady(ctx, instanceID)
-	case compute.InstanceStopped:
-		return w.statusRecorder.InternalRecordStopped(ctx, instanceID)
-	default:
-		return unsupportedProviderState(instanceID, state)
-	}
 }
 
 func unsupportedProviderState(instanceID string, state compute.InstanceState) error {
@@ -300,4 +241,31 @@ func earliestRequeue(left, right worker.Result) worker.Result {
 	default:
 		return right
 	}
+}
+
+func (w *ComputeInstanceWorker) inspectProviderInstance(
+	ctx context.Context,
+	instance *models.ComputeInstance,
+) (compute.Instance, error) {
+	observed, err := w.provider.Inspect(ctx, instance)
+	if err == nil {
+		return observed, nil
+	}
+
+	inspectionErr := fmt.Errorf("inspect compute instance %s: %w", instance.ID, err)
+	w.Logger().WithFields(map[string]any{
+		"compute_instance_id": instance.ID,
+		"session_id":          instance.Spec.SessionID,
+	}).Warn(ctx, "provider inspection failed: %v", err)
+
+	statusErr := w.statusRecorder.InternalRecordProviderInspectionFailure(ctx, instance.ID)
+	if statusErr != nil {
+		statusErr = fmt.Errorf(
+			"record inspection failure for compute instance %s: %w",
+			instance.ID,
+			statusErr,
+		)
+	}
+
+	return compute.Instance{}, errors.Join(inspectionErr, statusErr)
 }

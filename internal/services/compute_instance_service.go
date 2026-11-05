@@ -3,6 +3,7 @@ package services
 import (
 	"context"
 	"crypto/rand"
+	"fmt"
 	"time"
 
 	"github.com/Stackdome/Axernel-Strands/internal/auth"
@@ -10,6 +11,7 @@ import (
 	"github.com/Stackdome/Axernel-Strands/internal/models"
 	"github.com/Stackdome/Axernel-Strands/internal/stores"
 	"github.com/Stackdome/Axernel-Strands/internal/worker/computeinstance"
+	"github.com/Stackdome/Axernel-Strands/pkg/compute"
 	"github.com/Stackdome/Axernel-Strands/pkg/worker"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -22,6 +24,12 @@ type ComputeInstanceEnqueuer interface {
 }
 
 type ComputeInstanceService interface {
+	InternalRecordProviderInspectionFailure(ctx context.Context, instanceID string) error
+	InternalRecordProviderObservation(
+		ctx context.Context,
+		instanceID string,
+		observation compute.Instance,
+	) (changed bool, err error)
 	InternalMarkForDeletionIfStillIdle(
 		ctx context.Context,
 		instanceID string,
@@ -34,12 +42,7 @@ type ComputeInstanceService interface {
 		sessionID string,
 		startupMode models.ComputeInstanceStartupMode,
 	) (*models.ComputeInstance, error)
-	InternalRecordProviderResourceID(ctx context.Context, instanceID string, providerResourceID string) error
-	InternalRecordStarting(ctx context.Context, instanceID string) error
-	InternalRecordReady(ctx context.Context, instanceID string) error
-	InternalRecordStopped(ctx context.Context, instanceID string) error
 	InternalRecordDeleting(ctx context.Context, instanceID string) error
-	InternalRecordGone(ctx context.Context, instanceID string) error
 }
 
 type ComputeInstanceServiceSpec struct {
@@ -184,65 +187,12 @@ func validateInstanceIdleTimeout(
 	return nil
 }
 
-func (s *computeInstanceService) InternalRecordProviderResourceID(
-	ctx context.Context,
-	instanceID string,
-	providerResourceID string,
-) error {
-	instance, err := s.instancesStore.Get(ctx, instanceID)
-	if err != nil {
-		return err
-	}
-	if instance.Status.ProviderResourceID == providerResourceID {
-		return nil
-	}
-
-	instance.Status.ProviderResourceID = providerResourceID
-	return s.instancesStore.UpdateStatus(ctx, instanceID, instance.Status)
-}
-
-func (s *computeInstanceService) InternalRecordStarting(ctx context.Context, instanceID string) error {
-	return s.recordReadiness(ctx, instanceID, models.ComputeInstanceStarting, metav1.Condition{
-		Type:    models.ComputeInstanceReadyCondition,
-		Status:  metav1.ConditionFalse,
-		Reason:  models.ComputeInstanceReasonStarting,
-		Message: "The provider instance is starting.",
-	})
-}
-
-func (s *computeInstanceService) InternalRecordReady(ctx context.Context, instanceID string) error {
-	return s.recordReadiness(ctx, instanceID, models.ComputeInstanceReady, metav1.Condition{
-		Type:    models.ComputeInstanceReadyCondition,
-		Status:  metav1.ConditionTrue,
-		Reason:  models.ComputeInstanceReasonRunning,
-		Message: "The provider instance is running.",
-	})
-}
-
-func (s *computeInstanceService) InternalRecordStopped(ctx context.Context, instanceID string) error {
-	return s.recordReadiness(ctx, instanceID, models.ComputeInstanceFailed, metav1.Condition{
-		Type:    models.ComputeInstanceReadyCondition,
-		Status:  metav1.ConditionFalse,
-		Reason:  models.ComputeInstanceReasonStopped,
-		Message: "The provider instance has stopped.",
-	})
-}
-
 func (s *computeInstanceService) InternalRecordDeleting(ctx context.Context, instanceID string) error {
 	return s.recordReadiness(ctx, instanceID, models.ComputeInstanceDeleting, metav1.Condition{
 		Type:    models.ComputeInstanceReadyCondition,
 		Status:  metav1.ConditionFalse,
 		Reason:  models.ComputeInstanceReasonDeleting,
 		Message: "The provider instance is being deleted.",
-	})
-}
-
-func (s *computeInstanceService) InternalRecordGone(ctx context.Context, instanceID string) error {
-	return s.recordReadiness(ctx, instanceID, models.ComputeInstanceGone, metav1.Condition{
-		Type:    models.ComputeInstanceReadyCondition,
-		Status:  metav1.ConditionFalse,
-		Reason:  models.ComputeInstanceReasonGone,
-		Message: "The provider instance no longer exists.",
 	})
 }
 
@@ -328,4 +278,123 @@ func (s *computeInstanceService) createSupervisorTokenSecret(
 			supervisorTokenSecretKey: rand.Text(),
 		},
 	)
+}
+
+func (s *computeInstanceService) InternalRecordProviderObservation(
+	ctx context.Context,
+	instanceID string,
+	observation compute.Instance,
+) (bool, error) {
+	phase, condition, err := providerReadiness(observation.State)
+	if err != nil {
+		return false, err
+	}
+
+	instance, err := s.instancesStore.Get(ctx, instanceID)
+	if err != nil {
+		return false, err
+	}
+
+	status := instance.Status
+	changed := false
+
+	if observation.ProviderResourceID != "" &&
+		status.ProviderResourceID != observation.ProviderResourceID {
+		status.ProviderResourceID = observation.ProviderResourceID
+		changed = true
+	}
+
+	if status.Phase != phase {
+		status.Phase = phase
+		changed = true
+	}
+
+	if meta.SetStatusCondition(&status.Conditions, condition) {
+		changed = true
+	}
+
+	if !changed {
+		return false, nil
+	}
+
+	if err := s.instancesStore.UpdateStatus(ctx, instanceID, status); err != nil {
+		return false, err
+	}
+
+	return true, nil
+}
+
+func providerReadiness(
+	state compute.InstanceState,
+) (models.ComputeInstancePhase, metav1.Condition, error) {
+	condition := metav1.Condition{
+		Type:   models.ComputeInstanceReadyCondition,
+		Status: metav1.ConditionFalse,
+	}
+
+	switch state {
+	case compute.InstanceStarting:
+		condition.Reason = models.ComputeInstanceReasonStarting
+		condition.Message = "The provider instance is starting."
+		return models.ComputeInstanceStarting, condition, nil
+
+	case compute.InstanceRunning:
+		condition.Status = metav1.ConditionTrue
+		condition.Reason = models.ComputeInstanceReasonRunning
+		condition.Message = "The provider instance is running."
+		return models.ComputeInstanceReady, condition, nil
+
+	case compute.InstanceStopped:
+		condition.Reason = models.ComputeInstanceReasonStopped
+		condition.Message = "The provider instance has stopped."
+		return models.ComputeInstanceFailed, condition, nil
+
+	case compute.InstanceAbsent:
+		condition.Reason = models.ComputeInstanceReasonGone
+		condition.Message = "The provider instance no longer exists."
+		return models.ComputeInstanceGone, condition, nil
+
+	default:
+		return "", metav1.Condition{}, fmt.Errorf(
+			"unsupported compute instance state %q",
+			state,
+		)
+	}
+}
+
+func (s *computeInstanceService) InternalRecordProviderInspectionFailure(
+	ctx context.Context,
+	instanceID string,
+) error {
+	instance, err := s.instancesStore.Get(ctx, instanceID)
+	if err != nil {
+		return err
+	}
+
+	condition := metav1.Condition{
+		Type:    models.ComputeInstanceReadyCondition,
+		Status:  metav1.ConditionUnknown,
+		Reason:  models.ComputeInstanceReasonInspectionFailed,
+		Message: "Unable to inspect the provider instance.",
+	}
+
+	status := instance.Status
+	phaseChanged := false
+
+	if instance.DeletionTimestamp != nil {
+		condition.Status = metav1.ConditionFalse
+		condition.Message = "Deletion is requested, but provider state could not be inspected."
+
+		if status.Phase != models.ComputeInstanceGone {
+			phaseChanged = status.Phase != models.ComputeInstanceDeleting
+			status.Phase = models.ComputeInstanceDeleting
+		}
+	}
+
+	conditionChanged := meta.SetStatusCondition(&status.Conditions, condition)
+	if !phaseChanged && !conditionChanged {
+		return nil
+	}
+
+	return s.instancesStore.UpdateStatus(ctx, instanceID, status)
 }
