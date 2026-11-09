@@ -13,20 +13,13 @@ import (
 	apperrors "github.com/Stackdome/Axernel-Strands/internal/errors"
 	"github.com/Stackdome/Axernel-Strands/internal/models"
 	"github.com/Stackdome/Axernel-Strands/internal/stores"
+	runworker "github.com/Stackdome/Axernel-Strands/internal/worker/run"
 	"github.com/Stackdome/Axernel-Strands/pkg/compute"
 	"github.com/Stackdome/Axernel-Strands/pkg/storage"
 	"golang.org/x/sync/errgroup"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
-
-type PublishArtifactInput struct {
-	RunID                       string
-	ComputeInstanceID           string
-	Name                        string
-	SourcePathInComputeInstance string
-	MediaType                   string
-}
 
 type artifactContentMetadata struct {
 	SizeBytes int64
@@ -36,7 +29,7 @@ type artifactContentMetadata struct {
 type ArtifactService interface {
 	Get(ctx context.Context, projectID string, artifactID string) (*models.Artifact, error)
 	OpenContent(ctx context.Context, projectID string, artifactID string) (*models.Artifact, io.ReadCloser, error)
-	InternalPublish(ctx context.Context, input PublishArtifactInput) (*models.Artifact, error)
+	InternalPublish(ctx context.Context, input runworker.PublishArtifactInput) (*models.Artifact, error)
 }
 
 type ArtifactServiceSpec struct {
@@ -136,7 +129,7 @@ func (s *artifactService) OpenContent(
 	return artifact, content, nil
 }
 
-func (s *artifactService) InternalPublish(ctx context.Context, input PublishArtifactInput) (*models.Artifact, error) {
+func (s *artifactService) InternalPublish(ctx context.Context, input runworker.PublishArtifactInput) (*models.Artifact, error) {
 	artifact, err := s.getOrCreatePendingArtifact(ctx, input)
 	if err != nil {
 		return nil, err
@@ -155,7 +148,7 @@ func (s *artifactService) InternalPublish(ctx context.Context, input PublishArti
 
 func (s *artifactService) getOrCreatePendingArtifact(
 	ctx context.Context,
-	input PublishArtifactInput,
+	input runworker.PublishArtifactInput,
 ) (*models.Artifact, error) {
 	var artifact *models.Artifact
 	err := s.atomicExecutor.WithTransaction(ctx, func(txCtx context.Context) error {

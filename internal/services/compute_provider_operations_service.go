@@ -20,6 +20,9 @@ const (
 )
 
 type ComputeProviderOperationsService interface {
+	Upload(ctx context.Context, instance *models.ComputeInstance, file compute.UploadFile) error
+	Execute(ctx context.Context, instance *models.ComputeInstance, command compute.Command) (compute.CommandResult, error)
+	GetServiceEndpoint(ctx context.Context, instance *models.ComputeInstance, port int) (compute.Endpoint, error)
 	Download(
 		ctx context.Context,
 		instance *models.ComputeInstance,
@@ -50,6 +53,8 @@ type computeProviderOperationsService struct {
 type computeProviderClient interface {
 	compute.Provider
 	compute.FileTransfer
+	compute.EndpointProvider
+	compute.CommandExecutor
 	Close() error
 }
 
@@ -240,4 +245,52 @@ func (s *computeProviderOperationsService) resolveSupervisorToken(
 		reference.SecretID,
 		reference.SecretKeyName,
 	)
+}
+
+func (s *computeProviderOperationsService) GetServiceEndpoint(
+	ctx context.Context,
+	instance *models.ComputeInstance,
+	port int,
+) (endpoint compute.Endpoint, operationErr error) {
+	provider, err := s.openProvider(ctx, instance.Spec.ProviderID)
+	if err != nil {
+		return compute.Endpoint{}, err
+	}
+	defer func() {
+		operationErr = errors.Join(operationErr, provider.Close())
+	}()
+
+	return provider.GetServiceEndpoint(ctx, providerInstanceReference(instance), port)
+}
+
+func (s *computeProviderOperationsService) Upload(
+	ctx context.Context,
+	instance *models.ComputeInstance,
+	file compute.UploadFile,
+) (operationErr error) {
+	provider, err := s.openProvider(ctx, instance.Spec.ProviderID)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		operationErr = errors.Join(operationErr, provider.Close())
+	}()
+
+	return provider.Upload(ctx, providerInstanceReference(instance), file)
+}
+
+func (s *computeProviderOperationsService) Execute(
+	ctx context.Context,
+	instance *models.ComputeInstance,
+	command compute.Command,
+) (result compute.CommandResult, operationErr error) {
+	provider, err := s.openProvider(ctx, instance.Spec.ProviderID)
+	if err != nil {
+		return compute.CommandResult{}, err
+	}
+	defer func() {
+		operationErr = errors.Join(operationErr, provider.Close())
+	}()
+
+	return provider.Execute(ctx, providerInstanceReference(instance), command)
 }

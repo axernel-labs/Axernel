@@ -121,6 +121,10 @@ func (w *ComputeInstanceWorker) reconcileProviderInstance(
 		return worker.Result{}, fmt.Errorf("provision compute instance %s: %w", instance.ID, err)
 	}
 
+	if observed.State == compute.InstanceAbsent {
+		return w.reconcileAbsentInstance(ctx, instance, observed)
+	}
+
 	if err := w.recordProviderObservation(ctx, instance, observed); err != nil {
 		return worker.Result{}, err
 	}
@@ -168,7 +172,7 @@ func (w *ComputeInstanceWorker) reconcileDeletion(
 	}
 
 	if observed.State == compute.InstanceAbsent {
-		return worker.Result{}, w.recordProviderObservation(ctx, instance, observed)
+		return w.reconcileAbsentInstance(ctx, instance, observed)
 	}
 
 	if err := w.statusRecorder.InternalRecordDeleting(ctx, instance.ID); err != nil {
@@ -179,6 +183,22 @@ func (w *ComputeInstanceWorker) reconcileDeletion(
 	}
 
 	return worker.Result{RequeueAfter: instanceObservationInterval}, nil
+}
+
+func (w *ComputeInstanceWorker) reconcileAbsentInstance(
+	ctx context.Context,
+	instance *models.ComputeInstance,
+	observed compute.Instance,
+) (worker.Result, error) {
+	if err := w.statusRecorder.InternalClearRunClaim(ctx, instance.ID); err != nil {
+		return worker.Result{}, fmt.Errorf(
+			"clear run claim for compute instance %s: %w",
+			instance.ID,
+			err,
+		)
+	}
+
+	return worker.Result{}, w.recordProviderObservation(ctx, instance, observed)
 }
 
 func unsupportedProviderState(instanceID string, state compute.InstanceState) error {

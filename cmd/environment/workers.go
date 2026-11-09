@@ -9,6 +9,7 @@ import (
 	"github.com/Stackdome/Axernel-Strands/internal/worker/imagepreload"
 	"github.com/Stackdome/Axernel-Strands/internal/worker/modelprovider"
 	"github.com/Stackdome/Axernel-Strands/internal/worker/modelusagepolicy"
+	runworker "github.com/Stackdome/Axernel-Strands/internal/worker/run"
 	"github.com/Stackdome/Axernel-Strands/pkg/worker/workermanager"
 )
 
@@ -29,12 +30,45 @@ func (e *environmentImpl) registerWorkers() error {
 		e.registerComputeInstanceWorker,
 		e.registerModelProviderWorker,
 		e.registerModelUsagePolicyWorker,
+		e.registerRunWorker,
 	}
 
 	for _, fn := range workerRegisterFns {
 		if err := fn(); err != nil {
 			return err
 		}
+	}
+	return nil
+}
+
+func (e *environmentImpl) registerRunWorker() error {
+	runsStore := pgstore.NewRunStore(pgstore.RunStoreSpec{SessionFactory: e.DBSession})
+	sessionsStore := pgstore.NewSessionStore(pgstore.SessionStoreSpec{SessionFactory: e.DBSession})
+	providersStore := pgstore.NewComputeProviderStore(pgstore.ComputeProviderStoreSpec{SessionFactory: e.DBSession})
+	instancesStore := pgstore.NewComputeInstanceStore(pgstore.ComputeInstanceStoreSpec{SessionFactory: e.DBSession})
+	organisationResolver := pgstore.NewOrganisationResolver(pgstore.OrganisationResolverSpec{SessionFactory: e.DBSession})
+
+	runWorker := runworker.NewRunWorker(runworker.RunWorkerSpec{
+		RunsStore:                runsStore,
+		SessionsStore:            sessionsStore,
+		ProvidersStore:           providersStore,
+		InstancesStore:           instancesStore,
+		OrganisationResolver:     organisationResolver,
+		SessionStatusRecorder:    e.Services.SessionService,
+		ArtifactPublisher:        e.Services.ArtifactService,
+		ComputeInstances:         e.Services.ComputeInstanceService,
+		ComputeProvider:          e.Services.ComputeProviderOperationsService,
+		StatusRecorder:           e.Services.RunService,
+		StorageBackend:           e.StorageBackend,
+		CheckpointStatusRecorder: e.Services.ComputeInstanceService,
+		Supervisor:               e.Services.SupervisorService,
+		Assigner:                 e.Services.SupervisorRunAssigner,
+		AIGatewayEnabled:         e.Config.AIGatewayEnabled,
+		ModelGateway:             e.Services.ModelGatewayService,
+	})
+
+	if err := e.WorkerManager.RegisterWorker(runWorker, runworker.RunOperand{}); err != nil {
+		return fmt.Errorf("register run worker: %w", err)
 	}
 	return nil
 }

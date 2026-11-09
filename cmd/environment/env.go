@@ -3,6 +3,8 @@ package environment
 import (
 	"context"
 	"fmt"
+	"net/http"
+	"time"
 
 	"github.com/Stackdome/Axernel-Strands/internal/auth"
 	"github.com/Stackdome/Axernel-Strands/internal/config"
@@ -226,16 +228,6 @@ func (e *environmentImpl) initializeServices(encryption services.EncryptionServi
 		CredentialVerifier:   services.StubComputeProviderCredentialVerifier{},
 	})
 
-	computeInstanceService := services.NewComputeInstanceService(services.ComputeInstanceServiceSpec{
-		SecretService:        secretService,
-		OrganisationResolver: organisationResolver,
-		ComputeInstanceStore: computeInstanceStore,
-		ComputeProviderStore: computeProviderStore,
-		SessionStore:         sessionStore,
-		AgentVersionStore:    agentVersionStore,
-		AtomicExecutor:       atomicExecutor,
-		Enqueuer:             e.WorkerManager,
-	})
 	computeProviderOperationsService := services.NewComputeProviderOperationsService(
 		services.ComputeProviderOperationsServiceSpec{
 			SessionsStore:            sessionStore,
@@ -246,7 +238,9 @@ func (e *environmentImpl) initializeServices(encryption services.EncryptionServi
 		},
 	)
 
+	runStore := pgstore.NewRunStore(pgstore.RunStoreSpec{SessionFactory: e.DBSession})
 	sessionService := services.NewSessionService(services.SessionServiceSpec{
+		RunStore:               runStore,
 		PermissionService:      permissionService,
 		SessionStore:           sessionStore,
 		AgentVersionStore:      agentVersionStore,
@@ -254,8 +248,8 @@ func (e *environmentImpl) initializeServices(encryption services.EncryptionServi
 		ComputeProviderService: computeProviderService,
 	})
 
-	runStore := pgstore.NewRunStore(pgstore.RunStoreSpec{SessionFactory: e.DBSession})
 	runService := services.NewRunService(services.RunServiceSpec{
+		Logger:            e.Logger,
 		Enqueuer:          e.WorkerManager,
 		PermissionService: permissionService,
 		RunStore:          runStore,
@@ -263,6 +257,19 @@ func (e *environmentImpl) initializeServices(encryption services.EncryptionServi
 		AgentVersionStore: agentVersionStore,
 		Validator:         runvalidator.NewRunValidator(runvalidator.RunValidatorSpec{RunStore: runStore}),
 		AtomicExecutor:    atomicExecutor,
+	})
+
+	computeInstanceService := services.NewComputeInstanceService(services.ComputeInstanceServiceSpec{
+		RunEnqueuer:          runService,
+		Logger:               e.Logger,
+		SecretService:        secretService,
+		OrganisationResolver: organisationResolver,
+		ComputeInstanceStore: computeInstanceStore,
+		ComputeProviderStore: computeProviderStore,
+		SessionStore:         sessionStore,
+		AgentVersionStore:    agentVersionStore,
+		AtomicExecutor:       atomicExecutor,
+		Enqueuer:             e.WorkerManager,
 	})
 
 	artifactStore := pgstore.NewArtifactStore(pgstore.ArtifactStoreSpec{SessionFactory: e.DBSession})
@@ -278,7 +285,33 @@ func (e *environmentImpl) initializeServices(encryption services.EncryptionServi
 		ComputeProviderOperationsService: computeProviderOperationsService,
 	})
 
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.ResponseHeaderTimeout = 30 * time.Second
+	supervisorService := services.NewSupervisorService(services.SupervisorServiceSpec{
+		ComputeProvider:      computeProviderOperationsService,
+		SessionsStore:        sessionStore,
+		OrganisationResolver: organisationResolver,
+		SecretService:        secretService,
+		HTTPClient:           &http.Client{Transport: transport},
+	})
+	supervisorRunAssigner := services.NewSupervisorRunAssigner(services.SupervisorRunAssignerSpec{
+		RunsStore:                runStore,
+		SessionsStore:            sessionStore,
+		AgentVersionsStore:       agentVersionStore,
+		EnvironmentVersionsStore: environmentVersionStore,
+		ModelsStore:              modelStore,
+		ProvidersStore:           providerStore,
+		OrganisationResolver:     organisationResolver,
+		SecretService:            secretService,
+		ModelGateway:             modelGatewayService,
+		Supervisor:               supervisorService,
+		AIGatewayEnabled:         e.Config.AIGatewayEnabled,
+		GatewayURL:               e.Config.Bifrost.GatewayURL,
+	})
+
 	e.Services = Services{
+		SupervisorService:                supervisorService,
+		SupervisorRunAssigner:            supervisorRunAssigner,
 		ModelUsagePolicyService:          modelUsagePolicyService,
 		ModelGatewayService:              modelGatewayService,
 		ArtifactService:                  artifactService,

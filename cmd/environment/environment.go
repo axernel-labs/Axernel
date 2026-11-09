@@ -8,6 +8,7 @@ import (
 	"github.com/Stackdome/Axernel-Strands/internal/config"
 	"github.com/Stackdome/Axernel-Strands/internal/db"
 	"github.com/Stackdome/Axernel-Strands/internal/services"
+	runworker "github.com/Stackdome/Axernel-Strands/internal/worker/run"
 	"github.com/Stackdome/Axernel-Strands/pkg/logger"
 	"github.com/Stackdome/Axernel-Strands/pkg/storage"
 	"github.com/Stackdome/Axernel-Strands/pkg/worker/workermanager"
@@ -33,6 +34,8 @@ type Env struct {
 }
 
 type Services struct {
+	SupervisorService                services.SupervisorService
+	SupervisorRunAssigner            runworker.SupervisorRunAssigner
 	ModelUsagePolicyService          services.ModelUsagePolicyService
 	ModelGatewayService              services.ModelGatewayService
 	ArtifactService                  services.ArtifactService

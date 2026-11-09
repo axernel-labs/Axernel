@@ -4,14 +4,18 @@ import (
 	"context"
 	"crypto/rand"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/Stackdome/Axernel-Strands/internal/auth"
+	"github.com/Stackdome/Axernel-Strands/internal/db"
 	apperrors "github.com/Stackdome/Axernel-Strands/internal/errors"
 	"github.com/Stackdome/Axernel-Strands/internal/models"
 	"github.com/Stackdome/Axernel-Strands/internal/stores"
 	"github.com/Stackdome/Axernel-Strands/internal/worker/computeinstance"
+	runworker "github.com/Stackdome/Axernel-Strands/internal/worker/run"
 	"github.com/Stackdome/Axernel-Strands/pkg/compute"
+	"github.com/Stackdome/Axernel-Strands/pkg/logger"
 	"github.com/Stackdome/Axernel-Strands/pkg/worker"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -19,11 +23,18 @@ import (
 
 const supervisorTokenSecretKey = "token"
 
+type SessionRunEnqueuer interface {
+	InternalEnqueueUnfinishedForSession(ctx context.Context, sessionID string) error
+}
+
 type ComputeInstanceEnqueuer interface {
 	EnqueueAfterCommit(ctx context.Context, operand worker.Operand) error
 }
 
 type ComputeInstanceService interface {
+	InternalRecordCheckpointRestored(ctx context.Context, instanceID string, checkpointRunID string) error
+	InternalClearRunClaim(ctx context.Context, instanceID string) error
+	InternalRequestDeletion(ctx context.Context, instanceID string, runID string) error
 	InternalRecordProviderInspectionFailure(ctx context.Context, instanceID string) error
 	InternalRecordProviderObservation(
 		ctx context.Context,
@@ -39,13 +50,19 @@ type ComputeInstanceService interface {
 	InternalReleaseFromRun(ctx context.Context, instanceID string, runID string) error
 	CreateAndAssociateWithSession(
 		ctx context.Context,
-		sessionID string,
-		startupMode models.ComputeInstanceStartupMode,
+		input runworker.CreateComputeInstanceInput,
+	) (*models.ComputeInstance, error)
+	CreateReplacementAndAssociateWithSession(
+		ctx context.Context,
+		expectedInstanceID string,
+		input runworker.CreateComputeInstanceInput,
 	) (*models.ComputeInstance, error)
 	InternalRecordDeleting(ctx context.Context, instanceID string) error
 }
 
 type ComputeInstanceServiceSpec struct {
+	RunEnqueuer          SessionRunEnqueuer
+	Logger               logger.Logger
 	SecretService        SecretService
 	OrganisationResolver auth.OrganisationResolver
 	ComputeInstanceStore stores.ComputeInstanceStore
@@ -57,6 +74,8 @@ type ComputeInstanceServiceSpec struct {
 }
 
 type computeInstanceService struct {
+	runEnqueuer          SessionRunEnqueuer
+	logger               logger.Logger
 	secrets              SecretService
 	organisationResolver auth.OrganisationResolver
 	instancesStore       stores.ComputeInstanceStore
@@ -69,6 +88,8 @@ type computeInstanceService struct {
 
 func NewComputeInstanceService(spec ComputeInstanceServiceSpec) ComputeInstanceService {
 	return &computeInstanceService{
+		runEnqueuer:          spec.RunEnqueuer,
+		logger:               spec.Logger,
 		secrets:              spec.SecretService,
 		organisationResolver: spec.OrganisationResolver,
 		instancesStore:       spec.ComputeInstanceStore,
@@ -82,13 +103,12 @@ func NewComputeInstanceService(spec ComputeInstanceServiceSpec) ComputeInstanceS
 
 func (s *computeInstanceService) CreateAndAssociateWithSession(
 	ctx context.Context,
-	sessionID string,
-	startupMode models.ComputeInstanceStartupMode,
+	input runworker.CreateComputeInstanceInput,
 ) (*models.ComputeInstance, error) {
 	var instance *models.ComputeInstance
 
 	err := s.atomicExecutor.WithTransaction(ctx, func(txCtx context.Context) error {
-		session, err := s.sessionsStore.Get(txCtx, sessionID)
+		session, err := s.sessionsStore.GetForUpdate(txCtx, input.SessionID)
 		if err != nil {
 			return err
 		}
@@ -100,7 +120,7 @@ func (s *computeInstanceService) CreateAndAssociateWithSession(
 			}
 		}
 
-		instance, err = s.createInstanceAndAssociateWithSession(txCtx, session, startupMode)
+		instance, err = s.createInstanceAndAssociateWithSession(txCtx, session, input)
 		if err != nil {
 			return err
 		}
@@ -114,10 +134,45 @@ func (s *computeInstanceService) CreateAndAssociateWithSession(
 	return instance, nil
 }
 
+func (s *computeInstanceService) CreateReplacementAndAssociateWithSession(
+	ctx context.Context,
+	expectedInstanceID string,
+	input runworker.CreateComputeInstanceInput,
+) (*models.ComputeInstance, error) {
+	var replacement *models.ComputeInstance
+
+	err := s.atomicExecutor.WithTransaction(ctx, func(txCtx context.Context) error {
+		session, err := s.sessionsStore.GetForUpdate(txCtx, input.SessionID)
+		if err != nil {
+			return err
+		}
+
+		currentInstanceID := session.Status.CurrentComputeInstanceID
+		if currentInstanceID == nil || *currentInstanceID != expectedInstanceID {
+			return apperrors.SessionComputeInstanceMismatch(session.ID)
+		}
+
+		replacement, err = s.createInstanceAndAssociateWithSession(txCtx, session, input)
+		if err != nil {
+			return err
+		}
+
+		return s.enqueuer.EnqueueAfterCommit(
+			txCtx,
+			computeinstance.ComputeInstanceOperand{ID: replacement.ID},
+		)
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	return replacement, nil
+}
+
 func (s *computeInstanceService) createInstanceAndAssociateWithSession(
 	ctx context.Context,
 	session *models.Session,
-	startupMode models.ComputeInstanceStartupMode,
+	input runworker.CreateComputeInstanceInput,
 ) (*models.ComputeInstance, error) {
 	version, err := s.agentVersionsStore.Get(ctx, session.AgentVersionID)
 	if err != nil {
@@ -147,7 +202,8 @@ func (s *computeInstanceService) createInstanceAndAssociateWithSession(
 				SecretID:      tokenSecret.ID,
 				SecretKeyName: supervisorTokenSecretKey,
 			},
-			StartupMode:          startupMode,
+			StartupMode:          input.StartupMode,
+			CheckpointRestore:    input.CheckpointRestore,
 			SessionID:            session.ID,
 			ProviderID:           provider.ID,
 			EnvironmentVersionID: version.EnvironmentVersionID,
@@ -202,19 +258,21 @@ func (s *computeInstanceService) recordReadiness(
 	phase models.ComputeInstancePhase,
 	condition metav1.Condition,
 ) error {
-	instance, err := s.instancesStore.Get(ctx, instanceID)
-	if err != nil {
-		return err
-	}
+	return s.atomicExecutor.WithTransaction(ctx, func(txCtx context.Context) error {
+		instance, err := s.instancesStore.GetForUpdate(txCtx, instanceID)
+		if err != nil {
+			return err
+		}
 
-	phaseChanged := instance.Status.Phase != phase
-	conditionChanged := meta.SetStatusCondition(&instance.Status.Conditions, condition)
-	if !phaseChanged && !conditionChanged {
-		return nil
-	}
+		phaseChanged := instance.Status.Phase != phase
+		conditionChanged := meta.SetStatusCondition(&instance.Status.Conditions, condition)
+		if !phaseChanged && !conditionChanged {
+			return nil
+		}
 
-	instance.Status.Phase = phase
-	return s.instancesStore.UpdateStatus(ctx, instanceID, instance.Status)
+		instance.Status.Phase = phase
+		return s.recordStatusAndNotifyRuns(txCtx, instance, instance.Status)
+	})
 }
 
 func (s *computeInstanceService) InternalClaimForRun(
@@ -232,17 +290,78 @@ func (s *computeInstanceService) InternalClaimForRun(
 	return nil
 }
 
+func (s *computeInstanceService) InternalClearRunClaim(ctx context.Context, instanceID string) error {
+	return s.atomicExecutor.WithTransaction(ctx, func(txCtx context.Context) error {
+		instance, err := s.instancesStore.Get(txCtx, instanceID)
+		if err != nil {
+			return err
+		}
+		cleared, err := s.instancesStore.ClearRunClaim(txCtx, instanceID)
+		if err != nil {
+			return err
+		}
+		if cleared {
+			s.enqueueSessionRunsAfterCommit(txCtx, instance.Spec.SessionID)
+		}
+		return nil
+	})
+}
+
 func (s *computeInstanceService) InternalReleaseFromRun(
 	ctx context.Context,
 	instanceID string,
 	runID string,
 ) error {
-	return s.instancesStore.ReleaseFromRun(
-		ctx,
-		instanceID,
-		runID,
-		time.Now().UTC(),
-	)
+	return s.atomicExecutor.WithTransaction(ctx, func(txCtx context.Context) error {
+		instance, err := s.instancesStore.Get(txCtx, instanceID)
+		if err != nil {
+			return err
+		}
+		released, err := s.instancesStore.ReleaseFromRun(txCtx, instanceID, runID, time.Now().UTC())
+		if err != nil {
+			return err
+		}
+		if released {
+			s.enqueueSessionRunsAfterCommit(txCtx, instance.Spec.SessionID)
+		}
+		return nil
+	})
+}
+
+func (s *computeInstanceService) InternalRequestDeletion(
+	ctx context.Context,
+	instanceID string,
+	runID string,
+) error {
+	return s.atomicExecutor.WithTransaction(ctx, func(txCtx context.Context) error {
+		instance, err := s.instancesStore.Get(txCtx, instanceID)
+		if err != nil {
+			return err
+		}
+		accepted, err := s.instancesStore.MarkForDeletionIfUnclaimedOrOwnedByRun(
+			txCtx,
+			instanceID,
+			runID,
+			time.Now().UTC(),
+		)
+		if err != nil {
+			return err
+		}
+		if !accepted {
+			if _, err := s.instancesStore.Get(txCtx, instanceID); err != nil {
+				return err
+			}
+			return apperrors.ComputeInstanceClaimMismatch(instanceID, runID)
+		}
+
+		if instance.DeletionTimestamp == nil {
+			s.enqueueSessionRunsAfterCommit(txCtx, instance.Spec.SessionID)
+		}
+		return s.enqueuer.EnqueueAfterCommit(
+			txCtx,
+			computeinstance.ComputeInstanceOperand{ID: instanceID},
+		)
+	})
 }
 
 func (s *computeInstanceService) InternalMarkForDeletionIfStillIdle(
@@ -250,12 +369,23 @@ func (s *computeInstanceService) InternalMarkForDeletionIfStillIdle(
 	instanceID string,
 	observedIdleSince time.Time,
 ) (bool, error) {
-	return s.instancesStore.MarkForDeletionIfStillIdle(
-		ctx,
-		instanceID,
-		observedIdleSince,
-		time.Now().UTC(),
-	)
+	marked := false
+	err := s.atomicExecutor.WithTransaction(ctx, func(txCtx context.Context) error {
+		var err error
+		marked, err = s.instancesStore.MarkForDeletionIfStillIdle(
+			txCtx, instanceID, observedIdleSince, time.Now().UTC(),
+		)
+		if err != nil || !marked {
+			return err
+		}
+		instance, err := s.instancesStore.Get(txCtx, instanceID)
+		if err != nil {
+			return err
+		}
+		s.enqueueSessionRunsAfterCommit(txCtx, instance.Spec.SessionID)
+		return nil
+	})
+	return marked, err
 }
 
 func (s *computeInstanceService) createSupervisorTokenSecret(
@@ -290,38 +420,43 @@ func (s *computeInstanceService) InternalRecordProviderObservation(
 		return false, err
 	}
 
-	instance, err := s.instancesStore.Get(ctx, instanceID)
-	if err != nil {
-		return false, err
-	}
+	var recorded bool
+	err = s.atomicExecutor.WithTransaction(ctx, func(txCtx context.Context) error {
+		instance, err := s.instancesStore.GetForUpdate(txCtx, instanceID)
+		if err != nil {
+			return err
+		}
 
-	status := instance.Status
-	changed := false
+		status := instance.Status
+		changed := false
 
-	if observation.ProviderResourceID != "" &&
-		status.ProviderResourceID != observation.ProviderResourceID {
-		status.ProviderResourceID = observation.ProviderResourceID
-		changed = true
-	}
+		if observation.ProviderResourceID != "" &&
+			status.ProviderResourceID != observation.ProviderResourceID {
+			status.ProviderResourceID = observation.ProviderResourceID
+			changed = true
+		}
 
-	if status.Phase != phase {
-		status.Phase = phase
-		changed = true
-	}
+		if status.Phase != phase {
+			status.Phase = phase
+			changed = true
+		}
 
-	if meta.SetStatusCondition(&status.Conditions, condition) {
-		changed = true
-	}
+		if meta.SetStatusCondition(&status.Conditions, condition) {
+			changed = true
+		}
 
-	if !changed {
-		return false, nil
-	}
+		if !changed {
+			return nil
+		}
 
-	if err := s.instancesStore.UpdateStatus(ctx, instanceID, status); err != nil {
-		return false, err
-	}
+		if err := s.recordStatusAndNotifyRuns(txCtx, instance, status); err != nil {
+			return err
+		}
 
-	return true, nil
+		recorded = true
+		return nil
+	})
+	return recorded, err
 }
 
 func providerReadiness(
@@ -366,35 +501,88 @@ func (s *computeInstanceService) InternalRecordProviderInspectionFailure(
 	ctx context.Context,
 	instanceID string,
 ) error {
-	instance, err := s.instancesStore.Get(ctx, instanceID)
-	if err != nil {
+	return s.atomicExecutor.WithTransaction(ctx, func(txCtx context.Context) error {
+		instance, err := s.instancesStore.GetForUpdate(txCtx, instanceID)
+		if err != nil {
+			return err
+		}
+
+		condition := metav1.Condition{
+			Type:    models.ComputeInstanceReadyCondition,
+			Status:  metav1.ConditionUnknown,
+			Reason:  models.ComputeInstanceReasonInspectionFailed,
+			Message: "Unable to inspect the provider instance.",
+		}
+
+		status := instance.Status
+		phaseChanged := false
+
+		if instance.DeletionTimestamp != nil {
+			condition.Status = metav1.ConditionFalse
+			condition.Message = "Deletion is requested, but provider state could not be inspected."
+
+			if status.Phase != models.ComputeInstanceGone {
+				phaseChanged = status.Phase != models.ComputeInstanceDeleting
+				status.Phase = models.ComputeInstanceDeleting
+			}
+		}
+
+		conditionChanged := meta.SetStatusCondition(&status.Conditions, condition)
+		if !phaseChanged && !conditionChanged {
+			return nil
+		}
+
+		return s.recordStatusAndNotifyRuns(txCtx, instance, status)
+	})
+}
+
+func (s *computeInstanceService) recordStatusAndNotifyRuns(
+	ctx context.Context,
+	instance *models.ComputeInstance,
+	status models.ComputeInstanceStatus,
+) error {
+	if err := s.instancesStore.UpdateStatus(ctx, instance.ID, status); err != nil {
 		return err
 	}
+	s.enqueueSessionRunsAfterCommit(ctx, instance.Spec.SessionID)
+	return nil
+}
 
-	condition := metav1.Condition{
-		Type:    models.ComputeInstanceReadyCondition,
-		Status:  metav1.ConditionUnknown,
-		Reason:  models.ComputeInstanceReasonInspectionFailed,
-		Message: "Unable to inspect the provider instance.",
-	}
-
-	status := instance.Status
-	phaseChanged := false
-
-	if instance.DeletionTimestamp != nil {
-		condition.Status = metav1.ConditionFalse
-		condition.Message = "Deletion is requested, but provider state could not be inspected."
-
-		if status.Phase != models.ComputeInstanceGone {
-			phaseChanged = status.Phase != models.ComputeInstanceDeleting
-			status.Phase = models.ComputeInstanceDeleting
+func (s *computeInstanceService) enqueueSessionRunsAfterCommit(ctx context.Context, sessionID string) {
+	db.OnPostCommit(ctx, func() {
+		notificationCtx := db.CtxWithTransaction(ctx, nil)
+		if err := s.runEnqueuer.InternalEnqueueUnfinishedForSession(notificationCtx, sessionID); err != nil {
+			s.logger.WithField("session_id", sessionID).Error(
+				notificationCtx, "enqueue session runs after compute change failed: %v", err,
+			)
 		}
-	}
+	})
+}
 
-	conditionChanged := meta.SetStatusCondition(&status.Conditions, condition)
-	if !phaseChanged && !conditionChanged {
-		return nil
-	}
-
-	return s.instancesStore.UpdateStatus(ctx, instanceID, status)
+func (s *computeInstanceService) InternalRecordCheckpointRestored(
+	ctx context.Context,
+	instanceID string,
+	checkpointRunID string,
+) error {
+	return s.atomicExecutor.WithTransaction(ctx, func(txCtx context.Context) error {
+		instance, err := s.instancesStore.GetForUpdate(txCtx, instanceID)
+		if err != nil {
+			return err
+		}
+		status := instance.Status
+		if status.RestoredCheckpointRunID != nil &&
+			*status.RestoredCheckpointRunID == checkpointRunID &&
+			meta.IsStatusConditionTrue(status.Conditions, models.ComputeInstanceCheckpointRestoredCondition) {
+			return nil
+		}
+		status.Conditions = slices.Clone(status.Conditions)
+		status.RestoredCheckpointRunID = &checkpointRunID
+		meta.SetStatusCondition(&status.Conditions, metav1.Condition{
+			Type:    models.ComputeInstanceCheckpointRestoredCondition,
+			Status:  metav1.ConditionTrue,
+			Reason:  models.ComputeInstanceReasonRestoreCompleted,
+			Message: "The pinned checkpoint was restored.",
+		})
+		return s.instancesStore.UpdateStatus(txCtx, instance.ID, status)
+	})
 }

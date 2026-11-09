@@ -8,10 +8,13 @@ import (
 	"testing"
 
 	"github.com/Stackdome/Axernel-Strands/internal/auth"
+	"github.com/Stackdome/Axernel-Strands/internal/db"
 	apperrors "github.com/Stackdome/Axernel-Strands/internal/errors"
 	"github.com/Stackdome/Axernel-Strands/internal/mocks"
 	"github.com/Stackdome/Axernel-Strands/internal/models"
 	runvalidator "github.com/Stackdome/Axernel-Strands/internal/validator/run"
+	"github.com/Stackdome/Axernel-Strands/pkg/logger"
+	"github.com/Stackdome/Axernel-Strands/pkg/worker"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	"go.uber.org/mock/gomock"
@@ -21,6 +24,12 @@ import (
 func TestRunService(t *testing.T) {
 	RegisterFailHandler(Fail)
 	RunSpecs(t, "Run Service")
+}
+
+type runEnqueuerFunc func(worker.Operand) error
+
+func (f runEnqueuerFunc) Enqueue(operand worker.Operand) error {
+	return f(operand)
 }
 
 var _ = Describe("Run request hashing", func() {
@@ -232,6 +241,8 @@ var _ = Describe("Run creation", func() {
 		var cancel context.CancelFunc
 		txCtx, cancel = context.WithCancel(ctx)
 		DeferCleanup(cancel)
+		var hooks *db.PostCommitHooks
+		txCtx, hooks = db.CtxWithPostCommitHooks(txCtx)
 
 		permissions = mocks.NewMockPermissionService(controller)
 		sessionsStore = mocks.NewMockSessionStore(controller)
@@ -245,11 +256,17 @@ var _ = Describe("Run creation", func() {
 				if err := fn(txCtx); err != nil {
 					return err
 				}
-				return commitError
+				if commitError != nil {
+					return commitError
+				}
+				hooks.Run()
+				return nil
 			},
 		)
 
 		service = NewRunService(RunServiceSpec{
+			Logger:            logger.NewLogger(),
+			Enqueuer:          runEnqueuerFunc(func(worker.Operand) error { return nil }),
 			PermissionService: permissions,
 			RunStore:          runsStore,
 			SessionStore:      sessionsStore,

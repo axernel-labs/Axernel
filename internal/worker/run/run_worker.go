@@ -2,67 +2,150 @@ package run
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
+	"fmt"
 	"time"
 
-	supervisor "github.com/Stackdome/Axernel-Strands/apis/supervisor"
+	"github.com/Stackdome/Axernel-Strands/internal/auth"
 	apperrors "github.com/Stackdome/Axernel-Strands/internal/errors"
 	"github.com/Stackdome/Axernel-Strands/internal/models"
 	"github.com/Stackdome/Axernel-Strands/internal/stores"
+	"github.com/Stackdome/Axernel-Strands/pkg/storage"
 	"github.com/Stackdome/Axernel-Strands/pkg/worker"
 	"k8s.io/apimachinery/pkg/api/meta"
 )
 
 const (
 	RunWorkerName                  = "runs"
-	supervisorPreparationAllowance = 30 * time.Second
+	PeriodicReconcileInterval      = 15 * time.Minute
+	SupervisorPreparationAllowance = 30 * time.Second
+	defaultRequeueAfter            = 10 * time.Second
 )
 
 type RunWorkerSpec struct {
-	ProvidersStore        stores.ComputeProviderStore
-	InstancesStore        stores.ComputeInstanceStore
-	ComputeInstances      ComputeInstanceClaimer
-	ComputeProvider       ComputeProvider
-	Allocation            ComputeAllocationReconciler
-	StatusRecorder        RunStatusRecorder
-	SupervisorPreparation SupervisorPreparation
-	Supervisor            SupervisorClient
-	Assignment            RunAssignmentReconciler
-	Completion            RunCompletionReconciler
-	FailureCleanup        RunFailureCleanupReconciler
+	SessionsStore            stores.SessionStore
+	OrganisationResolver     auth.OrganisationResolver
+	SessionStatusRecorder    SessionStatusRecorder
+	ArtifactPublisher        ArtifactPublisher
+	RunsStore                stores.RunStore
+	ProvidersStore           stores.ComputeProviderStore
+	InstancesStore           stores.ComputeInstanceStore
+	ComputeInstances         ComputeInstanceService
+	ComputeProvider          ComputeProvider
+	StatusRecorder           RunStatusRecorder
+	StorageBackend           storage.StorageBackend
+	CheckpointStatusRecorder CheckpointRestoreStatusRecorder
+	Supervisor               SupervisorClient
+	Assigner                 SupervisorRunAssigner
+	AIGatewayEnabled         bool
+	ModelGateway             ModelGateway
 }
 
 type RunWorker struct {
 	worker.BaseWorker
-	providersStore        stores.ComputeProviderStore
-	instancesStore        stores.ComputeInstanceStore
-	computeInstances      ComputeInstanceClaimer
-	computeProvider       ComputeProvider
-	computeAllocation     ComputeAllocationReconciler
-	statusRecorder        RunStatusRecorder
-	supervisorPreparation SupervisorPreparation
-	supervisor            SupervisorClient
-	assignment            RunAssignmentReconciler
-	completion            RunCompletionReconciler
-	failureCleanup        RunFailureCleanupReconciler
+	runsStore      stores.RunStore
+	sessionsStore  stores.SessionStore
+	subReconcilers []subReconciler
+	statusRecorder RunStatusRecorder
+	failureCleanup *failureCleanupReconciler
 }
 
+var _ worker.Worker = (*RunWorker)(nil)
+var _ worker.PeriodicReconcilable = (*RunWorker)(nil)
+
 func NewRunWorker(spec RunWorkerSpec) *RunWorker {
+	base := worker.NewBaseWorker(RunWorkerName)
+	computeReconciler := newComputeReconciler(spec, base.Logger())
 	return &RunWorker{
-		BaseWorker:            worker.NewBaseWorker(RunWorkerName),
-		providersStore:        spec.ProvidersStore,
-		instancesStore:        spec.InstancesStore,
-		computeInstances:      spec.ComputeInstances,
-		computeProvider:       spec.ComputeProvider,
-		computeAllocation:     spec.Allocation,
-		statusRecorder:        spec.StatusRecorder,
-		supervisorPreparation: spec.SupervisorPreparation,
-		supervisor:            spec.Supervisor,
-		assignment:            spec.Assignment,
-		completion:            spec.Completion,
-		failureCleanup:        spec.FailureCleanup,
+		BaseWorker:     base,
+		runsStore:      spec.RunsStore,
+		sessionsStore:  spec.SessionsStore,
+		statusRecorder: spec.StatusRecorder,
+		failureCleanup: newFailureCleanupReconciler(spec),
+		subReconcilers: []subReconciler{
+			computeReconciler,
+			newSupervisorPreparationReconciler(spec),
+			newSupervisorExecutionReconciler(spec, computeReconciler),
+			newPublicationReconciler(spec),
+			newCompletionReconciler(spec),
+		},
 	}
+}
+
+func (w *RunWorker) Execute(ctx context.Context, operand worker.Operand) (worker.Result, error) {
+	runID := operand.(RunOperand).ID
+
+	run, err := w.runsStore.Get(ctx, runID)
+	switch {
+	case apperrors.IsNotFound(err):
+		return worker.Result{}, nil
+	case err != nil:
+		return worker.Result{}, fmt.Errorf("load run %s: %w", runID, err)
+	case meta.IsStatusConditionTrue(run.Status.Conditions, models.RunCompletedCondition):
+		return worker.Result{}, nil
+	}
+
+	session, err := w.sessionsStore.Get(ctx, run.SessionID)
+	if err != nil {
+		return worker.Result{}, fmt.Errorf("load session %s for run %s: %w", run.SessionID, run.ID, err)
+	}
+
+	w.Logger().WithFields(map[string]any{
+		"run_id":     run.ID,
+		"session_id": session.ID,
+		"phase":      run.Status.Phase,
+	}).Debug(ctx, "reconciling run")
+
+	return w.reconcileRun(ctx, run, session)
+}
+
+func (w *RunWorker) Interval() time.Duration {
+	return PeriodicReconcileInterval
+}
+
+func (w *RunWorker) GetInput(ctx context.Context) ([]worker.Operand, error) {
+	runIDs, err := w.runsStore.ListUnfinishedIDs(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	operands := make([]worker.Operand, len(runIDs))
+	for index, runID := range runIDs {
+		operands[index] = RunOperand{ID: runID}
+	}
+
+	return operands, nil
+}
+
+func (w *RunWorker) reconcile(
+	ctx context.Context,
+	run *models.Run,
+	session *models.Session,
+) (worker.Result, error) {
+	var scheduled worker.Result
+
+	for _, reconciler := range w.subReconcilers {
+		if err := ctx.Err(); err != nil {
+			return worker.Result{}, err
+		}
+
+		result, err := reconciler.Reconcile(ctx, run, session)
+		if err != nil {
+			return worker.Result{}, fmt.Errorf(
+				"reconcile %s for run %s: %w",
+				reconciler.Name(),
+				run.ID,
+				err,
+			)
+		}
+
+		scheduled = mergeRequeue(scheduled, result)
+		if result.stopsChain() {
+			return scheduled, nil
+		}
+	}
+
+	return scheduled, nil
 }
 
 func (w *RunWorker) reconcileRun(
@@ -70,10 +153,6 @@ func (w *RunWorker) reconcileRun(
 	run *models.Run,
 	session *models.Session,
 ) (worker.Result, error) {
-	if meta.IsStatusConditionTrue(run.Status.Conditions, models.RunCompletedCondition) {
-		return worker.Result{}, nil
-	}
-
 	if ctx.Err() != nil {
 		return worker.Result{}, ctx.Err()
 	}
@@ -82,13 +161,9 @@ func (w *RunWorker) reconcileRun(
 		return w.failureCleanup.ReconcileFailureCleanup(ctx, run)
 	}
 
-	result, err := w.reconcileRunExecution(ctx, run, session)
+	result, err := w.reconcile(ctx, run, session)
 	if err == nil {
 		return result, nil
-	}
-
-	if ctx.Err() != nil {
-		return worker.Result{}, ctx.Err()
 	}
 
 	var terminal *apperrors.TerminalRunError
@@ -109,176 +184,4 @@ func (w *RunWorker) reconcileRun(
 		}).Error(ctx, "%s", failure.Message)
 	}
 	return worker.Result{Requeue: true}, nil
-}
-
-func (w *RunWorker) reconcileRunExecution(
-	ctx context.Context,
-	run *models.Run,
-	session *models.Session,
-) (worker.Result, error) {
-	computeState, err := w.reconcileRunCompute(ctx, run, session)
-	if err != nil {
-		return worker.Result{}, err
-	}
-	if !computeState.Ready {
-		return computeState.Result, nil
-	}
-
-	instance := computeState.Instance
-	ready, err := w.supervisorPreparation.EnsureReady(ctx, instance)
-	if err != nil {
-		return worker.Result{}, err
-	}
-	if !ready {
-		return worker.Result{}, nil
-	}
-
-	return w.reconcileSupervisorRun(ctx, run, session, instance)
-}
-
-func (w *RunWorker) reconcileSupervisorRun(
-	ctx context.Context,
-	run *models.Run,
-	session *models.Session,
-	instance *models.ComputeInstance,
-) (worker.Result, error) {
-	supervisorRun, found, err := w.supervisor.GetRun(ctx, instance, run.ID)
-	if err != nil {
-		return worker.Result{}, err
-	}
-	if !found {
-		return w.reconcileRunAssignment(ctx, run, session, instance)
-	}
-
-	return w.reconcileObservedSupervisorRun(ctx, run, supervisorRun)
-}
-
-func (w *RunWorker) reconcileRunAssignment(
-	ctx context.Context,
-	run *models.Run,
-	session *models.Session,
-	instance *models.ComputeInstance,
-) (worker.Result, error) {
-	if !instanceHasTimeForRun(run, instance, time.Now()) {
-		state, err := w.computeAllocation.ReconcileReplacement(
-			ctx, run, session, instance, ComputeReplacementInsufficientLifetime,
-		)
-		return state.Result, err
-	}
-
-	return w.assignment.ReconcileAssignment(ctx, run, session, instance)
-}
-
-func (w *RunWorker) reconcileObservedSupervisorRun(
-	ctx context.Context,
-	run *models.Run,
-	supervisorRun *supervisor.Run,
-) (worker.Result, error) {
-	if err := w.reconcileSupervisorStatus(ctx, run, supervisorRun); err != nil {
-		return worker.Result{}, err
-	}
-
-	switch {
-	case supervisorConditionTrue(supervisorRun, supervisor.COMPLETED):
-		return w.completion.ReconcileCompletion(ctx, run, supervisorRun)
-	case supervisorConditionTrue(supervisorRun, supervisor.AWAITING_CREDENTIALS):
-		return w.assignment.ResupplyCredentials(ctx, run, supervisorRun)
-	}
-
-	return worker.Result{}, nil
-}
-
-func supervisorConditionTrue(run *supervisor.Run, conditionType supervisor.RunConditionType) bool {
-	for _, condition := range run.Status.Conditions {
-		if condition.Type == conditionType {
-			return condition.Status == supervisor.TRUE &&
-				condition.ObservedRunAttempt == run.Status.RunAttempt
-		}
-	}
-	return false
-}
-
-func (w *RunWorker) reconcileSupervisorStatus(
-	ctx context.Context,
-	run *models.Run,
-	supervisorRun *supervisor.Run,
-) error {
-	if supervisorConditionTrue(supervisorRun, supervisor.EXECUTION_STARTED) {
-		if err := w.recordExecutionStarted(ctx, run, supervisorRun); err != nil {
-			return err
-		}
-	}
-	if supervisorConditionTrue(supervisorRun, supervisor.EXECUTION_COMPLETED) {
-		return w.recordExecutionCompleted(ctx, run, supervisorRun)
-	}
-	return nil
-}
-
-func (w *RunWorker) recordExecutionStarted(
-	ctx context.Context,
-	run *models.Run,
-	supervisorRun *supervisor.Run,
-) error {
-	if meta.IsStatusConditionTrue(run.Status.Conditions, models.RunExecutionStartedCondition) {
-		return nil
-	}
-	if supervisorRun.Status.StartedAt == nil {
-		return apperrors.SupervisorProtocolFailure(
-			"Supervisor reported execution started without a start timestamp.",
-		)
-	}
-	return w.statusRecorder.InternalRecordExecutionStarted(ctx, run.ID, *supervisorRun.Status.StartedAt)
-}
-
-func (w *RunWorker) recordExecutionCompleted(
-	ctx context.Context,
-	run *models.Run,
-	supervisorRun *supervisor.Run,
-) error {
-	if meta.IsStatusConditionTrue(run.Status.Conditions, models.RunExecutionCompletedCondition) {
-		return nil
-	}
-	if supervisorRun.Status.Submission == nil {
-		return apperrors.SupervisorProtocolFailure(
-			"Supervisor reported execution completed without an accepted submission.",
-		)
-	}
-	submission, err := convertSupervisorSubmission(*supervisorRun.Status.Submission)
-	if err != nil {
-		return err
-	}
-	return w.statusRecorder.InternalRecordExecutionCompleted(ctx, run.ID, submission)
-}
-
-func convertSupervisorSubmission(submission supervisor.AcceptedSubmission) (models.RunSubmission, error) {
-	switch {
-	case submission.AcceptedResult != nil:
-		value, err := json.Marshal(submission.AcceptedResult.Value)
-		if err != nil {
-			failure := apperrors.SupervisorProtocolFailure("Supervisor returned an invalid result value.")
-			failure.Cause = err
-			return models.RunSubmission{}, failure
-		}
-		return models.RunSubmission{Result: &models.RunResult{Value: value}}, nil
-
-	case submission.NeedsInputCandidate != nil:
-		questions := make([]models.RunQuestion, 0, len(submission.NeedsInputCandidate.Questions))
-		for _, question := range submission.NeedsInputCandidate.Questions {
-			questions = append(questions, models.RunQuestion{
-				ID:     question.Id,
-				Prompt: question.Prompt,
-			})
-		}
-		return models.RunSubmission{NeedsInput: &models.RunNeedsInput{Questions: questions}}, nil
-
-	case submission.UnableToCompleteCandidate != nil:
-		return models.RunSubmission{
-			UnableToComplete: &models.RunUnableToComplete{
-				Reason: submission.UnableToCompleteCandidate.Reason,
-			},
-		}, nil
-	}
-	return models.RunSubmission{}, apperrors.SupervisorProtocolFailure(
-		"Supervisor returned an accepted submission without an outcome.",
-	)
 }

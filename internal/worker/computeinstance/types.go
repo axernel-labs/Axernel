@@ -19,6 +19,7 @@ type ComputeProvider interface {
 }
 
 type ComputeInstanceStatusRecorder interface {
+	InternalClearRunClaim(ctx context.Context, instanceID string) error
 	InternalRecordProviderInspectionFailure(ctx context.Context, instanceID string) error
 	InternalRecordProviderObservation(
 		ctx context.Context,

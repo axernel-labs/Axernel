@@ -12,11 +12,13 @@ import (
 	"time"
 
 	"github.com/Stackdome/Axernel-Strands/internal/auth"
+	"github.com/Stackdome/Axernel-Strands/internal/db"
 	apperrors "github.com/Stackdome/Axernel-Strands/internal/errors"
 	"github.com/Stackdome/Axernel-Strands/internal/models"
 	"github.com/Stackdome/Axernel-Strands/internal/stores"
 	"github.com/Stackdome/Axernel-Strands/internal/validator"
 	runworker "github.com/Stackdome/Axernel-Strands/internal/worker/run"
+	"github.com/Stackdome/Axernel-Strands/pkg/logger"
 	"github.com/Stackdome/Axernel-Strands/pkg/worker"
 	"k8s.io/apimachinery/pkg/api/equality"
 	"k8s.io/apimachinery/pkg/api/meta"
@@ -34,6 +36,9 @@ type RunEnqueuer interface {
 }
 
 type RunService interface {
+	InternalRecordCompleted(ctx context.Context, runID string) error
+	InternalRecordCheckpointPublished(ctx context.Context, runID string, checkpoint models.RunCheckpoint) error
+	InternalRecordArtifactsPublished(ctx context.Context, runID string, artifacts []models.RunArtifact) error
 	InternalRecordComputeCondition(
 		ctx context.Context,
 		runID string,
@@ -63,6 +68,7 @@ type RunService interface {
 }
 
 type RunServiceSpec struct {
+	Logger            logger.Logger
 	Enqueuer          RunEnqueuer
 	PermissionService auth.PermissionService
 	RunStore          stores.RunStore
@@ -73,6 +79,7 @@ type RunServiceSpec struct {
 }
 
 type runService struct {
+	logger             logger.Logger
 	enqueuer           RunEnqueuer
 	permissions        auth.PermissionService
 	runsStore          stores.RunStore
@@ -84,6 +91,7 @@ type runService struct {
 
 func NewRunService(spec RunServiceSpec) RunService {
 	return &runService{
+		logger:             spec.Logger,
 		enqueuer:           spec.Enqueuer,
 		permissions:        spec.PermissionService,
 		runsStore:          spec.RunStore,
@@ -131,6 +139,7 @@ func (s *runService) Create(
 		}
 		if existing != nil {
 			run = existing
+			s.enqueueRunAfterCommit(txCtx, run.ID)
 			return nil
 		}
 
@@ -140,6 +149,7 @@ func (s *runService) Create(
 		}
 
 		created = true
+		s.enqueueRunAfterCommit(txCtx, run.ID)
 		return nil
 	})
 	if err != nil {
@@ -147,6 +157,14 @@ func (s *runService) Create(
 	}
 
 	return run, created, nil
+}
+
+func (s *runService) enqueueRunAfterCommit(ctx context.Context, runID string) {
+	db.OnPostCommit(ctx, func() {
+		if err := s.enqueuer.Enqueue(runworker.RunOperand{ID: runID}); err != nil {
+			s.logger.WithField("run_id", runID).Error(ctx, "enqueue committed run: %v", err)
+		}
+	})
 }
 
 func (s *runService) createPendingRun(
@@ -442,4 +460,56 @@ func phaseForRunStatus(status models.RunStatus) models.RunPhase {
 		return models.RunPreparing
 	}
 	return status.Phase
+}
+
+func (s *runService) InternalRecordArtifactsPublished(
+	ctx context.Context,
+	runID string,
+	artifacts []models.RunArtifact,
+) error {
+	_, err := s.updateRunStatus(ctx, runID, func(status *models.RunStatus) {
+		status.Artifacts = slices.Clone(artifacts)
+		meta.SetStatusCondition(&status.Conditions, metav1.Condition{
+			Type:    models.RunArtifactsPublishedCondition,
+			Status:  metav1.ConditionTrue,
+			Reason:  models.RunReasonArtifactsPublished,
+			Message: "Accepted artifacts have been retained.",
+		})
+	})
+	return err
+}
+
+func (s *runService) InternalRecordCheckpointPublished(
+	ctx context.Context,
+	runID string,
+	checkpoint models.RunCheckpoint,
+) error {
+	_, err := s.updateRunStatus(ctx, runID, func(status *models.RunStatus) {
+		status.Checkpoint = &checkpoint
+		meta.SetStatusCondition(&status.Conditions, metav1.Condition{
+			Type:    models.RunCheckpointPublishedCondition,
+			Status:  metav1.ConditionTrue,
+			Reason:  models.RunReasonCheckpointPublished,
+			Message: "The checkpoint has been retained.",
+		})
+	})
+	return err
+}
+
+func (s *runService) InternalRecordCompleted(ctx context.Context, runID string) error {
+	_, err := s.updateRunStatus(ctx, runID, func(status *models.RunStatus) {
+		if meta.IsStatusConditionTrue(status.Conditions, models.RunCompletedCondition) {
+			return
+		}
+		now := time.Now().UTC()
+		status.CompletedAt = &now
+		meta.SetStatusCondition(&status.Conditions, metav1.Condition{
+			Type:               models.RunCompletedCondition,
+			Status:             metav1.ConditionTrue,
+			LastTransitionTime: metav1.NewTime(now),
+			Reason:             models.RunReasonProcessingCompleted,
+			Message:            "Run processing has completed.",
+		})
+	})
+	return err
 }
