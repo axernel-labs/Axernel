@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 
@@ -24,9 +25,20 @@ type RegisteredModelProvider struct {
 type ModelGatewayService interface {
 	InternalSynchronizeProvider(ctx context.Context, providerID string) error
 	InternalSynchronizePolicy(ctx context.Context, policyID string) error
+	InternalEnsureRunVirtualKey(ctx context.Context, input RunVirtualKeyInput) (*bifrost.VirtualKey, error)
+	InternalRevokeRunVirtualKey(ctx context.Context, runID string) error
+}
+
+type RunVirtualKeyInput struct {
+	RunID          string
+	OrganisationID string
+	Model          *models.ConfiguredModel
 }
 
 type ModelGateway interface {
+	FindVirtualKeyByName(ctx context.Context, name string) (*bifrost.VirtualKey, bool, error)
+	CreateVirtualKey(ctx context.Context, input bifrost.CreateVirtualKeyRequest) (*bifrost.VirtualKey, error)
+	DeleteVirtualKey(ctx context.Context, virtualKeyID string) error
 	GetCustomer(ctx context.Context, customerID string) (*bifrost.Customer, error)
 	FindCustomerByName(ctx context.Context, customerName string) (*bifrost.Customer, error)
 	CreateCustomer(ctx context.Context, input bifrost.CreateCustomerRequest) (*bifrost.Customer, error)
@@ -64,6 +76,11 @@ type modelGatewayService struct {
 	policiesStore  stores.ModelUsagePolicyStore
 	secrets        SecretService
 	gateway        ModelGateway
+}
+
+type providerRegistration struct {
+	Provider bifrost.CreateProviderRequest
+	KeyName  string
 }
 
 func NewModelGatewayService(spec ModelGatewayServiceSpec) ModelGatewayService {
@@ -270,97 +287,6 @@ func (s *modelGatewayService) ensureProvider(
 	}
 }
 
-func verifyProviderRegistration(actual bifrost.Provider, expected bifrost.CreateProviderRequest) error {
-	switch {
-	case actual.ProviderName != expected.ProviderName:
-		return providerRegistrationMismatch(expected.ProviderName, "name")
-	case actual.NetworkConfig.BaseURL != expected.NetworkConfig.BaseURL:
-		return providerRegistrationMismatch(expected.ProviderName, "base URL")
-	case actual.CustomProviderConfig == nil:
-		return providerRegistrationMismatch(expected.ProviderName, "API format")
-	case actual.CustomProviderConfig.BaseProviderType != expected.CustomProviderConfig.BaseProviderType:
-		return providerRegistrationMismatch(expected.ProviderName, "API format")
-	default:
-		return nil
-	}
-}
-
-func providerRegistrationMismatch(providerName string, field string) error {
-	return &apperrors.Error{
-		Code:    apperrors.CodeInvalidConfiguration,
-		Message: fmt.Sprintf("Bifrost provider %q has a different %s than expected.", providerName, field),
-	}
-}
-
-type providerRegistration struct {
-	Provider bifrost.CreateProviderRequest
-	KeyName  string
-}
-
-func buildProviderRegistration(provider models.ModelProvider) (providerRegistration, error) {
-	baseProvider, err := bifrostBaseProvider(provider.APIFormat)
-	if err != nil {
-		return providerRegistration{}, err
-	}
-
-	baseURL, err := bifrostProviderBaseURL(provider.BaseURL)
-	if err != nil {
-		return providerRegistration{}, err
-	}
-
-	providerName := bifrostProviderName(provider.ID)
-
-	return providerRegistration{
-		Provider: bifrost.CreateProviderRequest{
-			ProviderName: providerName,
-			NetworkConfig: bifrost.ProviderNetworkConfig{
-				BaseURL: baseURL,
-			},
-			CustomProviderConfig: bifrost.CustomProviderConfig{
-				BaseProviderType: baseProvider,
-			},
-		},
-		KeyName: bifrostProviderKeyName(providerName),
-	}, nil
-}
-
-func bifrostBaseProvider(format models.ModelAPIFormat) (bifrost.BaseProvider, error) {
-	switch format {
-	case models.ModelAPIFormatOpenAIChatCompletions:
-		return bifrost.BaseProviderOpenAI, nil
-	case models.ModelAPIFormatAnthropicMessages:
-		return bifrost.BaseProviderAnthropic, nil
-	default:
-		return "", apperrors.InvalidRequest("Model provider API format is not supported by Bifrost.")
-	}
-}
-
-// Bifrost appends /v1 to its endpoints. We remove it here so that we avoid a suffix like '/v1/v1'.
-func bifrostProviderBaseURL(baseURL string) (string, error) {
-	address, err := url.Parse(baseURL)
-	if err != nil {
-		return "", apperrors.InvalidRequest("Model provider base URL is invalid.")
-	}
-
-	providerPath := strings.TrimRight(address.Path, "/")
-	providerPath = strings.TrimSuffix(providerPath, "/v1")
-
-	if providerPath != address.Path {
-		address.Path = providerPath
-		address.RawPath = ""
-	}
-
-	return address.String(), nil
-}
-
-func bifrostProviderKeyName(providerName string) string {
-	return providerName + "-credential"
-}
-
-func bifrostProviderName(providerID string) string {
-	return "axernel-" + providerID
-}
-
 func (s *modelGatewayService) InternalSynchronizePolicy(
 	ctx context.Context,
 	policyID string,
@@ -425,8 +351,116 @@ func (s *modelGatewayService) ensurePolicyCustomer(
 	return nil, err
 }
 
-func bifrostCustomerName(orgID string) string {
-	return "axernel-org-" + orgID
+func (s *modelGatewayService) InternalEnsureRunVirtualKey(
+	ctx context.Context,
+	input RunVirtualKeyInput,
+) (*bifrost.VirtualKey, error) {
+	expected, err := s.buildRunVirtualKeyRequest(ctx, input)
+	if err != nil {
+		return nil, err
+	}
+
+	key, err := s.ensureVirtualKey(ctx, expected)
+	if err != nil {
+		return nil, err
+	}
+
+	if err := verifyRunVirtualKey(key, expected); err != nil {
+		return nil, err
+	}
+
+	return key, nil
+}
+
+func (s *modelGatewayService) InternalRevokeRunVirtualKey(
+	ctx context.Context,
+	runID string,
+) error {
+	name := bifrostRunVirtualKeyName(runID)
+
+	key, found, err := s.gateway.FindVirtualKeyByName(ctx, name)
+	switch {
+	case err != nil:
+		return fmt.Errorf("find virtual key for run %s: %w", runID, err)
+	case !found:
+		return nil
+	}
+
+	err = s.gateway.DeleteVirtualKey(ctx, key.ID)
+	switch {
+	case err == nil:
+		return nil
+	case bifrost.IsNotFound(err):
+		return nil
+	default:
+		return fmt.Errorf("revoke virtual key for run %s: %w", runID, err)
+	}
+}
+
+func (s *modelGatewayService) buildRunVirtualKeyRequest(
+	ctx context.Context,
+	input RunVirtualKeyInput,
+) (bifrost.CreateVirtualKeyRequest, error) {
+	provider, err := s.providersStore.Get(ctx, input.Model.ProviderID)
+	if err != nil {
+		return bifrost.CreateVirtualKeyRequest{}, err
+	}
+
+	policy, err := s.policiesStore.GetForOrganisation(ctx, input.OrganisationID)
+	if err != nil {
+		return bifrost.CreateVirtualKeyRequest{}, err
+	}
+
+	switch {
+	case !provider.IsGatewaySynced():
+		return bifrost.CreateVirtualKeyRequest{}, fmt.Errorf(
+			"model provider %s is awaiting gateway synchronization", provider.ID,
+		)
+	case !policy.IsGatewaySynced():
+		return bifrost.CreateVirtualKeyRequest{}, fmt.Errorf(
+			"model usage policy %s is awaiting gateway synchronization", policy.ID,
+		)
+	}
+
+	return bifrost.CreateVirtualKeyRequest{
+		VirtualKeyName: bifrostRunVirtualKeyName(input.RunID),
+		CustomerID:     &policy.Status.GatewayCustomerID,
+		ProviderConfigs: []bifrost.VirtualKeyProviderAccess{
+			{
+				ProviderName:   provider.Status.GatewayProviderName,
+				AllowedModels:  []string{input.Model.ModelID},
+				ProviderKeyIDs: []string{provider.Status.GatewayKeyID},
+			},
+		},
+	}, nil
+}
+
+func (s *modelGatewayService) ensureVirtualKey(
+	ctx context.Context,
+	expected bifrost.CreateVirtualKeyRequest,
+) (*bifrost.VirtualKey, error) {
+	key, found, err := s.gateway.FindVirtualKeyByName(ctx, expected.VirtualKeyName)
+	if err != nil {
+		return nil, err
+	}
+	if found {
+		return key, nil
+	}
+
+	key, createErr := s.gateway.CreateVirtualKey(ctx, expected)
+	if !bifrost.IsAlreadyExists(createErr) {
+		return key, createErr
+	}
+
+	key, found, err = s.gateway.FindVirtualKeyByName(ctx, expected.VirtualKeyName)
+	if err != nil {
+		return nil, err
+	}
+	if !found {
+		return nil, createErr
+	}
+
+	return key, nil
 }
 
 func (s *modelGatewayService) synchronizeCustomerBudget(
@@ -503,4 +537,134 @@ func (s *modelGatewayService) recordPolicySynchronizationResult(
 	}
 
 	return nil
+}
+func verifyProviderRegistration(actual bifrost.Provider, expected bifrost.CreateProviderRequest) error {
+	switch {
+	case actual.ProviderName != expected.ProviderName:
+		return providerRegistrationMismatch(expected.ProviderName, "name")
+	case actual.NetworkConfig.BaseURL != expected.NetworkConfig.BaseURL:
+		return providerRegistrationMismatch(expected.ProviderName, "base URL")
+	case actual.CustomProviderConfig == nil:
+		return providerRegistrationMismatch(expected.ProviderName, "API format")
+	case actual.CustomProviderConfig.BaseProviderType != expected.CustomProviderConfig.BaseProviderType:
+		return providerRegistrationMismatch(expected.ProviderName, "API format")
+	default:
+		return nil
+	}
+}
+
+func providerRegistrationMismatch(providerName string, field string) error {
+	return &apperrors.Error{
+		Code:    apperrors.CodeInvalidConfiguration,
+		Message: fmt.Sprintf("Bifrost provider %q has a different %s than expected.", providerName, field),
+	}
+}
+
+func buildProviderRegistration(provider models.ModelProvider) (providerRegistration, error) {
+	baseProvider, err := bifrostBaseProvider(provider.APIFormat)
+	if err != nil {
+		return providerRegistration{}, err
+	}
+
+	baseURL, err := bifrostProviderBaseURL(provider.BaseURL)
+	if err != nil {
+		return providerRegistration{}, err
+	}
+
+	providerName := bifrostProviderName(provider.ID)
+
+	return providerRegistration{
+		Provider: bifrost.CreateProviderRequest{
+			ProviderName: providerName,
+			NetworkConfig: bifrost.ProviderNetworkConfig{
+				BaseURL: baseURL,
+			},
+			CustomProviderConfig: bifrost.CustomProviderConfig{
+				BaseProviderType: baseProvider,
+			},
+		},
+		KeyName: bifrostProviderKeyName(providerName),
+	}, nil
+}
+
+func bifrostBaseProvider(format models.ModelAPIFormat) (bifrost.BaseProvider, error) {
+	switch format {
+	case models.ModelAPIFormatOpenAIChatCompletions:
+		return bifrost.BaseProviderOpenAI, nil
+	case models.ModelAPIFormatAnthropicMessages:
+		return bifrost.BaseProviderAnthropic, nil
+	default:
+		return "", apperrors.InvalidRequest("Model provider API format is not supported by Bifrost.")
+	}
+}
+
+// Bifrost appends /v1 to its endpoints. We remove it here so that we avoid a suffix like '/v1/v1'.
+func bifrostProviderBaseURL(baseURL string) (string, error) {
+	address, err := url.Parse(baseURL)
+	if err != nil {
+		return "", apperrors.InvalidRequest("Model provider base URL is invalid.")
+	}
+
+	providerPath := strings.TrimRight(address.Path, "/")
+	providerPath = strings.TrimSuffix(providerPath, "/v1")
+
+	if providerPath != address.Path {
+		address.Path = providerPath
+		address.RawPath = ""
+	}
+
+	return address.String(), nil
+}
+
+func bifrostProviderKeyName(providerName string) string {
+	return providerName + "-credential"
+}
+
+func bifrostProviderName(providerID string) string {
+	return "axernel-" + providerID
+}
+
+func bifrostCustomerName(orgID string) string {
+	return "axernel-org-" + orgID
+}
+
+func bifrostRunVirtualKeyName(runID string) string {
+	return "axernel-run-" + runID
+}
+
+func verifyRunVirtualKey(key *bifrost.VirtualKey, expected bifrost.CreateVirtualKeyRequest) error {
+	switch {
+	case key.VirtualKeyName != expected.VirtualKeyName:
+		return runVirtualKeyMismatch(expected.VirtualKeyName, "name")
+	case !key.IsActive:
+		return runVirtualKeyMismatch(expected.VirtualKeyName, "active state")
+	case key.CustomerID == nil || *key.CustomerID != *expected.CustomerID:
+		return runVirtualKeyMismatch(expected.VirtualKeyName, "customer")
+	case key.AllowAllProviders || len(key.ProviderConfigs) != 1:
+		return runVirtualKeyMismatch(expected.VirtualKeyName, "provider access")
+	case key.Value == "":
+		return runVirtualKeyMismatch(expected.VirtualKeyName, "credential")
+	}
+
+	actualAccess := key.ProviderConfigs[0]
+	expectedAccess := expected.ProviderConfigs[0]
+
+	switch {
+	case actualAccess.ProviderName != expectedAccess.ProviderName:
+		return runVirtualKeyMismatch(expected.VirtualKeyName, "provider")
+	case !slices.Equal(actualAccess.AllowedModels, expectedAccess.AllowedModels):
+		return runVirtualKeyMismatch(expected.VirtualKeyName, "allowed models")
+	case actualAccess.AllowAllKeys || len(actualAccess.Keys) != 1:
+		return runVirtualKeyMismatch(expected.VirtualKeyName, "provider-key access")
+	case actualAccess.Keys[0].KeyID != expectedAccess.ProviderKeyIDs[0]:
+		return runVirtualKeyMismatch(expected.VirtualKeyName, "provider key")
+	default:
+		return nil
+	}
+}
+
+func runVirtualKeyMismatch(name string, field string) error {
+	return apperrors.ModelGatewayAccessInvalid(fmt.Sprintf(
+		"Run virtual key %q has an unexpected %s.", name, field,
+	))
 }

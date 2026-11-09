@@ -7,9 +7,12 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"strconv"
 )
 
 const virtualKeysPath = "/api/governance/virtual-keys"
+
+const virtualKeySearchPageSize = 100
 
 type VirtualKeyProviderAccess struct {
 	ProviderName   string   `json:"provider"`
@@ -23,17 +26,30 @@ type CreateVirtualKeyRequest struct {
 	CustomerID      *string                    `json:"customer_id,omitempty"`
 }
 
+type VirtualKeyProviderKey struct {
+	KeyID string `json:"key_id"`
+}
+
 type VirtualKeyProviderConfig struct {
-	ProviderName  string   `json:"provider"`
-	AllowedModels []string `json:"allowed_models"`
+	ProviderName  string                  `json:"provider"`
+	AllowedModels []string                `json:"allowed_models"`
+	AllowAllKeys  bool                    `json:"allow_all_keys"`
+	Keys          []VirtualKeyProviderKey `json:"keys"`
 }
 
 type VirtualKey struct {
-	ID              string                     `json:"id"`
-	VirtualKeyName  string                     `json:"name"`
-	Value           string                     `json:"value"`
-	IsActive        bool                       `json:"is_active"`
-	ProviderConfigs []VirtualKeyProviderConfig `json:"provider_configs"`
+	ID                string                     `json:"id"`
+	VirtualKeyName    string                     `json:"name"`
+	Value             string                     `json:"value"`
+	IsActive          bool                       `json:"is_active"`
+	CustomerID        *string                    `json:"customer_id,omitempty"`
+	AllowAllProviders bool                       `json:"allow_all_providers"`
+	ProviderConfigs   []VirtualKeyProviderConfig `json:"provider_configs"`
+}
+
+type listVirtualKeysResponse struct {
+	VirtualKeys []VirtualKey `json:"virtual_keys"`
+	TotalCount  int          `json:"total_count"`
 }
 
 type virtualKeyResponse struct {
@@ -73,6 +89,50 @@ func (c *Client) GetVirtualKey(
 	}
 
 	return &response.VirtualKey, nil
+}
+
+func (c *Client) FindVirtualKeyByName(
+	ctx context.Context,
+	name string,
+) (*VirtualKey, bool, error) {
+	offset := 0
+
+	for {
+		page, err := c.searchVirtualKeys(ctx, name, offset)
+		if err != nil {
+			return nil, false, err
+		}
+
+		for _, key := range page.VirtualKeys {
+			if key.VirtualKeyName == name {
+				return &key, true, nil
+			}
+		}
+
+		offset += len(page.VirtualKeys)
+		if len(page.VirtualKeys) == 0 || offset >= page.TotalCount {
+			return nil, false, nil
+		}
+	}
+}
+
+func (c *Client) searchVirtualKeys(
+	ctx context.Context,
+	name string,
+	offset int,
+) (listVirtualKeysResponse, error) {
+	query := url.Values{}
+	query.Set("search", name)
+	query.Set("limit", strconv.Itoa(virtualKeySearchPageSize))
+	query.Set("offset", strconv.Itoa(offset))
+	query.Set("sort_by", "id")
+	query.Set("order", "asc")
+
+	path := virtualKeysPath + "?" + query.Encode()
+
+	var response listVirtualKeysResponse
+	err := c.requestJSON(ctx, http.MethodGet, path, nil, &response)
+	return response, err
 }
 
 func (c *Client) DeleteVirtualKey(

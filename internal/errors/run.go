@@ -6,9 +6,33 @@ import (
 )
 
 const (
-	RunFailureSupervisorProtocol       = "supervisor_protocol_failed"
-	RunFailureProviderLifetimeExceeded = "provider_lifetime_exceeded"
+	RunFailureDirectModelAPIFormatUnsupported = "direct_model_api_format_unsupported"
+	RunFailureModelGatewayAccess              = "model_gateway_access_invalid"
+	RunFailureComputeInstanceRecordMissing    = "compute_instance_record_missing"
+	RunFailureSessionComputeReferenceMissing  = "session_compute_reference_missing"
+	RunFailureSessionStateUnavailable         = "session_state_unavailable"
+	RunFailureSupervisorProtocol              = "supervisor_protocol_failed"
+	RunFailureSupervisorExecution             = "supervisor_execution_failed"
+	RunFailureSupervisorInterrupted           = "supervisor_execution_interrupted"
+	RunFailureProviderLifetimeExceeded        = "provider_lifetime_exceeded"
 )
+
+func DirectModelAPIFormatUnsupported(format string) *TerminalRunError {
+	return &TerminalRunError{
+		Code: RunFailureDirectModelAPIFormatUnsupported,
+		Message: fmt.Sprintf(
+			"Direct model access does not support API format %q; the runner requires OpenAI Chat Completions.",
+			format,
+		),
+	}
+}
+
+func ModelGatewayAccessInvalid(message string) *TerminalRunError {
+	return &TerminalRunError{
+		Code:    RunFailureModelGatewayAccess,
+		Message: message,
+	}
+}
 
 type TerminalRunError struct {
 	Code    string
@@ -42,5 +66,49 @@ func ProviderLifetimeExceeded(
 			"Run timeout of %d minutes plus %s preparation allowance exceeds provider maximum lifetime of %d minutes.",
 			timeoutMinutes, preparationAllowance, maxLifetimeMinutes,
 		),
+	}
+}
+
+func SessionStateUnavailable(sessionID string) *TerminalRunError {
+	return &TerminalRunError{
+		Code: RunFailureSessionStateUnavailable,
+		Message: fmt.Sprintf(
+			"Session %q cannot continue because its compute instance is unavailable and no retained checkpoint exists.",
+			sessionID,
+		),
+	}
+}
+
+func ComputeInstanceRecordMissing(instanceID string) *TerminalRunError {
+	return &TerminalRunError{
+		Code: RunFailureComputeInstanceRecordMissing,
+		Message: fmt.Sprintf(
+			"Compute instance %q has no database record; its provider state cannot be verified.",
+			instanceID,
+		),
+	}
+}
+
+func SessionComputeReferenceMissing(sessionID string) *TerminalRunError {
+	return &TerminalRunError{
+		Code: RunFailureSessionComputeReferenceMissing,
+		Message: fmt.Sprintf(
+			"Session %q has no current compute reference while replacing its previous instance.",
+			sessionID,
+		),
+	}
+}
+
+func SupervisorExecutionFailed(code string, message string) *TerminalRunError {
+	return &TerminalRunError{
+		Code:    RunFailureSupervisorExecution,
+		Message: fmt.Sprintf("Supervisor execution failed (%s): %s", code, message),
+	}
+}
+
+func SupervisorExecutionInterrupted() *TerminalRunError {
+	return &TerminalRunError{
+		Code:    RunFailureSupervisorInterrupted,
+		Message: "Supervisor execution was interrupted.",
 	}
 }
