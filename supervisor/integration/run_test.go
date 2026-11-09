@@ -503,7 +503,7 @@ var _ = Describe("supervisor sandbox", func() {
 
 		By("restoring the checkpoint before starting a new supervisor")
 
-		replacement := startRestoredSandbox(ctx, checkpoint)
+		replacement := startRestoredSandbox(ctx, "original", checkpoint)
 
 		By("checking that the replacement has no previous run database")
 
@@ -595,7 +595,7 @@ var _ = Describe("supervisor sandbox", func() {
 
 		By("restoring the earlier checkpoint into a replacement sandbox")
 
-		replacement := startRestoredSandbox(ctx, checkpoint)
+		replacement := startRestoredSandbox(ctx, "approved-notes", checkpoint)
 
 		By("resubmitting the exact original revision assignment and run ID")
 
@@ -673,7 +673,7 @@ var _ = Describe("supervisor sandbox", func() {
 
 		By("restoring into a replacement sandbox without staging the skill archive")
 
-		replacement := startRestoredSandbox(ctx, checkpoint)
+		replacement := startRestoredSandbox(ctx, "install-skill", checkpoint)
 		exists, err := replacement.FileExists(ctx, skillArchivePath)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(exists).To(BeFalse())

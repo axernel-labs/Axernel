@@ -27,6 +27,7 @@ func main() {
 	}))
 
 	root.AddCommand(newRestoreCommand(checkpoints.NewFilesystemRestorer()))
+	root.AddCommand(newRestoreStatusCommand())
 
 	err := root.ExecuteContext(ctx)
 	stop()

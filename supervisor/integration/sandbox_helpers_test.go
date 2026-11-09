@@ -48,7 +48,7 @@ func (s *sandbox) Start(ctx context.Context) error {
 }
 
 // StartFromCheckpoint restores only workspace and sessions before booting a fresh supervisor.
-func (s *sandbox) StartFromCheckpoint(ctx context.Context, checkpoint []byte) error {
+func (s *sandbox) StartFromCheckpoint(ctx context.Context, checkpointRunID string, checkpoint []byte) error {
 	checkpointPath := filepath.Join(GinkgoT().TempDir(), "checkpoint.tar.gz")
 	if err := os.WriteFile(checkpointPath, checkpoint, 0600); err != nil {
 		return fmt.Errorf("save checkpoint for restoration: %w", err)
@@ -58,6 +58,7 @@ func (s *sandbox) StartFromCheckpoint(ctx context.Context, checkpoint []byte) er
 
 		/axernel/bin/supervisor restore \
 			--checkpoint=/tmp/checkpoint.tar.gz \
+			--checkpoint-run-id="$1" \
 			--working-directory=/workspace \
 			--session-directory=/axernel/state/sessions
 
@@ -72,7 +73,7 @@ func (s *sandbox) StartFromCheckpoint(ctx context.Context, checkpoint []byte) er
 	`
 	return s.start(ctx,
 		[]string{"--volume", checkpointPath + ":/tmp/checkpoint.tar.gz:ro", "--entrypoint", "/bin/sh"},
-		[]string{"-c", restoreAndServe},
+		[]string{"-c", restoreAndServe, "restore-and-serve", checkpointRunID},
 	)
 }
 
@@ -207,14 +208,14 @@ func (s *sandbox) FileExists(ctx context.Context, path string) (bool, error) {
 	return false, fmt.Errorf("check sandbox file %q: %w: %s", path, err, output)
 }
 
-func startRestoredSandbox(ctx SpecContext, checkpoint []byte) *sandbox {
+func startRestoredSandbox(ctx SpecContext, checkpointRunID string, checkpoint []byte) *sandbox {
 	GinkgoHelper()
 	replacement := newSandbox(supervisorImage)
 	DeferCleanup(func(ctx SpecContext) {
 		Expect(replacement.Stop(ctx)).To(Succeed())
 	}, NodeTimeout(30*time.Second))
 
-	Expect(replacement.StartFromCheckpoint(ctx, checkpoint)).To(Succeed())
+	Expect(replacement.StartFromCheckpoint(ctx, checkpointRunID, checkpoint)).To(Succeed())
 	Eventually(ctx, replacement.Healthy).WithTimeout(30 * time.Second).Should(BeTrue())
 	return replacement
 }
