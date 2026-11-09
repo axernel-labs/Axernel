@@ -95,3 +95,47 @@ func (s *sessionStore) SetCurrentComputeInstance(
 
 	return nil
 }
+
+func (s *sessionStore) SetLatestCheckpointRun(
+	ctx context.Context,
+	sessionID string,
+	checkpointRunID string,
+) error {
+	database := s.sessionFactory.New(ctx)
+
+	result := database.Model(&models.Session{}).
+		Where("id = ?", sessionID).
+		Update("status", gorm.Expr(
+			"jsonb_set(status, '{latestCheckpointRunId}', to_jsonb(?::text))",
+			checkpointRunID,
+		))
+	if result.Error != nil {
+		return translateDatabaseError("set session latest checkpoint run", result.Error)
+	}
+	if result.RowsAffected == 0 {
+		return translateDatabaseError("set session latest checkpoint run", gorm.ErrRecordNotFound)
+	}
+
+	return nil
+}
+
+func (s *sessionStore) SetRunnerSessionID(
+	ctx context.Context,
+	sessionID string,
+	runnerSessionID string,
+) error {
+	database := s.sessionFactory.New(ctx)
+	result := database.Model(&models.Session{}).
+		Where("id = ?", sessionID).
+		Update("status", gorm.Expr(
+			"jsonb_set(status, '{runnerSessionId}', to_jsonb(?::text))",
+			runnerSessionID,
+		))
+	if result.Error != nil {
+		return translateDatabaseError("record runner session ID", result.Error)
+	}
+	if result.RowsAffected == 0 {
+		return translateDatabaseError("record runner session ID", gorm.ErrRecordNotFound)
+	}
+	return nil
+}

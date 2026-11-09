@@ -136,6 +136,34 @@ func (s *runStore) RecordComputeInstance(
 	return nil
 }
 
+func (s *runStore) ListUnfinishedIDs(ctx context.Context) ([]string, error) {
+	database := s.sessionFactory.New(ctx)
+
+	var runIDs []string
+	err := database.Model(&models.Run{}).
+		Where(`
+			NOT EXISTS (
+				SELECT 1
+				FROM jsonb_array_elements(
+					COALESCE(status->'conditions', '[]'::jsonb)
+				) AS condition
+				WHERE condition->>'type' = ?
+					AND condition->>'status' = ?
+			)
+		`,
+			models.RunCompletedCondition,
+			metav1.ConditionTrue,
+		).
+		Order("id").
+		Pluck("id", &runIDs).
+		Error
+	if err != nil {
+		return nil, translateDatabaseError("list unfinished runs", err)
+	}
+
+	return runIDs, nil
+}
+
 func (s *runStore) ListUnfinishedIDsForSession(
 	ctx context.Context,
 	sessionID string,
@@ -206,4 +234,32 @@ func (s *runStore) UpdateStatus(ctx context.Context, runID string, status models
 	}
 
 	return nil
+}
+
+func (s *runStore) HasExecutedRun(ctx context.Context, sessionID string) (bool, error) {
+	database := s.sessionFactory.New(ctx)
+
+	var exists bool
+	err := database.Raw(`
+		SELECT EXISTS (
+			SELECT 1
+			FROM runs
+			CROSS JOIN LATERAL jsonb_array_elements(
+				COALESCE(runs.status->'conditions', '[]'::jsonb)
+			) AS run_condition
+			WHERE runs.session_id = ?
+				AND run_condition->>'type' IN (?, ?)
+				AND run_condition->>'status' = ?
+		)
+	`,
+		sessionID,
+		models.RunExecutionStartedCondition,
+		models.RunExecutionCompletedCondition,
+		metav1.ConditionTrue,
+	).Scan(&exists).Error
+	if err != nil {
+		return false, translateDatabaseError("check session execution history", err)
+	}
+
+	return exists, nil
 }

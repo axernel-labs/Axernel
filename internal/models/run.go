@@ -2,6 +2,7 @@ package models
 
 import (
 	"encoding/json"
+	"path"
 	"time"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -84,6 +85,15 @@ type RunCheckpoint struct {
 	SizeBytes       int64  `json:"sizeBytes"`
 }
 
+func CheckpointStorageKey(organisationID string, runID string, computeInstanceID string) string {
+	return path.Join(
+		organisationID,
+		"checkpoints",
+		runID,
+		computeInstanceID+".tar.gz",
+	)
+}
+
 type RunFailure struct {
 	Code    string `json:"code"`
 	Message string `json:"message"`
@@ -112,13 +122,20 @@ const (
 const RunComputeReadyCondition = "ComputeReady"
 
 const (
-	RunComputeReasonInstanceCreating = "InstanceCreating"
-	RunComputeReasonInstanceStarting = "InstanceStarting"
-	RunComputeReasonInstanceRunning  = "InstanceRunning"
+	RunComputeReasonLost                 = "ComputeLost"
+	RunComputeReasonDeleting             = "ComputeDeleting"
+	RunComputeReasonStopped              = "ComputeStopped"
+	RunComputeReasonInsufficientLifetime = "InsufficientComputeLifetime"
+	RunComputeReasonInstanceCreating     = "InstanceCreating"
+	RunComputeReasonInstanceStarting     = "InstanceStarting"
+	RunComputeReasonInstanceRunning      = "InstanceRunning"
 )
 
 const (
-	RunReasonExecutionStarted   = "ExecutionStarted"
-	RunReasonExecutionCompleted = "ExecutionCompleted"
-	RunReasonTerminalFailure    = "TerminalFailure"
+	RunReasonProcessingCompleted = "ProcessingCompleted"
+	RunReasonCheckpointPublished = "CheckpointPublished"
+	RunReasonArtifactsPublished  = "ArtifactsPublished"
+	RunReasonExecutionStarted    = "ExecutionStarted"
+	RunReasonExecutionCompleted  = "ExecutionCompleted"
+	RunReasonTerminalFailure     = "TerminalFailure"
 )

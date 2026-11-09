@@ -8,8 +8,10 @@ import (
 
 //go:generate go run go.uber.org/mock/mockgen@v0.6.0 -source=run_store.go -destination=../mocks/mock_run_store.go -package=mocks
 type RunStore interface {
+	HasExecutedRun(ctx context.Context, sessionID string) (bool, error)
 	GetForUpdate(ctx context.Context, runID string) (*models.Run, error)
 	UpdateStatus(ctx context.Context, runID string, status models.RunStatus) error
+	ListUnfinishedIDs(ctx context.Context) ([]string, error)
 	ListUnfinishedIDsForSession(ctx context.Context, sessionID string) ([]string, error)
 	RecordComputeInstance(
 		ctx context.Context,

@@ -101,6 +101,21 @@ func (mr *MockRunStoreMockRecorder) GetForUpdate(ctx, runID any) *gomock.Call {
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetForUpdate", reflect.TypeOf((*MockRunStore)(nil).GetForUpdate), ctx, runID)
 }
 
+// HasExecutedRun mocks base method.
+func (m *MockRunStore) HasExecutedRun(ctx context.Context, sessionID string) (bool, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "HasExecutedRun", ctx, sessionID)
+	ret0, _ := ret[0].(bool)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// HasExecutedRun indicates an expected call of HasExecutedRun.
+func (mr *MockRunStoreMockRecorder) HasExecutedRun(ctx, sessionID any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "HasExecutedRun", reflect.TypeOf((*MockRunStore)(nil).HasExecutedRun), ctx, sessionID)
+}
+
 // HasUnfinishedRun mocks base method.
 func (m *MockRunStore) HasUnfinishedRun(ctx context.Context, sessionID string) (bool, error) {
 	m.ctrl.T.Helper()
@@ -114,6 +129,21 @@ func (m *MockRunStore) HasUnfinishedRun(ctx context.Context, sessionID string) (
 func (mr *MockRunStoreMockRecorder) HasUnfinishedRun(ctx, sessionID any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "HasUnfinishedRun", reflect.TypeOf((*MockRunStore)(nil).HasUnfinishedRun), ctx, sessionID)
+}
+
+// ListUnfinishedIDs mocks base method.
+func (m *MockRunStore) ListUnfinishedIDs(ctx context.Context) ([]string, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "ListUnfinishedIDs", ctx)
+	ret0, _ := ret[0].([]string)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// ListUnfinishedIDs indicates an expected call of ListUnfinishedIDs.
+func (mr *MockRunStoreMockRecorder) ListUnfinishedIDs(ctx any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ListUnfinishedIDs", reflect.TypeOf((*MockRunStore)(nil).ListUnfinishedIDs), ctx)
 }
 
 // ListUnfinishedIDsForSession mocks base method.

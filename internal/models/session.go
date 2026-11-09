@@ -16,5 +16,9 @@ type Session struct {
 }
 
 type SessionStatus struct {
+	RunnerSessionID *string `json:"runnerSessionId,omitempty"`
+	// Since checkpoints doenst have an explicit table. We track the runID of the most recent run with completed checkpoint.
+	//  Run->status->checkpoint [retrieve via StorageKey and RunnerSessionID]
+	LatestCheckpointRunID    *string `json:"latestCheckpointRunId,omitempty"`
 	CurrentComputeInstanceID *string `json:"currentComputeInstanceId,omitempty"`
 }

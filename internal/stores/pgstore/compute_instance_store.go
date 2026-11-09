@@ -10,6 +10,7 @@ import (
 	"github.com/Stackdome/Axernel-Strands/internal/models"
 	"github.com/Stackdome/Axernel-Strands/internal/stores"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 type ComputeInstanceStoreSpec struct {
@@ -54,6 +55,21 @@ func (s *computeInstanceStore) Get(
 	return &instance, nil
 }
 
+func (s *computeInstanceStore) GetForUpdate(
+	ctx context.Context,
+	instanceID string,
+) (*models.ComputeInstance, error) {
+	database := s.sessionFactory.New(ctx)
+	var instance models.ComputeInstance
+	err := database.Clauses(clause.Locking{Strength: "UPDATE"}).
+		Where("id = ?", instanceID).
+		First(&instance).Error
+	if err != nil {
+		return nil, translateDatabaseError("get compute instance for update", err)
+	}
+	return &instance, nil
+}
+
 func (s *computeInstanceStore) UpdateStatus(
 	ctx context.Context,
 	instanceID string,
@@ -66,15 +82,16 @@ func (s *computeInstanceStore) UpdateStatus(
 		return fmt.Errorf("encode compute instance status: %w", err)
 	}
 
+	updates := map[string]any{
+		"status": gorm.Expr(
+			"status || (?::jsonb - 'idleSince' - 'expiresAt')",
+			string(encodedStatus),
+		),
+	}
+
 	result := database.Model(&models.ComputeInstance{}).
 		Where("id = ?", instanceID).
-		Update(
-			"status",
-			gorm.Expr(
-				"status || (?::jsonb - 'idleSince' - 'expiresAt')",
-				string(encodedStatus),
-			),
-		)
+		Updates(updates)
 	if result.Error != nil {
 		return translateDatabaseError("update compute instance status", result.Error)
 	}
@@ -91,7 +108,7 @@ func (s *computeInstanceStore) ListReconcilableIDs(ctx context.Context) ([]strin
 	var instanceIDs []string
 	err := database.Model(&models.ComputeInstance{}).
 		Where(
-			"COALESCE(status->>'phase', '') <> ?",
+			"COALESCE(status->>'phase', '') <> ? OR active_run_id IS NOT NULL",
 			models.ComputeInstanceGone,
 		).
 		Order("id").
@@ -128,12 +145,23 @@ func (s *computeInstanceStore) ClaimForRun(
 	return result.RowsAffected > 0, nil
 }
 
+func (s *computeInstanceStore) ClearRunClaim(ctx context.Context, instanceID string) (bool, error) {
+	result := s.sessionFactory.New(ctx).
+		Model(&models.ComputeInstance{}).
+		Where("id = ? AND active_run_id IS NOT NULL", instanceID).
+		Update("active_run_id", nil)
+	if result.Error != nil {
+		return false, translateDatabaseError("clear compute instance run claim", result.Error)
+	}
+	return result.RowsAffected > 0, nil
+}
+
 func (s *computeInstanceStore) ReleaseFromRun(
 	ctx context.Context,
 	instanceID string,
 	runID string,
 	idleSince time.Time,
-) error {
+) (bool, error) {
 	database := s.sessionFactory.New(ctx)
 
 	result := database.Model(&models.ComputeInstance{}).
@@ -146,13 +174,13 @@ func (s *computeInstanceStore) ReleaseFromRun(
 			),
 		})
 	if result.Error != nil {
-		return translateDatabaseError(
+		return false, translateDatabaseError(
 			"release compute instance from run",
 			result.Error,
 		)
 	}
 
-	return nil
+	return result.RowsAffected > 0, nil
 }
 
 func (s *computeInstanceStore) MarkForDeletionIfStillIdle(
@@ -175,6 +203,34 @@ func (s *computeInstanceStore) MarkForDeletionIfStillIdle(
 	if result.Error != nil {
 		return false, translateDatabaseError(
 			"mark idle compute instance for deletion",
+			result.Error,
+		)
+	}
+
+	return result.RowsAffected > 0, nil
+}
+
+func (s *computeInstanceStore) MarkForDeletionIfUnclaimedOrOwnedByRun(
+	ctx context.Context,
+	instanceID string,
+	runID string,
+	requestedAt time.Time,
+) (bool, error) {
+	database := s.sessionFactory.New(ctx)
+
+	preserveExistingTimestamp := gorm.Expr(
+		"COALESCE(deletion_timestamp, ?)",
+		requestedAt,
+	)
+
+	result := database.Model(&models.ComputeInstance{}).
+		Where("id = ?", instanceID).
+		Where("active_run_id IS NULL OR active_run_id = ?", runID).
+		Update("deletion_timestamp", preserveExistingTimestamp)
+
+	if result.Error != nil {
+		return false, translateDatabaseError(
+			"mark compute instance for deletion",
 			result.Error,
 		)
 	}
