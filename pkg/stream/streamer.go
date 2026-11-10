@@ -3,6 +3,7 @@ package stream
 import (
 	"context"
 	"errors"
+	"iter"
 	"time"
 )
 
@@ -20,43 +21,54 @@ func NewStreamer[T any](spec StreamerSpec[T]) *Streamer[T] {
 	}
 }
 
-func (s *Streamer[T]) Stream(ctx context.Context, after int64, send func(Record[T]) error) error {
-	if s.batchSize <= 0 || s.pollInterval <= 0 {
-		return errors.New("stream batch size and poll interval must be positive")
-	}
-	completed := false
-	for {
-		if err := ctx.Err(); err != nil {
-			return err
+func (s *Streamer[T]) Stream(ctx context.Context, after int64) iter.Seq2[Record[T], error] {
+	return func(yield func(Record[T], error) bool) {
+		var zero Record[T]
+		if s.batchSize <= 0 || s.pollInterval <= 0 {
+			yield(zero, errors.New("stream batch size and poll interval must be positive"))
+			return
 		}
-		records, err := s.source.ReadAfter(ctx, after, s.batchSize)
-		if err != nil {
-			return err
-		}
-		for _, record := range records {
+
+		cursor := after
+		completed := false
+		for {
 			if err := ctx.Err(); err != nil {
-				return err
+				yield(zero, err)
+				return
 			}
-			if err := send(record); err != nil {
-				return err
+			records, err := s.source.ReadAfter(ctx, cursor, s.batchSize)
+			if err != nil {
+				yield(zero, err)
+				return
 			}
-			after = record.Cursor
-		}
-		if len(records) > 0 {
-			continue
-		}
-		if completed {
-			return nil
-		}
-		completed, err = s.source.Completed(ctx)
-		if err != nil {
-			return err
-		}
-		if completed {
-			continue
-		}
-		if err := waitForPoll(ctx, s.pollInterval); err != nil {
-			return err
+			for _, record := range records {
+				if err := ctx.Err(); err != nil {
+					yield(zero, err)
+					return
+				}
+				if !yield(record, nil) {
+					return
+				}
+				cursor = record.Cursor
+			}
+			if len(records) > 0 {
+				continue
+			}
+			if completed {
+				return
+			}
+			completed, err = s.source.Completed(ctx)
+			if err != nil {
+				yield(zero, err)
+				return
+			}
+			if completed {
+				continue
+			}
+			if err := waitForPoll(ctx, s.pollInterval); err != nil {
+				yield(zero, err)
+				return
+			}
 		}
 	}
 }
