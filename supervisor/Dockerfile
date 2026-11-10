@@ -28,7 +28,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
     && install -d -o runner -g runner -m 0700 /axernel/state/sessions \
     && install -d -o runner -g runner -m 0755 /workspace
 COPY --from=supervisor-builder /out/supervisor /axernel/bin/supervisor
-COPY --from=runner-builder /src/dist/axernel-strands-runner /axernel/bin/strands-runner
+COPY --from=runner-builder /src/dist/axernel-strands-runner /axernel/runner
+RUN ln -s /axernel/runner/axernel-strands-runner /axernel/bin/strands-runner
 WORKDIR /workspace
 EXPOSE 8080
 ENTRYPOINT ["/axernel/bin/supervisor", "serve"]
