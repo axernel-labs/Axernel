@@ -17,6 +17,18 @@ import (
 
 type SupervisorService interface {
 	OpenCheckpoint(ctx context.Context, instance *models.ComputeInstance, runID string) (io.ReadCloser, error)
+	OpenEvents(
+		ctx context.Context,
+		instance *models.ComputeInstance,
+		runID string,
+		afterSequence int64,
+	) (*sdk.Stream[supervisor.RunEvent], error)
+	OpenAudit(
+		ctx context.Context,
+		instance *models.ComputeInstance,
+		runID string,
+		afterSequence int64,
+	) (*sdk.Stream[supervisor.AuditRecord], error)
 	CheckReady(ctx context.Context, instance *models.ComputeInstance) error
 	GetRun(ctx context.Context, instance *models.ComputeInstance, runID string) (*supervisor.Run, bool, error)
 	AssignRun(
@@ -154,4 +166,50 @@ func (s *supervisorService) OpenCheckpoint(
 		return nil, err
 	}
 	return client.OpenCheckpoint(ctx, runID)
+}
+
+func (s *supervisorService) OpenEvents(
+	ctx context.Context,
+	instance *models.ComputeInstance,
+	runID string,
+	afterSequence int64,
+) (*sdk.Stream[supervisor.RunEvent], error) {
+	client, err := s.clientForInstance(ctx, instance)
+	if err != nil {
+		return nil, err
+	}
+
+	stream, err := client.StreamEvents(ctx, runID, afterSequence)
+	if err != nil {
+		return nil, fmt.Errorf(
+			"open events for run %s on compute instance %s: %w",
+			runID,
+			instance.ID,
+			err,
+		)
+	}
+	return stream, nil
+}
+
+func (s *supervisorService) OpenAudit(
+	ctx context.Context,
+	instance *models.ComputeInstance,
+	runID string,
+	afterSequence int64,
+) (*sdk.Stream[supervisor.AuditRecord], error) {
+	client, err := s.clientForInstance(ctx, instance)
+	if err != nil {
+		return nil, err
+	}
+
+	stream, err := client.StreamAudit(ctx, runID, afterSequence)
+	if err != nil {
+		return nil, fmt.Errorf(
+			"open audit for run %s on compute instance %s: %w",
+			runID,
+			instance.ID,
+			err,
+		)
+	}
+	return stream, nil
 }

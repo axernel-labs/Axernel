@@ -40,6 +40,7 @@ type Services struct {
 	ModelGatewayService              services.ModelGatewayService
 	ArtifactService                  services.ArtifactService
 	RunService                       services.RunService
+	RunStreamService                 services.RunStreamService
 	ComputeInstanceService           services.ComputeInstanceService
 	ComputeProviderOperationsService services.ComputeProviderOperationsService
 	ImagePreloadService              services.ImagePreloadService

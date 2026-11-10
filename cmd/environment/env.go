@@ -294,6 +294,11 @@ func (e *environmentImpl) initializeServices(encryption services.EncryptionServi
 		SecretService:        secretService,
 		HTTPClient:           &http.Client{Transport: transport},
 	})
+	runStreamService := services.NewRunStreamService(services.RunStreamServiceSpec{
+		RunsService:    runService,
+		InstancesStore: computeInstanceStore,
+		Supervisor:     supervisorService,
+	})
 	supervisorRunAssigner := services.NewSupervisorRunAssigner(services.SupervisorRunAssignerSpec{
 		RunsStore:                runStore,
 		SessionsStore:            sessionStore,
@@ -316,6 +321,7 @@ func (e *environmentImpl) initializeServices(encryption services.EncryptionServi
 		ModelGatewayService:              modelGatewayService,
 		ArtifactService:                  artifactService,
 		RunService:                       runService,
+		RunStreamService:                 runStreamService,
 		ComputeInstanceService:           computeInstanceService,
 		ComputeProviderOperationsService: computeProviderOperationsService,
 		ImagePreloadService:              imagePreloadService,

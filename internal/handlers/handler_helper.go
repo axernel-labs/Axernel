@@ -134,6 +134,11 @@ func errorStatusCode(code apperrors.Code) int {
 		return http.StatusNotFound
 	case apperrors.CodeAlreadyExists:
 		return http.StatusConflict
+	case apperrors.CodeStreamSourceLost:
+		return http.StatusGone
+	case apperrors.CodeStreamNotReady,
+		apperrors.CodeStreamUnavailable:
+		return http.StatusServiceUnavailable
 	default:
 		return http.StatusInternalServerError
 	}
