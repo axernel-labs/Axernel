@@ -700,7 +700,7 @@ components:
           $ref: '#/components/schemas/RunCheckpoint'
           description: Present after this run's checkpoint has been captured successfully.
         failure:
-          $ref: '#/components/schemas/RunFailure'
+          $ref: '#/components/schemas/SupervisorRunFailure'
         startedAt:
           type: string
           format: date-time
@@ -757,7 +757,7 @@ components:
           type: string
         message:
           type: string
-    RunFailure:
+    SupervisorRunFailure:
       type: object
       additionalProperties: false
       required: [code, message]
@@ -942,7 +942,7 @@ components:
           enum: [succeeded, failed, completed, needs_input, unable_to_complete, cancelled]
           description: Tool outcome on tool.completed or runner outcome on execution.finished.
         error:
-          $ref: '#/components/schemas/RunFailure'
+          $ref: '#/components/schemas/SupervisorRunFailure'
           description: Present on failed execution.finished.
         reason:
           type: string

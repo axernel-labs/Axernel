@@ -283,6 +283,76 @@ paths:
           $ref: '#/components/responses/NotFound'
         '500':
           $ref: '#/components/responses/InternalError'
+  /api/v1/projects/{projectId}/sessions/{sessionId}/runs/{runId}/events:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+      - $ref: '#/components/parameters/SessionId'
+      - $ref: '#/components/parameters/RunId'
+      - $ref: '#/components/parameters/LastEventID'
+    get:
+      tags: [Runs]
+      operationId: streamRunEvents
+      summary: Stream run events
+      description: >-
+        Replays and follows run events. Resume with Last-Event-ID.
+        Records are lost with the compute instance.
+        Frames contain RunEvent, stream.end, or stream.error (APIError).
+      responses:
+        '200':
+          description: Server-sent run events.
+          content:
+            text/event-stream:
+              schema:
+                type: string
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '410':
+          $ref: '#/components/responses/StreamSourceLost'
+        '503':
+          $ref: '#/components/responses/StreamUnavailable'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/projects/{projectId}/sessions/{sessionId}/runs/{runId}/audit:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+      - $ref: '#/components/parameters/SessionId'
+      - $ref: '#/components/parameters/RunId'
+      - $ref: '#/components/parameters/LastEventID'
+    get:
+      tags: [Runs]
+      operationId: streamRunAudit
+      summary: Stream run audit records
+      description: >-
+        Replays and follows redacted tool audit records. Resume with Last-Event-ID.
+        Records are lost with the compute instance.
+        Frames contain AuditRecord, stream.end, or stream.error (APIError).
+      responses:
+        '200':
+          description: Server-sent redacted tool audit records.
+          content:
+            text/event-stream:
+              schema:
+                type: string
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '410':
+          $ref: '#/components/responses/StreamSourceLost'
+        '503':
+          $ref: '#/components/responses/StreamUnavailable'
+        '500':
+          $ref: '#/components/responses/InternalError'
   /api/v1/projects/{projectId}/agents:
     parameters:
       - $ref: '#/components/parameters/ProjectId'
@@ -561,6 +631,23 @@ components:
       type: http
       scheme: bearer
   parameters:
+    RunId:
+      name: runId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    LastEventID:
+      name: Last-Event-ID
+      in: header
+      required: false
+      description: >-
+        Cursor from this run's same stream, formatted as <computeInstanceId>:<sequence>.
+        Omit to replay from the beginning of the available stream.
+      schema:
+        type: string
+      example: '97ef110b-126e-4db6-b89e-61c256160860:43'
     ArtifactId:
       name: artifactId
       in: path
@@ -606,6 +693,21 @@ components:
         type: integer
         default: 30
   responses:
+    StreamSourceLost:
+      description: The compute instance associated with the stream is no longer available.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/APIError'
+          example:
+            code: stream_source_lost
+            message: The compute instance associated with this stream is no longer available.
+    StreamUnavailable:
+      description: The stream is not ready or is temporarily unreachable. Retry later.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/APIError'
     ArtifactDownloadBadRequest:
       description: Invalid request or artifact content is not ready for download.
       content:
@@ -670,6 +772,10 @@ components:
             code: internal_error
             message: An internal error occurred.
   schemas:
+    RunEvent:
+      $ref: '../supervisor/openapi.yaml#/components/schemas/RunEvent'
+    AuditRecord:
+      $ref: '../supervisor/openapi.yaml#/components/schemas/AuditRecord'
     Artifact:
       type: object
       additionalProperties: false
@@ -1279,6 +1385,10 @@ components:
             - not_found
             - already_exists
             - internal_error
+            - artifact_not_ready
+            - stream_source_lost
+            - stream_not_ready
+            - stream_unavailable
         message:
           type: string
           description: Client-safe explanation

@@ -14,33 +14,33 @@ import (
 	"encoding/json"
 )
 
-// RunFailure struct for RunFailure
-type RunFailure struct {
+// SupervisorRunFailure struct for SupervisorRunFailure
+type SupervisorRunFailure struct {
 	Code    string `json:"code"`
 	Message string `json:"message"`
 }
 
-// NewRunFailure instantiates a new RunFailure object
+// NewSupervisorRunFailure instantiates a new SupervisorRunFailure object
 // This constructor will assign default values to properties that have it defined,
 // and makes sure properties required by API are set, but the set of arguments
 // will change when the set of required properties is changed
-func NewRunFailure(code string, message string) *RunFailure {
-	this := RunFailure{}
+func NewSupervisorRunFailure(code string, message string) *SupervisorRunFailure {
+	this := SupervisorRunFailure{}
 	this.Code = code
 	this.Message = message
 	return &this
 }
 
-// NewRunFailureWithDefaults instantiates a new RunFailure object
+// NewSupervisorRunFailureWithDefaults instantiates a new SupervisorRunFailure object
 // This constructor will only assign default values to properties that have it defined,
 // but it doesn't guarantee that properties required by API are set
-func NewRunFailureWithDefaults() *RunFailure {
-	this := RunFailure{}
+func NewSupervisorRunFailureWithDefaults() *SupervisorRunFailure {
+	this := SupervisorRunFailure{}
 	return &this
 }
 
 // GetCode returns the Code field value
-func (o *RunFailure) GetCode() string {
+func (o *SupervisorRunFailure) GetCode() string {
 	if o == nil {
 		var ret string
 		return ret
@@ -51,7 +51,7 @@ func (o *RunFailure) GetCode() string {
 
 // GetCodeOk returns a tuple with the Code field value
 // and a boolean to check if the value has been set.
-func (o *RunFailure) GetCodeOk() (*string, bool) {
+func (o *SupervisorRunFailure) GetCodeOk() (*string, bool) {
 	if o == nil {
 		return nil, false
 	}
@@ -59,12 +59,12 @@ func (o *RunFailure) GetCodeOk() (*string, bool) {
 }
 
 // SetCode sets field value
-func (o *RunFailure) SetCode(v string) {
+func (o *SupervisorRunFailure) SetCode(v string) {
 	o.Code = v
 }
 
 // GetMessage returns the Message field value
-func (o *RunFailure) GetMessage() string {
+func (o *SupervisorRunFailure) GetMessage() string {
 	if o == nil {
 		var ret string
 		return ret
@@ -75,7 +75,7 @@ func (o *RunFailure) GetMessage() string {
 
 // GetMessageOk returns a tuple with the Message field value
 // and a boolean to check if the value has been set.
-func (o *RunFailure) GetMessageOk() (*string, bool) {
+func (o *SupervisorRunFailure) GetMessageOk() (*string, bool) {
 	if o == nil {
 		return nil, false
 	}
@@ -83,11 +83,11 @@ func (o *RunFailure) GetMessageOk() (*string, bool) {
 }
 
 // SetMessage sets field value
-func (o *RunFailure) SetMessage(v string) {
+func (o *SupervisorRunFailure) SetMessage(v string) {
 	o.Message = v
 }
 
-func (o RunFailure) MarshalJSON() ([]byte, error) {
+func (o SupervisorRunFailure) MarshalJSON() ([]byte, error) {
 	toSerialize := map[string]interface{}{}
 	if true {
 		toSerialize["code"] = o.Code
@@ -98,38 +98,38 @@ func (o RunFailure) MarshalJSON() ([]byte, error) {
 	return json.Marshal(toSerialize)
 }
 
-type NullableRunFailure struct {
-	value *RunFailure
+type NullableSupervisorRunFailure struct {
+	value *SupervisorRunFailure
 	isSet bool
 }
 
-func (v NullableRunFailure) Get() *RunFailure {
+func (v NullableSupervisorRunFailure) Get() *SupervisorRunFailure {
 	return v.value
 }
 
-func (v *NullableRunFailure) Set(val *RunFailure) {
+func (v *NullableSupervisorRunFailure) Set(val *SupervisorRunFailure) {
 	v.value = val
 	v.isSet = true
 }
 
-func (v NullableRunFailure) IsSet() bool {
+func (v NullableSupervisorRunFailure) IsSet() bool {
 	return v.isSet
 }
 
-func (v *NullableRunFailure) Unset() {
+func (v *NullableSupervisorRunFailure) Unset() {
 	v.value = nil
 	v.isSet = false
 }
 
-func NewNullableRunFailure(val *RunFailure) *NullableRunFailure {
-	return &NullableRunFailure{value: val, isSet: true}
+func NewNullableSupervisorRunFailure(val *SupervisorRunFailure) *NullableSupervisorRunFailure {
+	return &NullableSupervisorRunFailure{value: val, isSet: true}
 }
 
-func (v NullableRunFailure) MarshalJSON() ([]byte, error) {
+func (v NullableSupervisorRunFailure) MarshalJSON() ([]byte, error) {
 	return json.Marshal(v.value)
 }
 
-func (v *NullableRunFailure) UnmarshalJSON(src []byte) error {
+func (v *NullableSupervisorRunFailure) UnmarshalJSON(src []byte) error {
 	v.isSet = true
 	return json.Unmarshal(src, &v.value)
 }

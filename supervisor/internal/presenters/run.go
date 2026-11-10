@@ -30,9 +30,9 @@ func PresentRun(run models.Run) (api.Run, error) {
 	if run.Status.Checkpoint != nil {
 		checkpoint = &api.RunCheckpoint{Path: run.Status.Checkpoint.Path, SizeBytes: run.Status.Checkpoint.SizeBytes}
 	}
-	var failure *api.RunFailure
+	var failure *api.SupervisorRunFailure
 	if run.Status.IsConditionTrue(models.RunFailedCondition) && run.Status.Failure != nil {
-		failure = &api.RunFailure{Code: string(run.Status.Failure.Code), Message: run.Status.Failure.Message}
+		failure = &api.SupervisorRunFailure{Code: string(run.Status.Failure.Code), Message: run.Status.Failure.Message}
 	}
 	var startedAt *time.Time
 	if run.Status.IsConditionTrue(models.RunExecutionStartedCondition) {
