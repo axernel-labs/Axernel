@@ -19,6 +19,15 @@ func ConvertCreateMCPConnectionRequest(
 	}
 }
 
+func ConvertDiscoverMCPToolsRequest(
+	request api.DiscoverMCPToolsRequest,
+) services.DiscoverMCPToolsInput {
+	return services.DiscoverMCPToolsInput{
+		AuthorizationID: request.AuthorizationId,
+		Headers:         request.GetHeaders(),
+	}
+}
+
 func convertMCPAuthentication(
 	authentication api.MCPAuthentication,
 ) models.MCPAuthentication {

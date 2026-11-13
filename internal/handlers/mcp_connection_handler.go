@@ -95,3 +95,35 @@ func (h *mcpConnectionHandler) List(w http.ResponseWriter, r *http.Request) {
 		h.logger.Error(ctx, "write MCP connection list response: %v", err)
 	}
 }
+
+func (h *mcpConnectionHandler) DiscoverTools(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	params := mux.Vars(r)
+
+	var request api.DiscoverMCPToolsRequest
+	if err := decodeRequest(r, &request); err != nil {
+		writeError(ctx, w, h.logger, err)
+		return
+	}
+
+	tools, err := h.mcpConnectionService.DiscoverTools(
+		ctx,
+		params["projectId"],
+		params["connectionId"],
+		converters.ConvertDiscoverMCPToolsRequest(request),
+	)
+	if err != nil {
+		writeError(ctx, w, h.logger, err)
+		return
+	}
+
+	response, err := presenters.PresentMCPToolList(tools)
+	if err != nil {
+		writeError(ctx, w, h.logger, err)
+		return
+	}
+
+	if err := writeJSON(w, http.StatusOK, response); err != nil {
+		h.logger.Error(ctx, "write MCP tool discovery response: %v", err)
+	}
+}

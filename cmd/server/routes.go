@@ -19,6 +19,13 @@ func newRouter(env *environment.Env) *mux.Router {
 		},
 	)
 
+	mcpAuthorizationHandler := handlers.NewMCPAuthorizationHandler(
+		handlers.MCPAuthorizationHandlerSpec{
+			MCPAuthorizationService: env.Services.MCPAuthorizationService,
+			Logger:                  env.Logger,
+		},
+	)
+
 	providerHandler := handlers.NewModelProviderHandler(
 		handlers.ModelProviderHandlerSpec{
 			ModelProviderService: env.Services.ModelProviderService,
@@ -79,6 +86,21 @@ func newRouter(env *environment.Env) *mux.Router {
 	mcpConnections.HandleFunc("", mcpConnectionHandler.Create).Methods(http.MethodPost)
 	mcpConnections.HandleFunc("", mcpConnectionHandler.List).Methods(http.MethodGet)
 	mcpConnections.HandleFunc("/{connectionId}", mcpConnectionHandler.Get).Methods(http.MethodGet)
+
+	projectMCPConnections := apiRouter.
+		PathPrefix("/projects/{projectId}/mcp-connections/{connectionId}").
+		Subrouter()
+
+	projectMCPConnections.HandleFunc("/authorizations", mcpAuthorizationHandler.Create).Methods(http.MethodPost)
+	projectMCPConnections.HandleFunc("/authorizations", mcpAuthorizationHandler.List).Methods(http.MethodGet)
+	projectMCPConnections.HandleFunc("/discover-tools", mcpConnectionHandler.DiscoverTools).Methods(http.MethodPost)
+
+	mcpAuthorizations := apiRouter.
+		PathPrefix("/projects/{projectId}/mcp-authorizations").
+		Subrouter()
+
+	mcpAuthorizations.HandleFunc("/{authorizationId}", mcpAuthorizationHandler.Get).Methods(http.MethodGet)
+	mcpAuthorizations.HandleFunc("/{authorizationId}/verify", mcpAuthorizationHandler.Verify).Methods(http.MethodPost)
 
 	computeProviders := apiRouter.
 		PathPrefix("/organisations/{orgId}/compute-providers").

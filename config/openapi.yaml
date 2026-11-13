@@ -13,6 +13,7 @@ security:
 tags:
   - name: ModelProviders
   - name: MCPConnections
+  - name: MCPAuthorizations
   - name: ComputeProviders
   - name: ConfiguredModels
   - name: Agents
@@ -418,6 +419,149 @@ paths:
           $ref: '#/components/responses/NotFound'
         '500':
           $ref: '#/components/responses/InternalError'
+  /api/v1/projects/{projectId}/mcp-connections/{connectionId}/authorizations:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+      - $ref: '#/components/parameters/MCPConnectionId'
+    post:
+      tags: [MCPAuthorizations]
+      operationId: createMCPAuthorization
+      summary: Create a reusable MCP authorization
+      description: Header credentials are verified after creation. OAuth consent is a separate step.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateMCPAuthorizationRequest'
+      responses:
+        '201':
+          description: Authorization created with its current verification status.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MCPAuthorization'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/AlreadyExists'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    get:
+      tags: [MCPAuthorizations]
+      operationId: listMCPAuthorizations
+      summary: List MCP authorizations for a project and connection
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: Authorizations ordered by creation time, then ID, ascending.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MCPAuthorizationList'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/projects/{projectId}/mcp-authorizations/{authorizationId}:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+      - $ref: '#/components/parameters/MCPAuthorizationId'
+    get:
+      tags: [MCPAuthorizations]
+      operationId: getMCPAuthorization
+      summary: Get an MCP authorization
+      responses:
+        '200':
+          description: Requested authorization.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MCPAuthorization'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/projects/{projectId}/mcp-authorizations/{authorizationId}/verify:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+      - $ref: '#/components/parameters/MCPAuthorizationId'
+    post:
+      tags: [MCPAuthorizations]
+      operationId: verifyMCPAuthorization
+      summary: Verify MCP authorization credentials
+      description: >-
+        Returns updated readiness. Upstream discovery failure returns Ready=False.
+        Currently supports header authentication only.
+      responses:
+        '200':
+          description: Authorization with updated verification status.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MCPAuthorization'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/projects/{projectId}/mcp-connections/{connectionId}/discover-tools:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+      - $ref: '#/components/parameters/MCPConnectionId'
+    post:
+      tags: [MCPConnections]
+      operationId: discoverMCPTools
+      summary: Discover available MCP tools
+      description: Supports unauthenticated connections and header credentials. OAuth discovery is not supported yet.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DiscoverMCPToolsRequest'
+      responses:
+        '200':
+          description: Tools available to the supplied credentials.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MCPToolList'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
   /api/v1/organisations/{orgId}/mcp-connections:
     parameters:
       - $ref: '#/components/parameters/OrganisationId'
@@ -736,6 +880,20 @@ components:
       example: '97ef110b-126e-4db6-b89e-61c256160860:43'
     ArtifactId:
       name: artifactId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    MCPConnectionId:
+      name: connectionId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    MCPAuthorizationId:
+      name: authorizationId
       in: path
       required: true
       schema:
@@ -1481,6 +1639,125 @@ components:
     ModelAPIFormat:
       type: string
       enum: [openai-chat-completions, anthropic-messages]
+    CreateMCPAuthorizationRequest:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+        headers:
+          type: object
+          minProperties: 1
+          additionalProperties:
+            type: string
+          writeOnly: true
+          description: Required for header authentication; omitted for OAuth.
+    MCPAuthorization:
+      type: object
+      additionalProperties: false
+      required: [id, projectId, connectionId, name, status, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        projectId:
+          type: string
+          format: uuid
+        connectionId:
+          type: string
+          format: uuid
+        name:
+          type: string
+        status:
+          $ref: '#/components/schemas/MCPAuthorizationStatus'
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    MCPAuthorizationStatus:
+      type: object
+      additionalProperties: false
+      properties:
+        lastVerifiedAt:
+          type: string
+          format: date-time
+          description: Most recent successful tool discovery.
+        conditions:
+          type: array
+          items:
+            $ref: '#/components/schemas/MCPAuthorizationCondition'
+    MCPAuthorizationCondition:
+      type: object
+      additionalProperties: false
+      required: [type, status, lastTransitionTime, reason, message]
+      properties:
+        type:
+          type: string
+        status:
+          type: string
+          enum: ['True', 'False', 'Unknown']
+        observedGeneration:
+          type: integer
+          format: int64
+          minimum: 0
+        lastTransitionTime:
+          type: string
+          format: date-time
+        reason:
+          type: string
+        message:
+          type: string
+    MCPAuthorizationList:
+      allOf:
+        - $ref: '#/components/schemas/Pagination'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/MCPAuthorization'
+    DiscoverMCPToolsRequest:
+      type: object
+      additionalProperties: false
+      description: Supply authorizationId or headers, never both. Omit both for unauthenticated connections.
+      properties:
+        authorizationId:
+          type: string
+          format: uuid
+        headers:
+          type: object
+          minProperties: 1
+          additionalProperties:
+            type: string
+          writeOnly: true
+          description: Transient credentials used only for this discovery request.
+    MCPTool:
+      type: object
+      additionalProperties: false
+      required: [name, inputSchema]
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+        inputSchema:
+          type: object
+          additionalProperties: true
+          description: JSON Schema describing the tool input.
+    MCPToolList:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/MCPTool'
     CreateMCPConnectionRequest:
       type: object
       additionalProperties: false

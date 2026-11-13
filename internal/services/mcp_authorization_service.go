@@ -32,6 +32,19 @@ type MCPAuthorizationService interface {
 		projectID string,
 		authorizationID string,
 	) (*models.MCPAuthorization, error)
+
+	Get(
+		ctx context.Context,
+		projectID string,
+		authorizationID string,
+	) (*models.MCPAuthorization, error)
+
+	List(
+		ctx context.Context,
+		projectID string,
+		connectionID string,
+		params stores.ListParams,
+	) (*stores.PaginatedResult[models.MCPAuthorization], error)
 }
 
 type MCPAuthorizationServiceSpec struct {
@@ -194,6 +207,83 @@ func (s *mcpAuthorizationService) Verify(
 	default:
 		return nil, apperrors.InvalidRequest("This MCP connection does not support authorization.")
 	}
+}
+
+func (s *mcpAuthorizationService) Get(
+	ctx context.Context,
+	projectID string,
+	authorizationID string,
+) (*models.MCPAuthorization, error) {
+	if strings.TrimSpace(projectID) == "" {
+		return nil, apperrors.InvalidRequest("Project ID is required.")
+	}
+	if strings.TrimSpace(authorizationID) == "" {
+		return nil, apperrors.InvalidRequest("MCP authorization ID is required.")
+	}
+
+	authorization, err := s.authorizationsStore.Get(ctx, authorizationID)
+	if err != nil {
+		return nil, err
+	}
+	if authorization.ProjectID != projectID {
+		return nil, apperrors.NotFound("MCP authorization was not found.")
+	}
+
+	if err := s.permissions.Check(
+		ctx,
+		auth.ProjectScope(authorization.ProjectID),
+		auth.ResourceMCPAuthorizations,
+		authorization.ID,
+		auth.ActionRead,
+	); err != nil {
+		return nil, err
+	}
+
+	return authorization, nil
+}
+
+func (s *mcpAuthorizationService) List(
+	ctx context.Context,
+	projectID string,
+	connectionID string,
+	params stores.ListParams,
+) (*stores.PaginatedResult[models.MCPAuthorization], error) {
+	if strings.TrimSpace(projectID) == "" {
+		return nil, apperrors.InvalidRequest("Project ID is required.")
+	}
+	if strings.TrimSpace(connectionID) == "" {
+		return nil, apperrors.InvalidRequest("MCP connection ID is required.")
+	}
+
+	access, err := s.permissions.ListAccess(
+		ctx,
+		auth.ProjectScope(projectID),
+		auth.ResourceMCPAuthorizations,
+	)
+	if err != nil {
+		return nil, err
+	}
+
+	organisationID, err := s.organisationResolver.OrganisationID(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+
+	connection, err := s.connectionsStore.Get(ctx, connectionID)
+	if err != nil {
+		return nil, err
+	}
+	if connection.OrgID != organisationID {
+		return nil, apperrors.NotFound("MCP connection was not found.")
+	}
+
+	return s.authorizationsStore.List(
+		ctx,
+		projectID,
+		connectionID,
+		access,
+		params,
+	)
 }
 
 func (s *mcpAuthorizationService) verifyHeaderAuthorization(
