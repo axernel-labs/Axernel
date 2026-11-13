@@ -2,6 +2,7 @@ package services
 
 import (
 	"context"
+	"slices"
 	"strings"
 
 	"github.com/Stackdome/Axernel-Strands/internal/auth"
@@ -11,7 +12,10 @@ import (
 	"github.com/Stackdome/Axernel-Strands/internal/validator"
 )
 
+type AgentMCPConnectionInput = validator.AgentMCPConnectionInput
+
 type CreateAgentInput struct {
+	MCPConnections       []AgentMCPConnectionInput
 	Name                 string
 	Description          string
 	ConfiguredModelID    string
@@ -25,6 +29,7 @@ type AgentService interface {
 }
 
 type AgentServiceSpec struct {
+	MCPConnectionsStore     stores.MCPConnectionStore
 	AgentValidator          validator.AgentValidator
 	PermissionService       auth.PermissionService
 	OrganisationResolver    auth.OrganisationResolver
@@ -36,6 +41,7 @@ type AgentServiceSpec struct {
 }
 
 type agentService struct {
+	mcpConnectionsStore      stores.MCPConnectionStore
 	validator                validator.AgentValidator
 	permissions              auth.PermissionService
 	organisationResolver     auth.OrganisationResolver
@@ -48,6 +54,7 @@ type agentService struct {
 
 func NewAgentService(spec AgentServiceSpec) AgentService {
 	return &agentService{
+		mcpConnectionsStore:      spec.MCPConnectionsStore,
 		validator:                spec.AgentValidator,
 		permissions:              spec.PermissionService,
 		organisationResolver:     spec.OrganisationResolver,
@@ -81,6 +88,10 @@ func (s *agentService) CreateForProject(
 		return nil, err
 	}
 
+	if err := s.validator.ValidateMCPConnections(input.MCPConnections); err != nil {
+		return nil, err
+	}
+
 	organisationID, err := s.organisationResolver.OrganisationID(ctx, projectID)
 	if err != nil {
 		return nil, err
@@ -95,6 +106,11 @@ func (s *agentService) CreateForProject(
 	}
 
 	if _, err := s.environmentVersionsStore.GetAvailableForProject(ctx, projectID, input.EnvironmentVersionID); err != nil {
+		return nil, err
+	}
+
+	input.Spec.MCPConnections, err = s.resolveMCPConnections(ctx, organisationID, input.MCPConnections)
+	if err != nil {
 		return nil, err
 	}
 
@@ -167,6 +183,28 @@ func (s *agentService) createAgentWithVersion(
 	}
 
 	return agent, nil
+}
+
+func (s *agentService) resolveMCPConnections(
+	ctx context.Context,
+	organisationID string,
+	selections []AgentMCPConnectionInput,
+) ([]models.AgentMCPConnection, error) {
+	connections := make([]models.AgentMCPConnection, 0, len(selections))
+	for _, selection := range selections {
+		connection, err := s.mcpConnectionsStore.GetByName(ctx, organisationID, selection.ConnectionName)
+		if err != nil {
+			return nil, err
+		}
+
+		connections = append(connections, models.AgentMCPConnection{
+			ConnectionID:   connection.ID,
+			ConnectionName: connection.Name,
+			AllowedTools:   slices.Clone(selection.AllowedTools),
+		})
+	}
+
+	return connections, nil
 }
 
 func validateAgentInput(input CreateAgentInput) error {

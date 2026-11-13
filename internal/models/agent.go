@@ -27,12 +27,13 @@ type AgentVersion struct {
 }
 
 type AgentSpec struct {
-	Instructions  string                     `json:"instructions"`
-	InputSchema   json.RawMessage            `json:"inputSchema,omitempty"`
-	OutputSchema  json.RawMessage            `json:"outputSchema"`
-	ModelSettings AgentModelSettings         `json:"modelSettings"`
-	Artifacts     []AgentArtifactRequirement `json:"artifacts,omitempty"`
-	Limits        AgentLimits                `json:"limits"`
+	MCPConnections []AgentMCPConnection       `json:"mcpConnections,omitempty"`
+	Instructions   string                     `json:"instructions"`
+	InputSchema    json.RawMessage            `json:"inputSchema,omitempty"`
+	OutputSchema   json.RawMessage            `json:"outputSchema"`
+	ModelSettings  AgentModelSettings         `json:"modelSettings"`
+	Artifacts      []AgentArtifactRequirement `json:"artifacts,omitempty"`
+	Limits         AgentLimits                `json:"limits"`
 }
 
 type AgentModelSettings struct {
@@ -50,3 +51,11 @@ type AgentLimits struct {
 	MaxSteps       int32 `json:"maxSteps"`
 	TimeoutMinutes int32 `json:"timeoutMinutes"`
 }
+
+type AgentMCPConnection struct {
+	ConnectionID   string   `json:"connectionId"`
+	ConnectionName string   `json:"connectionName"`
+	AllowedTools   []string `json:"allowedTools"`
+}
+
+const MCPAllTools = "*"

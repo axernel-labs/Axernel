@@ -2,6 +2,7 @@ package agent
 
 import (
 	"context"
+	"fmt"
 	"strings"
 
 	apperrors "github.com/Stackdome/Axernel-Strands/internal/errors"
@@ -28,6 +29,26 @@ func (v *agentValidator) ValidateSpec(ctx context.Context, spec models.AgentSpec
 	return validateArtifacts(spec.Artifacts)
 }
 
+func (v *agentValidator) ValidateMCPConnections(selections []validator.AgentMCPConnectionInput) error {
+	seenConnections := make(map[string]struct{}, len(selections))
+
+	for _, selection := range selections {
+		if strings.TrimSpace(selection.ConnectionName) == "" {
+			return apperrors.InvalidRequest("MCP connection name is required.")
+		}
+		if _, exists := seenConnections[selection.ConnectionName]; exists {
+			return apperrors.InvalidRequest(fmt.Sprintf("Duplicate MCP connection %q.", selection.ConnectionName))
+		}
+		seenConnections[selection.ConnectionName] = struct{}{}
+
+		if err := validateAllowedTools(selection.AllowedTools); err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
 func validateRequiredFields(spec models.AgentSpec) error {
 	if strings.TrimSpace(spec.Instructions) == "" {
 		return apperrors.InvalidRequest("Agent instructions are required.")
@@ -44,4 +65,27 @@ func validateLimits(spec models.AgentSpec) error {
 	default:
 		return nil
 	}
+}
+
+func validateAllowedTools(tools []string) error {
+	if len(tools) == 0 {
+		return apperrors.InvalidRequest("Select at least one MCP tool.")
+	}
+
+	seenTools := make(map[string]struct{}, len(tools))
+	for _, tool := range tools {
+		switch {
+		case strings.TrimSpace(tool) == "":
+			return apperrors.InvalidRequest("MCP tool names must not be blank.")
+		case tool == models.MCPAllTools && len(tools) != 1:
+			return apperrors.InvalidRequest("Select either all MCP tools or individual tool names.")
+		}
+
+		if _, exists := seenTools[tool]; exists {
+			return apperrors.InvalidRequest(fmt.Sprintf("Duplicate MCP tool %q.", tool))
+		}
+		seenTools[tool] = struct{}{}
+	}
+
+	return nil
 }

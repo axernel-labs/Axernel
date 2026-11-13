@@ -57,6 +57,25 @@ func (s *mcpConnectionStore) Get(
 	return &connection, nil
 }
 
+func (s *mcpConnectionStore) GetByName(
+	ctx context.Context,
+	organisationID string,
+	name string,
+) (*models.MCPConnection, error) {
+	database := s.sessionFactory.New(ctx)
+
+	var connection models.MCPConnection
+	err := database.
+		Where("org_id = ? AND name = ?", organisationID, name).
+		First(&connection).
+		Error
+	if err != nil {
+		return nil, translateDatabaseError("get MCP connection by name", err)
+	}
+
+	return &connection, nil
+}
+
 func (s *mcpConnectionStore) List(
 	ctx context.Context,
 	orgID string,

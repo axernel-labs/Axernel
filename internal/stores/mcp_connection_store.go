@@ -18,6 +18,8 @@ type MCPConnectionStore interface {
 		connectionID string,
 	) (*models.MCPConnection, error)
 
+	GetByName(ctx context.Context, organisationID string, name string) (*models.MCPConnection, error)
+
 	List(
 		ctx context.Context,
 		orgID string,

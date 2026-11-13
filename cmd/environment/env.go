@@ -15,6 +15,7 @@ import (
 	agentvalidator "github.com/Stackdome/Axernel-Strands/internal/validator/agent"
 	mcpauthorizationvalidator "github.com/Stackdome/Axernel-Strands/internal/validator/mcpauthorization"
 	mcpconnectionvalidator "github.com/Stackdome/Axernel-Strands/internal/validator/mcpconnection"
+	mcpcredentialsvalidator "github.com/Stackdome/Axernel-Strands/internal/validator/mcpcredentials"
 	runvalidator "github.com/Stackdome/Axernel-Strands/internal/validator/run"
 	"github.com/Stackdome/Axernel-Strands/pkg/logger"
 )
@@ -254,6 +255,7 @@ func (e *environmentImpl) initializeServices(encryption services.EncryptionServi
 	})
 
 	agentService := services.NewAgentService(services.AgentServiceSpec{
+		MCPConnectionsStore:     mcpConnectionsStore,
 		AgentValidator:          agentvalidator.NewAgentValidator(),
 		PermissionService:       permissionService,
 		OrganisationResolver:    organisationResolver,
@@ -282,14 +284,28 @@ func (e *environmentImpl) initializeServices(encryption services.EncryptionServi
 		},
 	)
 
+	sessionMCPCredentialsStore := pgstore.NewSessionMCPCredentialsStore(pgstore.SessionMCPCredentialsStoreSpec{
+		SessionFactory: e.DBSession,
+	})
+	mcpCredentialsValidator := mcpcredentialsvalidator.NewMCPCredentialsValidator(
+		mcpcredentialsvalidator.MCPCredentialsValidatorSpec{
+			ConnectionsStore:    mcpConnectionsStore,
+			AuthorizationsStore: mcpAuthorizationsStore,
+		},
+	)
+
 	runStore := pgstore.NewRunStore(pgstore.RunStoreSpec{SessionFactory: e.DBSession})
 	sessionService := services.NewSessionService(services.SessionServiceSpec{
-		RunStore:               runStore,
-		PermissionService:      permissionService,
-		SessionStore:           sessionStore,
-		AgentVersionStore:      agentVersionStore,
-		OrganisationResolver:   organisationResolver,
-		ComputeProviderService: computeProviderService,
+		MCPCredentialsValidator:    mcpCredentialsValidator,
+		SessionMCPCredentialsStore: sessionMCPCredentialsStore,
+		SecretService:              secretService,
+		AtomicExecutor:             atomicExecutor,
+		RunStore:                   runStore,
+		PermissionService:          permissionService,
+		SessionStore:               sessionStore,
+		AgentVersionStore:          agentVersionStore,
+		OrganisationResolver:       organisationResolver,
+		ComputeProviderService:     computeProviderService,
 	})
 
 	runService := services.NewRunService(services.RunServiceSpec{

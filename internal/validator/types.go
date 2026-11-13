@@ -7,7 +7,28 @@ import (
 	"github.com/Stackdome/Axernel-Strands/internal/models"
 )
 
+type AgentMCPConnectionInput struct {
+	ConnectionName string
+	AllowedTools   []string
+}
+
+type MCPCredentialsInput struct {
+	ConnectionName  string
+	AuthorizationID *string
+	Headers         map[string]string
+}
+
+type MCPCredentialsValidator interface {
+	Validate(
+		ctx context.Context,
+		projectID string,
+		agentMCPConnections []models.AgentMCPConnection,
+		suppliedCredentials []MCPCredentialsInput,
+	) error
+}
+
 type AgentValidator interface {
+	ValidateMCPConnections(selections []AgentMCPConnectionInput) error
 	ValidateSpec(ctx context.Context, spec models.AgentSpec) error
 	ValidateModelSettings(settings models.AgentModelSettings, model models.ConfiguredModel) error
 }

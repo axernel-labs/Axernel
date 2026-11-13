@@ -26,6 +26,8 @@ type CreateSessionRequest struct {
 	CheckpointEnabled *bool `json:"checkpointEnabled,omitempty"`
 	// Optional display name. Generated when omitted or blank; does not need to be unique.
 	Name *string `json:"name,omitempty"`
+	// Optional credential defaults for the agent's MCP connections.
+	McpCredentials []MCPCredentialsInput `json:"mcpCredentials,omitempty"`
 }
 
 // NewCreateSessionRequest instantiates a new CreateSessionRequest object
@@ -198,6 +200,38 @@ func (o *CreateSessionRequest) SetName(v string) {
 	o.Name = &v
 }
 
+// GetMcpCredentials returns the McpCredentials field value if set, zero value otherwise.
+func (o *CreateSessionRequest) GetMcpCredentials() []MCPCredentialsInput {
+	if o == nil || o.McpCredentials == nil {
+		var ret []MCPCredentialsInput
+		return ret
+	}
+	return o.McpCredentials
+}
+
+// GetMcpCredentialsOk returns a tuple with the McpCredentials field value if set, nil otherwise
+// and a boolean to check if the value has been set.
+func (o *CreateSessionRequest) GetMcpCredentialsOk() ([]MCPCredentialsInput, bool) {
+	if o == nil || o.McpCredentials == nil {
+		return nil, false
+	}
+	return o.McpCredentials, true
+}
+
+// HasMcpCredentials returns a boolean if a field has been set.
+func (o *CreateSessionRequest) HasMcpCredentials() bool {
+	if o != nil && o.McpCredentials != nil {
+		return true
+	}
+
+	return false
+}
+
+// SetMcpCredentials gets a reference to the given []MCPCredentialsInput and assigns it to the McpCredentials field.
+func (o *CreateSessionRequest) SetMcpCredentials(v []MCPCredentialsInput) {
+	o.McpCredentials = v
+}
+
 func (o CreateSessionRequest) MarshalJSON() ([]byte, error) {
 	toSerialize := map[string]interface{}{}
 	if true {
@@ -214,6 +248,9 @@ func (o CreateSessionRequest) MarshalJSON() ([]byte, error) {
 	}
 	if o.Name != nil {
 		toSerialize["name"] = o.Name
+	}
+	if o.McpCredentials != nil {
+		toSerialize["mcpCredentials"] = o.McpCredentials
 	}
 	return json.Marshal(toSerialize)
 }

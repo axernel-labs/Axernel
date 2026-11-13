@@ -21,8 +21,10 @@ type CreateAgentRequest struct {
 	// Platform-owned or owned by the project's organization.
 	ConfiguredModelId string `json:"configuredModelId"`
 	// A version of a platform-owned environment or this project's environment.
-	EnvironmentVersionId string    `json:"environmentVersionId"`
-	Spec                 AgentSpec `json:"spec"`
+	EnvironmentVersionId string `json:"environmentVersionId"`
+	// MCP connections selected by name within the project's organisation.
+	McpConnections []AgentMCPConnectionInput `json:"mcpConnections,omitempty"`
+	Spec           AgentSpec                 `json:"spec"`
 }
 
 // NewCreateAgentRequest instantiates a new CreateAgentRequest object
@@ -150,6 +152,38 @@ func (o *CreateAgentRequest) SetEnvironmentVersionId(v string) {
 	o.EnvironmentVersionId = v
 }
 
+// GetMcpConnections returns the McpConnections field value if set, zero value otherwise.
+func (o *CreateAgentRequest) GetMcpConnections() []AgentMCPConnectionInput {
+	if o == nil || o.McpConnections == nil {
+		var ret []AgentMCPConnectionInput
+		return ret
+	}
+	return o.McpConnections
+}
+
+// GetMcpConnectionsOk returns a tuple with the McpConnections field value if set, nil otherwise
+// and a boolean to check if the value has been set.
+func (o *CreateAgentRequest) GetMcpConnectionsOk() ([]AgentMCPConnectionInput, bool) {
+	if o == nil || o.McpConnections == nil {
+		return nil, false
+	}
+	return o.McpConnections, true
+}
+
+// HasMcpConnections returns a boolean if a field has been set.
+func (o *CreateAgentRequest) HasMcpConnections() bool {
+	if o != nil && o.McpConnections != nil {
+		return true
+	}
+
+	return false
+}
+
+// SetMcpConnections gets a reference to the given []AgentMCPConnectionInput and assigns it to the McpConnections field.
+func (o *CreateAgentRequest) SetMcpConnections(v []AgentMCPConnectionInput) {
+	o.McpConnections = v
+}
+
 // GetSpec returns the Spec field value
 func (o *CreateAgentRequest) GetSpec() AgentSpec {
 	if o == nil {
@@ -187,6 +221,9 @@ func (o CreateAgentRequest) MarshalJSON() ([]byte, error) {
 	}
 	if true {
 		toSerialize["environmentVersionId"] = o.EnvironmentVersionId
+	}
+	if o.McpConnections != nil {
+		toSerialize["mcpConnections"] = o.McpConnections
 	}
 	if true {
 		toSerialize["spec"] = o.Spec

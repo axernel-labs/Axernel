@@ -1478,6 +1478,30 @@ components:
         name:
           type: string
           description: Optional display name. Generated when omitted or blank; does not need to be unique.
+        mcpCredentials:
+          type: array
+          description: Optional credential defaults for the agent's MCP connections.
+          items:
+            $ref: '#/components/schemas/MCPCredentialsInput'
+    MCPCredentialsInput:
+      type: object
+      additionalProperties: false
+      required: [connectionName]
+      properties:
+        connectionName:
+          type: string
+          minLength: 1
+        authorizationId:
+          type: string
+          format: uuid
+          description: Reusable authorization belonging to this project.
+        headers:
+          type: object
+          minProperties: 1
+          additionalProperties:
+            type: string
+          writeOnly: true
+          description: Inline headers, supplied instead of an authorization ID.
     Session:
       type: object
       additionalProperties: false
@@ -1530,6 +1554,11 @@ components:
           type: string
           format: uuid
           description: A version of a platform-owned environment or this project's environment.
+        mcpConnections:
+          type: array
+          description: MCP connections selected by name within the project's organisation.
+          items:
+            $ref: '#/components/schemas/AgentMCPConnectionInput'
         spec:
           $ref: '#/components/schemas/AgentSpec'
     Agent:
@@ -1595,6 +1624,12 @@ components:
           description: Required JSON Schema document with no external references.
         modelSettings:
           $ref: '#/components/schemas/AgentModelSettings'
+        mcpConnections:
+          type: array
+          readOnly: true
+          description: Resolved MCP connections for this agent version.
+          items:
+            $ref: '#/components/schemas/AgentMCPConnection'
         artifacts:
           type: array
           maxItems: 20
@@ -1603,6 +1638,39 @@ components:
             $ref: '#/components/schemas/AgentArtifactRequirement'
         limits:
           $ref: '#/components/schemas/AgentLimits'
+    AgentMCPConnectionInput:
+      type: object
+      additionalProperties: false
+      required: [connectionName, allowedTools]
+      properties:
+        connectionName:
+          type: string
+          minLength: 1
+        allowedTools:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          description: Exact tool names, or ["*"] for all tools. Do not combine both.
+          items:
+            type: string
+            minLength: 1
+    AgentMCPConnection:
+      type: object
+      additionalProperties: false
+      required: [connectionName, allowedTools]
+      properties:
+        connectionName:
+          type: string
+          minLength: 1
+          description: Connection name captured when this agent version was created.
+        allowedTools:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          description: Exact tool names, or ["*"] for all tools.
+          items:
+            type: string
+            minLength: 1
     AgentModelSettings:
       type: object
       additionalProperties: false

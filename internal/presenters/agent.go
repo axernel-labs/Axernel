@@ -59,11 +59,12 @@ func presentAgentSpec(spec models.AgentSpec) (api.AgentSpec, error) {
 	}
 
 	return api.AgentSpec{
-		Instructions:  spec.Instructions,
-		InputSchema:   inputSchema,
-		OutputSchema:  outputSchema,
-		ModelSettings: presentAgentModelSettings(spec.ModelSettings),
-		Artifacts:     presentAgentArtifacts(spec.Artifacts),
+		Instructions:   spec.Instructions,
+		InputSchema:    inputSchema,
+		OutputSchema:   outputSchema,
+		ModelSettings:  presentAgentModelSettings(spec.ModelSettings),
+		Artifacts:      presentAgentArtifacts(spec.Artifacts),
+		McpConnections: presentAgentMCPConnections(spec.MCPConnections),
 		Limits: api.AgentLimits{
 			MaxSteps:       spec.Limits.MaxSteps,
 			TimeoutMinutes: spec.Limits.TimeoutMinutes,
@@ -92,4 +93,15 @@ func presentAgentArtifacts(requirements []models.AgentArtifactRequirement) []api
 		artifacts = append(artifacts, artifact)
 	}
 	return artifacts
+}
+
+func presentAgentMCPConnections(selections []models.AgentMCPConnection) []api.AgentMCPConnection {
+	connections := make([]api.AgentMCPConnection, 0, len(selections))
+	for _, selection := range selections {
+		connections = append(connections, api.AgentMCPConnection{
+			ConnectionName: selection.ConnectionName,
+			AllowedTools:   selection.AllowedTools,
+		})
+	}
+	return connections
 }

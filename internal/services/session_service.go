@@ -2,17 +2,22 @@ package services
 
 import (
 	"context"
+	"fmt"
 	"strings"
 
 	"github.com/Stackdome/Axernel-Strands/internal/auth"
 	apperrors "github.com/Stackdome/Axernel-Strands/internal/errors"
 	"github.com/Stackdome/Axernel-Strands/internal/models"
 	"github.com/Stackdome/Axernel-Strands/internal/stores"
+	"github.com/Stackdome/Axernel-Strands/internal/validator"
 	petname "github.com/dustinkirkland/golang-petname"
 	"k8s.io/apimachinery/pkg/api/meta"
 )
 
+type MCPCredentialsInput = validator.MCPCredentialsInput
+
 type CreateSessionInput struct {
+	MCPCredentials            []MCPCredentialsInput
 	AgentVersionID            string
 	ComputeProviderID         *string
 	ComputeIdleTimeoutMinutes *int32
@@ -28,31 +33,43 @@ type SessionService interface {
 }
 
 type SessionServiceSpec struct {
-	RunStore               stores.RunStore
-	PermissionService      auth.PermissionService
-	SessionStore           stores.SessionStore
-	AgentVersionStore      stores.AgentVersionStore
-	OrganisationResolver   auth.OrganisationResolver
-	ComputeProviderService ComputeProviderService
+	MCPCredentialsValidator    validator.MCPCredentialsValidator
+	SessionMCPCredentialsStore stores.SessionMCPCredentialsStore
+	SecretService              SecretService
+	AtomicExecutor             stores.AtomicExecutor
+	RunStore                   stores.RunStore
+	PermissionService          auth.PermissionService
+	SessionStore               stores.SessionStore
+	AgentVersionStore          stores.AgentVersionStore
+	OrganisationResolver       auth.OrganisationResolver
+	ComputeProviderService     ComputeProviderService
 }
 
 type sessionService struct {
-	runsStore            stores.RunStore
-	permissions          auth.PermissionService
-	sessionsStore        stores.SessionStore
-	agentVersionsStore   stores.AgentVersionStore
-	organisationResolver auth.OrganisationResolver
-	computeProviders     ComputeProviderService
+	mcpCredentialsValidator validator.MCPCredentialsValidator
+	mcpCredentialsStore     stores.SessionMCPCredentialsStore
+	secrets                 SecretService
+	atomicExecutor          stores.AtomicExecutor
+	runsStore               stores.RunStore
+	permissions             auth.PermissionService
+	sessionsStore           stores.SessionStore
+	agentVersionsStore      stores.AgentVersionStore
+	organisationResolver    auth.OrganisationResolver
+	computeProviders        ComputeProviderService
 }
 
 func NewSessionService(spec SessionServiceSpec) SessionService {
 	return &sessionService{
-		runsStore:            spec.RunStore,
-		permissions:          spec.PermissionService,
-		sessionsStore:        spec.SessionStore,
-		agentVersionsStore:   spec.AgentVersionStore,
-		organisationResolver: spec.OrganisationResolver,
-		computeProviders:     spec.ComputeProviderService,
+		mcpCredentialsValidator: spec.MCPCredentialsValidator,
+		mcpCredentialsStore:     spec.SessionMCPCredentialsStore,
+		secrets:                 spec.SecretService,
+		atomicExecutor:          spec.AtomicExecutor,
+		runsStore:               spec.RunStore,
+		permissions:             spec.PermissionService,
+		sessionsStore:           spec.SessionStore,
+		agentVersionsStore:      spec.AgentVersionStore,
+		organisationResolver:    spec.OrganisationResolver,
+		computeProviders:        spec.ComputeProviderService,
 	}
 
 }
@@ -81,6 +98,18 @@ func (s *sessionService) Create(
 		return nil, err
 	}
 
+	if err := s.mcpCredentialsValidator.Validate(
+		ctx,
+		projectID,
+		version.Spec.MCPConnections,
+		input.MCPCredentials,
+	); err != nil {
+		return nil, err
+	}
+	if err := s.checkMCPCredentialPermissions(ctx, projectID, input.MCPCredentials); err != nil {
+		return nil, err
+	}
+
 	organisationID, err := s.organisationResolver.OrganisationID(ctx, projectID)
 	if err != nil {
 		return nil, err
@@ -106,43 +135,22 @@ func (s *sessionService) Create(
 		checkpointEnabled = *input.CheckpointEnabled
 	}
 
-	return s.sessionsStore.Create(ctx, &models.Session{
+	session := &models.Session{
 		ProjectID:                 projectID,
 		AgentVersionID:            version.ID,
 		ComputeProviderID:         provider.ID,
 		ComputeIdleTimeoutMinutes: idleTimeout,
 		CheckpointEnabled:         checkpointEnabled,
 		Name:                      name,
-	})
-}
-
-func resolveSessionIdleTimeout(
-	provider *models.ComputeProvider,
-	override *int32,
-) (*int32, error) {
-	idleTimeout := provider.IdleTimeoutMinutes
-	if override != nil {
-		idleTimeout = override
-	}
-	if idleTimeout == nil {
-		return nil, nil
 	}
 
-	minutes := *idleTimeout
-	switch {
-	case minutes < 0:
-		return nil, apperrors.InvalidRequest(
-			"Compute idle timeout must be nonnegative.",
-		)
-	case minutes > 0 &&
-		provider.MaxLifetimeMinutes != nil &&
-		minutes >= *provider.MaxLifetimeMinutes:
-		return nil, apperrors.InvalidRequest(
-			"Compute idle timeout must be less than the provider's maximum lifetime.",
-		)
-	default:
-		return &minutes, nil
-	}
+	return s.createSessionWithMCPCredentials(
+		ctx,
+		organisationID,
+		session,
+		version.Spec.MCPConnections,
+		input.MCPCredentials,
+	)
 }
 
 func (s *sessionService) Get(
@@ -219,4 +227,129 @@ func (s *sessionService) InternalRecordRunnerSessionID(
 		return nil
 	}
 	return s.sessionsStore.SetRunnerSessionID(ctx, sessionID, runnerSessionID)
+}
+
+func resolveSessionIdleTimeout(
+	provider *models.ComputeProvider,
+	override *int32,
+) (*int32, error) {
+	idleTimeout := provider.IdleTimeoutMinutes
+	if override != nil {
+		idleTimeout = override
+	}
+	if idleTimeout == nil {
+		return nil, nil
+	}
+
+	minutes := *idleTimeout
+	switch {
+	case minutes < 0:
+		return nil, apperrors.InvalidRequest(
+			"Compute idle timeout must be nonnegative.",
+		)
+	case minutes > 0 &&
+		provider.MaxLifetimeMinutes != nil &&
+		minutes >= *provider.MaxLifetimeMinutes:
+		return nil, apperrors.InvalidRequest(
+			"Compute idle timeout must be less than the provider's maximum lifetime.",
+		)
+	default:
+		return &minutes, nil
+	}
+}
+
+func (s *sessionService) checkMCPCredentialPermissions(
+	ctx context.Context,
+	projectID string,
+	suppliedCredentials []MCPCredentialsInput,
+) error {
+	for _, credentials := range suppliedCredentials {
+		if credentials.AuthorizationID == nil {
+			continue
+		}
+
+		if err := s.permissions.Check(
+			ctx,
+			auth.ProjectScope(projectID),
+			auth.ResourceMCPAuthorizations,
+			*credentials.AuthorizationID,
+			auth.ActionExecute,
+		); err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
+func (s *sessionService) createSessionWithMCPCredentials(
+	ctx context.Context,
+	organisationID string,
+	session *models.Session,
+	agentMCPConnections []models.AgentMCPConnection,
+	suppliedCredentials []MCPCredentialsInput,
+) (*models.Session, error) {
+	var createdSession *models.Session
+
+	err := s.atomicExecutor.WithTransaction(ctx, func(txCtx context.Context) error {
+		var err error
+		createdSession, err = s.sessionsStore.Create(txCtx, session)
+		if err != nil {
+			return err
+		}
+
+		return s.createSessionMCPCredentials(
+			txCtx,
+			organisationID,
+			createdSession.ID,
+			agentMCPConnections,
+			suppliedCredentials,
+		)
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	return createdSession, nil
+}
+
+func (s *sessionService) createSessionMCPCredentials(
+	ctx context.Context,
+	organisationID string,
+	sessionID string,
+	agentMCPConnections []models.AgentMCPConnection,
+	suppliedCredentials []MCPCredentialsInput,
+) error {
+	agentConnectionIDsByName := make(map[string]string, len(agentMCPConnections))
+	for _, agentConnection := range agentMCPConnections {
+		agentConnectionIDsByName[agentConnection.ConnectionName] = agentConnection.ConnectionID
+	}
+
+	for _, credentials := range suppliedCredentials {
+		sessionCredentials := &models.SessionMCPCredentials{
+			SessionID:       sessionID,
+			ConnectionID:    agentConnectionIDsByName[credentials.ConnectionName],
+			AuthorizationID: credentials.AuthorizationID,
+		}
+
+		if credentials.Headers != nil {
+			secret, err := s.secrets.CreateInternal(
+				ctx,
+				&organisationID,
+				fmt.Sprintf("session-%s-mcp-%s", sessionID, credentials.ConnectionName),
+				models.SecretData(credentials.Headers),
+			)
+			if err != nil {
+				return err
+			}
+
+			sessionCredentials.HeadersSecretID = &secret.ID
+		}
+
+		if _, err := s.mcpCredentialsStore.Create(ctx, sessionCredentials); err != nil {
+			return err
+		}
+	}
+
+	return nil
 }

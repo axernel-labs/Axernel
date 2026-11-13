@@ -22,6 +22,8 @@ type AgentSpec struct {
 	// Required JSON Schema document with no external references.
 	OutputSchema  map[string]interface{} `json:"outputSchema"`
 	ModelSettings *AgentModelSettings    `json:"modelSettings,omitempty"`
+	// Resolved MCP connections for this agent version.
+	McpConnections []AgentMCPConnection `json:"mcpConnections,omitempty"`
 	// Artifact names and destination filenames must be unique.
 	Artifacts []AgentArtifactRequirement `json:"artifacts,omitempty"`
 	Limits    AgentLimits                `json:"limits"`
@@ -159,6 +161,38 @@ func (o *AgentSpec) SetModelSettings(v AgentModelSettings) {
 	o.ModelSettings = &v
 }
 
+// GetMcpConnections returns the McpConnections field value if set, zero value otherwise.
+func (o *AgentSpec) GetMcpConnections() []AgentMCPConnection {
+	if o == nil || o.McpConnections == nil {
+		var ret []AgentMCPConnection
+		return ret
+	}
+	return o.McpConnections
+}
+
+// GetMcpConnectionsOk returns a tuple with the McpConnections field value if set, nil otherwise
+// and a boolean to check if the value has been set.
+func (o *AgentSpec) GetMcpConnectionsOk() ([]AgentMCPConnection, bool) {
+	if o == nil || o.McpConnections == nil {
+		return nil, false
+	}
+	return o.McpConnections, true
+}
+
+// HasMcpConnections returns a boolean if a field has been set.
+func (o *AgentSpec) HasMcpConnections() bool {
+	if o != nil && o.McpConnections != nil {
+		return true
+	}
+
+	return false
+}
+
+// SetMcpConnections gets a reference to the given []AgentMCPConnection and assigns it to the McpConnections field.
+func (o *AgentSpec) SetMcpConnections(v []AgentMCPConnection) {
+	o.McpConnections = v
+}
+
 // GetArtifacts returns the Artifacts field value if set, zero value otherwise.
 func (o *AgentSpec) GetArtifacts() []AgentArtifactRequirement {
 	if o == nil || o.Artifacts == nil {
@@ -228,6 +262,9 @@ func (o AgentSpec) MarshalJSON() ([]byte, error) {
 	}
 	if o.ModelSettings != nil {
 		toSerialize["modelSettings"] = o.ModelSettings
+	}
+	if o.McpConnections != nil {
+		toSerialize["mcpConnections"] = o.McpConnections
 	}
 	if o.Artifacts != nil {
 		toSerialize["artifacts"] = o.Artifacts

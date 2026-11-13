@@ -3,6 +3,7 @@ package converters
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 
 	api "github.com/Stackdome/Axernel-Strands/apis/backend"
 	"github.com/Stackdome/Axernel-Strands/internal/models"
@@ -21,6 +22,7 @@ func ConvertCreateAgentRequest(request api.CreateAgentRequest) (services.CreateA
 		ConfiguredModelID:    request.ConfiguredModelId,
 		EnvironmentVersionID: request.EnvironmentVersionId,
 		Spec:                 spec,
+		MCPConnections:       agentMCPConnectionInputs(request.McpConnections),
 	}, nil
 }
 
@@ -67,4 +69,15 @@ func agentArtifacts(requirements []api.AgentArtifactRequirement) []models.AgentA
 		})
 	}
 	return artifacts
+}
+
+func agentMCPConnectionInputs(selections []api.AgentMCPConnectionInput) []services.AgentMCPConnectionInput {
+	connections := make([]services.AgentMCPConnectionInput, 0, len(selections))
+	for _, selection := range selections {
+		connections = append(connections, services.AgentMCPConnectionInput{
+			ConnectionName: selection.ConnectionName,
+			AllowedTools:   slices.Clone(selection.AllowedTools),
+		})
+	}
+	return connections
 }
