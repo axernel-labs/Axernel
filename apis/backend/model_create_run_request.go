@@ -19,6 +19,8 @@ type CreateRunRequest struct {
 	Input RunInput `json:"input"`
 	// Defaults to the agent version's timeout.
 	TimeoutMinutes *int32 `json:"timeoutMinutes,omitempty"`
+	// Overrides session credentials for the named MCP connections.
+	McpCredentials []MCPCredentialsInput `json:"mcpCredentials,omitempty"`
 }
 
 // NewCreateRunRequest instantiates a new CreateRunRequest object
@@ -95,6 +97,38 @@ func (o *CreateRunRequest) SetTimeoutMinutes(v int32) {
 	o.TimeoutMinutes = &v
 }
 
+// GetMcpCredentials returns the McpCredentials field value if set, zero value otherwise.
+func (o *CreateRunRequest) GetMcpCredentials() []MCPCredentialsInput {
+	if o == nil || o.McpCredentials == nil {
+		var ret []MCPCredentialsInput
+		return ret
+	}
+	return o.McpCredentials
+}
+
+// GetMcpCredentialsOk returns a tuple with the McpCredentials field value if set, nil otherwise
+// and a boolean to check if the value has been set.
+func (o *CreateRunRequest) GetMcpCredentialsOk() ([]MCPCredentialsInput, bool) {
+	if o == nil || o.McpCredentials == nil {
+		return nil, false
+	}
+	return o.McpCredentials, true
+}
+
+// HasMcpCredentials returns a boolean if a field has been set.
+func (o *CreateRunRequest) HasMcpCredentials() bool {
+	if o != nil && o.McpCredentials != nil {
+		return true
+	}
+
+	return false
+}
+
+// SetMcpCredentials gets a reference to the given []MCPCredentialsInput and assigns it to the McpCredentials field.
+func (o *CreateRunRequest) SetMcpCredentials(v []MCPCredentialsInput) {
+	o.McpCredentials = v
+}
+
 func (o CreateRunRequest) MarshalJSON() ([]byte, error) {
 	toSerialize := map[string]interface{}{}
 	if true {
@@ -102,6 +136,9 @@ func (o CreateRunRequest) MarshalJSON() ([]byte, error) {
 	}
 	if o.TimeoutMinutes != nil {
 		toSerialize["timeoutMinutes"] = o.TimeoutMinutes
+	}
+	if o.McpCredentials != nil {
+		toSerialize["mcpCredentials"] = o.McpCredentials
 	}
 	return json.Marshal(toSerialize)
 }

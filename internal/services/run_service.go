@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/Stackdome/Axernel-Strands/internal/auth"
@@ -26,9 +27,10 @@ import (
 )
 
 type CreateRunInput struct {
-	IdempotencyKey string          `json:"-"`
-	Input          models.RunInput `json:"input"`
-	TimeoutMinutes *int32          `json:"timeoutMinutes,omitempty"`
+	MCPCredentials []MCPCredentialsInput `json:"mcpCredentials,omitempty"`
+	IdempotencyKey string                `json:"-"`
+	Input          models.RunInput       `json:"input"`
+	TimeoutMinutes *int32                `json:"timeoutMinutes,omitempty"`
 }
 
 type RunEnqueuer interface {
@@ -68,37 +70,55 @@ type RunService interface {
 }
 
 type RunServiceSpec struct {
-	Logger            logger.Logger
-	Enqueuer          RunEnqueuer
-	PermissionService auth.PermissionService
-	RunStore          stores.RunStore
-	SessionStore      stores.SessionStore
-	AgentVersionStore stores.AgentVersionStore
-	Validator         validator.RunValidator
-	AtomicExecutor    stores.AtomicExecutor
+	MCPCredentialsValidator    validator.MCPCredentialsValidator
+	MCPConnectionsStore        stores.MCPConnectionStore
+	SessionMCPCredentialsStore stores.SessionMCPCredentialsStore
+	RunMCPCredentialsStore     stores.RunMCPCredentialsStore
+	OrganisationResolver       auth.OrganisationResolver
+	SecretService              SecretService
+	Logger                     logger.Logger
+	Enqueuer                   RunEnqueuer
+	PermissionService          auth.PermissionService
+	RunStore                   stores.RunStore
+	SessionStore               stores.SessionStore
+	AgentVersionStore          stores.AgentVersionStore
+	Validator                  validator.RunValidator
+	AtomicExecutor             stores.AtomicExecutor
 }
 
 type runService struct {
-	logger             logger.Logger
-	enqueuer           RunEnqueuer
-	permissions        auth.PermissionService
-	runsStore          stores.RunStore
-	sessionsStore      stores.SessionStore
-	agentVersionsStore stores.AgentVersionStore
-	validator          validator.RunValidator
-	atomicExecutor     stores.AtomicExecutor
+	mcpCredentialsValidator    validator.MCPCredentialsValidator
+	mcpConnectionsStore        stores.MCPConnectionStore
+	sessionMCPCredentialsStore stores.SessionMCPCredentialsStore
+	runMCPCredentialsStore     stores.RunMCPCredentialsStore
+	organisationResolver       auth.OrganisationResolver
+	secrets                    SecretService
+	logger                     logger.Logger
+	enqueuer                   RunEnqueuer
+	permissions                auth.PermissionService
+	runsStore                  stores.RunStore
+	sessionsStore              stores.SessionStore
+	agentVersionsStore         stores.AgentVersionStore
+	validator                  validator.RunValidator
+	atomicExecutor             stores.AtomicExecutor
 }
 
 func NewRunService(spec RunServiceSpec) RunService {
 	return &runService{
-		logger:             spec.Logger,
-		enqueuer:           spec.Enqueuer,
-		permissions:        spec.PermissionService,
-		runsStore:          spec.RunStore,
-		sessionsStore:      spec.SessionStore,
-		agentVersionsStore: spec.AgentVersionStore,
-		validator:          spec.Validator,
-		atomicExecutor:     spec.AtomicExecutor,
+		mcpCredentialsValidator:    spec.MCPCredentialsValidator,
+		mcpConnectionsStore:        spec.MCPConnectionsStore,
+		sessionMCPCredentialsStore: spec.SessionMCPCredentialsStore,
+		runMCPCredentialsStore:     spec.RunMCPCredentialsStore,
+		organisationResolver:       spec.OrganisationResolver,
+		secrets:                    spec.SecretService,
+		logger:                     spec.Logger,
+		enqueuer:                   spec.Enqueuer,
+		permissions:                spec.PermissionService,
+		runsStore:                  spec.RunStore,
+		sessionsStore:              spec.SessionStore,
+		agentVersionsStore:         spec.AgentVersionStore,
+		validator:                  spec.Validator,
+		atomicExecutor:             spec.AtomicExecutor,
 	}
 }
 
@@ -203,6 +223,10 @@ func (s *runService) createPendingRun(
 		return nil, err
 	}
 
+	if err := s.validateRunMCPCredentials(ctx, session, version.Spec.MCPConnections, input.MCPCredentials); err != nil {
+		return nil, err
+	}
+
 	timeoutMinutes := version.Spec.Limits.TimeoutMinutes
 	if input.TimeoutMinutes != nil {
 		timeoutMinutes = *input.TimeoutMinutes
@@ -221,6 +245,16 @@ func (s *runService) createPendingRun(
 		},
 	})
 	if err != nil {
+		return nil, err
+	}
+
+	if err := s.createRunMCPCredentials(
+		ctx,
+		session.ProjectID,
+		run.ID,
+		version.Spec.MCPConnections,
+		input.MCPCredentials,
+	); err != nil {
 		return nil, err
 	}
 
@@ -279,7 +313,7 @@ func (s *runService) findMatchingRun(
 	case run.RequestHash != requestHash:
 		return nil, &apperrors.Error{
 			Code:    apperrors.CodeAlreadyExists,
-			Message: "Idempotency key was already used with different run input.",
+			Message: "Idempotency key was already used with a different run request.",
 		}
 	default:
 		return run, nil
@@ -287,6 +321,11 @@ func (s *runService) findMatchingRun(
 }
 
 func hashRunRequest(input CreateRunInput) (string, error) {
+	input.MCPCredentials = slices.Clone(input.MCPCredentials)
+	slices.SortFunc(input.MCPCredentials, func(left, right MCPCredentialsInput) int {
+		return strings.Compare(left.ConnectionName, right.ConnectionName)
+	})
+
 	encoded, err := json.Marshal(input)
 	if err != nil {
 		return "", &apperrors.Error{
@@ -512,4 +551,144 @@ func (s *runService) InternalRecordCompleted(ctx context.Context, runID string) 
 		})
 	})
 	return err
+}
+
+func (s *runService) validateRunMCPCredentials(
+	ctx context.Context,
+	session *models.Session,
+	agentMCPConnections []models.AgentMCPConnection,
+	suppliedCredentials []MCPCredentialsInput,
+) error {
+	if err := s.mcpCredentialsValidator.Validate(
+		ctx,
+		session.ProjectID,
+		agentMCPConnections,
+		suppliedCredentials,
+	); err != nil {
+		return err
+	}
+	if len(agentMCPConnections) == 0 {
+		return nil
+	}
+
+	sessionCredentials, err := s.sessionMCPCredentialsStore.ListForSession(ctx, session.ID)
+	if err != nil {
+		return err
+	}
+
+	return s.checkEffectiveMCPCredentials(
+		ctx,
+		session.ProjectID,
+		agentMCPConnections,
+		sessionCredentials,
+		suppliedCredentials,
+	)
+}
+
+func (s *runService) checkEffectiveMCPCredentials(
+	ctx context.Context,
+	projectID string,
+	agentMCPConnections []models.AgentMCPConnection,
+	sessionCredentials []models.SessionMCPCredentials,
+	runCredentials []MCPCredentialsInput,
+) error {
+	sessionCredentialsByConnectionID := make(map[string]models.SessionMCPCredentials, len(sessionCredentials))
+	for _, credentials := range sessionCredentials {
+		sessionCredentialsByConnectionID[credentials.ConnectionID] = credentials
+	}
+
+	runCredentialsByConnectionName := make(map[string]MCPCredentialsInput, len(runCredentials))
+	for _, credentials := range runCredentials {
+		runCredentialsByConnectionName[credentials.ConnectionName] = credentials
+	}
+
+	for _, agentConnection := range agentMCPConnections {
+		connection, err := s.mcpConnectionsStore.Get(ctx, agentConnection.ConnectionID)
+		if err != nil {
+			return err
+		}
+		if connection.Authentication.Type == models.MCPAuthenticationNone {
+			continue
+		}
+
+		runOverride, hasRunOverride := runCredentialsByConnectionName[agentConnection.ConnectionName]
+		sessionDefault, hasSessionDefault := sessionCredentialsByConnectionID[agentConnection.ConnectionID]
+
+		var effectiveAuthorizationID *string
+		switch {
+		case hasRunOverride:
+			effectiveAuthorizationID = runOverride.AuthorizationID
+		case hasSessionDefault:
+			effectiveAuthorizationID = sessionDefault.AuthorizationID
+		default:
+			return apperrors.InvalidRequest(
+				fmt.Sprintf("MCP credentials are required for connection %q.", agentConnection.ConnectionName),
+			)
+		}
+
+		// Run or session mcp credential can use inline headers hence this check.
+		usesReusableAuthorization := effectiveAuthorizationID != nil
+		if usesReusableAuthorization {
+			if err := s.permissions.Check(
+				ctx,
+				auth.ProjectScope(projectID),
+				auth.ResourceMCPAuthorizations,
+				*effectiveAuthorizationID,
+				auth.ActionExecute,
+			); err != nil {
+				return err
+			}
+		}
+	}
+
+	return nil
+}
+
+func (s *runService) createRunMCPCredentials(
+	ctx context.Context,
+	projectID string,
+	runID string,
+	agentMCPConnections []models.AgentMCPConnection,
+	suppliedCredentials []MCPCredentialsInput,
+) error {
+	if len(suppliedCredentials) == 0 {
+		return nil
+	}
+
+	organisationID, err := s.organisationResolver.OrganisationID(ctx, projectID)
+	if err != nil {
+		return err
+	}
+
+	agentConnectionIDsByName := make(map[string]string, len(agentMCPConnections))
+	for _, agentConnection := range agentMCPConnections {
+		agentConnectionIDsByName[agentConnection.ConnectionName] = agentConnection.ConnectionID
+	}
+
+	for _, credentials := range suppliedCredentials {
+		runCredentials := &models.RunMCPCredentials{
+			RunID:           runID,
+			ConnectionID:    agentConnectionIDsByName[credentials.ConnectionName],
+			AuthorizationID: credentials.AuthorizationID,
+		}
+
+		if credentials.Headers != nil {
+			secret, err := s.secrets.CreateInternal(
+				ctx,
+				&organisationID,
+				fmt.Sprintf("run-%s-mcp-%s", runID, credentials.ConnectionName),
+				models.SecretData(credentials.Headers),
+			)
+			if err != nil {
+				return err
+			}
+
+			runCredentials.HeadersSecretID = &secret.ID
+		}
+		if _, err := s.runMCPCredentialsStore.Create(ctx, runCredentials); err != nil {
+			return err
+		}
+	}
+
+	return nil
 }

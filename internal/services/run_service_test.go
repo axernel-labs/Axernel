@@ -12,6 +12,7 @@ import (
 	apperrors "github.com/Stackdome/Axernel-Strands/internal/errors"
 	"github.com/Stackdome/Axernel-Strands/internal/mocks"
 	"github.com/Stackdome/Axernel-Strands/internal/models"
+	mcpcredentialsvalidator "github.com/Stackdome/Axernel-Strands/internal/validator/mcpcredentials"
 	runvalidator "github.com/Stackdome/Axernel-Strands/internal/validator/run"
 	"github.com/Stackdome/Axernel-Strands/pkg/logger"
 	"github.com/Stackdome/Axernel-Strands/pkg/worker"
@@ -265,6 +266,9 @@ var _ = Describe("Run creation", func() {
 		)
 
 		service = NewRunService(RunServiceSpec{
+			MCPCredentialsValidator: mcpcredentialsvalidator.NewMCPCredentialsValidator(
+				mcpcredentialsvalidator.MCPCredentialsValidatorSpec{},
+			),
 			Logger:            logger.NewLogger(),
 			Enqueuer:          runEnqueuerFunc(func(worker.Operand) error { return nil }),
 			PermissionService: permissions,

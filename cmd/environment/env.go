@@ -308,15 +308,24 @@ func (e *environmentImpl) initializeServices(encryption services.EncryptionServi
 		ComputeProviderService:     computeProviderService,
 	})
 
+	runMCPCredentialsStore := pgstore.NewRunMCPCredentialsStore(pgstore.RunMCPCredentialsStoreSpec{
+		SessionFactory: e.DBSession,
+	})
 	runService := services.NewRunService(services.RunServiceSpec{
-		Logger:            e.Logger,
-		Enqueuer:          e.WorkerManager,
-		PermissionService: permissionService,
-		RunStore:          runStore,
-		SessionStore:      sessionStore,
-		AgentVersionStore: agentVersionStore,
-		Validator:         runvalidator.NewRunValidator(runvalidator.RunValidatorSpec{RunStore: runStore}),
-		AtomicExecutor:    atomicExecutor,
+		MCPCredentialsValidator:    mcpCredentialsValidator,
+		MCPConnectionsStore:        mcpConnectionsStore,
+		SessionMCPCredentialsStore: sessionMCPCredentialsStore,
+		RunMCPCredentialsStore:     runMCPCredentialsStore,
+		OrganisationResolver:       organisationResolver,
+		SecretService:              secretService,
+		Logger:                     e.Logger,
+		Enqueuer:                   e.WorkerManager,
+		PermissionService:          permissionService,
+		RunStore:                   runStore,
+		SessionStore:               sessionStore,
+		AgentVersionStore:          agentVersionStore,
+		Validator:                  runvalidator.NewRunValidator(runvalidator.RunValidatorSpec{RunStore: runStore}),
+		AtomicExecutor:             atomicExecutor,
 	})
 
 	computeInstanceService := services.NewComputeInstanceService(services.ComputeInstanceServiceSpec{

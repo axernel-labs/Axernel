@@ -11,6 +11,7 @@ func ConvertCreateRunRequest(request api.CreateRunRequest, idempotencyKey string
 		IdempotencyKey: idempotencyKey,
 		Input:          convertRunInput(request.Input),
 		TimeoutMinutes: request.TimeoutMinutes,
+		MCPCredentials: convertMCPCredentials(request.McpCredentials),
 	}
 }
 

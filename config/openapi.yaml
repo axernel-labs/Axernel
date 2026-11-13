@@ -1237,6 +1237,11 @@ components:
           format: int32
           minimum: 1
           description: Defaults to the agent version's timeout.
+        mcpCredentials:
+          type: array
+          description: Overrides session credentials for the named MCP connections.
+          items:
+            $ref: '#/components/schemas/MCPCredentialsInput'
     RunInput:
       oneOf:
         - $ref: '#/components/schemas/RunDataInput'

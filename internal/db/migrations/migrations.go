@@ -38,4 +38,5 @@ var MigrationList = []*gormigrate.Migration{
 	createMCPAuthorizationsTable(),
 	addMCPAuthorizationCredentialRevision(),
 	createSessionMCPCredentialsTable(),
+	createRunMCPCredentialsTable(),
 }
