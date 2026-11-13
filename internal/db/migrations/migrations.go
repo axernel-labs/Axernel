@@ -34,4 +34,6 @@ var MigrationList = []*gormigrate.Migration{
 	addComputeInstanceStartupMode(),
 	addComputeInstanceSupervisorToken(),
 	addComputeInstanceCheckpointRestore(),
+	createMCPConnectionsTable(),
+	createMCPAuthorizationsTable(),
 }

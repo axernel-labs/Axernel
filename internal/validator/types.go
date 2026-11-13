@@ -12,6 +12,19 @@ type AgentValidator interface {
 	ValidateModelSettings(settings models.AgentModelSettings, model models.ConfiguredModel) error
 }
 
+type MCPConnectionValidator interface {
+	Validate(ctx context.Context, connection models.MCPConnection) error
+	ValidateClientSecret(authentication models.MCPAuthentication, clientSecret *string) error
+}
+
+type MCPAuthorizationValidator interface {
+	Validate(
+		ctx context.Context,
+		authorization models.MCPAuthorization,
+		headers map[string]string,
+	) error
+}
+
 type RunValidator interface {
 	ValidateTimeoutMinutes(timeoutMinutes *int32) error
 	ValidateCreateInput(

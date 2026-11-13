@@ -3,14 +3,16 @@ package auth
 type Resource string
 
 const (
-	ResourceModelProviders   Resource = "model_providers"
-	ResourceConfiguredModels Resource = "configured_models"
-	ResourceEnvironments     Resource = "environments"
-	ResourceAgents           Resource = "agents"
-	ResourceSessions         Resource = "sessions"
-	ResourceRuns             Resource = "runs"
-	ResourceArtifacts        Resource = "artifacts"
-	ResourceComputeProviders Resource = "compute_providers"
+	ResourceModelProviders    Resource = "model_providers"
+	ResourceConfiguredModels  Resource = "configured_models"
+	ResourceEnvironments      Resource = "environments"
+	ResourceAgents            Resource = "agents"
+	ResourceSessions          Resource = "sessions"
+	ResourceRuns              Resource = "runs"
+	ResourceArtifacts         Resource = "artifacts"
+	ResourceComputeProviders  Resource = "compute_providers"
+	ResourceMCPConnections    Resource = "mcp_connections"
+	ResourceMCPAuthorizations Resource = "mcp_authorizations"
 )
 
 type Action string

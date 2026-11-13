@@ -17,6 +17,7 @@ type SecretService interface {
 	CreateInternal(ctx context.Context, orgID *string, name string, data models.SecretData) (*models.Secret, error)
 	UpdateInternal(ctx context.Context, orgID *string, secretID string, data models.SecretData) error
 	ResolveInternal(ctx context.Context, orgID *string, secretID string, key string) (string, error)
+	ResolveInternalData(ctx context.Context, orgID *string, secretID string) (models.SecretData, error)
 }
 
 type SecretServiceSpec struct {
@@ -106,28 +107,9 @@ func (s *secretService) UpdateInternal(
 }
 
 func (s *secretService) ResolveInternal(ctx context.Context, orgID *string, secretID string, key string) (string, error) {
-	secret, err := s.secrets.Get(ctx, secretID)
+	data, err := s.ResolveInternalData(ctx, orgID, secretID)
 	if err != nil {
 		return "", err
-	}
-	if !secret.Internal || !sameSecretOwner(secret.OrgID, orgID) {
-		return "", apperrors.NotFound("Resource not found.")
-	}
-
-	plaintext, err := s.encryption.Decrypt(secret.EncryptedData, []byte(secret.ID))
-	if err != nil {
-		return "", apperrors.Internal(
-			"Unable to resolve secret.",
-			fmt.Errorf("decrypt secret data: %w", err),
-		)
-	}
-
-	var data models.SecretData
-	if err := json.Unmarshal(plaintext, &data); err != nil {
-		return "", apperrors.Internal(
-			"Unable to resolve secret.",
-			fmt.Errorf("decode secret data: %w", err),
-		)
 	}
 
 	value, exists := data[key]
@@ -135,6 +117,38 @@ func (s *secretService) ResolveInternal(ctx context.Context, orgID *string, secr
 		return "", apperrors.NotFound("The requested credential key was not found.")
 	}
 	return value, nil
+}
+
+func (s *secretService) ResolveInternalData(
+	ctx context.Context,
+	orgID *string,
+	secretID string,
+) (models.SecretData, error) {
+	secret, err := s.secrets.Get(ctx, secretID)
+	if err != nil {
+		return nil, err
+	}
+	if !secret.Internal || !sameSecretOwner(secret.OrgID, orgID) {
+		return nil, apperrors.NotFound("Resource not found.")
+	}
+
+	plaintext, err := s.encryption.Decrypt(secret.EncryptedData, []byte(secret.ID))
+	if err != nil {
+		return nil, apperrors.Internal(
+			"Unable to resolve secret.",
+			fmt.Errorf("decrypt secret data: %w", err),
+		)
+	}
+
+	var data models.SecretData
+	if err := json.Unmarshal(plaintext, &data); err != nil {
+		return nil, apperrors.Internal(
+			"Unable to resolve secret.",
+			fmt.Errorf("decode secret data: %w", err),
+		)
+	}
+
+	return data, nil
 }
 
 func sameSecretOwner(firstOrgID, secondOrgID *string) bool {
