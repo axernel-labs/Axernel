@@ -19,12 +19,24 @@ type CreateMCPAuthorizationInput struct {
 	Headers map[string]string
 }
 
+type headerVerificationSnapshot struct {
+	Authorization *models.MCPAuthorization
+	Headers       models.SecretData
+}
+
 type MCPAuthorizationService interface {
 	Create(
 		ctx context.Context,
 		projectID string,
 		connectionID string,
 		input CreateMCPAuthorizationInput,
+	) (*models.MCPAuthorization, error)
+
+	ReplaceHeaders(
+		ctx context.Context,
+		projectID string,
+		authorizationID string,
+		headers map[string]string,
 	) (*models.MCPAuthorization, error)
 
 	Verify(
@@ -108,9 +120,10 @@ func (s *mcpAuthorizationService) Create(
 	}
 
 	authorization := &models.MCPAuthorization{
-		ProjectID:    projectID,
-		ConnectionID: connectionID,
-		Name:         input.Name,
+		ProjectID:          projectID,
+		ConnectionID:       connectionID,
+		Name:               input.Name,
+		CredentialRevision: 1,
 	}
 	var connection *models.MCPConnection
 
@@ -126,20 +139,14 @@ func (s *mcpAuthorizationService) Create(
 		}
 
 		if connection.Authentication.Type == models.MCPAuthenticationHeaders {
-			if err := s.createHeaderSecret(txCtx, authorization, input.Headers); err != nil {
+			secret, err := s.createHeaderSecret(txCtx, authorization, input.Headers)
+			if err != nil {
 				return err
 			}
+			authorization.CredentialSecretID = &secret.ID
 		}
 
-		meta.SetStatusCondition(
-			&authorization.Status.Conditions,
-			metav1.Condition{
-				Type:    models.MCPAuthorizationReadyCondition,
-				Status:  metav1.ConditionFalse,
-				Reason:  models.MCPAuthorizationReasonVerificationPending,
-				Message: "Credentials have not been verified against the MCP server.",
-			},
-		)
+		setVerificationPending(authorization)
 
 		created, err := s.authorizationsStore.Create(txCtx, authorization)
 		if err != nil {
@@ -155,7 +162,7 @@ func (s *mcpAuthorizationService) Create(
 
 	switch connection.Authentication.Type {
 	case models.MCPAuthenticationHeaders:
-		return s.verifyHeaderAuthorization(ctx, authorization)
+		return s.verifyHeaderAuthorization(ctx, authorization.ID)
 	case models.MCPAuthenticationOAuth:
 		return authorization, nil
 	default:
@@ -163,10 +170,11 @@ func (s *mcpAuthorizationService) Create(
 	}
 }
 
-func (s *mcpAuthorizationService) Verify(
+func (s *mcpAuthorizationService) ReplaceHeaders(
 	ctx context.Context,
 	projectID string,
 	authorizationID string,
+	headers map[string]string,
 ) (*models.MCPAuthorization, error) {
 	if strings.TrimSpace(projectID) == "" {
 		return nil, apperrors.InvalidRequest("Project ID is required.")
@@ -175,12 +183,57 @@ func (s *mcpAuthorizationService) Verify(
 		return nil, apperrors.InvalidRequest("MCP authorization ID is required.")
 	}
 
-	authorization, err := s.authorizationsStore.Get(ctx, authorizationID)
+	err := s.atomicExecutor.WithTransaction(ctx, func(txCtx context.Context) error {
+		authorization, err := s.authorizationsStore.GetForUpdate(txCtx, authorizationID)
+		if err != nil {
+			return err
+		}
+		if authorization.ProjectID != projectID {
+			return apperrors.NotFound("MCP authorization was not found.")
+		}
+
+		if err := s.checkHeaderReplacementPermissions(txCtx, authorization); err != nil {
+			return err
+		}
+
+		connection, err := s.connectionsStore.Get(txCtx, authorization.ConnectionID)
+		if err != nil {
+			return err
+		}
+		if err := s.validateHeaderReplacement(txCtx, authorization, connection, headers); err != nil {
+			return err
+		}
+
+		if err := s.secrets.UpdateInternal(
+			txCtx,
+			&connection.OrgID,
+			*authorization.CredentialSecretID,
+			models.SecretData(headers),
+		); err != nil {
+			return err
+		}
+
+		authorization.CredentialRevision++
+		setVerificationPending(authorization)
+
+		// safe coz we hold the lock on this mcp authorisation row.
+		return s.authorizationsStore.UpdateCredentialRevisionAndStatus(txCtx, authorization)
+	})
 	if err != nil {
 		return nil, err
 	}
-	if authorization.ProjectID != projectID {
-		return nil, apperrors.NotFound("MCP authorization was not found.")
+
+	return s.verifyHeaderAuthorization(ctx, authorizationID)
+}
+
+func (s *mcpAuthorizationService) Verify(
+	ctx context.Context,
+	projectID string,
+	authorizationID string,
+) (*models.MCPAuthorization, error) {
+	authorization, err := s.getAuthorizationForProject(ctx, projectID, authorizationID)
+	if err != nil {
+		return nil, err
 	}
 
 	if err := s.permissions.Check(
@@ -199,7 +252,7 @@ func (s *mcpAuthorizationService) Verify(
 	}
 	switch connection.Authentication.Type {
 	case models.MCPAuthenticationHeaders:
-		return s.verifyHeaderAuthorization(ctx, authorization)
+		return s.verifyHeaderAuthorization(ctx, authorization.ID)
 	case models.MCPAuthenticationOAuth:
 		return nil, apperrors.InvalidRequest(
 			"OAuth verification is not supported yet. OAuth authorization requires the connect flow.",
@@ -214,19 +267,9 @@ func (s *mcpAuthorizationService) Get(
 	projectID string,
 	authorizationID string,
 ) (*models.MCPAuthorization, error) {
-	if strings.TrimSpace(projectID) == "" {
-		return nil, apperrors.InvalidRequest("Project ID is required.")
-	}
-	if strings.TrimSpace(authorizationID) == "" {
-		return nil, apperrors.InvalidRequest("MCP authorization ID is required.")
-	}
-
-	authorization, err := s.authorizationsStore.Get(ctx, authorizationID)
+	authorization, err := s.getAuthorizationForProject(ctx, projectID, authorizationID)
 	if err != nil {
 		return nil, err
-	}
-	if authorization.ProjectID != projectID {
-		return nil, apperrors.NotFound("MCP authorization was not found.")
 	}
 
 	if err := s.permissions.Check(
@@ -286,31 +329,79 @@ func (s *mcpAuthorizationService) List(
 	)
 }
 
-func (s *mcpAuthorizationService) verifyHeaderAuthorization(
+func (s *mcpAuthorizationService) getAuthorizationForProject(
+	ctx context.Context,
+	projectID string,
+	authorizationID string,
+) (*models.MCPAuthorization, error) {
+	if strings.TrimSpace(projectID) == "" {
+		return nil, apperrors.InvalidRequest("Project ID is required.")
+	}
+	if strings.TrimSpace(authorizationID) == "" {
+		return nil, apperrors.InvalidRequest("MCP authorization ID is required.")
+	}
+
+	authorization, err := s.authorizationsStore.Get(ctx, authorizationID)
+	if err != nil {
+		return nil, err
+	}
+	if authorization.ProjectID != projectID {
+		return nil, apperrors.NotFound("MCP authorization was not found.")
+	}
+
+	return authorization, nil
+}
+
+func (s *mcpAuthorizationService) validateHeaderReplacement(
 	ctx context.Context,
 	authorization *models.MCPAuthorization,
-) (*models.MCPAuthorization, error) {
-	_, err := s.connections.DiscoverTools(
-		ctx,
-		authorization.ProjectID,
-		authorization.ConnectionID,
-		DiscoverMCPToolsInput{
-			AuthorizationID: &authorization.ID,
-		},
-	)
+	connection *models.MCPConnection,
+	headers map[string]string,
+) error {
+	if connection.Authentication.Type != models.MCPAuthenticationHeaders {
+		return apperrors.InvalidRequest("Only header-based MCP authorizations support credential replacement.")
+	}
+	if err := s.validator.Validate(ctx, *authorization, headers); err != nil {
+		return err
+	}
+	if authorization.CredentialSecretID == nil {
+		return apperrors.InvalidRequest("MCP authorization has no credential secret.")
+	}
 
-	switch {
-	case err == nil:
-		setVerificationSucceeded(authorization)
-	case apperrors.IsCode(err, apperrors.CodeMCPDiscoveryFailed):
-		setVerificationFailed(authorization)
-	default:
+	return nil
+}
+
+func (s *mcpAuthorizationService) verifyHeaderAuthorization(
+	ctx context.Context,
+	authorizationID string,
+) (*models.MCPAuthorization, error) {
+	snapshot, err := s.loadHeaderVerificationSnapshot(ctx, authorizationID)
+	if err != nil {
 		return nil, err
 	}
 
-	if err := s.authorizationsStore.UpdateStatus(
+	authorization := snapshot.Authorization
+	discoveryInput := DiscoverMCPToolsInput{Headers: snapshot.Headers}
+	_, discoveryErr := s.connections.DiscoverTools(
+		ctx,
+		authorization.ProjectID,
+		authorization.ConnectionID,
+		discoveryInput,
+	)
+
+	switch {
+	case discoveryErr == nil:
+		setVerificationSucceeded(authorization)
+	case apperrors.IsCode(discoveryErr, apperrors.CodeMCPDiscoveryFailed):
+		setVerificationFailed(authorization)
+	default:
+		return nil, discoveryErr
+	}
+
+	if _, err := s.authorizationsStore.UpdateStatusForCredentialRevision(
 		ctx,
 		authorization.ID,
+		authorization.CredentialRevision,
 		authorization.Status,
 	); err != nil {
 		return nil, err
@@ -319,31 +410,114 @@ func (s *mcpAuthorizationService) verifyHeaderAuthorization(
 	return s.authorizationsStore.Get(ctx, authorization.ID)
 }
 
+func (s *mcpAuthorizationService) checkHeaderReplacementPermissions(
+	ctx context.Context,
+	authorization *models.MCPAuthorization,
+) error {
+	for _, action := range []auth.Action{auth.ActionWrite, auth.ActionExecute} {
+		if err := s.permissions.Check(
+			ctx,
+			auth.ProjectScope(authorization.ProjectID),
+			auth.ResourceMCPAuthorizations,
+			authorization.ID,
+			action,
+		); err != nil {
+			return err
+		}
+	}
+
+	return s.permissions.Check(
+		ctx,
+		auth.ProjectScope(authorization.ProjectID),
+		auth.ResourceMCPConnections,
+		authorization.ConnectionID,
+		auth.ActionExecute,
+	)
+}
+
+func (s *mcpAuthorizationService) loadHeaderVerificationSnapshot(
+	ctx context.Context,
+	authorizationID string,
+) (*headerVerificationSnapshot, error) {
+	var authorization *models.MCPAuthorization
+	var headers models.SecretData
+
+	err := s.atomicExecutor.WithTransaction(ctx, func(txCtx context.Context) error {
+		var err error
+		authorization, err = s.authorizationsStore.GetForUpdate(txCtx, authorizationID)
+		if err != nil {
+			return err
+		}
+
+		if err := s.permissions.Check(
+			txCtx,
+			auth.ProjectScope(authorization.ProjectID),
+			auth.ResourceMCPAuthorizations,
+			authorization.ID,
+			auth.ActionExecute,
+		); err != nil {
+			return err
+		}
+		if authorization.CredentialSecretID == nil {
+			return apperrors.InvalidRequest("MCP authorization has no header credentials.")
+		}
+
+		organisationID, err := s.organisationResolver.OrganisationID(txCtx, authorization.ProjectID)
+		if err != nil {
+			return err
+		}
+
+		headers, err = s.secrets.ResolveInternalData(
+			txCtx,
+			&organisationID,
+			*authorization.CredentialSecretID,
+		)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	return &headerVerificationSnapshot{
+		Authorization: authorization,
+		Headers:       headers,
+	}, nil
+}
+
 func (s *mcpAuthorizationService) createHeaderSecret(
 	ctx context.Context,
 	authorization *models.MCPAuthorization,
 	headers map[string]string,
-) error {
+) (*models.Secret, error) {
 	organisationID, err := s.organisationResolver.OrganisationID(
 		ctx,
 		authorization.ProjectID,
 	)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
-	secret, err := s.secrets.CreateInternal(
+	return s.secrets.CreateInternal(
 		ctx,
 		&organisationID,
 		authorization.Name,
 		models.SecretData(headers),
 	)
-	if err != nil {
-		return err
-	}
+}
 
-	authorization.CredentialSecretID = &secret.ID
-	return nil
+func setVerificationPending(authorization *models.MCPAuthorization) {
+	authorization.Status.LastVerifiedAt = nil
+
+	meta.SetStatusCondition(
+		&authorization.Status.Conditions,
+		metav1.Condition{
+			Type:               models.MCPAuthorizationReadyCondition,
+			Status:             metav1.ConditionFalse,
+			ObservedGeneration: authorization.CredentialRevision,
+			Reason:             models.MCPAuthorizationReasonVerificationPending,
+			Message:            "Credentials have not been verified against the MCP server.",
+		},
+	)
 }
 
 func setVerificationSucceeded(authorization *models.MCPAuthorization) {
@@ -353,10 +527,11 @@ func setVerificationSucceeded(authorization *models.MCPAuthorization) {
 	meta.SetStatusCondition(
 		&authorization.Status.Conditions,
 		metav1.Condition{
-			Type:    models.MCPAuthorizationReadyCondition,
-			Status:  metav1.ConditionTrue,
-			Reason:  models.MCPAuthorizationReasonDiscoverySucceeded,
-			Message: "Successfully connected to the MCP server and listed tools.",
+			Type:               models.MCPAuthorizationReadyCondition,
+			ObservedGeneration: authorization.CredentialRevision,
+			Status:             metav1.ConditionTrue,
+			Reason:             models.MCPAuthorizationReasonDiscoverySucceeded,
+			Message:            "Successfully connected to the MCP server and listed tools.",
 		},
 	)
 }
@@ -365,10 +540,11 @@ func setVerificationFailed(authorization *models.MCPAuthorization) {
 	meta.SetStatusCondition(
 		&authorization.Status.Conditions,
 		metav1.Condition{
-			Type:    models.MCPAuthorizationReadyCondition,
-			Status:  metav1.ConditionFalse,
-			Reason:  models.MCPAuthorizationReasonDiscoveryFailed,
-			Message: "Unable to verify credentials through MCP tool discovery.",
+			Type:               models.MCPAuthorizationReadyCondition,
+			ObservedGeneration: authorization.CredentialRevision,
+			Status:             metav1.ConditionFalse,
+			Reason:             models.MCPAuthorizationReasonDiscoveryFailed,
+			Message:            "Unable to verify credentials through MCP tool discovery.",
 		},
 	)
 }

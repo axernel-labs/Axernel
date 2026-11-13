@@ -100,6 +100,7 @@ func newRouter(env *environment.Env) *mux.Router {
 		Subrouter()
 
 	mcpAuthorizations.HandleFunc("/{authorizationId}", mcpAuthorizationHandler.Get).Methods(http.MethodGet)
+	mcpAuthorizations.HandleFunc("/{authorizationId}", mcpAuthorizationHandler.ReplaceHeaders).Methods(http.MethodPut)
 	mcpAuthorizations.HandleFunc("/{authorizationId}/verify", mcpAuthorizationHandler.Verify).Methods(http.MethodPost)
 
 	computeProviders := apiRouter.

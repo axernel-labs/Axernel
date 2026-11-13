@@ -530,6 +530,174 @@ func (a *MCPAuthorizationsApiService) ListMCPAuthorizationsExecute(r ApiListMCPA
 	return localVarReturnValue, localVarHTTPResponse, nil
 }
 
+type ApiReplaceMCPAuthorizationHeadersRequest struct {
+	ctx                                   context.Context
+	ApiService                            *MCPAuthorizationsApiService
+	projectId                             string
+	authorizationId                       string
+	replaceMCPAuthorizationHeadersRequest *ReplaceMCPAuthorizationHeadersRequest
+}
+
+func (r ApiReplaceMCPAuthorizationHeadersRequest) ReplaceMCPAuthorizationHeadersRequest(replaceMCPAuthorizationHeadersRequest ReplaceMCPAuthorizationHeadersRequest) ApiReplaceMCPAuthorizationHeadersRequest {
+	r.replaceMCPAuthorizationHeadersRequest = &replaceMCPAuthorizationHeadersRequest
+	return r
+}
+
+func (r ApiReplaceMCPAuthorizationHeadersRequest) Execute() (*MCPAuthorization, *http.Response, error) {
+	return r.ApiService.ReplaceMCPAuthorizationHeadersExecute(r)
+}
+
+/*
+ReplaceMCPAuthorizationHeaders Replace MCP authorization headers
+
+Replaces all headers and verifies them. Failed upstream verification keeps the new headers with Ready=False. Supports header authentication only.
+
+	@param ctx context.Context - for authentication, logging, cancellation, deadlines, tracing, etc. Passed from http.Request or context.Background().
+	@param projectId Project containing the resource.
+	@param authorizationId
+	@return ApiReplaceMCPAuthorizationHeadersRequest
+*/
+func (a *MCPAuthorizationsApiService) ReplaceMCPAuthorizationHeaders(ctx context.Context, projectId string, authorizationId string) ApiReplaceMCPAuthorizationHeadersRequest {
+	return ApiReplaceMCPAuthorizationHeadersRequest{
+		ApiService:      a,
+		ctx:             ctx,
+		projectId:       projectId,
+		authorizationId: authorizationId,
+	}
+}
+
+// Execute executes the request
+//
+//	@return MCPAuthorization
+func (a *MCPAuthorizationsApiService) ReplaceMCPAuthorizationHeadersExecute(r ApiReplaceMCPAuthorizationHeadersRequest) (*MCPAuthorization, *http.Response, error) {
+	var (
+		localVarHTTPMethod  = http.MethodPut
+		localVarPostBody    interface{}
+		formFiles           []formFile
+		localVarReturnValue *MCPAuthorization
+	)
+
+	localBasePath, err := a.client.cfg.ServerURLWithContext(r.ctx, "MCPAuthorizationsApiService.ReplaceMCPAuthorizationHeaders")
+	if err != nil {
+		return localVarReturnValue, nil, &GenericOpenAPIError{error: err.Error()}
+	}
+
+	localVarPath := localBasePath + "/api/v1/projects/{projectId}/mcp-authorizations/{authorizationId}"
+	localVarPath = strings.Replace(localVarPath, "{"+"projectId"+"}", url.PathEscape(parameterToString(r.projectId, "")), -1)
+	localVarPath = strings.Replace(localVarPath, "{"+"authorizationId"+"}", url.PathEscape(parameterToString(r.authorizationId, "")), -1)
+
+	localVarHeaderParams := make(map[string]string)
+	localVarQueryParams := url.Values{}
+	localVarFormParams := url.Values{}
+	if r.replaceMCPAuthorizationHeadersRequest == nil {
+		return localVarReturnValue, nil, reportError("replaceMCPAuthorizationHeadersRequest is required and must be specified")
+	}
+
+	// to determine the Content-Type header
+	localVarHTTPContentTypes := []string{"application/json"}
+
+	// set Content-Type header
+	localVarHTTPContentType := selectHeaderContentType(localVarHTTPContentTypes)
+	if localVarHTTPContentType != "" {
+		localVarHeaderParams["Content-Type"] = localVarHTTPContentType
+	}
+
+	// to determine the Accept header
+	localVarHTTPHeaderAccepts := []string{"application/json"}
+
+	// set Accept header
+	localVarHTTPHeaderAccept := selectHeaderAccept(localVarHTTPHeaderAccepts)
+	if localVarHTTPHeaderAccept != "" {
+		localVarHeaderParams["Accept"] = localVarHTTPHeaderAccept
+	}
+	// body params
+	localVarPostBody = r.replaceMCPAuthorizationHeadersRequest
+	req, err := a.client.prepareRequest(r.ctx, localVarPath, localVarHTTPMethod, localVarPostBody, localVarHeaderParams, localVarQueryParams, localVarFormParams, formFiles)
+	if err != nil {
+		return localVarReturnValue, nil, err
+	}
+
+	localVarHTTPResponse, err := a.client.callAPI(req)
+	if err != nil || localVarHTTPResponse == nil {
+		return localVarReturnValue, localVarHTTPResponse, err
+	}
+
+	localVarBody, err := ioutil.ReadAll(localVarHTTPResponse.Body)
+	localVarHTTPResponse.Body.Close()
+	localVarHTTPResponse.Body = ioutil.NopCloser(bytes.NewBuffer(localVarBody))
+	if err != nil {
+		return localVarReturnValue, localVarHTTPResponse, err
+	}
+
+	if localVarHTTPResponse.StatusCode >= 300 {
+		newErr := &GenericOpenAPIError{
+			body:  localVarBody,
+			error: localVarHTTPResponse.Status,
+		}
+		if localVarHTTPResponse.StatusCode == 400 {
+			var v APIError
+			err = a.client.decode(&v, localVarBody, localVarHTTPResponse.Header.Get("Content-Type"))
+			if err != nil {
+				newErr.error = err.Error()
+				return localVarReturnValue, localVarHTTPResponse, newErr
+			}
+			newErr.model = v
+			return localVarReturnValue, localVarHTTPResponse, newErr
+		}
+		if localVarHTTPResponse.StatusCode == 401 {
+			var v APIError
+			err = a.client.decode(&v, localVarBody, localVarHTTPResponse.Header.Get("Content-Type"))
+			if err != nil {
+				newErr.error = err.Error()
+				return localVarReturnValue, localVarHTTPResponse, newErr
+			}
+			newErr.model = v
+			return localVarReturnValue, localVarHTTPResponse, newErr
+		}
+		if localVarHTTPResponse.StatusCode == 403 {
+			var v APIError
+			err = a.client.decode(&v, localVarBody, localVarHTTPResponse.Header.Get("Content-Type"))
+			if err != nil {
+				newErr.error = err.Error()
+				return localVarReturnValue, localVarHTTPResponse, newErr
+			}
+			newErr.model = v
+			return localVarReturnValue, localVarHTTPResponse, newErr
+		}
+		if localVarHTTPResponse.StatusCode == 404 {
+			var v APIError
+			err = a.client.decode(&v, localVarBody, localVarHTTPResponse.Header.Get("Content-Type"))
+			if err != nil {
+				newErr.error = err.Error()
+				return localVarReturnValue, localVarHTTPResponse, newErr
+			}
+			newErr.model = v
+			return localVarReturnValue, localVarHTTPResponse, newErr
+		}
+		if localVarHTTPResponse.StatusCode == 500 {
+			var v APIError
+			err = a.client.decode(&v, localVarBody, localVarHTTPResponse.Header.Get("Content-Type"))
+			if err != nil {
+				newErr.error = err.Error()
+				return localVarReturnValue, localVarHTTPResponse, newErr
+			}
+			newErr.model = v
+		}
+		return localVarReturnValue, localVarHTTPResponse, newErr
+	}
+
+	err = a.client.decode(&localVarReturnValue, localVarBody, localVarHTTPResponse.Header.Get("Content-Type"))
+	if err != nil {
+		newErr := &GenericOpenAPIError{
+			body:  localVarBody,
+			error: err.Error(),
+		}
+		return localVarReturnValue, localVarHTTPResponse, newErr
+	}
+
+	return localVarReturnValue, localVarHTTPResponse, nil
+}
+
 type ApiVerifyMCPAuthorizationRequest struct {
 	ctx             context.Context
 	ApiService      *MCPAuthorizationsApiService

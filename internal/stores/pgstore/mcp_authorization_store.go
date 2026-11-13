@@ -58,33 +58,62 @@ func (s *mcpAuthorizationStore) Get(
 	return &authorization, nil
 }
 
-func (s *mcpAuthorizationStore) UpdateStatus(
+func (s *mcpAuthorizationStore) GetForUpdate(
 	ctx context.Context,
 	authorizationID string,
-	status models.MCPAuthorizationStatus,
+) (*models.MCPAuthorization, error) {
+	database := s.sessionFactory.New(ctx)
+
+	var authorization models.MCPAuthorization
+	err := database.
+		Clauses(clause.Locking{Strength: "UPDATE"}).
+		Where("id = ?", authorizationID).
+		First(&authorization).
+		Error
+	if err != nil {
+		return nil, translateDatabaseError("lock MCP authorization", err)
+	}
+
+	return &authorization, nil
+}
+
+func (s *mcpAuthorizationStore) UpdateCredentialRevisionAndStatus(
+	ctx context.Context,
+	authorization *models.MCPAuthorization,
 ) error {
 	database := s.sessionFactory.New(ctx)
 
 	result := database.Model(&models.MCPAuthorization{}).
-		Where("id = ?", authorizationID).
-		Select("Status").
-		Updates(&models.MCPAuthorization{
-			Status: status,
-		})
+		Where("id = ?", authorization.ID).
+		Select("CredentialRevision", "Status").
+		Updates(authorization)
 	if result.Error != nil {
-		return translateDatabaseError(
-			"update MCP authorization status",
-			result.Error,
-		)
+		return translateDatabaseError("update MCP authorization credential revision and status", result.Error)
 	}
 	if result.RowsAffected == 0 {
-		return translateDatabaseError(
-			"update MCP authorization status",
-			gorm.ErrRecordNotFound,
-		)
+		return translateDatabaseError("update MCP authorization credential revision and status", gorm.ErrRecordNotFound)
 	}
 
 	return nil
+}
+
+func (s *mcpAuthorizationStore) UpdateStatusForCredentialRevision(
+	ctx context.Context,
+	authorizationID string,
+	credentialRevision int64,
+	status models.MCPAuthorizationStatus,
+) (bool, error) {
+	database := s.sessionFactory.New(ctx)
+
+	result := database.Model(&models.MCPAuthorization{}).
+		Where("id = ? AND credential_revision = ?", authorizationID, credentialRevision).
+		Select("Status").
+		Updates(&models.MCPAuthorization{Status: status})
+	if result.Error != nil {
+		return false, translateDatabaseError("update MCP authorization verification status", result.Error)
+	}
+
+	return result.RowsAffected > 0, nil
 }
 
 func (s *mcpAuthorizationStore) List(

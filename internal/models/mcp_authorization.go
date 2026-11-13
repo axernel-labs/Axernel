@@ -12,6 +12,7 @@ type MCPAuthorization struct {
 	ConnectionID       string  `gorm:"type:uuid;not null"`
 	Name               string  `gorm:"not null"`
 	CredentialSecretID *string `gorm:"type:uuid"`
+	CredentialRevision int64   `gorm:"not null;default:1"`
 
 	Status    MCPAuthorizationStatus `gorm:"type:jsonb;serializer:json;not null"`
 	CreatedAt time.Time

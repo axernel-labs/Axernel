@@ -13,3 +13,9 @@ func ConvertCreateMCPAuthorizationRequest(
 		Headers: request.GetHeaders(),
 	}
 }
+
+func ConvertReplaceMCPAuthorizationHeadersRequest(
+	request api.ReplaceMCPAuthorizationHeadersRequest,
+) map[string]string {
+	return request.GetHeaders()
+}

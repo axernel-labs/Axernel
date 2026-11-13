@@ -55,6 +55,33 @@ func (h *mcpAuthorizationHandler) Create(w http.ResponseWriter, r *http.Request)
 	}
 }
 
+func (h *mcpAuthorizationHandler) ReplaceHeaders(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	params := mux.Vars(r)
+
+	var request api.ReplaceMCPAuthorizationHeadersRequest
+	if err := decodeRequest(r, &request, "headers"); err != nil {
+		writeError(ctx, w, h.logger, err)
+		return
+	}
+
+	authorization, err := h.mcpAuthorizationService.ReplaceHeaders(
+		ctx,
+		params["projectId"],
+		params["authorizationId"],
+		converters.ConvertReplaceMCPAuthorizationHeadersRequest(request),
+	)
+	if err != nil {
+		writeError(ctx, w, h.logger, err)
+		return
+	}
+
+	response := presenters.PresentMCPAuthorization(*authorization)
+	if err := writeJSON(w, http.StatusOK, response); err != nil {
+		h.logger.Error(ctx, "write MCP authorization header replacement response: %v", err)
+	}
+}
+
 func (h *mcpAuthorizationHandler) Get(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	params := mux.Vars(r)
