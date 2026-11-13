@@ -12,6 +12,13 @@ func newRouter(env *environment.Env) *mux.Router {
 	router := mux.NewRouter()
 	apiRouter := router.PathPrefix("/api/v1").Subrouter()
 
+	mcpConnectionHandler := handlers.NewMCPConnectionHandler(
+		handlers.MCPConnectionHandlerSpec{
+			MCPConnectionService: env.Services.MCPConnectionService,
+			Logger:               env.Logger,
+		},
+	)
+
 	providerHandler := handlers.NewModelProviderHandler(
 		handlers.ModelProviderHandlerSpec{
 			ModelProviderService: env.Services.ModelProviderService,
@@ -64,6 +71,14 @@ func newRouter(env *environment.Env) *mux.Router {
 	providers.HandleFunc("", providerHandler.List).Methods(http.MethodGet)
 	providers.HandleFunc("/{providerId}", providerHandler.Get).Methods(http.MethodGet)
 	providers.HandleFunc("/{providerId}/credentials", providerHandler.RotateCredentials).Methods(http.MethodPut)
+
+	mcpConnections := apiRouter.
+		PathPrefix("/organisations/{orgId}/mcp-connections").
+		Subrouter()
+
+	mcpConnections.HandleFunc("", mcpConnectionHandler.Create).Methods(http.MethodPost)
+	mcpConnections.HandleFunc("", mcpConnectionHandler.List).Methods(http.MethodGet)
+	mcpConnections.HandleFunc("/{connectionId}", mcpConnectionHandler.Get).Methods(http.MethodGet)
 
 	computeProviders := apiRouter.
 		PathPrefix("/organisations/{orgId}/compute-providers").

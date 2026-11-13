@@ -57,6 +57,8 @@ type APIClient struct {
 
 	ConfiguredModelsApi *ConfiguredModelsApiService
 
+	MCPConnectionsApi *MCPConnectionsApiService
+
 	ModelProvidersApi *ModelProvidersApiService
 
 	RunsApi *RunsApiService
@@ -84,6 +86,7 @@ func NewAPIClient(cfg *Configuration) *APIClient {
 	c.ArtifactsApi = (*ArtifactsApiService)(&c.common)
 	c.ComputeProvidersApi = (*ComputeProvidersApiService)(&c.common)
 	c.ConfiguredModelsApi = (*ConfiguredModelsApiService)(&c.common)
+	c.MCPConnectionsApi = (*MCPConnectionsApiService)(&c.common)
 	c.ModelProvidersApi = (*ModelProvidersApiService)(&c.common)
 	c.RunsApi = (*RunsApiService)(&c.common)
 	c.SessionsApi = (*SessionsApiService)(&c.common)

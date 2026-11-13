@@ -34,6 +34,7 @@ type Env struct {
 }
 
 type Services struct {
+	MCPConnectionService             services.MCPConnectionService
 	SupervisorService                services.SupervisorService
 	SupervisorRunAssigner            runworker.SupervisorRunAssigner
 	ModelUsagePolicyService          services.ModelUsagePolicyService

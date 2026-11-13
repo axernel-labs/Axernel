@@ -9,9 +9,11 @@ import (
 	"github.com/Stackdome/Axernel-Strands/internal/auth"
 	"github.com/Stackdome/Axernel-Strands/internal/config"
 	"github.com/Stackdome/Axernel-Strands/internal/db"
+	"github.com/Stackdome/Axernel-Strands/internal/mcpclient"
 	"github.com/Stackdome/Axernel-Strands/internal/services"
 	"github.com/Stackdome/Axernel-Strands/internal/stores/pgstore"
 	agentvalidator "github.com/Stackdome/Axernel-Strands/internal/validator/agent"
+	mcpconnectionvalidator "github.com/Stackdome/Axernel-Strands/internal/validator/mcpconnection"
 	runvalidator "github.com/Stackdome/Axernel-Strands/internal/validator/run"
 	"github.com/Stackdome/Axernel-Strands/pkg/logger"
 )
@@ -122,6 +124,9 @@ func (e *environmentImpl) initializeServices(encryption services.EncryptionServi
 	secretStore := pgstore.NewSecretStore(pgstore.SecretStoreSpec{
 		SessionFactory: e.DBSession,
 	})
+	mcpConnectionsStore := pgstore.NewMCPConnectionStore(pgstore.MCPConnectionStoreSpec{
+		SessionFactory: e.DBSession,
+	})
 	providerStore := pgstore.NewModelProviderStore(pgstore.ModelProviderStoreSpec{
 		SessionFactory: e.DBSession,
 	})
@@ -156,6 +161,26 @@ func (e *environmentImpl) initializeServices(encryption services.EncryptionServi
 	secretService := services.NewSecretService(services.SecretServiceSpec{
 		SecretStore:       secretStore,
 		EncryptionService: encryption,
+	})
+
+	mcpConnectionValidator := mcpconnectionvalidator.NewMCPConnectionValidator(
+		mcpconnectionvalidator.MCPConnectionValidatorSpec{
+			SecretsStore: secretStore,
+		},
+	)
+	mcpConnectionService := services.NewMCPConnectionService(services.MCPConnectionServiceSpec{
+		AuthorizationsStore: pgstore.NewMCPAuthorizationStore(pgstore.MCPAuthorizationStoreSpec{
+			SessionFactory: e.DBSession,
+		}),
+		OrganisationResolver: organisationResolver,
+		MCPClient: mcpclient.NewClient(mcpclient.ClientSpec{
+			HTTPClient: &http.Client{Timeout: 30 * time.Second},
+		}),
+		PermissionService: permissionService,
+		ConnectionsStore:  mcpConnectionsStore,
+		SecretService:     secretService,
+		Validator:         mcpConnectionValidator,
+		AtomicExecutor:    atomicExecutor,
 	})
 
 	preloadsStore := pgstore.NewImagePreloadStore(pgstore.ImagePreloadStoreSpec{
@@ -315,6 +340,7 @@ func (e *environmentImpl) initializeServices(encryption services.EncryptionServi
 	})
 
 	e.Services = Services{
+		MCPConnectionService:             mcpConnectionService,
 		SupervisorService:                supervisorService,
 		SupervisorRunAssigner:            supervisorRunAssigner,
 		ModelUsagePolicyService:          modelUsagePolicyService,
