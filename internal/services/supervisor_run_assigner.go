@@ -14,6 +14,7 @@ import (
 	"github.com/Stackdome/Axernel-Strands/internal/models"
 	"github.com/Stackdome/Axernel-Strands/internal/stores"
 	runworker "github.com/Stackdome/Axernel-Strands/internal/worker/run"
+	"github.com/samber/lo"
 )
 
 const (
@@ -55,18 +56,19 @@ type supervisorRunAssigner struct {
 }
 
 type supervisorModelAccess struct {
-	Model       supervisor.ModelSpec
-	Credentials map[string]string
+	Model      supervisor.ModelSpec
+	Credential string
 }
 
 type supervisorAssignmentInput struct {
-	Run           *models.Run
-	Session       *models.Session
-	AgentVersion  *models.AgentVersion
-	Environment   *models.EnvironmentVersion
-	Model         supervisor.ModelSpec
-	RunnerSession *string
-	Deadline      time.Time
+	Run             *models.Run
+	Session         *models.Session
+	AgentVersion    *models.AgentVersion
+	Environment     *models.EnvironmentVersion
+	ModelAccess     supervisorModelAccess
+	MCPAccess       *RunMCPAccess
+	RunnerSessionID *string
+	Deadline        time.Time
 }
 
 func NewSupervisorRunAssigner(spec SupervisorRunAssignerSpec) runworker.SupervisorRunAssigner {
@@ -103,47 +105,36 @@ func (s *supervisorRunAssigner) Assign(
 		return err
 	}
 
-	modelAccess, err := s.resolveRunModelAccess(ctx, run.ID, session, agentVersion)
+	modelAccess, err := s.prepareRunModelAccess(ctx, run.ID, session, agentVersion)
 	if err != nil {
 		return err
 	}
 
-	mcpAccess, err := s.resolveRunMCPAccess(ctx, run.ID, agentVersion)
+	mcpAccess, err := s.prepareRunMCPAccess(ctx, run.ID, agentVersion)
 	if err != nil {
 		return err
 	}
 
-	runnerSession, err := s.runnerSessionIDForAssignment(ctx, session, instance)
+	runnerSessionID, err := s.runnerSessionIDForAssignment(ctx, session, instance)
 	if err != nil {
 		return err
 	}
 
-	spec, err := buildSupervisorRunSpec(supervisorAssignmentInput{
-		Run:           run,
-		Session:       session,
-		AgentVersion:  agentVersion,
-		Environment:   environment,
-		Model:         modelAccess.Model,
-		RunnerSession: runnerSession,
-		Deadline:      supervisorAssignmentDeadline(run),
+	assignment, err := buildSupervisorAssignment(supervisorAssignmentInput{
+		Run:             run,
+		Session:         session,
+		AgentVersion:    agentVersion,
+		Environment:     environment,
+		ModelAccess:     modelAccess,
+		MCPAccess:       mcpAccess,
+		RunnerSessionID: runnerSessionID,
+		Deadline:        supervisorAssignmentDeadline(run),
 	})
 	if err != nil {
 		return err
 	}
 
-	credentials := modelAccess.Credentials
-	if mcpAccess != nil {
-		spec.McpGateway = &supervisor.MCPGateway{
-			Url:           mcpAccess.EndpointURL,
-			CredentialRef: supervisorMCPCredentialRef,
-		}
-		credentials[supervisorMCPCredentialRef] = mcpAccess.Credential.Value
-	}
-
-	_, err = s.supervisor.AssignRun(ctx, instance, run.ID, supervisor.AssignRunRequest{
-		Spec:        spec,
-		Credentials: credentials,
-	})
+	_, err = s.supervisor.AssignRun(ctx, instance, run.ID, assignment)
 	return err
 }
 
@@ -163,20 +154,21 @@ func (s *supervisorRunAssigner) ResupplyCredentials(
 		return err
 	}
 
-	modelAccess, err := s.resolveRunModelAccess(ctx, run.ID, session, agentVersion)
+	modelAccess, err := s.prepareRunModelAccess(ctx, run.ID, session, agentVersion)
 	if err != nil {
 		return err
 	}
 
-	if err := verifySavedModelRoute(supervisorRun.Spec.Model, modelAccess.Model); err != nil {
+	savedSpec := supervisorRun.Spec
+	if err := verifySavedModelRoute(savedSpec.Model, modelAccess.Model); err != nil {
 		return err
 	}
 
 	credentials := map[string]string{
-		supervisorRun.Spec.Model.CredentialRef: modelAccess.Credentials[modelAccess.Model.CredentialRef],
+		savedSpec.Model.CredentialRef: modelAccess.Credential,
 	}
 
-	if savedGateway := supervisorRun.Spec.McpGateway; savedGateway != nil {
+	if savedGateway := savedSpec.McpGateway; savedGateway != nil {
 		credential, err := s.resolveSavedMCPCredential(ctx, run.ID, *savedGateway)
 		if err != nil {
 			return err
@@ -186,13 +178,13 @@ func (s *supervisorRunAssigner) ResupplyCredentials(
 	}
 
 	_, err = s.supervisor.AssignRun(ctx, instance, run.ID, supervisor.AssignRunRequest{
-		Spec:        supervisorRun.Spec,
+		Spec:        savedSpec,
 		Credentials: credentials,
 	})
 	return err
 }
 
-func (s *supervisorRunAssigner) resolveRunMCPAccess(
+func (s *supervisorRunAssigner) prepareRunMCPAccess(
 	ctx context.Context,
 	runID string,
 	agentVersion *models.AgentVersion,
@@ -238,7 +230,7 @@ func (s *supervisorRunAssigner) resolveSavedMCPCredential(
 	return access.Credential.Value, nil
 }
 
-func (s *supervisorRunAssigner) resolveRunModelAccess(
+func (s *supervisorRunAssigner) prepareRunModelAccess(
 	ctx context.Context,
 	runID string,
 	session *models.Session,
@@ -249,30 +241,20 @@ func (s *supervisorRunAssigner) resolveRunModelAccess(
 		return supervisorModelAccess{}, err
 	}
 
-	return s.resolveModelAccess(ctx, runID, organisationID, agentVersion)
-}
-
-func (s *supervisorRunAssigner) resolveModelAccess(
-	ctx context.Context,
-	runID string,
-	organisationID string,
-	agentVersion *models.AgentVersion,
-) (supervisorModelAccess, error) {
 	model, err := s.modelsStore.Get(ctx, agentVersion.ConfiguredModelID)
 	if err != nil {
 		return supervisorModelAccess{}, err
 	}
 
+	settings := agentVersion.Spec.ModelSettings
 	if s.gatewayEnabled {
-		return s.gatewayModelAccess(
-			ctx, runID, organisationID, model, agentVersion.Spec.ModelSettings,
-		)
+		return s.prepareGatewayModelAccess(ctx, runID, organisationID, model, settings)
 	}
 
-	return s.directModelAccess(ctx, model, agentVersion.Spec.ModelSettings)
+	return s.resolveDirectModelAccess(ctx, model, settings)
 }
 
-func (s *supervisorRunAssigner) gatewayModelAccess(
+func (s *supervisorRunAssigner) prepareGatewayModelAccess(
 	ctx context.Context,
 	runID string,
 	organisationID string,
@@ -299,7 +281,7 @@ func (s *supervisorRunAssigner) gatewayModelAccess(
 	return buildSupervisorModelAccess(model, settings, baseURL, modelID, key.Value), nil
 }
 
-func (s *supervisorRunAssigner) directModelAccess(
+func (s *supervisorRunAssigner) resolveDirectModelAccess(
 	ctx context.Context,
 	model *models.ConfiguredModel,
 	settings models.AgentModelSettings,
@@ -323,87 +305,6 @@ func (s *supervisorRunAssigner) directModelAccess(
 	return buildSupervisorModelAccess(model, settings, provider.BaseURL, model.ModelID, apiKey), nil
 }
 
-func buildSupervisorModelAccess(
-	model *models.ConfiguredModel,
-	settings models.AgentModelSettings,
-	baseURL string,
-	modelID string,
-	credential string,
-) supervisorModelAccess {
-	return supervisorModelAccess{
-		Model: supervisor.ModelSpec{
-			BaseUrl:            baseURL,
-			ModelId:            modelID,
-			CredentialRef:      supervisorModelCredentialRef,
-			ContextWindowLimit: model.Spec.ContextWindowLimit,
-			MaxOutputTokens:    modelOutputTokenLimit(model, settings),
-		},
-		Credentials: map[string]string{
-			supervisorModelCredentialRef: credential,
-		},
-	}
-}
-
-func modelOutputTokenLimit(model *models.ConfiguredModel, settings models.AgentModelSettings) *int32 {
-	if settings.MaxOutputTokens != nil {
-		return settings.MaxOutputTokens
-	}
-	return model.Spec.DefaultMaxOutputTokens
-}
-
-func gatewayModelID(providerName string, modelID string) string {
-	return providerName + "/" + modelID
-}
-
-func buildSupervisorRunSpec(input supervisorAssignmentInput) (supervisor.RunSpec, error) {
-	outputSchema, err := decodeOutputSchema(input.AgentVersion.Spec.OutputSchema)
-	if err != nil {
-		return supervisor.RunSpec{}, err
-	}
-
-	return supervisor.RunSpec{
-		CheckpointEnabled: &input.Session.CheckpointEnabled,
-		SessionId:         input.RunnerSession,
-		Input:             buildSupervisorInput(input.Run.Spec.Input),
-		Agent: supervisor.AgentSpec{
-			Instructions:     input.AgentVersion.Spec.Instructions,
-			OutputSchema:     outputSchema,
-			EnvironmentTools: buildSupervisorEnvironmentTools(input.Environment.Spec.Tools),
-		},
-		Model:     input.Model,
-		Artifacts: buildSupervisorArtifacts(input.AgentVersion.Spec.Artifacts),
-		Limits: supervisor.RunLimits{
-			MaxSteps:   input.AgentVersion.Spec.Limits.MaxSteps,
-			DeadlineAt: input.Deadline,
-		},
-	}, nil
-}
-
-func buildSupervisorInput(input models.RunInput) supervisor.RunInput {
-	if input.Reply == nil {
-		return supervisor.RunInput{
-			DataInput: &supervisor.DataInput{Data: input.Data},
-		}
-	}
-
-	answers := make([]supervisor.ReplyAnswer, len(input.Reply.Answers))
-	for index, answer := range input.Reply.Answers {
-		answers[index] = supervisor.ReplyAnswer{
-			QuestionId: answer.QuestionID,
-			Value:      answer.Value,
-		}
-	}
-
-	return supervisor.RunInput{
-		ReplyInput: &supervisor.ReplyInput{
-			Reply: supervisor.Reply{
-				ToRunId: input.Reply.ToRunID,
-				Answers: answers,
-			},
-		},
-	}
-}
-
 func (s *supervisorRunAssigner) runnerSessionIDForAssignment(
 	ctx context.Context,
 	session *models.Session,
@@ -425,27 +326,125 @@ func (s *supervisorRunAssigner) runnerSessionIDForAssignment(
 	return &checkpoint.RunnerSessionID, nil
 }
 
-func buildSupervisorEnvironmentTools(tools []models.EnvironmentTool) []supervisor.EnvironmentTool {
-	result := make([]supervisor.EnvironmentTool, len(tools))
-	for index, tool := range tools {
-		result[index] = supervisor.EnvironmentTool{Name: tool.Name, Description: tool.Description}
+func buildSupervisorModelAccess(
+	model *models.ConfiguredModel,
+	settings models.AgentModelSettings,
+	baseURL string,
+	modelID string,
+	credential string,
+) supervisorModelAccess {
+	return supervisorModelAccess{
+		Model: supervisor.ModelSpec{
+			BaseUrl:            baseURL,
+			ModelId:            modelID,
+			CredentialRef:      supervisorModelCredentialRef,
+			ContextWindowLimit: model.Spec.ContextWindowLimit,
+			MaxOutputTokens:    modelOutputTokenLimit(model, settings),
+		},
+		Credential: credential,
 	}
-	return result
+}
+
+func modelOutputTokenLimit(model *models.ConfiguredModel, settings models.AgentModelSettings) *int32 {
+	if settings.MaxOutputTokens != nil {
+		return settings.MaxOutputTokens
+	}
+	return model.Spec.DefaultMaxOutputTokens
+}
+
+func gatewayModelID(providerName string, modelID string) string {
+	return providerName + "/" + modelID
+}
+
+func buildSupervisorAssignment(input supervisorAssignmentInput) (supervisor.AssignRunRequest, error) {
+	outputSchema, err := decodeOutputSchema(input.AgentVersion.Spec.OutputSchema)
+	if err != nil {
+		return supervisor.AssignRunRequest{}, err
+	}
+
+	assignment := supervisor.AssignRunRequest{
+		Spec: supervisor.RunSpec{
+			CheckpointEnabled: &input.Session.CheckpointEnabled,
+			SessionId:         input.RunnerSessionID,
+			Input:             buildSupervisorInput(input.Run.Spec.Input),
+			Agent: supervisor.AgentSpec{
+				Instructions:     input.AgentVersion.Spec.Instructions,
+				OutputSchema:     outputSchema,
+				EnvironmentTools: buildSupervisorEnvironmentTools(input.Environment.Spec.Tools),
+			},
+			Model:     input.ModelAccess.Model,
+			Artifacts: buildSupervisorArtifacts(input.AgentVersion.Spec.Artifacts),
+			Limits: supervisor.RunLimits{
+				MaxSteps:   input.AgentVersion.Spec.Limits.MaxSteps,
+				DeadlineAt: input.Deadline,
+			},
+		},
+		Credentials: map[string]string{
+			input.ModelAccess.Model.CredentialRef: input.ModelAccess.Credential,
+		},
+	}
+
+	if input.MCPAccess != nil {
+		assignment.Spec.McpGateway = &supervisor.MCPGateway{
+			Url:           input.MCPAccess.EndpointURL,
+			CredentialRef: supervisorMCPCredentialRef,
+		}
+		assignment.Credentials[supervisorMCPCredentialRef] = input.MCPAccess.Credential.Value
+	}
+
+	return assignment, nil
+}
+
+func buildSupervisorInput(input models.RunInput) supervisor.RunInput {
+	if input.Reply == nil {
+		return supervisor.RunInput{
+			DataInput: &supervisor.DataInput{Data: input.Data},
+		}
+	}
+
+	answers := lo.Map(input.Reply.Answers, func(answer models.RunReplyAnswer, _ int) supervisor.ReplyAnswer {
+		return supervisor.ReplyAnswer{
+			QuestionId: answer.QuestionID,
+			Value:      answer.Value,
+		}
+	})
+
+	return supervisor.RunInput{
+		ReplyInput: &supervisor.ReplyInput{
+			Reply: supervisor.Reply{
+				ToRunId: input.Reply.ToRunID,
+				Answers: answers,
+			},
+		},
+	}
+}
+
+func buildSupervisorEnvironmentTools(tools []models.EnvironmentTool) []supervisor.EnvironmentTool {
+	return lo.Map(tools, func(tool models.EnvironmentTool, _ int) supervisor.EnvironmentTool {
+		return supervisor.EnvironmentTool{
+			Name:        tool.Name,
+			Description: tool.Description,
+		}
+	})
 }
 
 func buildSupervisorArtifacts(requirements []models.AgentArtifactRequirement) []supervisor.ArtifactRequirement {
-	result := make([]supervisor.ArtifactRequirement, len(requirements))
-	for index, requirement := range requirements {
-		result[index] = supervisor.ArtifactRequirement{
+	return lo.Map(requirements, func(
+		requirement models.AgentArtifactRequirement,
+		_ int,
+	) supervisor.ArtifactRequirement {
+		artifact := supervisor.ArtifactRequirement{
 			Name:     requirement.Name,
 			FileName: requirement.FileName,
 			Required: requirement.Required,
 		}
+
 		if requirement.MediaType != "" {
-			result[index].MediaType = &requirement.MediaType
+			artifact.MediaType = &requirement.MediaType
 		}
-	}
-	return result
+
+		return artifact
+	})
 }
 
 func decodeOutputSchema(schema json.RawMessage) (map[string]interface{}, error) {
