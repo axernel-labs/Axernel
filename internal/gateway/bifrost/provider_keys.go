@@ -11,10 +11,6 @@ import (
 
 const AllModels = "*"
 
-type ProviderKeyValue struct {
-	Value string `json:"value"`
-}
-
 type CreateProviderKeyRequest struct {
 	KeyName string           `json:"name"`
 	Value   ProviderKeyValue `json:"value"`
@@ -30,7 +26,11 @@ type UpdateProviderKeyRequest struct {
 	Enabled bool             `json:"enabled"`
 }
 
-type ProviderKey struct {
+type ProviderKeyValue struct {
+	Value string `json:"value"`
+}
+
+type ProviderKeyResponse struct {
 	ID      string   `json:"id"`
 	KeyName string   `json:"name"`
 	Models  []string `json:"models"`
@@ -38,17 +38,17 @@ type ProviderKey struct {
 	Enabled bool     `json:"enabled"`
 }
 
-type listProviderKeysResponse struct {
-	Keys []ProviderKey `json:"keys"`
+type listProviderKeysEnvelope struct {
+	Keys []ProviderKeyResponse `json:"keys"`
 }
 
 func (c *Client) ListProviderKeys(
 	ctx context.Context,
 	providerName string,
-) ([]ProviderKey, error) {
+) ([]ProviderKeyResponse, error) {
 	path := providerKeysPath(providerName)
 
-	var response listProviderKeysResponse
+	var response listProviderKeysEnvelope
 	if err := c.requestJSON(
 		ctx,
 		http.MethodGet,
@@ -66,7 +66,7 @@ func (c *Client) CreateProviderKey(
 	ctx context.Context,
 	providerName string,
 	input CreateProviderKeyRequest,
-) (*ProviderKey, error) {
+) (*ProviderKeyResponse, error) {
 	body, err := json.Marshal(input)
 	if err != nil {
 		return nil, fmt.Errorf("encode Bifrost provider key: %w", err)
@@ -74,7 +74,7 @@ func (c *Client) CreateProviderKey(
 
 	path := providerKeysPath(providerName)
 
-	var key ProviderKey
+	var key ProviderKeyResponse
 	if err := c.requestJSON(ctx, http.MethodPost, path, bytes.NewReader(body), &key); err != nil {
 		return nil, err
 	}
@@ -86,10 +86,10 @@ func (c *Client) GetProviderKey(
 	ctx context.Context,
 	providerName string,
 	keyID string,
-) (*ProviderKey, error) {
+) (*ProviderKeyResponse, error) {
 	path := providerKeysPath(providerName) + "/" + url.PathEscape(keyID)
 
-	var key ProviderKey
+	var key ProviderKeyResponse
 	if err := c.requestJSON(ctx, http.MethodGet, path, nil, &key); err != nil {
 		return nil, err
 	}
@@ -102,7 +102,7 @@ func (c *Client) UpdateProviderKey(
 	providerName string,
 	keyID string,
 	input UpdateProviderKeyRequest,
-) (*ProviderKey, error) {
+) (*ProviderKeyResponse, error) {
 	body, err := json.Marshal(input)
 	if err != nil {
 		return nil, fmt.Errorf("encode Bifrost provider key update: %w", err)
@@ -110,7 +110,7 @@ func (c *Client) UpdateProviderKey(
 
 	path := providerKeysPath(providerName) + "/" + url.PathEscape(keyID)
 
-	var key ProviderKey
+	var key ProviderKeyResponse
 	if err := c.requestJSON(
 		ctx,
 		http.MethodPut,

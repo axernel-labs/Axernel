@@ -4,9 +4,9 @@ import (
 	"context"
 
 	"github.com/Stackdome/Axernel-Strands/internal/auth"
-	"github.com/Stackdome/Axernel-Strands/internal/bifrost"
 	"github.com/Stackdome/Axernel-Strands/internal/config"
 	"github.com/Stackdome/Axernel-Strands/internal/db"
+	"github.com/Stackdome/Axernel-Strands/internal/gateway/bifrost"
 	"github.com/Stackdome/Axernel-Strands/internal/services"
 	runworker "github.com/Stackdome/Axernel-Strands/internal/worker/run"
 	"github.com/Stackdome/Axernel-Strands/pkg/logger"

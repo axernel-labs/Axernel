@@ -9,8 +9,8 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/Stackdome/Axernel-Strands/internal/bifrost"
 	apperrors "github.com/Stackdome/Axernel-Strands/internal/errors"
+	"github.com/Stackdome/Axernel-Strands/internal/gateway/bifrost"
 	"github.com/Stackdome/Axernel-Strands/internal/models"
 	"github.com/Stackdome/Axernel-Strands/internal/stores"
 	"k8s.io/apimachinery/pkg/api/meta"
@@ -18,14 +18,14 @@ import (
 )
 
 type RegisteredModelProvider struct {
-	Provider bifrost.Provider
-	Key      bifrost.ProviderKey
+	Provider bifrost.ProviderResponse
+	Key      bifrost.ProviderKeyResponse
 }
 
 type ModelGatewayService interface {
 	InternalSynchronizeProvider(ctx context.Context, providerID string) error
 	InternalSynchronizePolicy(ctx context.Context, policyID string) error
-	InternalEnsureRunVirtualKey(ctx context.Context, input RunVirtualKeyInput) (*bifrost.VirtualKey, error)
+	InternalEnsureRunVirtualKey(ctx context.Context, input RunVirtualKeyInput) (*bifrost.VirtualKeyResponse, error)
 	InternalRevokeRunVirtualKey(ctx context.Context, runID string) error
 }
 
@@ -36,31 +36,31 @@ type RunVirtualKeyInput struct {
 }
 
 type ModelGateway interface {
-	FindVirtualKeyByName(ctx context.Context, name string) (*bifrost.VirtualKey, bool, error)
-	CreateVirtualKey(ctx context.Context, input bifrost.CreateVirtualKeyRequest) (*bifrost.VirtualKey, error)
+	FindVirtualKeyByName(ctx context.Context, name string) (*bifrost.VirtualKeyResponse, bool, error)
+	CreateVirtualKey(ctx context.Context, input bifrost.CreateVirtualKeyRequest) (*bifrost.VirtualKeyResponse, error)
 	DeleteVirtualKey(ctx context.Context, virtualKeyID string) error
-	GetCustomer(ctx context.Context, customerID string) (*bifrost.Customer, error)
-	FindCustomerByName(ctx context.Context, customerName string) (*bifrost.Customer, error)
-	CreateCustomer(ctx context.Context, input bifrost.CreateCustomerRequest) (*bifrost.Customer, error)
+	GetCustomer(ctx context.Context, customerID string) (*bifrost.CustomerResponse, error)
+	FindCustomerByName(ctx context.Context, customerName string) (*bifrost.CustomerResponse, error)
+	CreateCustomer(ctx context.Context, input bifrost.CreateCustomerRequest) (*bifrost.CustomerResponse, error)
 	UpdateCustomer(
 		ctx context.Context,
 		customerID string,
 		input bifrost.UpdateCustomerRequest,
-	) (*bifrost.Customer, error)
-	GetProvider(ctx context.Context, providerName string) (*bifrost.Provider, error)
-	CreateProvider(ctx context.Context, input bifrost.CreateProviderRequest) (*bifrost.Provider, error)
-	ListProviderKeys(ctx context.Context, providerName string) ([]bifrost.ProviderKey, error)
+	) (*bifrost.CustomerResponse, error)
+	GetProvider(ctx context.Context, providerName string) (*bifrost.ProviderResponse, error)
+	CreateProvider(ctx context.Context, input bifrost.CreateProviderRequest) (*bifrost.ProviderResponse, error)
+	ListProviderKeys(ctx context.Context, providerName string) ([]bifrost.ProviderKeyResponse, error)
 	CreateProviderKey(
 		ctx context.Context,
 		providerName string,
 		input bifrost.CreateProviderKeyRequest,
-	) (*bifrost.ProviderKey, error)
+	) (*bifrost.ProviderKeyResponse, error)
 	UpdateProviderKey(
 		ctx context.Context,
 		providerName string,
 		keyID string,
 		input bifrost.UpdateProviderKeyRequest,
-	) (*bifrost.ProviderKey, error)
+	) (*bifrost.ProviderKeyResponse, error)
 }
 
 type ModelGatewayServiceSpec struct {
@@ -163,7 +163,7 @@ func (s *modelGatewayService) synchronizeProviderKey(
 	ctx context.Context,
 	registration providerRegistration,
 	apiKey string,
-) (*bifrost.ProviderKey, error) {
+) (*bifrost.ProviderKeyResponse, error) {
 	providerName := registration.Provider.ProviderName
 	key, err := s.findProviderKey(ctx, providerName, registration.KeyName)
 	if err != nil {
@@ -196,9 +196,9 @@ func (s *modelGatewayService) synchronizeProviderKey(
 func (s *modelGatewayService) updateProviderCredential(
 	ctx context.Context,
 	providerName string,
-	key *bifrost.ProviderKey,
+	key *bifrost.ProviderKeyResponse,
 	apiKey string,
-) (*bifrost.ProviderKey, error) {
+) (*bifrost.ProviderKeyResponse, error) {
 	return s.gateway.UpdateProviderKey(ctx, providerName, key.ID, bifrost.UpdateProviderKeyRequest{
 		KeyName: key.KeyName,
 		Value:   bifrost.ProviderKeyValue{Value: apiKey},
@@ -248,7 +248,7 @@ func (s *modelGatewayService) findProviderKey(
 	ctx context.Context,
 	providerName string,
 	keyName string,
-) (*bifrost.ProviderKey, error) {
+) (*bifrost.ProviderKeyResponse, error) {
 	keys, err := s.gateway.ListProviderKeys(ctx, providerName)
 	if err != nil {
 		return nil, err
@@ -265,7 +265,7 @@ func (s *modelGatewayService) findProviderKey(
 func (s *modelGatewayService) ensureProvider(
 	ctx context.Context,
 	expected bifrost.CreateProviderRequest,
-) (*bifrost.Provider, error) {
+) (*bifrost.ProviderResponse, error) {
 	provider, err := s.gateway.GetProvider(ctx, expected.ProviderName)
 
 	switch {
@@ -307,7 +307,7 @@ func (s *modelGatewayService) InternalSynchronizePolicy(
 func (s *modelGatewayService) synchronizePolicy(
 	ctx context.Context,
 	policy *models.ModelUsagePolicy,
-) (*bifrost.Customer, error) {
+) (*bifrost.CustomerResponse, error) {
 	customer, err := s.ensurePolicyCustomer(ctx, policy)
 	if err != nil {
 		return nil, err
@@ -319,7 +319,7 @@ func (s *modelGatewayService) synchronizePolicy(
 func (s *modelGatewayService) ensurePolicyCustomer(
 	ctx context.Context,
 	policy *models.ModelUsagePolicy,
-) (*bifrost.Customer, error) {
+) (*bifrost.CustomerResponse, error) {
 	if policy.Status.GatewayCustomerID != "" {
 		return s.gateway.GetCustomer(ctx, policy.Status.GatewayCustomerID)
 	}
@@ -354,7 +354,7 @@ func (s *modelGatewayService) ensurePolicyCustomer(
 func (s *modelGatewayService) InternalEnsureRunVirtualKey(
 	ctx context.Context,
 	input RunVirtualKeyInput,
-) (*bifrost.VirtualKey, error) {
+) (*bifrost.VirtualKeyResponse, error) {
 	expected, err := s.buildRunVirtualKeyRequest(ctx, input)
 	if err != nil {
 		return nil, err
@@ -425,7 +425,7 @@ func (s *modelGatewayService) buildRunVirtualKeyRequest(
 	return bifrost.CreateVirtualKeyRequest{
 		VirtualKeyName: bifrostRunVirtualKeyName(input.RunID),
 		CustomerID:     &policy.Status.GatewayCustomerID,
-		ProviderConfigs: []bifrost.VirtualKeyProviderAccess{
+		ProviderConfigs: []bifrost.VirtualKeyProviderRequest{
 			{
 				ProviderName:   provider.Status.GatewayProviderName,
 				AllowedModels:  []string{input.Model.ModelID},
@@ -438,7 +438,7 @@ func (s *modelGatewayService) buildRunVirtualKeyRequest(
 func (s *modelGatewayService) ensureVirtualKey(
 	ctx context.Context,
 	expected bifrost.CreateVirtualKeyRequest,
-) (*bifrost.VirtualKey, error) {
+) (*bifrost.VirtualKeyResponse, error) {
 	key, found, err := s.gateway.FindVirtualKeyByName(ctx, expected.VirtualKeyName)
 	if err != nil {
 		return nil, err
@@ -466,9 +466,9 @@ func (s *modelGatewayService) ensureVirtualKey(
 func (s *modelGatewayService) synchronizeCustomerBudget(
 	ctx context.Context,
 	policy *models.ModelUsagePolicy,
-	customer *bifrost.Customer,
-) (*bifrost.Customer, error) {
-	budget := bifrost.BudgetConfiguration{
+	customer *bifrost.CustomerResponse,
+) (*bifrost.CustomerResponse, error) {
+	budget := bifrost.BudgetRequest{
 		MaxLimitUSD:   policy.MaxLimitUSD,
 		ResetDuration: policy.ResetDuration,
 	}
@@ -489,7 +489,7 @@ func (s *modelGatewayService) synchronizeCustomerBudget(
 		)
 	}
 
-	budgets := []bifrost.BudgetConfiguration{budget}
+	budgets := []bifrost.BudgetRequest{budget}
 	updated, err := s.gateway.UpdateCustomer(ctx, customer.ID, bifrost.UpdateCustomerRequest{
 		Budgets: &budgets,
 	})
@@ -506,7 +506,7 @@ func (s *modelGatewayService) synchronizeCustomerBudget(
 func (s *modelGatewayService) recordPolicySynchronizationResult(
 	ctx context.Context,
 	policy *models.ModelUsagePolicy,
-	customer *bifrost.Customer,
+	customer *bifrost.CustomerResponse,
 	syncErr error,
 ) error {
 	condition := metav1.Condition{
@@ -538,7 +538,7 @@ func (s *modelGatewayService) recordPolicySynchronizationResult(
 
 	return nil
 }
-func verifyProviderRegistration(actual bifrost.Provider, expected bifrost.CreateProviderRequest) error {
+func verifyProviderRegistration(actual bifrost.ProviderResponse, expected bifrost.CreateProviderRequest) error {
 	switch {
 	case actual.ProviderName != expected.ProviderName:
 		return providerRegistrationMismatch(expected.ProviderName, "name")
@@ -632,7 +632,7 @@ func bifrostRunVirtualKeyName(runID string) string {
 	return "axernel-run-" + runID
 }
 
-func verifyRunVirtualKey(key *bifrost.VirtualKey, expected bifrost.CreateVirtualKeyRequest) error {
+func verifyRunVirtualKey(key *bifrost.VirtualKeyResponse, expected bifrost.CreateVirtualKeyRequest) error {
 	switch {
 	case key.VirtualKeyName != expected.VirtualKeyName:
 		return runVirtualKeyMismatch(expected.VirtualKeyName, "name")

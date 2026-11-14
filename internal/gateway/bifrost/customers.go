@@ -14,48 +14,48 @@ const customersPath = "/api/governance/customers"
 
 const customerSearchPageSize = 100
 
-type BudgetConfiguration struct {
+type CreateCustomerRequest struct {
+	CustomerName string          `json:"name"`
+	Budgets      []BudgetRequest `json:"budgets,omitempty"`
+}
+
+type UpdateCustomerRequest struct {
+	CustomerName *string          `json:"name,omitempty"`
+	Budgets      *[]BudgetRequest `json:"budgets,omitempty"`
+}
+
+type BudgetRequest struct {
 	ID            string  `json:"id,omitempty"`
 	MaxLimitUSD   float64 `json:"max_limit"`
 	ResetDuration string  `json:"reset_duration"`
 }
 
-type Budget struct {
+type CustomerResponse struct {
+	ID           string           `json:"id"`
+	CustomerName string           `json:"name"`
+	Budgets      []BudgetResponse `json:"budgets"`
+}
+
+type BudgetResponse struct {
 	ID              string  `json:"id"`
 	MaxLimitUSD     float64 `json:"max_limit"`
 	ResetDuration   string  `json:"reset_duration"`
 	CurrentUsageUSD float64 `json:"current_usage"`
 }
 
-type CreateCustomerRequest struct {
-	CustomerName string                `json:"name"`
-	Budgets      []BudgetConfiguration `json:"budgets,omitempty"`
+type customerEnvelope struct {
+	Customer CustomerResponse `json:"customer"`
 }
 
-type UpdateCustomerRequest struct {
-	CustomerName *string                `json:"name,omitempty"`
-	Budgets      *[]BudgetConfiguration `json:"budgets,omitempty"`
-}
-
-type Customer struct {
-	ID           string   `json:"id"`
-	CustomerName string   `json:"name"`
-	Budgets      []Budget `json:"budgets"`
-}
-
-type customerResponse struct {
-	Customer Customer `json:"customer"`
-}
-
-type customerSearchResponse struct {
-	Customers  []Customer `json:"customers"`
-	TotalCount int        `json:"total_count"`
+type customerSearchEnvelope struct {
+	Customers  []CustomerResponse `json:"customers"`
+	TotalCount int                `json:"total_count"`
 }
 
 func (c *Client) FindCustomerByName(
 	ctx context.Context,
 	customerName string,
-) (*Customer, error) {
+) (*CustomerResponse, error) {
 	offset := 0
 
 	for {
@@ -77,43 +77,16 @@ func (c *Client) FindCustomerByName(
 	}
 }
 
-func (c *Client) searchCustomers(
-	ctx context.Context,
-	customerName string,
-	offset int,
-) (*customerSearchResponse, error) {
-	query := url.Values{
-		"search": {customerName},
-		"limit":  {strconv.Itoa(customerSearchPageSize)},
-		"offset": {strconv.Itoa(offset)},
-	}
-
-	path := customersPath + "?" + query.Encode()
-
-	var response customerSearchResponse
-	if err := c.requestJSON(
-		ctx,
-		http.MethodGet,
-		path,
-		nil,
-		&response,
-	); err != nil {
-		return nil, err
-	}
-
-	return &response, nil
-}
-
 func (c *Client) CreateCustomer(
 	ctx context.Context,
 	input CreateCustomerRequest,
-) (*Customer, error) {
+) (*CustomerResponse, error) {
 	body, err := json.Marshal(input)
 	if err != nil {
 		return nil, fmt.Errorf("encode Bifrost customer: %w", err)
 	}
 
-	var response customerResponse
+	var response customerEnvelope
 	if err := c.requestJSON(
 		ctx,
 		http.MethodPost,
@@ -130,10 +103,10 @@ func (c *Client) CreateCustomer(
 func (c *Client) GetCustomer(
 	ctx context.Context,
 	customerID string,
-) (*Customer, error) {
+) (*CustomerResponse, error) {
 	path := customersPath + "/" + url.PathEscape(customerID)
 
-	var response customerResponse
+	var response customerEnvelope
 	if err := c.requestJSON(
 		ctx,
 		http.MethodGet,
@@ -151,7 +124,7 @@ func (c *Client) UpdateCustomer(
 	ctx context.Context,
 	customerID string,
 	input UpdateCustomerRequest,
-) (*Customer, error) {
+) (*CustomerResponse, error) {
 	body, err := json.Marshal(input)
 	if err != nil {
 		return nil, fmt.Errorf("encode Bifrost customer update: %w", err)
@@ -159,7 +132,7 @@ func (c *Client) UpdateCustomer(
 
 	path := customersPath + "/" + url.PathEscape(customerID)
 
-	var response customerResponse
+	var response customerEnvelope
 	if err := c.requestJSON(
 		ctx,
 		http.MethodPut,
@@ -171,4 +144,31 @@ func (c *Client) UpdateCustomer(
 	}
 
 	return &response.Customer, nil
+}
+
+func (c *Client) searchCustomers(
+	ctx context.Context,
+	customerName string,
+	offset int,
+) (*customerSearchEnvelope, error) {
+	query := url.Values{
+		"search": {customerName},
+		"limit":  {strconv.Itoa(customerSearchPageSize)},
+		"offset": {strconv.Itoa(offset)},
+	}
+
+	path := customersPath + "?" + query.Encode()
+
+	var response customerSearchEnvelope
+	if err := c.requestJSON(
+		ctx,
+		http.MethodGet,
+		path,
+		nil,
+		&response,
+	); err != nil {
+		return nil, err
+	}
+
+	return &response, nil
 }
