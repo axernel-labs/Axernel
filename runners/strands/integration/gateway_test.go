@@ -41,7 +41,7 @@ const bifrostConfig = `{
       "network_config": {"default_request_timeout_in_seconds": 120}
     }
   },
-  "mcp": {"client_configs": []},
+  "mcp": {"client_configs": [], "max_protocol_version": "2025-11-25"},
   "governance": {"auth_config": {"is_enabled": false}},
   "plugins": [{"name": "governance", "enabled": true, "config": {"is_vk_mandatory": true}}]
 }`
