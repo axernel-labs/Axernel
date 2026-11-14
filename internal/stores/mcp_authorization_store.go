@@ -2,6 +2,7 @@ package stores
 
 import (
 	"context"
+	"time"
 
 	"github.com/Stackdome/Axernel-Strands/internal/auth"
 	"github.com/Stackdome/Axernel-Strands/internal/models"
@@ -28,6 +29,12 @@ type MCPAuthorizationStore interface {
 		revision int64,
 		status models.MCPAuthorizationStatus,
 	) (bool, error)
+
+	UpdateDeletionTimestamp(ctx context.Context, authorizationID string, requestedAt time.Time) error
+
+	SoftDelete(ctx context.Context, authorizationID string, deletedAt time.Time) error
+
+	ClearCredentialSecret(ctx context.Context, authorizationID string) error
 
 	List(
 		ctx context.Context,

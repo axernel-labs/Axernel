@@ -2,6 +2,7 @@ package pgstore
 
 import (
 	"context"
+	"time"
 
 	"github.com/Stackdome/Axernel-Strands/internal/auth"
 	"github.com/Stackdome/Axernel-Strands/internal/db"
@@ -49,6 +50,7 @@ func (s *mcpAuthorizationStore) Get(
 	var authorization models.MCPAuthorization
 	err := database.
 		Where("id = ?", authorizationID).
+		Where("deleted_at IS NULL").
 		First(&authorization).
 		Error
 	if err != nil {
@@ -68,6 +70,7 @@ func (s *mcpAuthorizationStore) GetForUpdate(
 	err := database.
 		Clauses(clause.Locking{Strength: "UPDATE"}).
 		Where("id = ?", authorizationID).
+		Where("deleted_at IS NULL").
 		First(&authorization).
 		Error
 	if err != nil {
@@ -85,6 +88,7 @@ func (s *mcpAuthorizationStore) UpdateRevisionAndStatus(
 
 	result := database.Model(&models.MCPAuthorization{}).
 		Where("id = ?", authorization.ID).
+		Where("deletion_timestamp IS NULL AND deleted_at IS NULL").
 		Select("Revision", "Status").
 		Updates(authorization)
 	if result.Error != nil {
@@ -107,6 +111,7 @@ func (s *mcpAuthorizationStore) UpdateStatusForRevision(
 
 	result := database.Model(&models.MCPAuthorization{}).
 		Where("id = ? AND revision = ?", authorizationID, revision).
+		Where("deletion_timestamp IS NULL AND deleted_at IS NULL").
 		Select("Status").
 		Updates(&models.MCPAuthorization{Status: status})
 	if result.Error != nil {
@@ -114,6 +119,67 @@ func (s *mcpAuthorizationStore) UpdateStatusForRevision(
 	}
 
 	return result.RowsAffected > 0, nil
+}
+
+func (s *mcpAuthorizationStore) UpdateDeletionTimestamp(
+	ctx context.Context,
+	authorizationID string,
+	requestedAt time.Time,
+) error {
+	database := s.sessionFactory.New(ctx)
+
+	result := database.Model(&models.MCPAuthorization{}).
+		Where("id = ?", authorizationID).
+		Where("deleted_at IS NULL").
+		Update("deletion_timestamp", requestedAt)
+	if result.Error != nil {
+		return translateDatabaseError("update MCP authorization deletion timestamp", result.Error)
+	}
+	if result.RowsAffected == 0 {
+		return translateDatabaseError("update MCP authorization deletion timestamp", gorm.ErrRecordNotFound)
+	}
+
+	return nil
+}
+
+func (s *mcpAuthorizationStore) SoftDelete(
+	ctx context.Context,
+	authorizationID string,
+	deletedAt time.Time,
+) error {
+	database := s.sessionFactory.New(ctx)
+
+	result := database.Model(&models.MCPAuthorization{}).
+		Where("id = ?", authorizationID).
+		Where("deleted_at IS NULL").
+		Update("deleted_at", deletedAt)
+	if result.Error != nil {
+		return translateDatabaseError("soft delete MCP authorization", result.Error)
+	}
+	if result.RowsAffected == 0 {
+		return translateDatabaseError("soft delete MCP authorization", gorm.ErrRecordNotFound)
+	}
+
+	return nil
+}
+
+func (s *mcpAuthorizationStore) ClearCredentialSecret(
+	ctx context.Context,
+	authorizationID string,
+) error {
+	database := s.sessionFactory.New(ctx)
+
+	result := database.Model(&models.MCPAuthorization{}).
+		Where("id = ?", authorizationID).
+		Update("credential_secret_id", nil)
+	if result.Error != nil {
+		return translateDatabaseError("clear MCP authorization credential secret", result.Error)
+	}
+	if result.RowsAffected == 0 {
+		return translateDatabaseError("clear MCP authorization credential secret", gorm.ErrRecordNotFound)
+	}
+
+	return nil
 }
 
 func (s *mcpAuthorizationStore) List(
@@ -129,6 +195,7 @@ func (s *mcpAuthorizationStore) List(
 		Model(&models.MCPAuthorization{}).
 		Where("project_id = ?", projectID).
 		Where("connection_id = ?", connectionID).
+		Where("deleted_at IS NULL").
 		Order("created_at ASC, id ASC")
 
 	query = applyResourceAccess(

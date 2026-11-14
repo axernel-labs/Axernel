@@ -69,6 +69,12 @@ type RunService interface {
 	) (*models.Run, error)
 }
 
+type selectedRunMCPCredentials struct {
+	Record         models.RunMCPCredentials
+	ConnectionName string
+	Headers        map[string]string
+}
+
 type RunServiceSpec struct {
 	MCPCredentialsValidator    validator.MCPCredentialsValidator
 	MCPConnectionsStore        stores.MCPConnectionStore
@@ -223,7 +229,8 @@ func (s *runService) createPendingRun(
 		return nil, err
 	}
 
-	if err := s.validateRunMCPCredentials(ctx, session, version.Spec.MCPConnections, input.MCPCredentials); err != nil {
+	credentials, err := s.prepareRunMCPCredentials(ctx, session, version.Spec.MCPConnections, input.MCPCredentials)
+	if err != nil {
 		return nil, err
 	}
 
@@ -252,8 +259,7 @@ func (s *runService) createPendingRun(
 		ctx,
 		session.ProjectID,
 		run.ID,
-		version.Spec.MCPConnections,
-		input.MCPCredentials,
+		credentials,
 	); err != nil {
 		return nil, err
 	}
@@ -553,30 +559,30 @@ func (s *runService) InternalRecordCompleted(ctx context.Context, runID string) 
 	return err
 }
 
-func (s *runService) validateRunMCPCredentials(
+func (s *runService) prepareRunMCPCredentials(
 	ctx context.Context,
 	session *models.Session,
 	agentMCPConnections []models.AgentMCPConnection,
 	suppliedCredentials []MCPCredentialsInput,
-) error {
+) ([]selectedRunMCPCredentials, error) {
 	if err := s.mcpCredentialsValidator.Validate(
 		ctx,
 		session.ProjectID,
 		agentMCPConnections,
 		suppliedCredentials,
 	); err != nil {
-		return err
+		return nil, err
 	}
 	if len(agentMCPConnections) == 0 {
-		return nil
+		return nil, nil
 	}
 
 	sessionCredentials, err := s.sessionMCPCredentialsStore.ListForSession(ctx, session.ID)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
-	return s.checkEffectiveMCPCredentials(
+	return s.selectEffectiveMCPCredentials(
 		ctx,
 		session.ProjectID,
 		agentMCPConnections,
@@ -585,13 +591,13 @@ func (s *runService) validateRunMCPCredentials(
 	)
 }
 
-func (s *runService) checkEffectiveMCPCredentials(
+func (s *runService) selectEffectiveMCPCredentials(
 	ctx context.Context,
 	projectID string,
 	agentMCPConnections []models.AgentMCPConnection,
 	sessionCredentials []models.SessionMCPCredentials,
 	runCredentials []MCPCredentialsInput,
-) error {
+) ([]selectedRunMCPCredentials, error) {
 	sessionCredentialsByConnectionID := make(map[string]models.SessionMCPCredentials, len(sessionCredentials))
 	for _, credentials := range sessionCredentials {
 		sessionCredentialsByConnectionID[credentials.ConnectionID] = credentials
@@ -602,10 +608,11 @@ func (s *runService) checkEffectiveMCPCredentials(
 		runCredentialsByConnectionName[credentials.ConnectionName] = credentials
 	}
 
+	selectedCredentials := make([]selectedRunMCPCredentials, 0, len(agentMCPConnections))
 	for _, agentConnection := range agentMCPConnections {
 		connection, err := s.mcpConnectionsStore.Get(ctx, agentConnection.ConnectionID)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		if connection.Authentication.Type == models.MCPAuthenticationNone {
 			continue
@@ -614,44 +621,51 @@ func (s *runService) checkEffectiveMCPCredentials(
 		runOverride, hasRunOverride := runCredentialsByConnectionName[agentConnection.ConnectionName]
 		sessionDefault, hasSessionDefault := sessionCredentialsByConnectionID[agentConnection.ConnectionID]
 
-		var effectiveAuthorizationID *string
+		selected := selectedRunMCPCredentials{
+			Record:         models.RunMCPCredentials{ConnectionID: connection.ID},
+			ConnectionName: connection.Name,
+		}
 		switch {
 		case hasRunOverride:
-			effectiveAuthorizationID = runOverride.AuthorizationID
+			selected.Record.Source = models.MCPCredentialSourceRunOverride
+			selected.Record.AuthorizationID = runOverride.AuthorizationID
+			selected.Headers = runOverride.Headers
 		case hasSessionDefault:
-			effectiveAuthorizationID = sessionDefault.AuthorizationID
+			selected.Record.Source = models.MCPCredentialSourceSessionDefault
+			selected.Record.AuthorizationID = sessionDefault.AuthorizationID
+			selected.Record.HeadersSecretID = sessionDefault.HeadersSecretID
 		default:
-			return apperrors.InvalidRequest(
+			return nil, apperrors.InvalidRequest(
 				fmt.Sprintf("MCP credentials are required for connection %q.", agentConnection.ConnectionName),
 			)
 		}
 
 		// Run or session mcp credential can use inline headers hence this check.
-		usesReusableAuthorization := effectiveAuthorizationID != nil
+		usesReusableAuthorization := selected.Record.AuthorizationID != nil
 		if usesReusableAuthorization {
 			if err := s.permissions.Check(
 				ctx,
 				auth.ProjectScope(projectID),
 				auth.ResourceMCPAuthorizations,
-				*effectiveAuthorizationID,
+				*selected.Record.AuthorizationID,
 				auth.ActionExecute,
 			); err != nil {
-				return err
+				return nil, err
 			}
 		}
+		selectedCredentials = append(selectedCredentials, selected)
 	}
 
-	return nil
+	return selectedCredentials, nil
 }
 
 func (s *runService) createRunMCPCredentials(
 	ctx context.Context,
 	projectID string,
 	runID string,
-	agentMCPConnections []models.AgentMCPConnection,
-	suppliedCredentials []MCPCredentialsInput,
+	selectedCredentials []selectedRunMCPCredentials,
 ) error {
-	if len(suppliedCredentials) == 0 {
+	if len(selectedCredentials) == 0 {
 		return nil
 	}
 
@@ -660,17 +674,9 @@ func (s *runService) createRunMCPCredentials(
 		return err
 	}
 
-	agentConnectionIDsByName := make(map[string]string, len(agentMCPConnections))
-	for _, agentConnection := range agentMCPConnections {
-		agentConnectionIDsByName[agentConnection.ConnectionName] = agentConnection.ConnectionID
-	}
-
-	for _, credentials := range suppliedCredentials {
-		runCredentials := &models.RunMCPCredentials{
-			RunID:           runID,
-			ConnectionID:    agentConnectionIDsByName[credentials.ConnectionName],
-			AuthorizationID: credentials.AuthorizationID,
-		}
+	for _, credentials := range selectedCredentials {
+		runCredentials := credentials.Record
+		runCredentials.RunID = runID
 
 		if credentials.Headers != nil {
 			secret, err := s.secrets.CreateInternal(
@@ -685,7 +691,7 @@ func (s *runService) createRunMCPCredentials(
 
 			runCredentials.HeadersSecretID = &secret.ID
 		}
-		if _, err := s.runMCPCredentialsStore.Create(ctx, runCredentials); err != nil {
+		if _, err := s.runMCPCredentialsStore.Create(ctx, &runCredentials); err != nil {
 			return err
 		}
 	}

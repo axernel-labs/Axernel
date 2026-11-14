@@ -374,17 +374,16 @@ func (e *environmentImpl) initializeServices(encryption services.EncryptionServi
 	var mcpAccessService services.MCPAccessService
 	if e.Config.GatewayEnabled {
 		mcpAccessService = services.NewMCPAccessService(services.MCPAccessServiceSpec{
-			RunsStore:                  runStore,
-			SessionsStore:              sessionStore,
-			AgentVersionsStore:         agentVersionStore,
-			ConnectionsStore:           mcpConnectionsStore,
-			AuthorizationsStore:        mcpAuthorizationsStore,
-			SessionMCPCredentialsStore: sessionMCPCredentialsStore,
-			RunMCPCredentialsStore:     runMCPCredentialsStore,
-			OrganisationResolver:       organisationResolver,
-			SecretService:              secretService,
-			Gateway:                    e.BifrostClient,
-			GatewayEndpointURL:         strings.TrimRight(e.Config.Bifrost.GatewayURL, "/") + "/mcp",
+			RunsStore:              runStore,
+			SessionsStore:          sessionStore,
+			AgentVersionsStore:     agentVersionStore,
+			ConnectionsStore:       mcpConnectionsStore,
+			AuthorizationsStore:    mcpAuthorizationsStore,
+			RunMCPCredentialsStore: runMCPCredentialsStore,
+			OrganisationResolver:   organisationResolver,
+			SecretService:          secretService,
+			Gateway:                e.BifrostClient,
+			GatewayEndpointURL:     strings.TrimRight(e.Config.Bifrost.GatewayURL, "/") + "/mcp",
 		})
 	}
 

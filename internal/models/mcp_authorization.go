@@ -1,6 +1,7 @@
 package models
 
 import (
+	"strings"
 	"time"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -14,9 +15,11 @@ type MCPAuthorization struct {
 	CredentialSecretID *string `gorm:"type:uuid"`
 	Revision           int64   `gorm:"not null;default:1"`
 
-	Status    MCPAuthorizationStatus `gorm:"type:jsonb;serializer:json;not null"`
-	CreatedAt time.Time
-	UpdatedAt time.Time
+	Status            MCPAuthorizationStatus `gorm:"type:jsonb;serializer:json;not null"`
+	DeletionTimestamp *time.Time
+	DeletedAt         *time.Time
+	CreatedAt         time.Time
+	UpdatedAt         time.Time
 }
 
 type MCPAuthorizationStatus struct {
@@ -44,3 +47,7 @@ const (
 	MCPAuthorizationReasonDiscoverySucceeded  = "DiscoverySucceeded"
 	MCPAuthorizationReasonDiscoveryFailed     = "DiscoveryFailed"
 )
+
+func MCPOAuthRegistrationName(authorizationID string) string {
+	return "axernel_oauth_" + strings.ReplaceAll(authorizationID, "-", "")
+}

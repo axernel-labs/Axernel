@@ -68,3 +68,20 @@ func (s *secretStore) UpdateData(
 
 	return nil
 }
+
+func (s *secretStore) Delete(
+	ctx context.Context,
+	secretID string,
+) error {
+	database := s.sessionFactory.New(ctx)
+
+	err := database.
+		Where("id = ?", secretID).
+		Delete(&models.Secret{}).
+		Error
+	if err != nil {
+		return translateDatabaseError("delete secret", err)
+	}
+
+	return nil
+}

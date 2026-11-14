@@ -14,6 +14,8 @@ import (
 	"github.com/Stackdome/Axernel-Strands/internal/stores"
 	"github.com/samber/lo"
 	"golang.org/x/sync/errgroup"
+	"k8s.io/apimachinery/pkg/api/meta"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
 const (
@@ -52,17 +54,16 @@ type MCPGateway interface {
 }
 
 type MCPAccessServiceSpec struct {
-	RunsStore                  stores.RunStore
-	SessionsStore              stores.SessionStore
-	AgentVersionsStore         stores.AgentVersionStore
-	ConnectionsStore           stores.MCPConnectionStore
-	AuthorizationsStore        stores.MCPAuthorizationStore
-	SessionMCPCredentialsStore stores.SessionMCPCredentialsStore
-	RunMCPCredentialsStore     stores.RunMCPCredentialsStore
-	OrganisationResolver       auth.OrganisationResolver
-	SecretService              SecretService
-	Gateway                    MCPGateway
-	GatewayEndpointURL         string
+	RunsStore              stores.RunStore
+	SessionsStore          stores.SessionStore
+	AgentVersionsStore     stores.AgentVersionStore
+	ConnectionsStore       stores.MCPConnectionStore
+	AuthorizationsStore    stores.MCPAuthorizationStore
+	RunMCPCredentialsStore stores.RunMCPCredentialsStore
+	OrganisationResolver   auth.OrganisationResolver
+	SecretService          SecretService
+	Gateway                MCPGateway
+	GatewayEndpointURL     string
 }
 
 type RunMCPAccess struct {
@@ -77,23 +78,23 @@ type MCPAccessCredential struct {
 }
 
 type mcpAccessService struct {
-	runsStore                  stores.RunStore
-	sessionsStore              stores.SessionStore
-	agentVersionsStore         stores.AgentVersionStore
-	connectionsStore           stores.MCPConnectionStore
-	authorizationsStore        stores.MCPAuthorizationStore
-	sessionMCPCredentialsStore stores.SessionMCPCredentialsStore
-	runMCPCredentialsStore     stores.RunMCPCredentialsStore
-	organisationResolver       auth.OrganisationResolver
-	secrets                    SecretService
-	gateway                    MCPGateway
-	gatewayEndpointURL         string
+	runsStore              stores.RunStore
+	sessionsStore          stores.SessionStore
+	agentVersionsStore     stores.AgentVersionStore
+	connectionsStore       stores.MCPConnectionStore
+	authorizationsStore    stores.MCPAuthorizationStore
+	runMCPCredentialsStore stores.RunMCPCredentialsStore
+	organisationResolver   auth.OrganisationResolver
+	secrets                SecretService
+	gateway                MCPGateway
+	gatewayEndpointURL     string
 }
 
 type resolvedRunMCPConnection struct {
-	Connection   *models.MCPConnection
-	AllowedTools []string
-	Headers      map[string]string
+	Connection        *models.MCPConnection
+	AllowedTools      []string
+	Headers           map[string]string
+	OAuthRegistration *bifrost.MCPRegistrationReference
 }
 
 type mcpCredentialReference struct {
@@ -103,17 +104,16 @@ type mcpCredentialReference struct {
 
 func NewMCPAccessService(spec MCPAccessServiceSpec) MCPAccessService {
 	return &mcpAccessService{
-		runsStore:                  spec.RunsStore,
-		sessionsStore:              spec.SessionsStore,
-		agentVersionsStore:         spec.AgentVersionsStore,
-		connectionsStore:           spec.ConnectionsStore,
-		authorizationsStore:        spec.AuthorizationsStore,
-		sessionMCPCredentialsStore: spec.SessionMCPCredentialsStore,
-		runMCPCredentialsStore:     spec.RunMCPCredentialsStore,
-		organisationResolver:       spec.OrganisationResolver,
-		secrets:                    spec.SecretService,
-		gateway:                    spec.Gateway,
-		gatewayEndpointURL:         spec.GatewayEndpointURL,
+		runsStore:              spec.RunsStore,
+		sessionsStore:          spec.SessionsStore,
+		agentVersionsStore:     spec.AgentVersionsStore,
+		connectionsStore:       spec.ConnectionsStore,
+		authorizationsStore:    spec.AuthorizationsStore,
+		runMCPCredentialsStore: spec.RunMCPCredentialsStore,
+		organisationResolver:   spec.OrganisationResolver,
+		secrets:                spec.SecretService,
+		gateway:                spec.Gateway,
+		gatewayEndpointURL:     spec.GatewayEndpointURL,
 	}
 }
 
@@ -173,163 +173,11 @@ func (s *mcpAccessService) InternalRevokeRunAccess(
 	group.SetLimit(maxConcurrentMCPRegistrations)
 	for _, connection := range version.Spec.MCPConnections {
 		group.Go(func() error {
-			return s.deleteRunMCPRegistration(cleanupCtx, runID, connection.ConnectionID)
+			return s.deletePrivateRunMCPRegistration(cleanupCtx, runID, connection.ConnectionID)
 		})
 	}
 
 	return group.Wait()
-}
-
-func (s *mcpAccessService) deleteRunMCPVirtualKey(ctx context.Context, runID string) error {
-	key, found, err := s.gateway.FindVirtualKeyByName(ctx, runMCPVirtualKeyName(runID))
-	if err != nil {
-		return err
-	}
-	if !found {
-		return nil
-	}
-
-	err = s.gateway.DeleteVirtualKey(ctx, key.ID)
-	if bifrost.IsNotFound(err) {
-		return nil
-	}
-
-	return err
-}
-
-func (s *mcpAccessService) deleteRunMCPRegistration(
-	ctx context.Context,
-	runID string,
-	connectionID string,
-) error {
-	registration, found, err := s.gateway.FindMCPRegistrationByName(
-		ctx,
-		runMCPRegistrationName(runID, connectionID),
-	)
-	if err != nil {
-		return err
-	}
-	if !found {
-		return nil
-	}
-
-	err = s.gateway.DeleteMCPRegistration(ctx, registration.Config.ID)
-	if bifrost.IsNotFound(err) {
-		return nil
-	}
-
-	return err
-}
-
-func (s *mcpAccessService) ensureRunMCPRegistrations(
-	ctx context.Context,
-	runID string,
-	connections []resolvedRunMCPConnection,
-) ([]bifrost.VirtualKeyMCPRequest, error) {
-	grants := make([]bifrost.VirtualKeyMCPRequest, len(connections))
-	group, registrationCtx := errgroup.WithContext(ctx)
-	group.SetLimit(maxConcurrentMCPRegistrations)
-
-	for index, connection := range connections {
-		group.Go(func() error {
-			registration, err := s.ensureRunMCPRegistration(registrationCtx, runID, connection)
-			if err != nil {
-				return err
-			}
-
-			grants[index] = bifrost.VirtualKeyMCPRequest{
-				RegistrationName: registration.Config.Name,
-				AllowedTools:     connection.AllowedTools,
-			}
-			return nil
-		})
-	}
-	if err := group.Wait(); err != nil {
-		return nil, err
-	}
-
-	return grants, nil
-}
-
-func (s *mcpAccessService) ensureRunMCPVirtualKey(
-	ctx context.Context,
-	runID string,
-	grants []bifrost.VirtualKeyMCPRequest,
-) (*bifrost.VirtualKeyResponse, error) {
-	request := bifrost.CreateMCPVirtualKeyRequest{
-		VirtualKeyName: runMCPVirtualKeyName(runID),
-		MCPConfigs:     grants,
-	}
-
-	key, found, err := s.gateway.FindVirtualKeyByName(ctx, request.VirtualKeyName)
-	if err != nil {
-		return nil, err
-	}
-
-	if !found {
-		var createErr error
-		key, createErr = s.gateway.CreateMCPVirtualKey(ctx, request)
-		switch {
-		case createErr == nil:
-			return key, nil
-
-		case bifrost.IsAlreadyExists(createErr):
-			key, found, err = s.gateway.FindVirtualKeyByName(ctx, request.VirtualKeyName)
-			if err != nil {
-				return nil, err
-			}
-			if !found {
-				return nil, createErr
-			}
-
-		default:
-			return nil, createErr
-		}
-	}
-
-	if err := verifyRunMCPVirtualKey(key, request); err != nil {
-		return nil, err
-	}
-
-	return key, nil
-}
-
-func (s *mcpAccessService) ensureRunMCPRegistration(
-	ctx context.Context,
-	runID string,
-	connection resolvedRunMCPConnection,
-) (*bifrost.MCPRegistrationResponse, error) {
-	name := runMCPRegistrationName(runID, connection.Connection.ID)
-	registration, found, err := s.gateway.FindMCPRegistrationByName(ctx, name)
-	if err != nil {
-		return nil, err
-	}
-
-	if !found {
-		request, err := buildMCPRegistrationRequest(name, connection)
-		if err != nil {
-			return nil, err
-		}
-
-		err = s.gateway.CreateMCPRegistration(ctx, request)
-		if err != nil && !bifrost.IsAlreadyExists(err) {
-			return nil, err
-		}
-
-		registration, found, err = s.gateway.FindMCPRegistrationByName(ctx, name)
-		if err != nil {
-			return nil, err
-		}
-		if !found {
-			return nil, apperrors.MCPRegistrationNotReady(name, "not_found")
-		}
-	}
-
-	if err := checkMCPRegistrationReadiness(registration); err != nil {
-		return nil, err
-	}
-
-	return registration, nil
 }
 
 func (s *mcpAccessService) resolveRunMCPConnections(
@@ -359,7 +207,7 @@ func (s *mcpAccessService) resolveRunMCPConnections(
 		return nil, err
 	}
 
-	credentials, err := s.loadEffectiveMCPCredentials(ctx, run.ID, session.ID)
+	credentials, err := s.loadRunMCPCredentials(ctx, run.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -392,6 +240,26 @@ func (s *mcpAccessService) resolveRunMCPConnections(
 	return connections, nil
 }
 
+func (s *mcpAccessService) loadRunMCPCredentials(
+	ctx context.Context,
+	runID string,
+) (map[string]mcpCredentialReference, error) {
+	credentials, err := s.runMCPCredentialsStore.ListForRun(ctx, runID)
+	if err != nil {
+		return nil, err
+	}
+
+	credentialsByConnectionID := make(map[string]mcpCredentialReference, len(credentials))
+	for _, credential := range credentials {
+		credentialsByConnectionID[credential.ConnectionID] = mcpCredentialReference{
+			AuthorizationID: credential.AuthorizationID,
+			HeadersSecretID: credential.HeadersSecretID,
+		}
+	}
+
+	return credentialsByConnectionID, nil
+}
+
 func (s *mcpAccessService) resolveDeclaredMCPConnection(
 	ctx context.Context,
 	projectID string,
@@ -409,86 +277,34 @@ func (s *mcpAccessService) resolveDeclaredMCPConnection(
 		)
 	}
 
-	headers, err := s.resolveConnectionHeaders(ctx, projectID, connection, credentials)
+	resolved := resolvedRunMCPConnection{
+		Connection:   connection,
+		AllowedTools: declaredConnection.AllowedTools,
+	}
+	if connection.Authentication.Type == models.MCPAuthenticationNone {
+		return resolved, nil
+	}
+
+	credential, found := credentials[connection.ID]
+	if !found {
+		return resolvedRunMCPConnection{}, apperrors.MCPAccessInvalid(
+			fmt.Sprintf("MCP credentials are missing for connection %q.", connection.Name),
+		)
+	}
+
+	switch connection.Authentication.Type {
+	case models.MCPAuthenticationHeaders:
+		resolved.Headers, err = s.resolveHeaderCredentials(ctx, projectID, connection, credential)
+	case models.MCPAuthenticationOAuth:
+		resolved.OAuthRegistration, err = s.resolveOAuthRegistration(ctx, projectID, connection, credential)
+	default:
+		return resolvedRunMCPConnection{}, apperrors.MCPAccessInvalid("Unsupported MCP authentication type.")
+	}
 	if err != nil {
 		return resolvedRunMCPConnection{}, err
 	}
 
-	return resolvedRunMCPConnection{
-		Connection:   connection,
-		AllowedTools: declaredConnection.AllowedTools,
-		Headers:      headers,
-	}, nil
-}
-
-func (s *mcpAccessService) loadEffectiveMCPCredentials(
-	ctx context.Context,
-	runID string,
-	sessionID string,
-) (map[string]mcpCredentialReference, error) {
-	var sessionDefaults []models.SessionMCPCredentials
-	var runOverrides []models.RunMCPCredentials
-
-	group, queryCtx := errgroup.WithContext(ctx)
-	group.Go(func() error {
-		var err error
-		sessionDefaults, err = s.sessionMCPCredentialsStore.ListForSession(queryCtx, sessionID)
-		return err
-	})
-	group.Go(func() error {
-		var err error
-		runOverrides, err = s.runMCPCredentialsStore.ListForRun(queryCtx, runID)
-		return err
-	})
-
-	if err := group.Wait(); err != nil {
-		return nil, err
-	}
-
-	credentialsByConnectionID := make(map[string]mcpCredentialReference)
-	for _, credentials := range sessionDefaults {
-		credentialsByConnectionID[credentials.ConnectionID] = mcpCredentialReference{
-			AuthorizationID: credentials.AuthorizationID,
-			HeadersSecretID: credentials.HeadersSecretID,
-		}
-	}
-
-	for _, credentials := range runOverrides {
-		credentialsByConnectionID[credentials.ConnectionID] = mcpCredentialReference{
-			AuthorizationID: credentials.AuthorizationID,
-			HeadersSecretID: credentials.HeadersSecretID,
-		}
-	}
-
-	return credentialsByConnectionID, nil
-}
-
-func (s *mcpAccessService) resolveConnectionHeaders(
-	ctx context.Context,
-	projectID string,
-	connection *models.MCPConnection,
-	credentialsByConnectionID map[string]mcpCredentialReference,
-) (map[string]string, error) {
-	switch connection.Authentication.Type {
-	case models.MCPAuthenticationNone:
-		return nil, nil
-
-	case models.MCPAuthenticationHeaders:
-		credentials, found := credentialsByConnectionID[connection.ID]
-		if !found {
-			return nil, apperrors.MCPAccessInvalid(
-				fmt.Sprintf("MCP credentials are missing for connection %q.", connection.Name),
-			)
-		}
-
-		return s.resolveHeaderCredentials(ctx, projectID, connection, credentials)
-
-	case models.MCPAuthenticationOAuth:
-		return nil, apperrors.MCPAccessInvalid("OAuth MCP access is not implemented yet.")
-
-	default:
-		return nil, apperrors.MCPAccessInvalid("Unsupported MCP authentication type.")
-	}
+	return resolved, nil
 }
 
 func (s *mcpAccessService) resolveHeaderCredentials(
@@ -517,18 +333,9 @@ func (s *mcpAccessService) resolveAuthorizationHeaders(
 	connection *models.MCPConnection,
 	authorizationID string,
 ) (map[string]string, error) {
-	authorization, err := s.authorizationsStore.Get(ctx, authorizationID)
+	authorization, err := s.loadAuthorizationForConnection(ctx, projectID, connection.ID, authorizationID)
 	if err != nil {
 		return nil, err
-	}
-
-	if authorization.ProjectID != projectID {
-		return nil, apperrors.MCPAccessInvalid(
-			"MCP authorization does not belong to the session's project.",
-		)
-	}
-	if authorization.ConnectionID != connection.ID {
-		return nil, apperrors.MCPAccessInvalid("MCP authorization belongs to a different connection.")
 	}
 	if authorization.CredentialSecretID == nil {
 		return nil, apperrors.MCPAccessInvalid("MCP authorization has no header credentials.")
@@ -537,7 +344,258 @@ func (s *mcpAccessService) resolveAuthorizationHeaders(
 	return s.secrets.ResolveInternalData(ctx, &connection.OrgID, *authorization.CredentialSecretID)
 }
 
-func buildMCPRegistrationRequest(
+func (s *mcpAccessService) resolveOAuthRegistration(
+	ctx context.Context,
+	projectID string,
+	connection *models.MCPConnection,
+	credentials mcpCredentialReference,
+) (*bifrost.MCPRegistrationReference, error) {
+	if credentials.AuthorizationID == nil {
+		return nil, apperrors.MCPAccessInvalid("OAuth MCP access requires an authorization.")
+	}
+
+	mcpAuth, err := s.loadAuthorizationForConnection(ctx, projectID, connection.ID, *credentials.AuthorizationID)
+	if err != nil {
+		return nil, err
+	}
+	if !oauthAuthorizationReady(mcpAuth) {
+		return nil, apperrors.MCPAccessInvalid("Verify the OAuth MCP authorization before starting a run.")
+	}
+
+	return &bifrost.MCPRegistrationReference{
+		ID:   mcpAuth.Status.GatewayRegistrationID,
+		Name: models.MCPOAuthRegistrationName(mcpAuth.ID),
+	}, nil
+}
+
+func (s *mcpAccessService) loadAuthorizationForConnection(
+	ctx context.Context,
+	projectID string,
+	connectionID string,
+	authorizationID string,
+) (*models.MCPAuthorization, error) {
+	mcpAuth, err := s.authorizationsStore.Get(ctx, authorizationID)
+	if err != nil {
+		return nil, err
+	}
+	if mcpAuth.ProjectID != projectID {
+		return nil, apperrors.MCPAccessInvalid("MCP authorization does not belong to the session's project.")
+	}
+	if mcpAuth.ConnectionID != connectionID {
+		return nil, apperrors.MCPAccessInvalid("MCP authorization belongs to a different connection.")
+	}
+
+	return mcpAuth, nil
+}
+
+func (s *mcpAccessService) ensureRunMCPRegistrations(
+	ctx context.Context,
+	runID string,
+	connections []resolvedRunMCPConnection,
+) ([]bifrost.VirtualKeyMCPRequest, error) {
+	grants := make([]bifrost.VirtualKeyMCPRequest, len(connections))
+	group, registrationCtx := errgroup.WithContext(ctx)
+	group.SetLimit(maxConcurrentMCPRegistrations)
+
+	for index, connection := range connections {
+		group.Go(func() error {
+			registration, err := s.ensureRunMCPRegistration(registrationCtx, runID, connection)
+			if err != nil {
+				return err
+			}
+
+			grants[index] = bifrost.VirtualKeyMCPRequest{
+				RegistrationName: registration.Name,
+				AllowedTools:     connection.AllowedTools,
+			}
+			return nil
+		})
+	}
+	if err := group.Wait(); err != nil {
+		return nil, err
+	}
+
+	return grants, nil
+}
+
+func (s *mcpAccessService) ensureRunMCPRegistration(
+	ctx context.Context,
+	runID string,
+	connection resolvedRunMCPConnection,
+) (*bifrost.MCPRegistrationReference, error) {
+	switch connection.Connection.Authentication.Type {
+	case models.MCPAuthenticationOAuth:
+		return s.getReadyOAuthRegistration(ctx, *connection.OAuthRegistration)
+	case models.MCPAuthenticationHeaders, models.MCPAuthenticationNone:
+		return s.ensurePrivateRunMCPRegistration(ctx, runID, connection)
+	default:
+		return nil, apperrors.MCPAccessInvalid("Unsupported MCP authentication type.")
+	}
+}
+
+func (s *mcpAccessService) getReadyOAuthRegistration(
+	ctx context.Context,
+	expected bifrost.MCPRegistrationReference,
+) (*bifrost.MCPRegistrationReference, error) {
+	registration, found, err := s.gateway.FindMCPRegistrationByName(ctx, expected.Name)
+	if err != nil {
+		return nil, err
+	}
+	if !found {
+		return nil, apperrors.MCPAccessInvalid("The authorized OAuth MCP registration is missing.")
+	}
+	if registration.Config.ID != expected.ID {
+		return nil, apperrors.MCPAccessInvalid("The OAuth MCP registration does not match the authorization.")
+	}
+	if err := checkMCPRegistrationReadiness(registration); err != nil {
+		return nil, err
+	}
+
+	return &registration.Config, nil
+}
+
+func (s *mcpAccessService) ensurePrivateRunMCPRegistration(
+	ctx context.Context,
+	runID string,
+	connection resolvedRunMCPConnection,
+) (*bifrost.MCPRegistrationReference, error) {
+	name := runMCPRegistrationName(runID, connection.Connection.ID)
+	registration, found, err := s.gateway.FindMCPRegistrationByName(ctx, name)
+	if err != nil {
+		return nil, err
+	}
+
+	if !found {
+		request, err := buildPrivateMCPRegistrationRequest(name, connection)
+		if err != nil {
+			return nil, err
+		}
+
+		err = s.gateway.CreateMCPRegistration(ctx, request)
+		if err != nil && !bifrost.IsAlreadyExists(err) {
+			return nil, err
+		}
+
+		registration, found, err = s.gateway.FindMCPRegistrationByName(ctx, name)
+		if err != nil {
+			return nil, err
+		}
+		if !found {
+			return nil, apperrors.MCPRegistrationNotReady(name, "not_found")
+		}
+	}
+
+	if err := checkMCPRegistrationReadiness(registration); err != nil {
+		return nil, err
+	}
+
+	return &registration.Config, nil
+}
+
+func (s *mcpAccessService) ensureRunMCPVirtualKey(
+	ctx context.Context,
+	runID string,
+	grants []bifrost.VirtualKeyMCPRequest,
+) (*bifrost.VirtualKeyResponse, error) {
+	request := bifrost.CreateMCPVirtualKeyRequest{
+		VirtualKeyName: runMCPVirtualKeyName(runID),
+		MCPConfigs:     grants,
+	}
+
+	key, found, err := s.gateway.FindVirtualKeyByName(ctx, request.VirtualKeyName)
+	if err != nil {
+		return nil, err
+	}
+
+	if found {
+		if err := verifyRunMCPVirtualKey(key, request); err != nil {
+			return nil, err
+		}
+		return key, nil
+	}
+
+	return s.createRunMCPVirtualKey(ctx, request)
+}
+
+func (s *mcpAccessService) createRunMCPVirtualKey(
+	ctx context.Context,
+	request bifrost.CreateMCPVirtualKeyRequest,
+) (*bifrost.VirtualKeyResponse, error) {
+	key, createErr := s.gateway.CreateMCPVirtualKey(ctx, request)
+	switch {
+	case createErr == nil:
+		return key, nil
+	case !bifrost.IsAlreadyExists(createErr):
+		return nil, createErr
+	}
+
+	key, found, err := s.gateway.FindVirtualKeyByName(ctx, request.VirtualKeyName)
+	if err != nil {
+		return nil, err
+	}
+	if !found {
+		return nil, createErr
+	}
+	if err := verifyRunMCPVirtualKey(key, request); err != nil {
+		return nil, err
+	}
+
+	return key, nil
+}
+
+func (s *mcpAccessService) deleteRunMCPVirtualKey(ctx context.Context, runID string) error {
+	key, found, err := s.gateway.FindVirtualKeyByName(ctx, runMCPVirtualKeyName(runID))
+	if err != nil {
+		return err
+	}
+	if !found {
+		return nil
+	}
+
+	err = s.gateway.DeleteVirtualKey(ctx, key.ID)
+	if bifrost.IsNotFound(err) {
+		return nil
+	}
+
+	return err
+}
+
+func (s *mcpAccessService) deletePrivateRunMCPRegistration(
+	ctx context.Context,
+	runID string,
+	connectionID string,
+) error {
+	registration, found, err := s.gateway.FindMCPRegistrationByName(
+		ctx,
+		runMCPRegistrationName(runID, connectionID),
+	)
+	if err != nil {
+		return err
+	}
+	if !found {
+		return nil
+	}
+
+	err = s.gateway.DeleteMCPRegistration(ctx, registration.Config.ID)
+	if bifrost.IsNotFound(err) {
+		return nil
+	}
+
+	return err
+}
+
+func oauthAuthorizationReady(mcpAuth *models.MCPAuthorization) bool {
+	ready := meta.FindStatusCondition(mcpAuth.Status.Conditions, models.MCPAuthorizationReadyCondition)
+	if ready == nil {
+		return false
+	}
+
+	return ready.Status == metav1.ConditionTrue &&
+		ready.ObservedGeneration == mcpAuth.Revision &&
+		mcpAuth.Status.GatewayRegistrationID != ""
+}
+
+func buildPrivateMCPRegistrationRequest(
 	name string,
 	connection resolvedRunMCPConnection,
 ) (bifrost.CreateMCPRegistrationRequest, error) {

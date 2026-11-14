@@ -16,6 +16,7 @@ import (
 type SecretService interface {
 	CreateInternal(ctx context.Context, orgID *string, name string, data models.SecretData) (*models.Secret, error)
 	UpdateInternal(ctx context.Context, orgID *string, secretID string, data models.SecretData) error
+	DeleteInternal(ctx context.Context, orgID *string, secretID string) error
 	ResolveInternal(ctx context.Context, orgID *string, secretID string, key string) (string, error)
 	ResolveInternalData(ctx context.Context, orgID *string, secretID string) (models.SecretData, error)
 }
@@ -104,6 +105,26 @@ func (s *secretService) UpdateInternal(
 	}
 
 	return s.secrets.UpdateData(ctx, secret.ID, encryptedData, slices.Sorted(maps.Keys(data)))
+}
+
+func (s *secretService) DeleteInternal(
+	ctx context.Context,
+	orgID *string,
+	secretID string,
+) error {
+	secret, err := s.secrets.Get(ctx, secretID)
+	if apperrors.IsNotFound(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+
+	if !secret.Internal || !sameSecretOwner(secret.OrgID, orgID) {
+		return apperrors.NotFound("Resource not found.")
+	}
+
+	return s.secrets.Delete(ctx, secret.ID)
 }
 
 func (s *secretService) ResolveInternal(ctx context.Context, orgID *string, secretID string, key string) (string, error) {

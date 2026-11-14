@@ -258,7 +258,7 @@ func (s *mcpAuthorizationService) Connect(
 	}
 
 	flow, err := s.oauthGateway.StartMCPOAuth(ctx, bifrost.StartMCPOAuthRequest{
-		RegistrationName: oauthRegistrationName(mcpAuth.ID),
+		RegistrationName: models.MCPOAuthRegistrationName(mcpAuth.ID),
 		EndpointURL:      connection.EndpointURL,
 		AllowedTools:     []string{"*"},
 		Configuration:    configuration,
@@ -855,10 +855,6 @@ func oauthConnectResult(flow *models.MCPAuthorizationOAuthFlow) *MCPAuthorizatio
 		AuthorizationURL: flow.AuthorizationURL,
 		ExpiresAt:        flow.ExpiresAt,
 	}
-}
-
-func oauthRegistrationName(authorizationID string) string {
-	return "axernel_oauth_" + strings.ReplaceAll(authorizationID, "-", "")
 }
 
 func setVerificationPending(authorization *models.MCPAuthorization) {
