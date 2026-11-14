@@ -12,7 +12,7 @@ type MCPAuthorization struct {
 	ConnectionID       string  `gorm:"type:uuid;not null"`
 	Name               string  `gorm:"not null"`
 	CredentialSecretID *string `gorm:"type:uuid"`
-	CredentialRevision int64   `gorm:"not null;default:1"`
+	Revision           int64   `gorm:"not null;default:1"`
 
 	Status    MCPAuthorizationStatus `gorm:"type:jsonb;serializer:json;not null"`
 	CreatedAt time.Time
@@ -20,15 +20,27 @@ type MCPAuthorization struct {
 }
 
 type MCPAuthorizationStatus struct {
-	GatewayRegistrationID string             `json:"gatewayRegistrationId,omitempty"`
-	LastVerifiedAt        *time.Time         `json:"lastVerifiedAt,omitempty"`
-	Conditions            []metav1.Condition `json:"conditions,omitempty"`
+	GatewayRegistrationID string                     `json:"gatewayRegistrationId,omitempty"`
+	OAuthFlow             *MCPAuthorizationOAuthFlow `json:"oauthFlow,omitempty"`
+	LastVerifiedAt        *time.Time                 `json:"lastVerifiedAt,omitempty"`
+	Conditions            []metav1.Condition         `json:"conditions,omitempty"`
+}
+
+// stores the oauth flow details for the mcp authorization.
+type MCPAuthorizationOAuthFlow struct {
+	OAuthConfigID    string    `json:"oauthConfigId"`
+	RegistrationID   string    `json:"registrationId"`
+	AuthorizationURL string    `json:"authorizationUrl"`
+	ExpiresAt        time.Time `json:"expiresAt"`
 }
 
 const MCPAuthorizationReadyCondition = "Ready"
 
 const (
 	MCPAuthorizationReasonVerificationPending = "VerificationPending"
+	MCPAuthorizationReasonAwaitingConsent     = "AwaitingConsent"
+	MCPAuthorizationReasonConsentExpired      = "ConsentExpired"
+	MCPAuthorizationReasonConsentFailed       = "ConsentFailed"
 	MCPAuthorizationReasonDiscoverySucceeded  = "DiscoverySucceeded"
 	MCPAuthorizationReasonDiscoveryFailed     = "DiscoveryFailed"
 )

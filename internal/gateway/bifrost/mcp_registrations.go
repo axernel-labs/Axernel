@@ -27,6 +27,7 @@ type MCPAuthenticationType string
 const (
 	MCPAuthenticationNone    MCPAuthenticationType = "none"
 	MCPAuthenticationHeaders MCPAuthenticationType = "headers"
+	MCPAuthenticationOAuth   MCPAuthenticationType = "oauth"
 )
 
 type MCPRegistrationState string
@@ -39,13 +40,14 @@ const (
 )
 
 type CreateMCPRegistrationRequest struct {
-	Name           string                `json:"name"`
-	ConnectionType MCPConnectionType     `json:"connection_type"`
-	EndpointURL    string                `json:"connection_string"`
-	Authentication MCPAuthenticationType `json:"auth_type"`
-	Headers        map[string]string     `json:"headers"`
-	AllowedTools   []string              `json:"tools_to_execute"`
-	AllowByDefault bool                  `json:"allow_by_default"`
+	Name           string                        `json:"name"`
+	ConnectionType MCPConnectionType             `json:"connection_type"`
+	EndpointURL    string                        `json:"connection_string"`
+	Authentication MCPAuthenticationType         `json:"auth_type"`
+	Headers        map[string]string             `json:"headers"`
+	AllowedTools   []string                      `json:"tools_to_execute"`
+	AllowByDefault bool                          `json:"allow_by_default"`
+	OAuth          *MCPOAuthConfigurationRequest `json:"oauth_config,omitempty"`
 }
 
 type MCPRegistrationResponse struct {
@@ -135,6 +137,24 @@ func (c *Client) FindMCPRegistrationByName(
 			return nil, false, nil
 		}
 	}
+}
+
+func (c *Client) RefreshMCPRegistrationTools(
+	ctx context.Context,
+	registrationID string,
+) error {
+	path := mcpRegistrationPath + "/" +
+		url.PathEscape(registrationID) + "/refresh-tools"
+
+	var response mcpRegistrationActionResponse
+
+	return c.requestJSON(
+		ctx,
+		http.MethodPost,
+		path,
+		nil,
+		&response,
+	)
 }
 
 func (c *Client) DeleteMCPRegistration(

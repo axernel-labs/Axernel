@@ -77,7 +77,7 @@ func (s *mcpAuthorizationStore) GetForUpdate(
 	return &authorization, nil
 }
 
-func (s *mcpAuthorizationStore) UpdateCredentialRevisionAndStatus(
+func (s *mcpAuthorizationStore) UpdateRevisionAndStatus(
 	ctx context.Context,
 	authorization *models.MCPAuthorization,
 ) error {
@@ -85,28 +85,28 @@ func (s *mcpAuthorizationStore) UpdateCredentialRevisionAndStatus(
 
 	result := database.Model(&models.MCPAuthorization{}).
 		Where("id = ?", authorization.ID).
-		Select("CredentialRevision", "Status").
+		Select("Revision", "Status").
 		Updates(authorization)
 	if result.Error != nil {
-		return translateDatabaseError("update MCP authorization credential revision and status", result.Error)
+		return translateDatabaseError("update MCP authorization revision and status", result.Error)
 	}
 	if result.RowsAffected == 0 {
-		return translateDatabaseError("update MCP authorization credential revision and status", gorm.ErrRecordNotFound)
+		return translateDatabaseError("update MCP authorization revision and status", gorm.ErrRecordNotFound)
 	}
 
 	return nil
 }
 
-func (s *mcpAuthorizationStore) UpdateStatusForCredentialRevision(
+func (s *mcpAuthorizationStore) UpdateStatusForRevision(
 	ctx context.Context,
 	authorizationID string,
-	credentialRevision int64,
+	revision int64,
 	status models.MCPAuthorizationStatus,
 ) (bool, error) {
 	database := s.sessionFactory.New(ctx)
 
 	result := database.Model(&models.MCPAuthorization{}).
-		Where("id = ? AND credential_revision = ?", authorizationID, credentialRevision).
+		Where("id = ? AND revision = ?", authorizationID, revision).
 		Select("Status").
 		Updates(&models.MCPAuthorization{Status: status})
 	if result.Error != nil {

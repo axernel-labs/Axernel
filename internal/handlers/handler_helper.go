@@ -132,7 +132,10 @@ func errorStatusCode(code apperrors.Code) int {
 		return http.StatusBadRequest
 	case apperrors.CodeNotFound:
 		return http.StatusNotFound
-	case apperrors.CodeAlreadyExists:
+	case apperrors.CodeAlreadyExists,
+		apperrors.CodeMCPAuthorizationAlreadyConnected,
+		apperrors.CodeMCPAuthorizationChanged,
+		apperrors.CodeMCPOAuthConsentAlreadyGranted:
 		return http.StatusConflict
 	case apperrors.CodeStreamSourceLost:
 		return http.StatusGone

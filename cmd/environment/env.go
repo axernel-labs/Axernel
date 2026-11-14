@@ -202,6 +202,8 @@ func (e *environmentImpl) initializeServices(encryption services.EncryptionServi
 		SecretService:        secretService,
 		Validator:            mcpAuthorizationValidator,
 		AtomicExecutor:       atomicExecutor,
+		OAuthGateway:         e.BifrostClient,
+		GatewayEnabled:       e.Config.GatewayEnabled,
 	})
 
 	preloadsStore := pgstore.NewImagePreloadStore(pgstore.ImagePreloadStoreSpec{

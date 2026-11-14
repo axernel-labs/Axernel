@@ -3,6 +3,7 @@ package presenters
 import (
 	api "github.com/Stackdome/Axernel-Strands/apis/backend"
 	"github.com/Stackdome/Axernel-Strands/internal/models"
+	"github.com/Stackdome/Axernel-Strands/internal/services"
 	"github.com/Stackdome/Axernel-Strands/internal/stores"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
@@ -57,4 +58,11 @@ func presentMCPAuthorizationConditions(
 		presented = append(presented, converted)
 	}
 	return presented
+}
+
+func PresentMCPAuthorizationConnectResult(result services.MCPAuthorizationConnectResult) api.MCPAuthorizationConnectResponse {
+	return api.MCPAuthorizationConnectResponse{
+		AuthorizationUrl: result.AuthorizationURL,
+		ExpiresAt:        result.ExpiresAt,
+	}
 }

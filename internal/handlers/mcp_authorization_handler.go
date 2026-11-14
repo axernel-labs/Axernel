@@ -148,3 +148,23 @@ func (h *mcpAuthorizationHandler) Verify(w http.ResponseWriter, r *http.Request)
 		h.logger.Error(ctx, "write MCP authorization verification response: %v", err)
 	}
 }
+
+func (h *mcpAuthorizationHandler) Connect(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	params := mux.Vars(r)
+
+	result, err := h.mcpAuthorizationService.Connect(
+		ctx,
+		params["projectId"],
+		params["authorizationId"],
+	)
+	if err != nil {
+		writeError(ctx, w, h.logger, err)
+		return
+	}
+
+	response := presenters.PresentMCPAuthorizationConnectResult(*result)
+	if err := writeJSON(w, http.StatusOK, response); err != nil {
+		h.logger.Error(ctx, "write MCP authorization connect response: %v", err)
+	}
+}

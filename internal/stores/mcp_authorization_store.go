@@ -20,12 +20,12 @@ type MCPAuthorizationStore interface {
 
 	GetForUpdate(ctx context.Context, authorizationID string) (*models.MCPAuthorization, error)
 
-	UpdateCredentialRevisionAndStatus(ctx context.Context, authorization *models.MCPAuthorization) error
+	UpdateRevisionAndStatus(ctx context.Context, authorization *models.MCPAuthorization) error
 
-	UpdateStatusForCredentialRevision(
+	UpdateStatusForRevision(
 		ctx context.Context,
 		authorizationID string,
-		credentialRevision int64,
+		revision int64,
 		status models.MCPAuthorizationStatus,
 	) (bool, error)
 

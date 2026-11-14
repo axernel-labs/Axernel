@@ -2,11 +2,14 @@ package services
 
 import (
 	"context"
+	"fmt"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/Stackdome/Axernel-Strands/internal/auth"
 	apperrors "github.com/Stackdome/Axernel-Strands/internal/errors"
+	"github.com/Stackdome/Axernel-Strands/internal/gateway/bifrost"
 	"github.com/Stackdome/Axernel-Strands/internal/models"
 	"github.com/Stackdome/Axernel-Strands/internal/stores"
 	"github.com/Stackdome/Axernel-Strands/internal/validator"
@@ -17,6 +20,33 @@ import (
 type CreateMCPAuthorizationInput struct {
 	Name    string
 	Headers map[string]string
+}
+
+type MCPAuthorizationConnectResult struct {
+	AuthorizationURL string
+	ExpiresAt        time.Time
+}
+
+type MCPOAuthGateway interface {
+	StartMCPOAuth(
+		ctx context.Context,
+		input bifrost.StartMCPOAuthRequest,
+	) (*bifrost.MCPOAuthFlowResponse, error)
+
+	GetMCPOAuthStatus(
+		ctx context.Context,
+		oauthConfigID string,
+	) (*bifrost.MCPOAuthStatusResponse, error)
+
+	CompleteMCPOAuth(
+		ctx context.Context,
+		oauthConfigID string,
+	) error
+
+	RefreshMCPRegistrationTools(
+		ctx context.Context,
+		registrationID string,
+	) error
 }
 
 type headerVerificationSnapshot struct {
@@ -31,6 +61,12 @@ type MCPAuthorizationService interface {
 		connectionID string,
 		input CreateMCPAuthorizationInput,
 	) (*models.MCPAuthorization, error)
+
+	Connect(
+		ctx context.Context,
+		projectID string,
+		authorizationID string,
+	) (*MCPAuthorizationConnectResult, error)
 
 	ReplaceHeaders(
 		ctx context.Context,
@@ -68,6 +104,8 @@ type MCPAuthorizationServiceSpec struct {
 	SecretService        SecretService
 	Validator            validator.MCPAuthorizationValidator
 	AtomicExecutor       stores.AtomicExecutor
+	OAuthGateway         MCPOAuthGateway
+	GatewayEnabled       bool
 }
 
 type mcpAuthorizationService struct {
@@ -79,6 +117,8 @@ type mcpAuthorizationService struct {
 	secrets              SecretService
 	validator            validator.MCPAuthorizationValidator
 	atomicExecutor       stores.AtomicExecutor
+	oauthGateway         MCPOAuthGateway
+	gatewayEnabled       bool
 }
 
 func NewMCPAuthorizationService(
@@ -93,6 +133,8 @@ func NewMCPAuthorizationService(
 		secrets:              spec.SecretService,
 		validator:            spec.Validator,
 		atomicExecutor:       spec.AtomicExecutor,
+		oauthGateway:         spec.OAuthGateway,
+		gatewayEnabled:       spec.GatewayEnabled,
 	}
 }
 
@@ -120,10 +162,10 @@ func (s *mcpAuthorizationService) Create(
 	}
 
 	authorization := &models.MCPAuthorization{
-		ProjectID:          projectID,
-		ConnectionID:       connectionID,
-		Name:               input.Name,
-		CredentialRevision: 1,
+		ProjectID:    projectID,
+		ConnectionID: connectionID,
+		Name:         input.Name,
+		Revision:     1,
 	}
 	var connection *models.MCPConnection
 
@@ -170,6 +212,69 @@ func (s *mcpAuthorizationService) Create(
 	}
 }
 
+func (s *mcpAuthorizationService) Connect(
+	ctx context.Context,
+	projectID string,
+	authorizationID string,
+) (*MCPAuthorizationConnectResult, error) {
+	mcpAuth, err := s.getMCPAuthorizationForProject(ctx, projectID, authorizationID)
+	if err != nil {
+		return nil, err
+	}
+
+	if err := s.checkAuthorizationCredentialPermissions(ctx, mcpAuth); err != nil {
+		return nil, err
+	}
+
+	connection, err := s.connectionsStore.Get(ctx, mcpAuth.ConnectionID)
+	if err != nil {
+		return nil, err
+	}
+
+	if connection.Authentication.Type != models.MCPAuthenticationOAuth {
+		return nil, apperrors.InvalidRequest("Connect is supported only for OAuth MCP connections.")
+	}
+	if !s.gatewayEnabled {
+		return nil, apperrors.InvalidRequest("OAuth MCP authorization requires the gateway.")
+	}
+	if mcpAuth.Status.GatewayRegistrationID != "" {
+		return nil, apperrors.MCPAuthorizationAlreadyConnected(mcpAuth.ID)
+	}
+
+	pendingFlow := mcpAuth.Status.OAuthFlow
+	if pendingFlow != nil {
+		if time.Now().Before(pendingFlow.ExpiresAt) {
+			return oauthConnectResult(pendingFlow), nil
+		}
+
+		if err := s.checkExpiredOAuthFlowCanBeReplaced(ctx, pendingFlow); err != nil {
+			return nil, err
+		}
+	}
+
+	configuration, err := s.resolveOAuthClientConfiguration(ctx, connection)
+	if err != nil {
+		return nil, err
+	}
+
+	flow, err := s.oauthGateway.StartMCPOAuth(ctx, bifrost.StartMCPOAuthRequest{
+		RegistrationName: oauthRegistrationName(mcpAuth.ID),
+		EndpointURL:      connection.EndpointURL,
+		AllowedTools:     []string{"*"},
+		Configuration:    configuration,
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	savedFlow, err := s.recordPendingOAuthFlow(ctx, mcpAuth, flow)
+	if err != nil {
+		return nil, err
+	}
+
+	return oauthConnectResult(savedFlow), nil
+}
+
 func (s *mcpAuthorizationService) ReplaceHeaders(
 	ctx context.Context,
 	projectID string,
@@ -192,7 +297,7 @@ func (s *mcpAuthorizationService) ReplaceHeaders(
 			return apperrors.NotFound("MCP authorization was not found.")
 		}
 
-		if err := s.checkHeaderReplacementPermissions(txCtx, authorization); err != nil {
+		if err := s.checkAuthorizationCredentialPermissions(txCtx, authorization); err != nil {
 			return err
 		}
 
@@ -213,11 +318,11 @@ func (s *mcpAuthorizationService) ReplaceHeaders(
 			return err
 		}
 
-		authorization.CredentialRevision++
+		authorization.Revision++
 		setVerificationPending(authorization)
 
 		// safe coz we hold the lock on this mcp authorisation row.
-		return s.authorizationsStore.UpdateCredentialRevisionAndStatus(txCtx, authorization)
+		return s.authorizationsStore.UpdateRevisionAndStatus(txCtx, authorization)
 	})
 	if err != nil {
 		return nil, err
@@ -231,7 +336,7 @@ func (s *mcpAuthorizationService) Verify(
 	projectID string,
 	authorizationID string,
 ) (*models.MCPAuthorization, error) {
-	authorization, err := s.getAuthorizationForProject(ctx, projectID, authorizationID)
+	authorization, err := s.getMCPAuthorizationForProject(ctx, projectID, authorizationID)
 	if err != nil {
 		return nil, err
 	}
@@ -254,9 +359,7 @@ func (s *mcpAuthorizationService) Verify(
 	case models.MCPAuthenticationHeaders:
 		return s.verifyHeaderAuthorization(ctx, authorization.ID)
 	case models.MCPAuthenticationOAuth:
-		return nil, apperrors.InvalidRequest(
-			"OAuth verification is not supported yet. OAuth authorization requires the connect flow.",
-		)
+		return s.verifyOAuthAuthorization(ctx, authorization)
 	default:
 		return nil, apperrors.InvalidRequest("This MCP connection does not support authorization.")
 	}
@@ -267,7 +370,7 @@ func (s *mcpAuthorizationService) Get(
 	projectID string,
 	authorizationID string,
 ) (*models.MCPAuthorization, error) {
-	authorization, err := s.getAuthorizationForProject(ctx, projectID, authorizationID)
+	authorization, err := s.getMCPAuthorizationForProject(ctx, projectID, authorizationID)
 	if err != nil {
 		return nil, err
 	}
@@ -329,7 +432,7 @@ func (s *mcpAuthorizationService) List(
 	)
 }
 
-func (s *mcpAuthorizationService) getAuthorizationForProject(
+func (s *mcpAuthorizationService) getMCPAuthorizationForProject(
 	ctx context.Context,
 	projectID string,
 	authorizationID string,
@@ -398,10 +501,10 @@ func (s *mcpAuthorizationService) verifyHeaderAuthorization(
 		return nil, discoveryErr
 	}
 
-	if _, err := s.authorizationsStore.UpdateStatusForCredentialRevision(
+	if _, err := s.authorizationsStore.UpdateStatusForRevision(
 		ctx,
 		authorization.ID,
-		authorization.CredentialRevision,
+		authorization.Revision,
 		authorization.Status,
 	); err != nil {
 		return nil, err
@@ -410,7 +513,146 @@ func (s *mcpAuthorizationService) verifyHeaderAuthorization(
 	return s.authorizationsStore.Get(ctx, authorization.ID)
 }
 
-func (s *mcpAuthorizationService) checkHeaderReplacementPermissions(
+func (s *mcpAuthorizationService) verifyOAuthAuthorization(
+	ctx context.Context,
+	mcpAuth *models.MCPAuthorization,
+) (*models.MCPAuthorization, error) {
+	if !s.gatewayEnabled {
+		return nil, apperrors.InvalidRequest("OAuth MCP authorization requires the gateway.")
+	}
+	if err := s.permissions.Check(
+		ctx,
+		auth.ProjectScope(mcpAuth.ProjectID),
+		auth.ResourceMCPConnections,
+		mcpAuth.ConnectionID,
+		auth.ActionExecute,
+	); err != nil {
+		return nil, err
+	}
+
+	switch {
+	case mcpAuth.Status.GatewayRegistrationID != "":
+		return s.verifyConnectedOAuthAuthorization(ctx, mcpAuth)
+	case mcpAuth.Status.OAuthFlow == nil:
+		return nil, apperrors.InvalidRequest("Start the OAuth connect flow before verifying authorization.")
+	default:
+		return s.verifyOAuthConsent(ctx, mcpAuth)
+	}
+}
+
+func (s *mcpAuthorizationService) verifyOAuthConsent(
+	ctx context.Context,
+	mcpAuth *models.MCPAuthorization,
+) (*models.MCPAuthorization, error) {
+	flow := mcpAuth.Status.OAuthFlow
+	observation, err := s.oauthGateway.GetMCPOAuthStatus(ctx, flow.OAuthConfigID)
+	if err != nil {
+		return nil, err
+	}
+
+	switch observation.Status {
+	case bifrost.MCPOAuthAuthorized:
+		return s.completeOAuthAuthorization(ctx, mcpAuth)
+	case bifrost.MCPOAuthPending:
+		if !time.Now().Before(flow.ExpiresAt) {
+			return s.recordOAuthNotReady(ctx, mcpAuth,
+				models.MCPAuthorizationReasonConsentExpired,
+				"The OAuth consent flow expired. Start a new connection.",
+			)
+		}
+		return s.recordOAuthNotReady(ctx, mcpAuth,
+			models.MCPAuthorizationReasonAwaitingConsent,
+			"Waiting for the user to grant access.",
+		)
+	case bifrost.MCPOAuthFailed:
+		return s.recordOAuthNotReady(ctx, mcpAuth,
+			models.MCPAuthorizationReasonConsentFailed,
+			"The OAuth consent flow failed. Start a new connection.",
+		)
+	default:
+		return nil, apperrors.Internal(
+			"Unable to determine OAuth authorization status.",
+			fmt.Errorf("unexpected MCP OAuth status %q", observation.Status),
+		)
+	}
+}
+
+func (s *mcpAuthorizationService) completeOAuthAuthorization(
+	ctx context.Context,
+	mcpAuth *models.MCPAuthorization,
+) (*models.MCPAuthorization, error) {
+	flow := mcpAuth.Status.OAuthFlow
+	if err := s.oauthGateway.CompleteMCPOAuth(ctx, flow.OAuthConfigID); err != nil {
+		return nil, err
+	}
+
+	if err := s.oauthGateway.RefreshMCPRegistrationTools(ctx, flow.RegistrationID); err != nil {
+		return nil, err
+	}
+
+	return s.updateOAuthVerificationStatus(ctx, mcpAuth, func(current *models.MCPAuthorization) {
+		current.Status.GatewayRegistrationID = flow.RegistrationID
+		current.Status.OAuthFlow = nil
+		setVerificationSucceeded(current)
+	})
+}
+
+func (s *mcpAuthorizationService) verifyConnectedOAuthAuthorization(
+	ctx context.Context,
+	mcpAuth *models.MCPAuthorization,
+) (*models.MCPAuthorization, error) {
+	err := s.oauthGateway.RefreshMCPRegistrationTools(ctx, mcpAuth.Status.GatewayRegistrationID)
+	if err != nil {
+		return nil, err
+	}
+
+	return s.updateOAuthVerificationStatus(ctx, mcpAuth, setVerificationSucceeded)
+}
+
+func (s *mcpAuthorizationService) recordOAuthNotReady(
+	ctx context.Context,
+	mcpAuth *models.MCPAuthorization,
+	reason string,
+	message string,
+) (*models.MCPAuthorization, error) {
+	return s.updateOAuthVerificationStatus(ctx, mcpAuth, func(current *models.MCPAuthorization) {
+		meta.SetStatusCondition(&current.Status.Conditions, metav1.Condition{
+			Type:               models.MCPAuthorizationReadyCondition,
+			Status:             metav1.ConditionFalse,
+			ObservedGeneration: current.Revision,
+			Reason:             reason,
+			Message:            message,
+		})
+	})
+}
+
+func (s *mcpAuthorizationService) updateOAuthVerificationStatus(
+	ctx context.Context,
+	expected *models.MCPAuthorization,
+	update func(*models.MCPAuthorization),
+) (*models.MCPAuthorization, error) {
+	var current *models.MCPAuthorization
+	err := s.atomicExecutor.WithTransaction(ctx, func(txCtx context.Context) error {
+		var err error
+		current, err = s.authorizationsStore.GetForUpdate(txCtx, expected.ID)
+		if err != nil {
+			return err
+		}
+		if !sameOAuthVerificationTarget(current, expected) {
+			return nil
+		}
+
+		update(current)
+		_, err = s.authorizationsStore.UpdateStatusForRevision(txCtx, current.ID, current.Revision, current.Status)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return current, nil
+}
+
+func (s *mcpAuthorizationService) checkAuthorizationCredentialPermissions(
 	ctx context.Context,
 	authorization *models.MCPAuthorization,
 ) error {
@@ -505,6 +747,120 @@ func (s *mcpAuthorizationService) createHeaderSecret(
 	)
 }
 
+func (s *mcpAuthorizationService) resolveOAuthClientConfiguration(
+	ctx context.Context,
+	connection *models.MCPConnection,
+) (bifrost.MCPOAuthConfigurationRequest, error) {
+	oauth := connection.Authentication.OAuth
+	if oauth == nil {
+		return bifrost.MCPOAuthConfigurationRequest{}, nil
+	}
+
+	configuration := bifrost.MCPOAuthConfigurationRequest{
+		ClientID:         oauth.ClientID,
+		AuthorizationURL: oauth.AuthorizationURL,
+		TokenURL:         oauth.TokenURL,
+		Scopes:           slices.Clone(oauth.Scopes),
+	}
+	if oauth.ClientSecretID == nil {
+		return configuration, nil
+	}
+
+	clientSecret, err := s.secrets.ResolveInternal(
+		ctx,
+		&connection.OrgID,
+		*oauth.ClientSecretID,
+		models.MCPOAuthClientSecretKey,
+	)
+	if err != nil {
+		return bifrost.MCPOAuthConfigurationRequest{}, err
+	}
+
+	configuration.ClientSecret = clientSecret
+	return configuration, nil
+}
+
+func (s *mcpAuthorizationService) checkExpiredOAuthFlowCanBeReplaced(
+	ctx context.Context,
+	flow *models.MCPAuthorizationOAuthFlow,
+) error {
+	status, err := s.oauthGateway.GetMCPOAuthStatus(ctx, flow.OAuthConfigID)
+	if err != nil {
+		return err
+	}
+
+	switch status.Status {
+	case bifrost.MCPOAuthPending, bifrost.MCPOAuthFailed:
+		return nil
+	case bifrost.MCPOAuthAuthorized:
+		return apperrors.MCPOAuthConsentAlreadyGranted()
+	default:
+		return apperrors.Internal(
+			"Unable to determine whether the OAuth flow can be replaced.",
+			fmt.Errorf("unexpected MCP OAuth status %q", status.Status),
+		)
+	}
+}
+
+func (s *mcpAuthorizationService) recordPendingOAuthFlow(
+	ctx context.Context,
+	expected *models.MCPAuthorization,
+	flow *bifrost.MCPOAuthFlowResponse,
+) (*models.MCPAuthorizationOAuthFlow, error) {
+	pendingFlow := &models.MCPAuthorizationOAuthFlow{
+		OAuthConfigID:    flow.OAuthConfigID,
+		RegistrationID:   flow.RegistrationID,
+		AuthorizationURL: flow.AuthorizationURL,
+		ExpiresAt:        flow.ExpiresAt,
+	}
+
+	err := s.atomicExecutor.WithTransaction(ctx, func(txCtx context.Context) error {
+		mcpAuth, err := s.authorizationsStore.GetForUpdate(txCtx, expected.ID)
+		if err != nil {
+			return err
+		}
+
+		if mcpAuth.Revision != expected.Revision {
+			return apperrors.MCPAuthorizationChanged(mcpAuth.ID)
+		}
+		if mcpAuth.Status.GatewayRegistrationID != "" {
+			return apperrors.MCPAuthorizationAlreadyConnected(mcpAuth.ID)
+		}
+
+		mcpAuth.Revision++
+		mcpAuth.Status.OAuthFlow = pendingFlow
+
+		meta.SetStatusCondition(
+			&mcpAuth.Status.Conditions,
+			metav1.Condition{
+				Type:               models.MCPAuthorizationReadyCondition,
+				Status:             metav1.ConditionFalse,
+				ObservedGeneration: mcpAuth.Revision,
+				Reason:             models.MCPAuthorizationReasonAwaitingConsent,
+				Message:            "Waiting for the user to grant access.",
+			},
+		)
+
+		return s.authorizationsStore.UpdateRevisionAndStatus(txCtx, mcpAuth)
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	return pendingFlow, nil
+}
+
+func oauthConnectResult(flow *models.MCPAuthorizationOAuthFlow) *MCPAuthorizationConnectResult {
+	return &MCPAuthorizationConnectResult{
+		AuthorizationURL: flow.AuthorizationURL,
+		ExpiresAt:        flow.ExpiresAt,
+	}
+}
+
+func oauthRegistrationName(authorizationID string) string {
+	return "axernel_oauth_" + strings.ReplaceAll(authorizationID, "-", "")
+}
+
 func setVerificationPending(authorization *models.MCPAuthorization) {
 	authorization.Status.LastVerifiedAt = nil
 
@@ -513,7 +869,7 @@ func setVerificationPending(authorization *models.MCPAuthorization) {
 		metav1.Condition{
 			Type:               models.MCPAuthorizationReadyCondition,
 			Status:             metav1.ConditionFalse,
-			ObservedGeneration: authorization.CredentialRevision,
+			ObservedGeneration: authorization.Revision,
 			Reason:             models.MCPAuthorizationReasonVerificationPending,
 			Message:            "Credentials have not been verified against the MCP server.",
 		},
@@ -528,7 +884,7 @@ func setVerificationSucceeded(authorization *models.MCPAuthorization) {
 		&authorization.Status.Conditions,
 		metav1.Condition{
 			Type:               models.MCPAuthorizationReadyCondition,
-			ObservedGeneration: authorization.CredentialRevision,
+			ObservedGeneration: authorization.Revision,
 			Status:             metav1.ConditionTrue,
 			Reason:             models.MCPAuthorizationReasonDiscoverySucceeded,
 			Message:            "Successfully connected to the MCP server and listed tools.",
@@ -541,10 +897,31 @@ func setVerificationFailed(authorization *models.MCPAuthorization) {
 		&authorization.Status.Conditions,
 		metav1.Condition{
 			Type:               models.MCPAuthorizationReadyCondition,
-			ObservedGeneration: authorization.CredentialRevision,
+			ObservedGeneration: authorization.Revision,
 			Status:             metav1.ConditionFalse,
 			Reason:             models.MCPAuthorizationReasonDiscoveryFailed,
 			Message:            "Unable to verify credentials through MCP tool discovery.",
 		},
 	)
+}
+
+func sameOAuthVerificationTarget(current, expected *models.MCPAuthorization) bool {
+	if current.Revision != expected.Revision {
+		return false
+	}
+	if current.Status.GatewayRegistrationID != expected.Status.GatewayRegistrationID {
+		return false
+	}
+
+	currentFlow := current.Status.OAuthFlow
+	expectedFlow := expected.Status.OAuthFlow
+	switch {
+	case currentFlow == nil && expectedFlow == nil:
+		return true
+	case currentFlow == nil || expectedFlow == nil:
+		return false
+	default:
+		return currentFlow.OAuthConfigID == expectedFlow.OAuthConfigID &&
+			currentFlow.RegistrationID == expectedFlow.RegistrationID
+	}
 }

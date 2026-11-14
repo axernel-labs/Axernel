@@ -532,6 +532,38 @@ paths:
           $ref: '#/components/responses/NotFound'
         '500':
           $ref: '#/components/responses/InternalError'
+  /api/v1/projects/{projectId}/mcp-authorizations/{authorizationId}/connect:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+      - $ref: '#/components/parameters/MCPAuthorizationId'
+    post:
+      tags: [MCPAuthorizations]
+      operationId: connectMCPAuthorization
+      summary: Start OAuth authorization
+      description: Returns a consent URL. Call verify after granting access.
+      responses:
+        '200':
+          description: OAuth consent URL and expiry.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MCPAuthorizationConnectResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Authorization is already connected, consent is complete, or the authorization changed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+        '500':
+          $ref: '#/components/responses/InternalError'
   /api/v1/projects/{projectId}/mcp-authorizations/{authorizationId}/verify:
     parameters:
       - $ref: '#/components/parameters/ProjectId'
@@ -541,8 +573,7 @@ paths:
       operationId: verifyMCPAuthorization
       summary: Verify MCP authorization credentials
       description: >-
-        Returns updated readiness. Upstream discovery failure returns Ready=False.
-        Currently supports header authentication only.
+        Verifies header credentials or checks OAuth consent and connectivity.
       responses:
         '200':
           description: Authorization with updated verification status.
@@ -1769,6 +1800,16 @@ components:
             type: string
           writeOnly: true
           description: Complete replacement for the stored headers.
+    MCPAuthorizationConnectResponse:
+      type: object
+      required: [authorizationUrl, expiresAt]
+      properties:
+        authorizationUrl:
+          type: string
+          format: uri
+        expiresAt:
+          type: string
+          format: date-time
     MCPAuthorization:
       type: object
       additionalProperties: false
