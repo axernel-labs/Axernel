@@ -25,6 +25,7 @@ const (
 type MCPAuthenticationType string
 
 const (
+	MCPAuthenticationNone    MCPAuthenticationType = "none"
 	MCPAuthenticationHeaders MCPAuthenticationType = "headers"
 )
 

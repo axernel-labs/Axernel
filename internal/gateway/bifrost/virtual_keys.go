@@ -11,6 +11,7 @@ import (
 )
 
 const (
+	VirtualKeyHeader         = "x-bf-vk"
 	virtualKeysPath          = "/api/governance/virtual-keys"
 	virtualKeySearchPageSize = 100
 )

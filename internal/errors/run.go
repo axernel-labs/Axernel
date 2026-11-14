@@ -8,6 +8,7 @@ import (
 const (
 	RunFailureDirectModelAPIFormatUnsupported = "direct_model_api_format_unsupported"
 	RunFailureModelGatewayAccess              = "model_gateway_access_invalid"
+	RunFailureMCPAccessInvalid                = "mcp_access_invalid"
 	RunFailureComputeInstanceRecordMissing    = "compute_instance_record_missing"
 	RunFailureSessionComputeReferenceMissing  = "session_compute_reference_missing"
 	RunFailureSessionStateUnavailable         = "session_state_unavailable"
@@ -24,6 +25,13 @@ func DirectModelAPIFormatUnsupported(format string) *TerminalRunError {
 			"Direct model access does not support API format %q; the runner requires OpenAI Chat Completions.",
 			format,
 		),
+	}
+}
+
+func MCPAccessInvalid(message string) *TerminalRunError {
+	return &TerminalRunError{
+		Code:    RunFailureMCPAccessInvalid,
+		Message: message,
 	}
 }
 
