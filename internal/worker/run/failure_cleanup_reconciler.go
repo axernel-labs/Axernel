@@ -16,8 +16,9 @@ type failureCleanupReconciler struct {
 	computeInstances ComputeInstanceService
 	computeProvider  ComputeProvider
 	statusRecorder   RunStatusRecorder
-	aiGatewayEnabled bool
+	gatewayEnabled   bool
 	modelGateway     ModelGateway
+	mcpAccess        MCPAccess
 }
 
 func newFailureCleanupReconciler(spec RunWorkerSpec) *failureCleanupReconciler {
@@ -26,8 +27,9 @@ func newFailureCleanupReconciler(spec RunWorkerSpec) *failureCleanupReconciler {
 		computeInstances: spec.ComputeInstances,
 		computeProvider:  spec.ComputeProvider,
 		statusRecorder:   spec.StatusRecorder,
-		aiGatewayEnabled: spec.AIGatewayEnabled,
+		gatewayEnabled:   spec.GatewayEnabled,
 		modelGateway:     spec.ModelGateway,
+		mcpAccess:        spec.MCPAccess,
 	}
 }
 
@@ -47,8 +49,11 @@ func (r *failureCleanupReconciler) ReconcileFailureCleanup(
 		return worker.Result{RequeueAfter: defaultRequeueAfter}, nil
 	}
 
-	if r.aiGatewayEnabled {
+	if r.gatewayEnabled {
 		if err := r.modelGateway.InternalRevokeRunVirtualKey(ctx, run.ID); err != nil {
+			return worker.Result{}, err
+		}
+		if err := r.mcpAccess.InternalRevokeRunAccess(ctx, run.ID); err != nil {
 			return worker.Result{}, err
 		}
 	}

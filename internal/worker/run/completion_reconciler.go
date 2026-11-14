@@ -13,8 +13,9 @@ type completionReconciler struct {
 	sessionsStore    stores.SessionStore
 	computeInstances ComputeInstanceService
 	statusRecorder   RunStatusRecorder
-	aiGatewayEnabled bool
+	gatewayEnabled   bool
 	modelGateway     ModelGateway
+	mcpAccess        MCPAccess
 }
 
 func newCompletionReconciler(spec RunWorkerSpec) *completionReconciler {
@@ -23,8 +24,9 @@ func newCompletionReconciler(spec RunWorkerSpec) *completionReconciler {
 		sessionsStore:    spec.SessionsStore,
 		computeInstances: spec.ComputeInstances,
 		statusRecorder:   spec.StatusRecorder,
-		aiGatewayEnabled: spec.AIGatewayEnabled,
+		gatewayEnabled:   spec.GatewayEnabled,
 		modelGateway:     spec.ModelGateway,
+		mcpAccess:        spec.MCPAccess,
 	}
 }
 
@@ -57,8 +59,11 @@ func (r *completionReconciler) Reconcile(
 		return subReconcilerResult{Requeue: true}, nil
 	}
 
-	if r.aiGatewayEnabled {
+	if r.gatewayEnabled {
 		if err := r.modelGateway.InternalRevokeRunVirtualKey(ctx, current.ID); err != nil {
+			return subReconcilerResult{}, err
+		}
+		if err := r.mcpAccess.InternalRevokeRunAccess(ctx, current.ID); err != nil {
 			return subReconcilerResult{}, err
 		}
 	}

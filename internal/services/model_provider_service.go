@@ -54,7 +54,7 @@ type ModelProviderService interface {
 }
 
 type ModelProviderServiceSpec struct {
-	AIGatewayEnabled   bool
+	GatewayEnabled     bool
 	PermissionService  auth.PermissionService
 	ModelProviderStore stores.ModelProviderStore
 	SecretService      SecretService
@@ -63,22 +63,22 @@ type ModelProviderServiceSpec struct {
 }
 
 type modelProviderService struct {
-	aiGatewayEnabled bool
-	permissions      auth.PermissionService
-	providers        stores.ModelProviderStore
-	secrets          SecretService
-	atomicExecutor   stores.AtomicExecutor
-	enqueuer         ModelProviderEnqueuer
+	gatewayEnabled bool
+	permissions    auth.PermissionService
+	providers      stores.ModelProviderStore
+	secrets        SecretService
+	atomicExecutor stores.AtomicExecutor
+	enqueuer       ModelProviderEnqueuer
 }
 
 func NewModelProviderService(spec ModelProviderServiceSpec) ModelProviderService {
 	return &modelProviderService{
-		aiGatewayEnabled: spec.AIGatewayEnabled,
-		permissions:      spec.PermissionService,
-		providers:        spec.ModelProviderStore,
-		secrets:          spec.SecretService,
-		atomicExecutor:   spec.AtomicExecutor,
-		enqueuer:         spec.Enqueuer,
+		gatewayEnabled: spec.GatewayEnabled,
+		permissions:    spec.PermissionService,
+		providers:      spec.ModelProviderStore,
+		secrets:        spec.SecretService,
+		atomicExecutor: spec.AtomicExecutor,
+		enqueuer:       spec.Enqueuer,
 	}
 }
 
@@ -135,7 +135,7 @@ func (s *modelProviderService) create(
 		BaseURL:    params.BaseURL,
 		Generation: 1,
 	}
-	if s.aiGatewayEnabled {
+	if s.gatewayEnabled {
 		markModelProviderSyncPending(provider)
 	}
 
@@ -316,7 +316,7 @@ func (s *modelProviderService) enqueueSynchronization(
 	ctx context.Context,
 	providerID string,
 ) error {
-	if s.aiGatewayEnabled {
+	if s.gatewayEnabled {
 		return s.enqueuer.EnqueueAfterCommit(ctx, modelprovider.ModelProviderOperand{ID: providerID})
 	}
 	return nil
@@ -481,7 +481,7 @@ func (s *modelProviderService) updateProviderCredentials(
 	}
 
 	provider.Generation++
-	if s.aiGatewayEnabled {
+	if s.gatewayEnabled {
 		markModelProviderSyncPending(provider)
 	} else {
 		meta.RemoveStatusCondition(

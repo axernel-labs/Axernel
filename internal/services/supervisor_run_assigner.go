@@ -16,7 +16,10 @@ import (
 	runworker "github.com/Stackdome/Axernel-Strands/internal/worker/run"
 )
 
-const supervisorModelCredentialRef = "model-api-key"
+const (
+	supervisorModelCredentialRef = "model-api-key"
+	supervisorMCPCredentialRef   = "mcp-gateway-key"
+)
 
 type SupervisorRunAssignerSpec struct {
 	RunsStore                stores.RunStore
@@ -28,8 +31,9 @@ type SupervisorRunAssignerSpec struct {
 	OrganisationResolver     auth.OrganisationResolver
 	SecretService            SecretService
 	ModelGateway             ModelGatewayService
+	MCPAccess                MCPAccessService
 	Supervisor               SupervisorService
-	AIGatewayEnabled         bool
+	GatewayEnabled           bool
 	GatewayURL               string
 }
 
@@ -44,9 +48,10 @@ type supervisorRunAssigner struct {
 	providersStore           stores.ModelProviderStore
 	secrets                  SecretService
 	modelGateway             ModelGatewayService
+	mcpAccess                MCPAccessService
 
-	aiGatewayEnabled bool
-	gatewayURL       string
+	gatewayEnabled bool
+	gatewayURL     string
 }
 
 type supervisorModelAccess struct {
@@ -75,8 +80,9 @@ func NewSupervisorRunAssigner(spec SupervisorRunAssignerSpec) runworker.Supervis
 		organisationResolver:     spec.OrganisationResolver,
 		secrets:                  spec.SecretService,
 		modelGateway:             spec.ModelGateway,
+		mcpAccess:                spec.MCPAccess,
 		supervisor:               spec.Supervisor,
-		aiGatewayEnabled:         spec.AIGatewayEnabled,
+		gatewayEnabled:           spec.GatewayEnabled,
 		gatewayURL:               spec.GatewayURL,
 	}
 }
@@ -97,7 +103,12 @@ func (s *supervisorRunAssigner) Assign(
 		return err
 	}
 
-	access, err := s.resolveRunModelAccess(ctx, run.ID, session, agentVersion)
+	modelAccess, err := s.resolveRunModelAccess(ctx, run.ID, session, agentVersion)
+	if err != nil {
+		return err
+	}
+
+	mcpAccess, err := s.resolveRunMCPAccess(ctx, run.ID, agentVersion)
 	if err != nil {
 		return err
 	}
@@ -112,7 +123,7 @@ func (s *supervisorRunAssigner) Assign(
 		Session:       session,
 		AgentVersion:  agentVersion,
 		Environment:   environment,
-		Model:         access.Model,
+		Model:         modelAccess.Model,
 		RunnerSession: runnerSession,
 		Deadline:      supervisorAssignmentDeadline(run),
 	})
@@ -120,9 +131,18 @@ func (s *supervisorRunAssigner) Assign(
 		return err
 	}
 
+	credentials := modelAccess.Credentials
+	if mcpAccess != nil {
+		spec.McpGateway = &supervisor.MCPGateway{
+			Url:           mcpAccess.EndpointURL,
+			CredentialRef: supervisorMCPCredentialRef,
+		}
+		credentials[supervisorMCPCredentialRef] = mcpAccess.Credential.Value
+	}
+
 	_, err = s.supervisor.AssignRun(ctx, instance, run.ID, supervisor.AssignRunRequest{
 		Spec:        spec,
-		Credentials: access.Credentials,
+		Credentials: credentials,
 	})
 	return err
 }
@@ -143,17 +163,26 @@ func (s *supervisorRunAssigner) ResupplyCredentials(
 		return err
 	}
 
-	access, err := s.resolveRunModelAccess(ctx, run.ID, session, agentVersion)
+	modelAccess, err := s.resolveRunModelAccess(ctx, run.ID, session, agentVersion)
 	if err != nil {
 		return err
 	}
 
-	if err := verifySavedModelRoute(supervisorRun.Spec.Model, access.Model); err != nil {
+	if err := verifySavedModelRoute(supervisorRun.Spec.Model, modelAccess.Model); err != nil {
 		return err
 	}
 
 	credentials := map[string]string{
-		supervisorRun.Spec.Model.CredentialRef: access.Credentials[access.Model.CredentialRef],
+		supervisorRun.Spec.Model.CredentialRef: modelAccess.Credentials[modelAccess.Model.CredentialRef],
+	}
+
+	if savedGateway := supervisorRun.Spec.McpGateway; savedGateway != nil {
+		credential, err := s.resolveSavedMCPCredential(ctx, run.ID, *savedGateway)
+		if err != nil {
+			return err
+		}
+
+		credentials[savedGateway.CredentialRef] = credential
 	}
 
 	_, err = s.supervisor.AssignRun(ctx, instance, run.ID, supervisor.AssignRunRequest{
@@ -161,6 +190,52 @@ func (s *supervisorRunAssigner) ResupplyCredentials(
 		Credentials: credentials,
 	})
 	return err
+}
+
+func (s *supervisorRunAssigner) resolveRunMCPAccess(
+	ctx context.Context,
+	runID string,
+	agentVersion *models.AgentVersion,
+) (*RunMCPAccess, error) {
+	if len(agentVersion.Spec.MCPConnections) == 0 {
+		return nil, nil
+	}
+	if !s.gatewayEnabled {
+		return nil, apperrors.MCPAccessInvalid(
+			"Direct MCP access is not supported yet; enable the gateway to use MCP connections.",
+		)
+	}
+	return s.mcpAccess.InternalEnsureRunAccess(ctx, runID)
+}
+
+func (s *supervisorRunAssigner) resolveSavedMCPCredential(
+	ctx context.Context,
+	runID string,
+	savedGateway supervisor.MCPGateway,
+) (string, error) {
+	if !s.gatewayEnabled {
+		return "", apperrors.MCPAccessInvalid(
+			"The saved assignment requires MCP gateway access, but the gateway is disabled.",
+		)
+	}
+
+	access, err := s.mcpAccess.InternalEnsureRunAccess(ctx, runID)
+	if err != nil {
+		return "", err
+	}
+	if access == nil {
+		return "", apperrors.MCPAccessInvalid(
+			"The saved supervisor assignment requires MCP access, but none is available.",
+		)
+	}
+
+	if access.EndpointURL != savedGateway.Url {
+		return "", apperrors.MCPAccessInvalid(
+			"The MCP gateway endpoint changed after supervisor assignment; credentials cannot be resupplied.",
+		)
+	}
+
+	return access.Credential.Value, nil
 }
 
 func (s *supervisorRunAssigner) resolveRunModelAccess(
@@ -188,7 +263,7 @@ func (s *supervisorRunAssigner) resolveModelAccess(
 		return supervisorModelAccess{}, err
 	}
 
-	if s.aiGatewayEnabled {
+	if s.gatewayEnabled {
 		return s.gatewayModelAccess(
 			ctx, runID, organisationID, model, agentVersion.Spec.ModelSettings,
 		)

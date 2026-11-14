@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/Stackdome/Axernel-Strands/internal/auth"
@@ -63,7 +64,7 @@ func (e *environmentImpl) Init(ctx context.Context) error {
 		return err
 	}
 
-	if e.Config.AIGatewayEnabled {
+	if e.Config.GatewayEnabled {
 		e.initializeBifrost()
 	}
 	e.initializeWorkerManager()
@@ -223,14 +224,14 @@ func (e *environmentImpl) initializeServices(encryption services.EncryptionServi
 		SessionFactory: e.DBSession,
 	})
 	modelUsagePolicyService := services.NewModelUsagePolicyService(services.ModelUsagePolicyServiceSpec{
-		AIGatewayEnabled: e.Config.AIGatewayEnabled,
-		PoliciesStore:    policyStore,
-		AtomicExecutor:   atomicExecutor,
-		Enqueuer:         e.WorkerManager,
+		GatewayEnabled: e.Config.GatewayEnabled,
+		PoliciesStore:  policyStore,
+		AtomicExecutor: atomicExecutor,
+		Enqueuer:       e.WorkerManager,
 	})
 
 	var modelGatewayService services.ModelGatewayService
-	if e.Config.AIGatewayEnabled {
+	if e.Config.GatewayEnabled {
 		modelGatewayService = services.NewModelGatewayService(services.ModelGatewayServiceSpec{
 			ProvidersStore: providerStore,
 			PoliciesStore:  policyStore,
@@ -240,7 +241,7 @@ func (e *environmentImpl) initializeServices(encryption services.EncryptionServi
 	}
 
 	modelProviderService := services.NewModelProviderService(services.ModelProviderServiceSpec{
-		AIGatewayEnabled:   e.Config.AIGatewayEnabled,
+		GatewayEnabled:     e.Config.GatewayEnabled,
 		PermissionService:  permissionService,
 		ModelProviderStore: providerStore,
 		SecretService:      secretService,
@@ -368,6 +369,23 @@ func (e *environmentImpl) initializeServices(encryption services.EncryptionServi
 		InstancesStore: computeInstanceStore,
 		Supervisor:     supervisorService,
 	})
+	var mcpAccessService services.MCPAccessService
+	if e.Config.GatewayEnabled {
+		mcpAccessService = services.NewMCPAccessService(services.MCPAccessServiceSpec{
+			RunsStore:                  runStore,
+			SessionsStore:              sessionStore,
+			AgentVersionsStore:         agentVersionStore,
+			ConnectionsStore:           mcpConnectionsStore,
+			AuthorizationsStore:        mcpAuthorizationsStore,
+			SessionMCPCredentialsStore: sessionMCPCredentialsStore,
+			RunMCPCredentialsStore:     runMCPCredentialsStore,
+			OrganisationResolver:       organisationResolver,
+			SecretService:              secretService,
+			Gateway:                    e.BifrostClient,
+			GatewayEndpointURL:         strings.TrimRight(e.Config.Bifrost.GatewayURL, "/") + "/mcp",
+		})
+	}
+
 	supervisorRunAssigner := services.NewSupervisorRunAssigner(services.SupervisorRunAssignerSpec{
 		RunsStore:                runStore,
 		SessionsStore:            sessionStore,
@@ -378,12 +396,14 @@ func (e *environmentImpl) initializeServices(encryption services.EncryptionServi
 		OrganisationResolver:     organisationResolver,
 		SecretService:            secretService,
 		ModelGateway:             modelGatewayService,
+		MCPAccess:                mcpAccessService,
 		Supervisor:               supervisorService,
-		AIGatewayEnabled:         e.Config.AIGatewayEnabled,
+		GatewayEnabled:           e.Config.GatewayEnabled,
 		GatewayURL:               e.Config.Bifrost.GatewayURL,
 	})
 
 	e.Services = Services{
+		MCPAccessService:                 mcpAccessService,
 		MCPAuthorizationService:          mcpAuthorizationService,
 		MCPConnectionService:             mcpConnectionService,
 		SupervisorService:                supervisorService,

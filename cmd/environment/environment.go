@@ -34,6 +34,7 @@ type Env struct {
 }
 
 type Services struct {
+	MCPAccessService                 services.MCPAccessService
 	MCPAuthorizationService          services.MCPAuthorizationService
 	MCPConnectionService             services.MCPConnectionService
 	SupervisorService                services.SupervisorService

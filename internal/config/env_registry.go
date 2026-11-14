@@ -1,9 +1,9 @@
 package config
 
 var (
-	EnvAIGatewayEnabled = BoolVar(
-		"AI_GATEWAY_ENABLED",
-		"Route model requests through the AI gateway",
+	EnvGatewayEnabled = BoolVar(
+		"GATEWAY_ENABLED",
+		"Route model and external MCP requests through the gateway",
 		ptr(true),
 		false,
 	)

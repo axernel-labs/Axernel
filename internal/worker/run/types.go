@@ -21,6 +21,10 @@ type ModelGateway interface {
 	InternalRevokeRunVirtualKey(ctx context.Context, runID string) error
 }
 
+type MCPAccess interface {
+	InternalRevokeRunAccess(ctx context.Context, runID string) error
+}
+
 type subReconciler interface {
 	Name() string
 	Reconcile(

@@ -33,25 +33,25 @@ type ModelUsagePolicyService interface {
 }
 
 type ModelUsagePolicyServiceSpec struct {
-	AIGatewayEnabled bool
-	PoliciesStore    stores.ModelUsagePolicyStore
-	AtomicExecutor   stores.AtomicExecutor
-	Enqueuer         ModelUsagePolicyEnqueuer
+	GatewayEnabled bool
+	PoliciesStore  stores.ModelUsagePolicyStore
+	AtomicExecutor stores.AtomicExecutor
+	Enqueuer       ModelUsagePolicyEnqueuer
 }
 
 type modelUsagePolicyService struct {
-	aiGatewayEnabled bool
-	policiesStore    stores.ModelUsagePolicyStore
-	atomicExecutor   stores.AtomicExecutor
-	enqueuer         ModelUsagePolicyEnqueuer
+	gatewayEnabled bool
+	policiesStore  stores.ModelUsagePolicyStore
+	atomicExecutor stores.AtomicExecutor
+	enqueuer       ModelUsagePolicyEnqueuer
 }
 
 func NewModelUsagePolicyService(spec ModelUsagePolicyServiceSpec) ModelUsagePolicyService {
 	return &modelUsagePolicyService{
-		aiGatewayEnabled: spec.AIGatewayEnabled,
-		policiesStore:    spec.PoliciesStore,
-		atomicExecutor:   spec.AtomicExecutor,
-		enqueuer:         spec.Enqueuer,
+		gatewayEnabled: spec.GatewayEnabled,
+		policiesStore:  spec.PoliciesStore,
+		atomicExecutor: spec.AtomicExecutor,
+		enqueuer:       spec.Enqueuer,
 	}
 }
 
@@ -71,7 +71,7 @@ func (s *modelUsagePolicyService) InternalCreate(
 		ResetDuration: params.ResetDuration,
 		Generation:    1,
 	}
-	if s.aiGatewayEnabled {
+	if s.gatewayEnabled {
 		meta.SetStatusCondition(&policy.Status.Conditions, metav1.Condition{
 			Type:               models.ModelUsagePolicyGatewaySyncedCondition,
 			Status:             metav1.ConditionFalse,
@@ -134,7 +134,7 @@ func validModelUsageResetDuration(value string) bool {
 }
 
 func (s *modelUsagePolicyService) enqueueSynchronization(ctx context.Context, policyID string) error {
-	if s.aiGatewayEnabled {
+	if s.gatewayEnabled {
 		return s.enqueuer.EnqueueAfterCommit(ctx, modelusagepolicy.ModelUsagePolicyOperand{ID: policyID})
 	}
 	return nil

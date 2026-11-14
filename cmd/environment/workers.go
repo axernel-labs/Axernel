@@ -63,8 +63,9 @@ func (e *environmentImpl) registerRunWorker() error {
 		CheckpointStatusRecorder: e.Services.ComputeInstanceService,
 		Supervisor:               e.Services.SupervisorService,
 		Assigner:                 e.Services.SupervisorRunAssigner,
-		AIGatewayEnabled:         e.Config.AIGatewayEnabled,
+		GatewayEnabled:           e.Config.GatewayEnabled,
 		ModelGateway:             e.Services.ModelGatewayService,
+		MCPAccess:                e.Services.MCPAccessService,
 	})
 
 	if err := e.WorkerManager.RegisterWorker(runWorker, runworker.RunOperand{}); err != nil {
@@ -74,7 +75,7 @@ func (e *environmentImpl) registerRunWorker() error {
 }
 
 func (e *environmentImpl) registerModelProviderWorker() error {
-	if !e.Config.AIGatewayEnabled {
+	if !e.Config.GatewayEnabled {
 		return nil
 	}
 
@@ -138,7 +139,7 @@ func (e *environmentImpl) registerComputeInstanceWorker() error {
 }
 
 func (e *environmentImpl) registerModelUsagePolicyWorker() error {
-	if !e.Config.AIGatewayEnabled {
+	if !e.Config.GatewayEnabled {
 		return nil
 	}
 

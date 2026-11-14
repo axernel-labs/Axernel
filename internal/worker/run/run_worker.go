@@ -37,8 +37,9 @@ type RunWorkerSpec struct {
 	CheckpointStatusRecorder CheckpointRestoreStatusRecorder
 	Supervisor               SupervisorClient
 	Assigner                 SupervisorRunAssigner
-	AIGatewayEnabled         bool
+	GatewayEnabled           bool
 	ModelGateway             ModelGateway
+	MCPAccess                MCPAccess
 }
 
 type RunWorker struct {
