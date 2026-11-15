@@ -57,8 +57,9 @@ type MCPRegistrationResponse struct {
 }
 
 type MCPRegistrationReference struct {
-	ID   string `json:"client_id"`
-	Name string `json:"name"`
+	ID            string `json:"client_id"`
+	Name          string `json:"name"`
+	OAuthConfigID string `json:"oauth_config_id,omitempty"`
 }
 
 type MCPRegistrationFailure struct {
@@ -132,6 +133,28 @@ func (c *Client) FindMCPRegistrationByName(
 			}
 		}
 
+		offset += len(page.Clients)
+		if len(page.Clients) == 0 || offset >= page.TotalCount {
+			return nil, false, nil
+		}
+	}
+}
+
+func (c *Client) FindMCPRegistrationByID(
+	ctx context.Context,
+	registrationID string,
+) (*MCPRegistrationResponse, bool, error) {
+	offset := 0
+	for {
+		page, err := c.searchMCPRegistrations(ctx, "", offset)
+		if err != nil {
+			return nil, false, err
+		}
+		for _, registration := range page.Clients {
+			if registration.Config.ID == registrationID {
+				return &registration, true, nil
+			}
+		}
 		offset += len(page.Clients)
 		if len(page.Clients) == 0 || offset >= page.TotalCount {
 			return nil, false, nil

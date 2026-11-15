@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -113,4 +114,59 @@ func (c *Client) CompleteMCPOAuth(
 		nil,
 		&response,
 	)
+}
+
+func (c *Client) CancelPendingAuthorization(
+	ctx context.Context,
+	oauthConfigID string,
+) (completed bool, err error) {
+	return false, nil
+}
+
+func (c *Client) DeleteConnectedAuthorization(
+	ctx context.Context,
+	registrationID string,
+) (completed bool, err error) {
+	registration, found, err := c.FindMCPRegistrationByID(ctx, registrationID)
+	if err != nil {
+		return false, err
+	}
+	if !found {
+		return true, nil
+	}
+	if registration.Config.OAuthConfigID == "" {
+		return false, fmt.Errorf("MCP registration %q has no OAuth configuration ID", registrationID)
+	}
+
+	if err := c.revokeOAuthToken(ctx, registration.Config.OAuthConfigID); err != nil {
+		return false, err
+	}
+	if err := c.DeleteMCPRegistration(ctx, registrationID); err != nil && !IsNotFound(err) {
+		return false, err
+	}
+	return true, nil
+}
+
+func (c *Client) revokeOAuthToken(ctx context.Context, oauthConfigID string) error {
+	path := "/api/oauth/config/" + url.PathEscape(oauthConfigID)
+	var response mcpRegistrationActionResponse
+	err := c.requestJSON(ctx, http.MethodDelete, path, nil, &response)
+	if oauthTokenAlreadyRevoked(err, path) {
+		return nil
+	}
+	return err
+}
+
+// this is a hack to handle the case where the OAuth token has already been revoked.
+// bifrost returns 500 with this error. We match with the error message to handle this case.
+// Hacky xD
+func oauthTokenAlreadyRevoked(err error, revocationPath string) bool {
+	var apiError *APIError
+	if !errors.As(err, &apiError) {
+		return false
+	}
+	return apiError.Method == http.MethodDelete &&
+		apiError.Path == revocationPath &&
+		apiError.StatusCode == http.StatusInternalServerError &&
+		apiError.upstreamMessage == "Failed to revoke OAuth token: no token linked to oauth config"
 }

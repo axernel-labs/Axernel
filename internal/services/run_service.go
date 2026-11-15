@@ -76,6 +76,7 @@ type selectedRunMCPCredentials struct {
 }
 
 type RunServiceSpec struct {
+	MCPAuthorizationsStore     stores.MCPAuthorizationStore
 	MCPCredentialsValidator    validator.MCPCredentialsValidator
 	MCPConnectionsStore        stores.MCPConnectionStore
 	SessionMCPCredentialsStore stores.SessionMCPCredentialsStore
@@ -93,6 +94,7 @@ type RunServiceSpec struct {
 }
 
 type runService struct {
+	mcpAuthorizationsStore     stores.MCPAuthorizationStore
 	mcpCredentialsValidator    validator.MCPCredentialsValidator
 	mcpConnectionsStore        stores.MCPConnectionStore
 	sessionMCPCredentialsStore stores.SessionMCPCredentialsStore
@@ -111,6 +113,7 @@ type runService struct {
 
 func NewRunService(spec RunServiceSpec) RunService {
 	return &runService{
+		mcpAuthorizationsStore:     spec.MCPAuthorizationsStore,
 		mcpCredentialsValidator:    spec.MCPCredentialsValidator,
 		mcpConnectionsStore:        spec.MCPConnectionsStore,
 		sessionMCPCredentialsStore: spec.SessionMCPCredentialsStore,
@@ -231,6 +234,9 @@ func (s *runService) createPendingRun(
 
 	credentials, err := s.prepareRunMCPCredentials(ctx, session, version.Spec.MCPConnections, input.MCPCredentials)
 	if err != nil {
+		return nil, err
+	}
+	if err := s.lockRunMCPAuthorizations(ctx, session.ProjectID, credentials); err != nil {
 		return nil, err
 	}
 
@@ -657,6 +663,37 @@ func (s *runService) selectEffectiveMCPCredentials(
 	}
 
 	return selectedCredentials, nil
+}
+
+func (s *runService) lockRunMCPAuthorizations(
+	ctx context.Context,
+	projectID string,
+	credentials []selectedRunMCPCredentials,
+) error {
+	authorizationIDs := make([]string, 0, len(credentials))
+	for _, credential := range credentials {
+		if credential.Record.AuthorizationID != nil {
+			authorizationIDs = append(authorizationIDs, *credential.Record.AuthorizationID)
+		}
+	}
+
+	slices.Sort(authorizationIDs)
+	authorizationIDs = slices.Compact(authorizationIDs)
+
+	for _, authorizationID := range authorizationIDs {
+		mcpAuth, err := s.mcpAuthorizationsStore.GetForUpdate(ctx, authorizationID)
+		if err != nil {
+			return err
+		}
+		if mcpAuth.ProjectID != projectID {
+			return apperrors.NotFound("MCP authorization was not found.")
+		}
+		if mcpAuth.DeletionTimestamp != nil {
+			return apperrors.MCPAuthorizationDeleting(mcpAuth.ID)
+		}
+	}
+
+	return nil
 }
 
 func (s *runService) createRunMCPCredentials(

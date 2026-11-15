@@ -131,6 +131,21 @@ func (mr *MockRunStoreMockRecorder) HasUnfinishedRun(ctx, sessionID any) *gomock
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "HasUnfinishedRun", reflect.TypeOf((*MockRunStore)(nil).HasUnfinishedRun), ctx, sessionID)
 }
 
+// HasUnfinishedRunUsingMCPAuthorization mocks base method.
+func (m *MockRunStore) HasUnfinishedRunUsingMCPAuthorization(ctx context.Context, authorizationID string) (bool, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "HasUnfinishedRunUsingMCPAuthorization", ctx, authorizationID)
+	ret0, _ := ret[0].(bool)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// HasUnfinishedRunUsingMCPAuthorization indicates an expected call of HasUnfinishedRunUsingMCPAuthorization.
+func (mr *MockRunStoreMockRecorder) HasUnfinishedRunUsingMCPAuthorization(ctx, authorizationID any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "HasUnfinishedRunUsingMCPAuthorization", reflect.TypeOf((*MockRunStore)(nil).HasUnfinishedRunUsingMCPAuthorization), ctx, authorizationID)
+}
+
 // ListUnfinishedIDs mocks base method.
 func (m *MockRunStore) ListUnfinishedIDs(ctx context.Context) ([]string, error) {
 	m.ctrl.T.Helper()

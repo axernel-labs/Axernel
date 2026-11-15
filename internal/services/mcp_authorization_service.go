@@ -28,6 +28,16 @@ type MCPAuthorizationConnectResult struct {
 }
 
 type MCPOAuthGateway interface {
+	CancelPendingAuthorization(
+		ctx context.Context,
+		oauthConfigID string,
+	) (completed bool, err error)
+
+	DeleteConnectedAuthorization(
+		ctx context.Context,
+		registrationID string,
+	) (completed bool, err error)
+
 	StartMCPOAuth(
 		ctx context.Context,
 		input bifrost.StartMCPOAuthRequest,
@@ -55,6 +65,8 @@ type headerVerificationSnapshot struct {
 }
 
 type MCPAuthorizationService interface {
+	Delete(ctx context.Context, projectID string, authorizationID string) (completed bool, err error)
+
 	Create(
 		ctx context.Context,
 		projectID string,
@@ -98,6 +110,7 @@ type MCPAuthorizationService interface {
 type MCPAuthorizationServiceSpec struct {
 	PermissionService    auth.PermissionService
 	AuthorizationsStore  stores.MCPAuthorizationStore
+	RunsStore            stores.RunStore
 	ConnectionsStore     stores.MCPConnectionStore
 	ConnectionService    MCPConnectionService
 	OrganisationResolver auth.OrganisationResolver
@@ -111,6 +124,7 @@ type MCPAuthorizationServiceSpec struct {
 type mcpAuthorizationService struct {
 	permissions          auth.PermissionService
 	authorizationsStore  stores.MCPAuthorizationStore
+	runsStore            stores.RunStore
 	connectionsStore     stores.MCPConnectionStore
 	connections          MCPConnectionService
 	organisationResolver auth.OrganisationResolver
@@ -127,6 +141,7 @@ func NewMCPAuthorizationService(
 	return &mcpAuthorizationService{
 		permissions:          spec.PermissionService,
 		authorizationsStore:  spec.AuthorizationsStore,
+		runsStore:            spec.RunsStore,
 		connectionsStore:     spec.ConnectionsStore,
 		connections:          spec.ConnectionService,
 		organisationResolver: spec.OrganisationResolver,
@@ -212,6 +227,157 @@ func (s *mcpAuthorizationService) Create(
 	}
 }
 
+func (s *mcpAuthorizationService) Delete(
+	ctx context.Context,
+	projectID string,
+	authorizationID string,
+) (bool, error) {
+	if strings.TrimSpace(projectID) == "" {
+		return false, apperrors.InvalidRequest("Project ID is required.")
+	}
+	if strings.TrimSpace(authorizationID) == "" {
+		return false, apperrors.InvalidRequest("MCP authorization ID is required.")
+	}
+	if err := s.permissions.Check(
+		ctx, auth.ProjectScope(projectID), auth.ResourceMCPAuthorizations, authorizationID, auth.ActionDelete,
+	); err != nil {
+		return false, err
+	}
+
+	mcpAuth, alreadyDeleted, err := s.recordAuthorizationDeletionIntent(ctx, projectID, authorizationID)
+	if err != nil {
+		return false, err
+	}
+	if alreadyDeleted {
+		return true, nil
+	}
+
+	connection, err := s.connectionsStore.Get(ctx, mcpAuth.ConnectionID)
+	if err != nil {
+		return false, err
+	}
+	if connection.Authentication.Type == models.MCPAuthenticationOAuth {
+		completed, err := s.cleanupAuthorizationOAuth(ctx, mcpAuth)
+		if err != nil {
+			return false, err
+		}
+		if !completed {
+			return false, nil
+		}
+	}
+
+	if err := s.deleteAuthorizationSecretAndSoftDelete(ctx, mcpAuth); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+func (s *mcpAuthorizationService) recordAuthorizationDeletionIntent(
+	ctx context.Context,
+	projectID string,
+	authorizationID string,
+) (
+	mcpAuth *models.MCPAuthorization,
+	alreadyDeleted bool,
+	err error,
+) {
+	err = s.atomicExecutor.WithTransaction(ctx, func(txCtx context.Context) error {
+		current, err := s.authorizationsStore.GetForUpdate(txCtx, authorizationID)
+		if apperrors.IsNotFound(err) {
+			alreadyDeleted = true
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if current.ProjectID != projectID {
+			return apperrors.NotFound("MCP authorization was not found.")
+		}
+
+		if current.DeletionTimestamp == nil {
+			if err := s.recordDeletionTimestampIfUnused(txCtx, current); err != nil {
+				return err
+			}
+		}
+
+		mcpAuth = current
+		return nil
+	})
+	if err != nil {
+		return nil, false, err
+	}
+	return mcpAuth, alreadyDeleted, nil
+}
+
+func (s *mcpAuthorizationService) recordDeletionTimestampIfUnused(
+	ctx context.Context,
+	mcpAuth *models.MCPAuthorization,
+) error {
+	inUse, err := s.runsStore.HasUnfinishedRunUsingMCPAuthorization(ctx, mcpAuth.ID)
+	if err != nil {
+		return err
+	}
+	if inUse {
+		return apperrors.MCPAuthorizationInUse(mcpAuth.ID)
+	}
+
+	requestedAt := time.Now()
+	if err := s.authorizationsStore.UpdateDeletionTimestamp(ctx, mcpAuth.ID, requestedAt); err != nil {
+		return err
+	}
+	mcpAuth.DeletionTimestamp = &requestedAt
+	return nil
+}
+
+func (s *mcpAuthorizationService) cleanupAuthorizationOAuth(
+	ctx context.Context,
+	mcpAuth *models.MCPAuthorization,
+) (bool, error) {
+	if flow := mcpAuth.Status.OAuthFlow; flow != nil {
+		completed, err := s.oauthGateway.CancelPendingAuthorization(ctx, flow.OAuthConfigID)
+		if err != nil {
+			return false, err
+		}
+		if !completed {
+			return false, nil
+		}
+	}
+	if mcpAuth.Status.GatewayRegistrationID != "" {
+		return s.oauthGateway.DeleteConnectedAuthorization(ctx, mcpAuth.Status.GatewayRegistrationID)
+	}
+	return true, nil
+}
+
+func (s *mcpAuthorizationService) deleteAuthorizationSecretAndSoftDelete(
+	ctx context.Context,
+	mcpAuth *models.MCPAuthorization,
+) error {
+	return s.atomicExecutor.WithTransaction(ctx, func(txCtx context.Context) error {
+		current, err := s.authorizationsStore.GetForUpdate(txCtx, mcpAuth.ID)
+		if apperrors.IsNotFound(err) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+
+		if current.CredentialSecretID != nil {
+			organisationID, err := s.organisationResolver.OrganisationID(txCtx, current.ProjectID)
+			if err != nil {
+				return err
+			}
+			if err := s.authorizationsStore.ClearCredentialSecret(txCtx, current.ID); err != nil {
+				return err
+			}
+			if err := s.secrets.DeleteInternal(txCtx, &organisationID, *current.CredentialSecretID); err != nil {
+				return err
+			}
+		}
+
+		return s.authorizationsStore.SoftDelete(txCtx, current.ID, time.Now())
+	})
+}
+
 func (s *mcpAuthorizationService) Connect(
 	ctx context.Context,
 	projectID string,
@@ -219,6 +385,10 @@ func (s *mcpAuthorizationService) Connect(
 ) (*MCPAuthorizationConnectResult, error) {
 	mcpAuth, err := s.getMCPAuthorizationForProject(ctx, projectID, authorizationID)
 	if err != nil {
+		return nil, err
+	}
+
+	if err := checkMCPAuthorizationNotDeleting(mcpAuth); err != nil {
 		return nil, err
 	}
 
@@ -297,6 +467,10 @@ func (s *mcpAuthorizationService) ReplaceHeaders(
 			return apperrors.NotFound("MCP authorization was not found.")
 		}
 
+		if err := checkMCPAuthorizationNotDeleting(authorization); err != nil {
+			return err
+		}
+
 		if err := s.checkAuthorizationCredentialPermissions(txCtx, authorization); err != nil {
 			return err
 		}
@@ -338,6 +512,10 @@ func (s *mcpAuthorizationService) Verify(
 ) (*models.MCPAuthorization, error) {
 	authorization, err := s.getMCPAuthorizationForProject(ctx, projectID, authorizationID)
 	if err != nil {
+		return nil, err
+	}
+
+	if err := checkMCPAuthorizationNotDeleting(authorization); err != nil {
 		return nil, err
 	}
 
@@ -638,6 +816,10 @@ func (s *mcpAuthorizationService) updateOAuthVerificationStatus(
 		if err != nil {
 			return err
 		}
+		if err := checkMCPAuthorizationNotDeleting(current); err != nil {
+			return err
+		}
+
 		if !sameOAuthVerificationTarget(current, expected) {
 			return nil
 		}
@@ -688,6 +870,10 @@ func (s *mcpAuthorizationService) loadHeaderVerificationSnapshot(
 		var err error
 		authorization, err = s.authorizationsStore.GetForUpdate(txCtx, authorizationID)
 		if err != nil {
+			return err
+		}
+
+		if err := checkMCPAuthorizationNotDeleting(authorization); err != nil {
 			return err
 		}
 
@@ -820,6 +1006,10 @@ func (s *mcpAuthorizationService) recordPendingOAuthFlow(
 			return err
 		}
 
+		if err := checkMCPAuthorizationNotDeleting(mcpAuth); err != nil {
+			return err
+		}
+
 		if mcpAuth.Revision != expected.Revision {
 			return apperrors.MCPAuthorizationChanged(mcpAuth.ID)
 		}
@@ -920,4 +1110,11 @@ func sameOAuthVerificationTarget(current, expected *models.MCPAuthorization) boo
 		return currentFlow.OAuthConfigID == expectedFlow.OAuthConfigID &&
 			currentFlow.RegistrationID == expectedFlow.RegistrationID
 	}
+}
+
+func checkMCPAuthorizationNotDeleting(mcpAuth *models.MCPAuthorization) error {
+	if mcpAuth.DeletionTimestamp != nil {
+		return apperrors.MCPAuthorizationDeleting(mcpAuth.ID)
+	}
+	return nil
 }

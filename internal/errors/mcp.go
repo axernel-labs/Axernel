@@ -3,6 +3,8 @@ package errors
 import "fmt"
 
 const (
+	CodeMCPAuthorizationInUse            Code = "mcp_authorization_in_use"
+	CodeMCPAuthorizationDeleting         Code = "mcp_authorization_deleting"
 	CodeMCPDiscoveryFailed               Code = "mcp_discovery_failed"
 	CodeMCPRegistrationNotReady          Code = "mcp_registration_not_ready"
 	CodeMCPAuthorizationAlreadyConnected Code = "mcp_authorization_already_connected"
@@ -47,5 +49,19 @@ func MCPDiscoveryFailed(cause error) *Error {
 		Code:    CodeMCPDiscoveryFailed,
 		Message: "Unable to discover tools from the MCP server.",
 		Cause:   cause,
+	}
+}
+
+func MCPAuthorizationDeleting(authorizationID string) *Error {
+	return &Error{
+		Code:    CodeMCPAuthorizationDeleting,
+		Message: fmt.Sprintf("MCP authorization %q is being deleted.", authorizationID),
+	}
+}
+
+func MCPAuthorizationInUse(authorizationID string) *Error {
+	return &Error{
+		Code:    CodeMCPAuthorizationInUse,
+		Message: fmt.Sprintf("MCP authorization %q is used by an unfinished run.", authorizationID),
 	}
 }

@@ -59,11 +59,7 @@ func (c *Client) requestJSON(
 	}()
 
 	if response.StatusCode != http.StatusOK {
-		return &APIError{
-			Method:     request.Method,
-			Path:       path,
-			StatusCode: response.StatusCode,
-		}
+		return decodeAPIError(request.Method, path, response)
 	}
 
 	if err := json.NewDecoder(response.Body).Decode(destination); err != nil {

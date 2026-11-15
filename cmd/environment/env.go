@@ -193,9 +193,11 @@ func (e *environmentImpl) initializeServices(encryption services.EncryptionServi
 			OrganisationResolver: organisationResolver,
 		},
 	)
+	runStore := pgstore.NewRunStore(pgstore.RunStoreSpec{SessionFactory: e.DBSession})
 	mcpAuthorizationService := services.NewMCPAuthorizationService(services.MCPAuthorizationServiceSpec{
 		PermissionService:    permissionService,
 		AuthorizationsStore:  mcpAuthorizationsStore,
+		RunsStore:            runStore,
 		ConnectionsStore:     mcpConnectionsStore,
 		ConnectionService:    mcpConnectionService,
 		OrganisationResolver: organisationResolver,
@@ -297,7 +299,6 @@ func (e *environmentImpl) initializeServices(encryption services.EncryptionServi
 		},
 	)
 
-	runStore := pgstore.NewRunStore(pgstore.RunStoreSpec{SessionFactory: e.DBSession})
 	sessionService := services.NewSessionService(services.SessionServiceSpec{
 		MCPCredentialsValidator:    mcpCredentialsValidator,
 		SessionMCPCredentialsStore: sessionMCPCredentialsStore,
@@ -315,6 +316,7 @@ func (e *environmentImpl) initializeServices(encryption services.EncryptionServi
 		SessionFactory: e.DBSession,
 	})
 	runService := services.NewRunService(services.RunServiceSpec{
+		MCPAuthorizationsStore:     mcpAuthorizationsStore,
 		MCPCredentialsValidator:    mcpCredentialsValidator,
 		MCPConnectionsStore:        mcpConnectionsStore,
 		SessionMCPCredentialsStore: sessionMCPCredentialsStore,

@@ -263,3 +263,28 @@ func (s *runStore) HasExecutedRun(ctx context.Context, sessionID string) (bool, 
 
 	return exists, nil
 }
+
+func (s *runStore) HasUnfinishedRunUsingMCPAuthorization(
+	ctx context.Context,
+	authorizationID string,
+) (bool, error) {
+	database := s.sessionFactory.New(ctx)
+
+	var inUse bool
+	err := database.Raw(`
+		SELECT EXISTS (
+			SELECT 1
+			FROM run_mcp_credentials AS credentials
+			JOIN runs ON runs.id = credentials.run_id
+			WHERE credentials.authorization_id = ?
+				AND NOT (
+					runs.status @> '{"conditions":[{"type":"Completed","status":"True"}]}'
+				)
+		)
+	`, authorizationID).Scan(&inUse).Error
+	if err != nil {
+		return false, translateDatabaseError("check unfinished runs using MCP authorization", err)
+	}
+
+	return inUse, nil
+}
