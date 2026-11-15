@@ -53,3 +53,11 @@ func (s *runMCPCredentialsStore) ListForRun(
 
 	return credentials, nil
 }
+
+func (s *runMCPCredentialsStore) Delete(ctx context.Context, credentialsID string) error {
+	database := s.sessionFactory.New(ctx)
+	if err := database.Delete(&models.RunMCPCredentials{}, "id = ?", credentialsID).Error; err != nil {
+		return translateDatabaseError("delete run MCP credentials", err)
+	}
+	return nil
+}

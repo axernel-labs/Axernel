@@ -68,6 +68,10 @@ func (r *completionReconciler) Reconcile(
 		}
 	}
 
+	if err := r.mcpAccess.InternalDeleteRunHeaderCredentials(ctx, current.ID); err != nil {
+		return subReconcilerResult{}, err
+	}
+
 	if err := r.computeInstances.InternalReleaseFromRun(ctx, *current.Status.ComputeInstanceID, current.ID); err != nil {
 		return subReconcilerResult{}, err
 	}

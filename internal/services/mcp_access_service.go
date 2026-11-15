@@ -26,6 +26,7 @@ const (
 type MCPAccessService interface {
 	InternalEnsureRunAccess(ctx context.Context, runID string) (*RunMCPAccess, error)
 	InternalRevokeRunAccess(ctx context.Context, runID string) error
+	InternalDeleteRunHeaderCredentials(ctx context.Context, runID string) error
 }
 
 type MCPGateway interface {
@@ -54,6 +55,7 @@ type MCPGateway interface {
 }
 
 type MCPAccessServiceSpec struct {
+	AtomicExecutor         stores.AtomicExecutor
 	RunsStore              stores.RunStore
 	SessionsStore          stores.SessionStore
 	AgentVersionsStore     stores.AgentVersionStore
@@ -78,6 +80,7 @@ type MCPAccessCredential struct {
 }
 
 type mcpAccessService struct {
+	atomicExecutor         stores.AtomicExecutor
 	runsStore              stores.RunStore
 	sessionsStore          stores.SessionStore
 	agentVersionsStore     stores.AgentVersionStore
@@ -104,6 +107,7 @@ type mcpCredentialReference struct {
 
 func NewMCPAccessService(spec MCPAccessServiceSpec) MCPAccessService {
 	return &mcpAccessService{
+		atomicExecutor:         spec.AtomicExecutor,
 		runsStore:              spec.RunsStore,
 		sessionsStore:          spec.SessionsStore,
 		agentVersionsStore:     spec.AgentVersionsStore,
@@ -178,6 +182,40 @@ func (s *mcpAccessService) InternalRevokeRunAccess(
 	}
 
 	return group.Wait()
+}
+
+func (s *mcpAccessService) InternalDeleteRunHeaderCredentials(ctx context.Context, runID string) error {
+	run, err := s.runsStore.Get(ctx, runID)
+	if err != nil {
+		return err
+	}
+	session, err := s.sessionsStore.Get(ctx, run.SessionID)
+	if err != nil {
+		return err
+	}
+	organisationID, err := s.organisationResolver.OrganisationID(ctx, session.ProjectID)
+	if err != nil {
+		return err
+	}
+
+	return s.atomicExecutor.WithTransaction(ctx, func(txCtx context.Context) error {
+		credentials, err := s.runMCPCredentialsStore.ListForRun(txCtx, runID)
+		if err != nil {
+			return err
+		}
+		for _, credential := range credentials {
+			if !isRunOwnedHeaderCredential(credential) {
+				continue
+			}
+			if err := s.runMCPCredentialsStore.Delete(txCtx, credential.ID); err != nil {
+				return err
+			}
+			if err := s.secrets.DeleteInternal(txCtx, &organisationID, *credential.HeadersSecretID); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }
 
 func (s *mcpAccessService) resolveRunMCPConnections(
@@ -721,4 +759,8 @@ func runMCPVirtualKeyMismatch(name string, field string) error {
 	return apperrors.MCPAccessInvalid(
 		fmt.Sprintf("Run MCP virtual key %q has an unexpected %s.", name, field),
 	)
+}
+
+func isRunOwnedHeaderCredential(credentials models.RunMCPCredentials) bool {
+	return credentials.Source == models.MCPCredentialSourceRunOverride && credentials.HeadersSecretID != nil
 }

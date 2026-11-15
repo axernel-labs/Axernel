@@ -373,21 +373,23 @@ func (e *environmentImpl) initializeServices(encryption services.EncryptionServi
 		InstancesStore: computeInstanceStore,
 		Supervisor:     supervisorService,
 	})
-	var mcpAccessService services.MCPAccessService
+	mcpGatewayEndpointURL := ""
 	if e.Config.GatewayEnabled {
-		mcpAccessService = services.NewMCPAccessService(services.MCPAccessServiceSpec{
-			RunsStore:              runStore,
-			SessionsStore:          sessionStore,
-			AgentVersionsStore:     agentVersionStore,
-			ConnectionsStore:       mcpConnectionsStore,
-			AuthorizationsStore:    mcpAuthorizationsStore,
-			RunMCPCredentialsStore: runMCPCredentialsStore,
-			OrganisationResolver:   organisationResolver,
-			SecretService:          secretService,
-			Gateway:                e.BifrostClient,
-			GatewayEndpointURL:     strings.TrimRight(e.Config.Bifrost.GatewayURL, "/") + "/mcp",
-		})
+		mcpGatewayEndpointURL = strings.TrimRight(e.Config.Bifrost.GatewayURL, "/") + "/mcp"
 	}
+	mcpAccessService := services.NewMCPAccessService(services.MCPAccessServiceSpec{
+		AtomicExecutor:         atomicExecutor,
+		RunsStore:              runStore,
+		SessionsStore:          sessionStore,
+		AgentVersionsStore:     agentVersionStore,
+		ConnectionsStore:       mcpConnectionsStore,
+		AuthorizationsStore:    mcpAuthorizationsStore,
+		RunMCPCredentialsStore: runMCPCredentialsStore,
+		OrganisationResolver:   organisationResolver,
+		SecretService:          secretService,
+		Gateway:                e.BifrostClient,
+		GatewayEndpointURL:     mcpGatewayEndpointURL,
+	})
 
 	supervisorRunAssigner := services.NewSupervisorRunAssigner(services.SupervisorRunAssignerSpec{
 		RunsStore:                runStore,

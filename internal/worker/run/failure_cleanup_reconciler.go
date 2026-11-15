@@ -58,6 +58,10 @@ func (r *failureCleanupReconciler) ReconcileFailureCleanup(
 		}
 	}
 
+	if err := r.mcpAccess.InternalDeleteRunHeaderCredentials(ctx, run.ID); err != nil {
+		return worker.Result{}, err
+	}
+
 	return worker.Result{}, r.statusRecorder.InternalRecordCompleted(ctx, run.ID)
 }
 

@@ -22,6 +22,7 @@ type ModelGateway interface {
 }
 
 type MCPAccess interface {
+	InternalDeleteRunHeaderCredentials(ctx context.Context, runID string) error
 	InternalRevokeRunAccess(ctx context.Context, runID string) error
 }
 

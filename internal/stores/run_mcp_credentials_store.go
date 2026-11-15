@@ -7,6 +7,8 @@ import (
 )
 
 type RunMCPCredentialsStore interface {
+	Delete(ctx context.Context, credentialsID string) error
+
 	Create(
 		ctx context.Context,
 		credentials *models.RunMCPCredentials,
