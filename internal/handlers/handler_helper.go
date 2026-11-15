@@ -52,6 +52,19 @@ func rejectNullFields(body []byte, fieldNames []string) error {
 	return nil
 }
 
+func parseSingleQueryParameter(r *http.Request, name string) (string, error) {
+	values := r.URL.Query()[name]
+	if len(values) > 1 {
+		return "", apperrors.InvalidRequest(
+			"Query parameter " + name + " must be provided only once.",
+		)
+	}
+	if len(values) == 0 {
+		return "", nil
+	}
+	return values[0], nil
+}
+
 func parseListParams(r *http.Request) (stores.ListParams, error) {
 	page, err := parseIntegerParameter(r, "page", 1)
 	if err != nil {

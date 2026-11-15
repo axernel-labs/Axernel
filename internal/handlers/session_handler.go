@@ -70,3 +70,31 @@ func (h *sessionHandler) Get(w http.ResponseWriter, r *http.Request) {
 		h.logger.Error(ctx, "write session response: %v", err)
 	}
 }
+
+func (h *sessionHandler) List(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	projectID := mux.Vars(r)["projectId"]
+
+	params, err := parseListParams(r)
+	if err != nil {
+		writeError(ctx, w, h.logger, err)
+		return
+	}
+
+	metadataSelector, err := parseSingleQueryParameter(r, "metadataSelector")
+	if err != nil {
+		writeError(ctx, w, h.logger, err)
+		return
+	}
+
+	sessions, err := h.sessionService.List(ctx, projectID, metadataSelector, params)
+	if err != nil {
+		writeError(ctx, w, h.logger, err)
+		return
+	}
+
+	response := presenters.PresentSessionList(sessions)
+	if err := writeJSON(w, http.StatusOK, response); err != nil {
+		h.logger.Error(ctx, "write session list response: %v", err)
+	}
+}

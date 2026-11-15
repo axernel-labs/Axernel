@@ -9,7 +9,8 @@ type Session struct {
 	ComputeProviderID         string `gorm:"type:uuid;not null"`
 	CheckpointEnabled         bool   `gorm:"not null"`
 	ComputeIdleTimeoutMinutes *int32
-	Status                    SessionStatus `gorm:"type:jsonb;serializer:json;not null"`
+	Status                    SessionStatus     `gorm:"type:jsonb;serializer:json;not null"`
+	Metadata                  map[string]string `gorm:"type:jsonb;serializer:json;not null"`
 	Name                      string
 	CreatedAt                 time.Time
 	UpdatedAt                 time.Time

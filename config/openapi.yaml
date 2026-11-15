@@ -172,6 +172,34 @@ paths:
           $ref: '#/components/responses/NotFound'
         '500':
           $ref: '#/components/responses/InternalError'
+    get:
+      tags: [Sessions]
+      operationId: listSessions
+      summary: List sessions for a project
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+        - name: metadataSelector
+          in: query
+          description: Comma-separated key=value filters. All filters must match.
+          schema:
+            type: string
+          example: userId=alice,conversationId=conversation-123
+      responses:
+        '200':
+          description: Sessions ordered by creation time, then ID, ascending.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionList'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
   /api/v1/projects/{projectId}/sessions/{sessionId}:
     parameters:
       - $ref: '#/components/parameters/ProjectId'
@@ -1521,6 +1549,8 @@ components:
       additionalProperties: false
       required: [agentVersionId]
       properties:
+        metadata:
+          $ref: '#/components/schemas/SessionMetadata'
         agentVersionId:
           type: string
           format: uuid
@@ -1567,8 +1597,10 @@ components:
     Session:
       type: object
       additionalProperties: false
-      required: [id, projectId, agentVersionId, computeProviderId, checkpointEnabled, name, createdAt, updatedAt]
+      required: [id, projectId, agentVersionId, computeProviderId, checkpointEnabled, name, metadata, createdAt, updatedAt]
       properties:
+        metadata:
+          $ref: '#/components/schemas/SessionMetadata'
         id:
           type: string
           format: uuid
@@ -1598,6 +1630,17 @@ components:
         updatedAt:
           type: string
           format: date-time
+    SessionMetadata:
+      type: object
+      maxProperties: 32
+      description: >-
+        Application-defined metadata using only ASCII letters, digits, underscores, hyphens, and dots.
+        Keys must be nonempty and at most 128 characters. Values also allow ASCII spaces,
+        may be empty, and must not exceed 1024 characters. Spaces are preserved exactly.
+      additionalProperties:
+        type: string
+        maxLength: 1024
+        pattern: '^[a-zA-Z0-9_. -]*$'
     CreateAgentRequest:
       type: object
       additionalProperties: false
@@ -2274,6 +2317,16 @@ components:
               type: array
               items:
                 $ref: '#/components/schemas/ModelProvider'
+    SessionList:
+      allOf:
+        - $ref: '#/components/schemas/Pagination'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/Session'
     ConfiguredModelList:
       allOf:
         - $ref: '#/components/schemas/Pagination'

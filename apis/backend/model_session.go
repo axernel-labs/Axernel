@@ -17,9 +17,11 @@ import (
 
 // Session struct for Session
 type Session struct {
-	Id             string `json:"id"`
-	ProjectId      string `json:"projectId"`
-	AgentVersionId string `json:"agentVersionId"`
+	// Application-defined metadata using only ASCII letters, digits, underscores, hyphens, and dots. Keys must be nonempty and at most 128 characters. Values also allow ASCII spaces, may be empty, and must not exceed 1024 characters. Spaces are preserved exactly.
+	Metadata       map[string]string `json:"metadata"`
+	Id             string            `json:"id"`
+	ProjectId      string            `json:"projectId"`
+	AgentVersionId string            `json:"agentVersionId"`
 	// Provider selected when the session was created.
 	ComputeProviderId string `json:"computeProviderId"`
 	// Resolved idle timeout for this session. Zero disables idle deletion; omitted when no timeout is configured.
@@ -35,8 +37,9 @@ type Session struct {
 // This constructor will assign default values to properties that have it defined,
 // and makes sure properties required by API are set, but the set of arguments
 // will change when the set of required properties is changed
-func NewSession(id string, projectId string, agentVersionId string, computeProviderId string, checkpointEnabled bool, name string, createdAt time.Time, updatedAt time.Time) *Session {
+func NewSession(metadata map[string]string, id string, projectId string, agentVersionId string, computeProviderId string, checkpointEnabled bool, name string, createdAt time.Time, updatedAt time.Time) *Session {
 	this := Session{}
+	this.Metadata = metadata
 	this.Id = id
 	this.ProjectId = projectId
 	this.AgentVersionId = agentVersionId
@@ -54,6 +57,30 @@ func NewSession(id string, projectId string, agentVersionId string, computeProvi
 func NewSessionWithDefaults() *Session {
 	this := Session{}
 	return &this
+}
+
+// GetMetadata returns the Metadata field value
+func (o *Session) GetMetadata() map[string]string {
+	if o == nil {
+		var ret map[string]string
+		return ret
+	}
+
+	return o.Metadata
+}
+
+// GetMetadataOk returns a tuple with the Metadata field value
+// and a boolean to check if the value has been set.
+func (o *Session) GetMetadataOk() (*map[string]string, bool) {
+	if o == nil {
+		return nil, false
+	}
+	return &o.Metadata, true
+}
+
+// SetMetadata sets field value
+func (o *Session) SetMetadata(v map[string]string) {
+	o.Metadata = v
 }
 
 // GetId returns the Id field value
@@ -282,6 +309,9 @@ func (o *Session) SetUpdatedAt(v time.Time) {
 
 func (o Session) MarshalJSON() ([]byte, error) {
 	toSerialize := map[string]interface{}{}
+	if true {
+		toSerialize["metadata"] = o.Metadata
+	}
 	if true {
 		toSerialize["id"] = o.Id
 	}

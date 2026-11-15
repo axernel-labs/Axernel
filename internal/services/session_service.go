@@ -17,6 +17,7 @@ import (
 type MCPCredentialsInput = validator.MCPCredentialsInput
 
 type CreateSessionInput struct {
+	Metadata                  map[string]string
 	MCPCredentials            []MCPCredentialsInput
 	AgentVersionID            string
 	ComputeProviderID         *string
@@ -26,6 +27,13 @@ type CreateSessionInput struct {
 }
 
 type SessionService interface {
+	List(
+		ctx context.Context,
+		projectID string,
+		metadataSelector string,
+		params stores.ListParams,
+	) (*stores.PaginatedResult[models.Session], error)
+
 	InternalRecordRunnerSessionID(ctx context.Context, sessionID string, runnerSessionID string) error
 	InternalRecordLatestCheckpoint(ctx context.Context, sessionID string, checkpointRunID string) error
 	Create(ctx context.Context, projectID string, input CreateSessionInput) (*models.Session, error)
@@ -89,6 +97,10 @@ func (s *sessionService) Create(
 		return nil, err
 	}
 
+	if err := validator.ValidateSessionMetadata(input.Metadata); err != nil {
+		return nil, err
+	}
+
 	if strings.TrimSpace(input.AgentVersionID) == "" {
 		return nil, apperrors.InvalidRequest("Agent version ID is required.")
 	}
@@ -135,7 +147,13 @@ func (s *sessionService) Create(
 		checkpointEnabled = *input.CheckpointEnabled
 	}
 
+	metadata := input.Metadata
+	if metadata == nil {
+		metadata = map[string]string{}
+	}
+
 	session := &models.Session{
+		Metadata:                  metadata,
 		ProjectID:                 projectID,
 		AgentVersionID:            version.ID,
 		ComputeProviderID:         provider.ID,
@@ -151,6 +169,29 @@ func (s *sessionService) Create(
 		version.Spec.MCPConnections,
 		input.MCPCredentials,
 	)
+}
+
+func (s *sessionService) List(
+	ctx context.Context,
+	projectID string,
+	metadataSelector string,
+	params stores.ListParams,
+) (*stores.PaginatedResult[models.Session], error) {
+	if strings.TrimSpace(projectID) == "" {
+		return nil, apperrors.InvalidRequest("Project ID is required.")
+	}
+
+	access, err := s.permissions.ListAccess(ctx, auth.ProjectScope(projectID), auth.ResourceSessions)
+	if err != nil {
+		return nil, err
+	}
+
+	metadata, err := validator.ParseSessionMetadataSelector(metadataSelector)
+	if err != nil {
+		return nil, err
+	}
+
+	return s.sessionsStore.List(ctx, projectID, metadata, access, params)
 }
 
 func (s *sessionService) Get(

@@ -2,6 +2,10 @@ package pgstore
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
+
+	"github.com/Stackdome/Axernel-Strands/internal/auth"
 
 	"github.com/Stackdome/Axernel-Strands/internal/db"
 	"github.com/Stackdome/Axernel-Strands/internal/models"
@@ -10,7 +14,10 @@ import (
 	"gorm.io/gorm/clause"
 )
 
-const rowLockStrengthUpdate = "UPDATE"
+const (
+	rowLockStrengthUpdate = "UPDATE"
+	sessionsTable         = "sessions"
+)
 
 type SessionStoreSpec struct {
 	SessionFactory db.SessionFactory
@@ -37,6 +44,36 @@ func (s *sessionStore) Create(
 	}
 
 	return session, nil
+}
+
+func (s *sessionStore) List(
+	ctx context.Context,
+	projectID string,
+	metadata map[string]string,
+	access auth.ResourceAccess,
+	params stores.ListParams,
+) (*stores.PaginatedResult[models.Session], error) {
+	database := s.sessionFactory.New(ctx)
+	query := database.
+		Model(&models.Session{}).
+		Where("project_id = ?", projectID).
+		Order("created_at ASC, id ASC")
+
+	query = applyResourceAccess(
+		query,
+		clause.Column{Table: sessionsTable, Name: resourceIDColumn},
+		access,
+	)
+
+	if len(metadata) > 0 {
+		encodedMetadata, err := json.Marshal(metadata)
+		if err != nil {
+			return nil, fmt.Errorf("encode session metadata filter: %w", err)
+		}
+		query = query.Where("metadata @> ?::jsonb", string(encodedMetadata))
+	}
+
+	return paginate[models.Session](query, params)
 }
 
 func (s *sessionStore) Get(

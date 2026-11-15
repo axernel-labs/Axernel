@@ -10,6 +10,7 @@ func ConvertCreateSessionRequest(
 	request api.CreateSessionRequest,
 ) services.CreateSessionInput {
 	return services.CreateSessionInput{
+		Metadata:                  request.GetMetadata(),
 		AgentVersionID:            request.AgentVersionId,
 		ComputeProviderID:         request.ComputeProviderId,
 		CheckpointEnabled:         request.CheckpointEnabled,

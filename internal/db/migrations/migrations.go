@@ -42,4 +42,5 @@ var MigrationList = []*gormigrate.Migration{
 	renameMCPAuthorizationRevision(),
 	addMCPAuthorizationDeletion(),
 	addRunMCPCredentialSource(),
+	addSessionMetadata(),
 }

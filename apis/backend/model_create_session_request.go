@@ -16,6 +16,8 @@ import (
 
 // CreateSessionRequest struct for CreateSessionRequest
 type CreateSessionRequest struct {
+	// Application-defined metadata using only ASCII letters, digits, underscores, hyphens, and dots. Keys must be nonempty and at most 128 characters. Values also allow ASCII spaces, may be empty, and must not exceed 1024 characters. Spaces are preserved exactly.
+	Metadata *map[string]string `json:"metadata,omitempty"`
 	// An agent version belonging to this project.
 	AgentVersionId string `json:"agentVersionId"`
 	// Optional provider selection. Defaults to the organisation default, then the platform default.
@@ -46,6 +48,38 @@ func NewCreateSessionRequest(agentVersionId string) *CreateSessionRequest {
 func NewCreateSessionRequestWithDefaults() *CreateSessionRequest {
 	this := CreateSessionRequest{}
 	return &this
+}
+
+// GetMetadata returns the Metadata field value if set, zero value otherwise.
+func (o *CreateSessionRequest) GetMetadata() map[string]string {
+	if o == nil || o.Metadata == nil {
+		var ret map[string]string
+		return ret
+	}
+	return *o.Metadata
+}
+
+// GetMetadataOk returns a tuple with the Metadata field value if set, nil otherwise
+// and a boolean to check if the value has been set.
+func (o *CreateSessionRequest) GetMetadataOk() (*map[string]string, bool) {
+	if o == nil || o.Metadata == nil {
+		return nil, false
+	}
+	return o.Metadata, true
+}
+
+// HasMetadata returns a boolean if a field has been set.
+func (o *CreateSessionRequest) HasMetadata() bool {
+	if o != nil && o.Metadata != nil {
+		return true
+	}
+
+	return false
+}
+
+// SetMetadata gets a reference to the given map[string]string and assigns it to the Metadata field.
+func (o *CreateSessionRequest) SetMetadata(v map[string]string) {
+	o.Metadata = &v
 }
 
 // GetAgentVersionId returns the AgentVersionId field value
@@ -234,6 +268,9 @@ func (o *CreateSessionRequest) SetMcpCredentials(v []MCPCredentialsInput) {
 
 func (o CreateSessionRequest) MarshalJSON() ([]byte, error) {
 	toSerialize := map[string]interface{}{}
+	if o.Metadata != nil {
+		toSerialize["metadata"] = o.Metadata
+	}
 	if true {
 		toSerialize["agentVersionId"] = o.AgentVersionId
 	}

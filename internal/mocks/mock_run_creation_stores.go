@@ -13,7 +13,9 @@ import (
 	context "context"
 	reflect "reflect"
 
+	auth "github.com/Stackdome/Axernel-Strands/internal/auth"
 	models "github.com/Stackdome/Axernel-Strands/internal/models"
+	stores "github.com/Stackdome/Axernel-Strands/internal/stores"
 	gomock "go.uber.org/mock/gomock"
 )
 
@@ -84,6 +86,21 @@ func (m *MockSessionStore) GetForUpdate(ctx context.Context, sessionID string) (
 func (mr *MockSessionStoreMockRecorder) GetForUpdate(ctx, sessionID any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetForUpdate", reflect.TypeOf((*MockSessionStore)(nil).GetForUpdate), ctx, sessionID)
+}
+
+// List mocks base method.
+func (m *MockSessionStore) List(ctx context.Context, projectID string, metadata map[string]string, access auth.ResourceAccess, params stores.ListParams) (*stores.PaginatedResult[models.Session], error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "List", ctx, projectID, metadata, access, params)
+	ret0, _ := ret[0].(*stores.PaginatedResult[models.Session])
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// List indicates an expected call of List.
+func (mr *MockSessionStoreMockRecorder) List(ctx, projectID, metadata, access, params any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "List", reflect.TypeOf((*MockSessionStore)(nil).List), ctx, projectID, metadata, access, params)
 }
 
 // SetCurrentComputeInstance mocks base method.
