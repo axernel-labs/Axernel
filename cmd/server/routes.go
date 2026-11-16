@@ -8,6 +8,8 @@ import (
 	"github.com/gorilla/mux"
 )
 
+const fileUploadRequestOverheadBytes = 1 << 20
+
 func newRouter(env *environment.Env) *mux.Router {
 	router := mux.NewRouter()
 	apiRouter := router.PathPrefix("/api/v1").Subrouter()
@@ -58,6 +60,12 @@ func newRouter(env *environment.Env) *mux.Router {
 	runStreamHandler := handlers.NewRunStreamHandler(handlers.RunStreamHandlerSpec{
 		RunStreamService: env.Services.RunStreamService,
 		Logger:           env.Logger,
+	})
+
+	fileHandler := handlers.NewFileHandler(handlers.FileHandlerSpec{
+		FileService:     env.Services.FileService,
+		MaxRequestBytes: env.Config.MaxFileSizeBytes + fileUploadRequestOverheadBytes,
+		Logger:          env.Logger,
 	})
 
 	artifactHandler := handlers.NewArtifactHandler(handlers.ArtifactHandlerSpec{
@@ -147,6 +155,18 @@ func newRouter(env *environment.Env) *mux.Router {
 
 	artifacts.HandleFunc("/{artifactId}", artifactHandler.Get).Methods(http.MethodGet)
 	artifacts.HandleFunc("/{artifactId}/content", artifactHandler.Download).Methods(http.MethodGet)
+
+	organisationFiles := apiRouter.PathPrefix("/organisations/{orgId}/files").Subrouter()
+	organisationFiles.HandleFunc("", fileHandler.Upload).Methods(http.MethodPost)
+	organisationFiles.HandleFunc("", fileHandler.List).Methods(http.MethodGet)
+	organisationFiles.HandleFunc("/{fileId}", fileHandler.Get).Methods(http.MethodGet)
+	organisationFiles.HandleFunc("/{fileId}/content", fileHandler.Download).Methods(http.MethodGet)
+
+	projectFiles := apiRouter.PathPrefix("/projects/{projectId}/files").Subrouter()
+	projectFiles.HandleFunc("", fileHandler.Upload).Methods(http.MethodPost)
+	projectFiles.HandleFunc("", fileHandler.List).Methods(http.MethodGet)
+	projectFiles.HandleFunc("/{fileId}", fileHandler.Get).Methods(http.MethodGet)
+	projectFiles.HandleFunc("/{fileId}/content", fileHandler.Download).Methods(http.MethodGet)
 
 	return router
 }

@@ -10,6 +10,7 @@ const (
 	ResourceSessions          Resource = "sessions"
 	ResourceRuns              Resource = "runs"
 	ResourceArtifacts         Resource = "artifacts"
+	ResourceFiles             Resource = "files"
 	ResourceComputeProviders  Resource = "compute_providers"
 	ResourceMCPConnections    Resource = "mcp_connections"
 	ResourceMCPAuthorizations Resource = "mcp_authorizations"

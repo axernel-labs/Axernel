@@ -124,6 +124,17 @@ func (e *environmentImpl) initializeServices(encryption services.EncryptionServi
 		OrganisationResolver: organisationResolver,
 	})
 
+	filesStore := pgstore.NewFileStore(pgstore.FileStoreSpec{
+		SessionFactory: e.DBSession,
+	})
+	fileService := services.NewFileService(services.FileServiceSpec{
+		FilesStore:           filesStore,
+		PermissionService:    permissionService,
+		OrganisationResolver: organisationResolver,
+		StorageBackend:       e.StorageBackend,
+		MaxFileSizeBytes:     e.Config.MaxFileSizeBytes,
+	})
+
 	secretStore := pgstore.NewSecretStore(pgstore.SecretStoreSpec{
 		SessionFactory: e.DBSession,
 	})
@@ -415,6 +426,7 @@ func (e *environmentImpl) initializeServices(encryption services.EncryptionServi
 		SupervisorRunAssigner:            supervisorRunAssigner,
 		ModelUsagePolicyService:          modelUsagePolicyService,
 		ModelGatewayService:              modelGatewayService,
+		FileService:                      fileService,
 		ArtifactService:                  artifactService,
 		RunService:                       runService,
 		RunStreamService:                 runStreamService,

@@ -6,6 +6,7 @@ import (
 )
 
 type ApplicationConfig struct {
+	MaxFileSizeBytes             int64
 	GatewayEnabled               bool
 	Bifrost                      *BifrostConfig
 	Storage                      *StorageConfig
@@ -30,6 +31,10 @@ func NewApplicationConfig() *ApplicationConfig {
 }
 
 func (c *ApplicationConfig) LoadEnvVariables() error {
+	if value, found := EnvMaxFileSizeBytes.Lookup(); found {
+		c.MaxFileSizeBytes = int64(value)
+	}
+
 	if value, found := EnvGatewayEnabled.Lookup(); found {
 		c.GatewayEnabled = value
 	}
@@ -64,6 +69,10 @@ func (c *ApplicationConfig) LoadEnvVariables() error {
 }
 
 func (c *ApplicationConfig) Validate() error {
+	if c.MaxFileSizeBytes <= 0 {
+		return fmt.Errorf("maximum file size must be positive")
+	}
+
 	if c.GatewayEnabled {
 		if err := c.Bifrost.Validate(); err != nil {
 			return err

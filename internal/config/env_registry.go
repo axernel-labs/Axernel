@@ -1,6 +1,13 @@
 package config
 
 var (
+	EnvMaxFileSizeBytes = IntVar(
+		"MAX_FILE_SIZE_BYTES",
+		"Maximum uploaded file size in bytes",
+		ptr(128*1024*1024),
+		false,
+	)
+
 	EnvGatewayEnabled = BoolVar(
 		"GATEWAY_ENABLED",
 		"Route model and external MCP requests through the gateway",
