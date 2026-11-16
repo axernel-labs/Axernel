@@ -44,4 +44,5 @@ var MigrationList = []*gormigrate.Migration{
 	addRunMCPCredentialSource(),
 	addSessionMetadata(),
 	createFilesTable(),
+	createSkillBundlesTables(),
 }

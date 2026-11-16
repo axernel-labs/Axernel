@@ -34,6 +34,7 @@ type Env struct {
 }
 
 type Services struct {
+	SkillBundleService               services.SkillBundleService
 	FileService                      services.FileService
 	MCPAccessService                 services.MCPAccessService
 	MCPAuthorizationService          services.MCPAuthorizationService

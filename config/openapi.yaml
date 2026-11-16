@@ -21,7 +21,120 @@ tags:
   - name: Runs
   - name: Artifacts
   - name: Files
+  - name: SkillBundles
 paths:
+  /api/v1/organisations/{orgId}/skill-bundles:
+    parameters:
+      - $ref: '#/components/parameters/OrganisationId'
+    post:
+      tags: [SkillBundles]
+      operationId: createSkillBundle
+      summary: Create a skill bundle
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateSkillBundleRequest'
+      responses:
+        '201':
+          description: Skill bundle with its current version.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SkillBundle'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/AlreadyExists'
+        '413':
+          $ref: '#/components/responses/FileTooLarge'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    get:
+      tags: [SkillBundles]
+      operationId: listSkillBundles
+      summary: List skill bundles
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: Skill bundles ordered by creation time, then ID, ascending.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SkillBundleList'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/organisations/{orgId}/skill-bundles/{bundleId}:
+    parameters:
+      - $ref: '#/components/parameters/OrganisationId'
+      - $ref: '#/components/parameters/SkillBundleId'
+    get:
+      tags: [SkillBundles]
+      operationId: getSkillBundle
+      summary: Get a skill bundle
+      responses:
+        '200':
+          description: Skill bundle with its current version.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SkillBundle'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    post:
+      tags: [SkillBundles]
+      operationId: updateSkillBundle
+      summary: Update a skill bundle and create a new version
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateSkillBundleRequest'
+      responses:
+        '200':
+          description: Skill bundle with its current version.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SkillBundle'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '413':
+          $ref: '#/components/responses/FileTooLarge'
+        '500':
+          $ref: '#/components/responses/InternalError'
   /api/v1/organisations/{orgId}/files:
     parameters:
       - $ref: '#/components/parameters/OrganisationId'
@@ -1221,6 +1334,13 @@ components:
       type: http
       scheme: bearer
   parameters:
+    SkillBundleId:
+      name: bundleId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
     FileId:
       name: fileId
       in: path
@@ -1392,6 +1512,151 @@ components:
             code: internal_error
             message: An internal error occurred.
   schemas:
+    CreateSkillBundleRequest:
+      type: object
+      additionalProperties: false
+      required: [name, source]
+      properties:
+        name:
+          type: string
+          minLength: 1
+        description:
+          type: string
+        source:
+          $ref: '#/components/schemas/SkillBundleSourceInput'
+    UpdateSkillBundleRequest:
+      type: object
+      additionalProperties: false
+      required: [source]
+      description: Creates a new version. Omitting description clears it.
+      properties:
+        description:
+          type: string
+        source:
+          $ref: '#/components/schemas/SkillBundleSourceInput'
+    SkillBundleSourceType:
+      type: string
+      enum: [inline, archive, github]
+    SkillBundleSourceInput:
+      type: object
+      additionalProperties: false
+      required: [type]
+      description: Provide exactly one source configuration matching type.
+      properties:
+        type:
+          $ref: '#/components/schemas/SkillBundleSourceType'
+        inline:
+          $ref: '#/components/schemas/InlineSkillSourceInput'
+        archive:
+          $ref: '#/components/schemas/ArchiveSkillSource'
+        github:
+          $ref: '#/components/schemas/GitHubSkillSource'
+    SkillBundleSource:
+      type: object
+      additionalProperties: false
+      required: [type]
+      description: Provide exactly one source configuration matching type.
+      properties:
+        type:
+          $ref: '#/components/schemas/SkillBundleSourceType'
+        inline:
+          $ref: '#/components/schemas/InlineSkillSource'
+        archive:
+          $ref: '#/components/schemas/ArchiveSkillSource'
+        github:
+          $ref: '#/components/schemas/GitHubSkillSource'
+    InlineSkillSourceInput:
+      type: object
+      additionalProperties: false
+      required: [content]
+      properties:
+        content:
+          type: string
+          minLength: 1
+          description: Complete SKILL.md content.
+    InlineSkillSource:
+      type: object
+      additionalProperties: false
+      required: [fileId]
+      properties:
+        fileId:
+          type: string
+          format: uuid
+          description: Generated archive containing SKILL.md.
+    ArchiveSkillSource:
+      type: object
+      additionalProperties: false
+      required: [fileId]
+      properties:
+        fileId:
+          type: string
+          format: uuid
+          description: Organisation-owned ZIP or tar.gz file uploaded through the files API.
+    GitHubSkillSource:
+      type: object
+      additionalProperties: false
+      required: [url, ref]
+      properties:
+        url:
+          type: string
+          minLength: 1
+          description: Public GitHub repository URL.
+        ref:
+          type: string
+          minLength: 1
+          description: Branch or tag fetched when preparing a fresh session.
+        path:
+          type: string
+          description: Optional directory within the repository.
+    SkillBundle:
+      type: object
+      additionalProperties: false
+      required: [id, orgId, name, description, currentVersion, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        orgId:
+          type: string
+          format: uuid
+        name:
+          type: string
+        description:
+          type: string
+        currentVersion:
+          $ref: '#/components/schemas/SkillBundleVersion'
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    SkillBundleVersion:
+      type: object
+      additionalProperties: false
+      required: [id, version, source, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        version:
+          type: integer
+          minimum: 1
+        source:
+          $ref: '#/components/schemas/SkillBundleSource'
+        createdAt:
+          type: string
+          format: date-time
+    SkillBundleList:
+      allOf:
+        - $ref: '#/components/schemas/Pagination'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/SkillBundle'
     File:
       type: object
       required: [id, orgId, name, mediaType, sizeBytes, sha256, createdAt]

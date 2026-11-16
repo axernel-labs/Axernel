@@ -68,6 +68,11 @@ func newRouter(env *environment.Env) *mux.Router {
 		Logger:          env.Logger,
 	})
 
+	skillBundleHandler := handlers.NewSkillBundleHandler(handlers.SkillBundleHandlerSpec{
+		SkillBundleService: env.Services.SkillBundleService,
+		Logger:             env.Logger,
+	})
+
 	artifactHandler := handlers.NewArtifactHandler(handlers.ArtifactHandlerSpec{
 		ArtifactService: env.Services.ArtifactService,
 		Logger:          env.Logger,
@@ -155,6 +160,12 @@ func newRouter(env *environment.Env) *mux.Router {
 
 	artifacts.HandleFunc("/{artifactId}", artifactHandler.Get).Methods(http.MethodGet)
 	artifacts.HandleFunc("/{artifactId}/content", artifactHandler.Download).Methods(http.MethodGet)
+
+	skillBundles := apiRouter.PathPrefix("/organisations/{orgId}/skill-bundles").Subrouter()
+	skillBundles.HandleFunc("", skillBundleHandler.Create).Methods(http.MethodPost)
+	skillBundles.HandleFunc("", skillBundleHandler.List).Methods(http.MethodGet)
+	skillBundles.HandleFunc("/{bundleId}", skillBundleHandler.Get).Methods(http.MethodGet)
+	skillBundles.HandleFunc("/{bundleId}", skillBundleHandler.Update).Methods(http.MethodPost)
 
 	organisationFiles := apiRouter.PathPrefix("/organisations/{orgId}/files").Subrouter()
 	organisationFiles.HandleFunc("", fileHandler.Upload).Methods(http.MethodPost)

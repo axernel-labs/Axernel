@@ -56,3 +56,19 @@ type RunValidator interface {
 		inputSchema json.RawMessage,
 	) error
 }
+
+type InlineSkillSourceInput struct {
+	Content string
+}
+
+type SkillBundleSourceInput struct {
+	Type    models.SkillBundleSourceType
+	Inline  *InlineSkillSourceInput
+	Archive *models.ArchiveSkillSource
+	GitHub  *models.GitHubSkillSource
+}
+
+type SkillBundleValidator interface {
+	ValidateName(name string) error
+	ValidateSource(ctx context.Context, orgID string, source SkillBundleSourceInput) error
+}

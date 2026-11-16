@@ -18,6 +18,7 @@ import (
 	mcpconnectionvalidator "github.com/Stackdome/Axernel-Strands/internal/validator/mcpconnection"
 	mcpcredentialsvalidator "github.com/Stackdome/Axernel-Strands/internal/validator/mcpcredentials"
 	runvalidator "github.com/Stackdome/Axernel-Strands/internal/validator/run"
+	skillbundlevalidator "github.com/Stackdome/Axernel-Strands/internal/validator/skillbundle"
 	"github.com/Stackdome/Axernel-Strands/pkg/logger"
 )
 
@@ -173,6 +174,26 @@ func (e *environmentImpl) initializeServices(encryption services.EncryptionServi
 	})
 	atomicExecutor := pgstore.NewAtomicExecutor(pgstore.AtomicExecutorSpec{
 		SessionFactory: e.DBSession,
+	})
+
+	skillBundlesStore := pgstore.NewSkillBundleStore(pgstore.SkillBundleStoreSpec{
+		SessionFactory: e.DBSession,
+	})
+	skillBundleVersionsStore := pgstore.NewSkillBundleVersionStore(pgstore.SkillBundleVersionStoreSpec{
+		SessionFactory: e.DBSession,
+	})
+	skillBundleValidator := skillbundlevalidator.NewSkillBundleValidator(
+		skillbundlevalidator.SkillBundleValidatorSpec{
+			FilesStore: filesStore,
+		},
+	)
+	skillBundleService := services.NewSkillBundleService(services.SkillBundleServiceSpec{
+		BundlesStore:      skillBundlesStore,
+		VersionsStore:     skillBundleVersionsStore,
+		FileService:       fileService,
+		PermissionService: permissionService,
+		Validator:         skillBundleValidator,
+		AtomicExecutor:    atomicExecutor,
 	})
 
 	secretService := services.NewSecretService(services.SecretServiceSpec{
@@ -426,6 +447,7 @@ func (e *environmentImpl) initializeServices(encryption services.EncryptionServi
 		SupervisorRunAssigner:            supervisorRunAssigner,
 		ModelUsagePolicyService:          modelUsagePolicyService,
 		ModelGatewayService:              modelGatewayService,
+		SkillBundleService:               skillBundleService,
 		FileService:                      fileService,
 		ArtifactService:                  artifactService,
 		RunService:                       runService,

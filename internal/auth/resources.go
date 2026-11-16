@@ -11,6 +11,7 @@ const (
 	ResourceRuns              Resource = "runs"
 	ResourceArtifacts         Resource = "artifacts"
 	ResourceFiles             Resource = "files"
+	ResourceSkillBundles      Resource = "skill_bundles"
 	ResourceComputeProviders  Resource = "compute_providers"
 	ResourceMCPConnections    Resource = "mcp_connections"
 	ResourceMCPAuthorizations Resource = "mcp_authorizations"
