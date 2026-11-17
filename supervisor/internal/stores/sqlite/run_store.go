@@ -167,13 +167,14 @@ func (s *Store) ListUnfinishedRunIDs(ctx context.Context) ([]string, error) {
 }
 
 func (s *Store) RecordSessionID(ctx context.Context, runID, sessionID string) error {
-	return s.updateStatus(ctx, runID, func(status *models.RunStatus) {
+	return s.updateStatus(ctx, runID, func(status *models.RunStatus) error {
 		status.SessionID = &sessionID
+		return nil
 	})
 }
 
 func (s *Store) RecordExecutionStarted(ctx context.Context, runID string, startedAt time.Time) error {
-	return s.updateStatus(ctx, runID, func(status *models.RunStatus) {
+	return s.updateStatus(ctx, runID, func(status *models.RunStatus) error {
 		status.StartedAt = &startedAt
 		models.SetStatusCondition(&status.Conditions, models.RunCondition{
 			Type:               models.RunExecutionStartedCondition,
@@ -183,11 +184,38 @@ func (s *Store) RecordExecutionStarted(ctx context.Context, runID string, starte
 			Reason:             string(models.RunExecutionStartedCondition),
 			Message:            "The runner reported execution.started.",
 		})
+		return nil
+	})
+}
+
+func (s *Store) RecordExecutionCompleted(
+	ctx context.Context,
+	runID string,
+	runAttempt int,
+) error {
+	return s.updateStatus(ctx, runID, func(status *models.RunStatus) error {
+		if status.CancellationRequestedAt != nil {
+			return stores.ErrCancellationRequested
+		}
+
+		models.SetStatusCondition(&status.Conditions, models.RunCondition{
+			Type:               models.RunExecutionCompletedCondition,
+			Status:             models.RunConditionTrue,
+			ObservedRunAttempt: runAttempt,
+			LastTransitionTime: time.Now().UTC(),
+			Reason:             "AcceptedSubmissionVerified",
+			Message:            "Runner stopped and its accepted submission was verified.",
+		})
+		return nil
 	})
 }
 
 func (s *Store) RecordFailure(ctx context.Context, runID string, runAttempt int, failure models.RunFailure) error {
-	return s.updateStatus(ctx, runID, func(status *models.RunStatus) {
+	return s.updateStatus(ctx, runID, func(status *models.RunStatus) error {
+		if status.CancellationRequestedAt != nil {
+			return stores.ErrCancellationRequested
+		}
+
 		status.Failure = &failure
 		models.SetStatusCondition(&status.Conditions, models.RunCondition{
 			Type:               models.RunFailedCondition,
@@ -197,31 +225,67 @@ func (s *Store) RecordFailure(ctx context.Context, runID string, runAttempt int,
 			Reason:             string(failure.Code),
 			Message:            failure.Message,
 		})
+		return nil
 	})
 }
 
 func (s *Store) RecordCredentialsUnavailable(ctx context.Context, runID string) error {
-	return s.updateStatus(ctx, runID, func(status *models.RunStatus) {
+	return s.updateStatus(ctx, runID, func(status *models.RunStatus) error {
 		setAwaitingCredentials(status, models.RunConditionTrue)
+		return nil
 	})
 }
 
 func (s *Store) RecordCredentialsAvailable(ctx context.Context, runID string) error {
-	return s.updateStatus(ctx, runID, func(status *models.RunStatus) {
+	return s.updateStatus(ctx, runID, func(status *models.RunStatus) error {
 		setAwaitingCredentials(status, models.RunConditionFalse)
+		return nil
 	})
 }
 
 func (s *Store) IncrementSubmissionAttempts(ctx context.Context, runID string) error {
-	return s.updateStatus(ctx, runID, func(status *models.RunStatus) {
+	return s.updateStatus(ctx, runID, func(status *models.RunStatus) error {
 		status.SubmissionAttempts++
+		return nil
+	})
+}
+
+func (s *Store) RecordCancellationRequested(
+	ctx context.Context,
+	runID string,
+	requestedAt time.Time,
+) error {
+	return s.updateStatus(ctx, runID, func(status *models.RunStatus) error {
+		if status.CancellationRequestedAt != nil {
+			return nil
+		}
+
+		if status.IsConditionTrue(models.RunCompletedCondition) {
+			return nil
+		}
+
+		if status.IsConditionTrue(models.RunExecutionCompletedCondition) {
+			return nil
+		}
+
+		if status.IsConditionTrue(models.RunFailedCondition) {
+			return nil
+		}
+
+		status.CancellationRequestedAt = &requestedAt
+		return nil
 	})
 }
 
 func (s *Store) IncrementRunAttempt(ctx context.Context, runID string) error {
-	return s.updateStatus(ctx, runID, func(status *models.RunStatus) {
+	return s.updateStatus(ctx, runID, func(status *models.RunStatus) error {
+		if status.CancellationRequestedAt != nil {
+			return stores.ErrCancellationRequested
+		}
+
 		status.RunAttempt++
 		status.SubmissionAttempts = 0
+		return nil
 	})
 }
 
@@ -244,7 +308,7 @@ func credentialConditionDetails(value models.RunConditionStatus) (string, string
 	return "CredentialsReceived", "Credentials are available for this run."
 }
 
-func (s *Store) updateStatus(ctx context.Context, runID string, change func(*models.RunStatus)) error {
+func (s *Store) updateStatus(ctx context.Context, runID string, change func(*models.RunStatus) error) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -254,7 +318,9 @@ func (s *Store) updateStatus(ctx context.Context, runID string, change func(*mod
 	if err != nil {
 		return err
 	}
-	change(&run.Status)
+	if err := change(&run.Status); err != nil {
+		return err
+	}
 	encoded, err := json.Marshal(run.Status)
 	if err != nil {
 		return err
@@ -291,7 +357,18 @@ func get(ctx context.Context, reader rowReader, runID string) (models.Run, []byt
 }
 
 func (s *Store) UpdateStatus(ctx context.Context, runID string, update models.RunStatusUpdate) error {
-	return s.updateStatus(ctx, runID, func(status *models.RunStatus) {
+	return s.updateStatus(ctx, runID, func(status *models.RunStatus) error {
+		if status.CancellationRequestedAt != nil {
+			if update.Failure != nil {
+				return stores.ErrCancellationRequested
+			}
+			for _, condition := range update.Conditions {
+				if condition.Type == models.RunFailedCondition && condition.Status == models.RunConditionTrue {
+					return stores.ErrCancellationRequested
+				}
+			}
+		}
+
 		for _, condition := range update.Conditions {
 			models.SetStatusCondition(&status.Conditions, condition)
 		}
@@ -301,5 +378,6 @@ func (s *Store) UpdateStatus(ctx context.Context, runID string, update models.Ru
 		if update.Checkpoint != nil {
 			status.Checkpoint = update.Checkpoint
 		}
+		return nil
 	})
 }

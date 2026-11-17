@@ -40,6 +40,7 @@ type RunService interface {
 	RecordProcessingCompleted(ctx context.Context, runID string, runAttempt int) error
 	// RecordCompletedWithFailure adds Failed and Completed with the failure details.
 	RecordCompletedWithFailure(ctx context.Context, runID string, runAttempt int, failure models.RunFailure) error
+	RecordCompletedWithCancellation(ctx context.Context, runID string, runAttempt int) error
 	// RecordCompletedWithInterruption adds Interrupted and Completed with the interruption reason.
 	RecordCompletedWithInterruption(ctx context.Context, runID string, runAttempt int, reason string) error
 }
@@ -229,13 +230,7 @@ func (s *runService) RecordCheckpointReady(
 }
 
 func (s *runService) RecordExecutionCompleted(ctx context.Context, runID string, runAttempt int) error {
-	return s.store.UpdateStatus(ctx, runID, models.RunStatusUpdate{
-		Conditions: []models.RunCondition{{
-			Type: models.RunExecutionCompletedCondition, Status: models.RunConditionTrue,
-			ObservedRunAttempt: runAttempt, LastTransitionTime: time.Now().UTC(),
-			Reason: "AcceptedSubmissionVerified", Message: "Runner stopped and its accepted submission was verified.",
-		}},
-	})
+	return s.store.RecordExecutionCompleted(ctx, runID, runAttempt)
 }
 
 func (s *runService) RecordProcessingCompleted(ctx context.Context, runID string, runAttempt int) error {
@@ -258,6 +253,27 @@ func (s *runService) RecordCompletedWithFailure(
 				Type: models.RunFailedCondition, Status: models.RunConditionTrue,
 				ObservedRunAttempt: runAttempt, LastTransitionTime: now,
 				Reason: string(failure.Code), Message: failure.Message,
+			},
+			completedCondition(runAttempt, now),
+		},
+	})
+}
+
+func (s *runService) RecordCompletedWithCancellation(
+	ctx context.Context,
+	runID string,
+	runAttempt int,
+) error {
+	now := time.Now().UTC()
+	return s.store.UpdateStatus(ctx, runID, models.RunStatusUpdate{
+		Conditions: []models.RunCondition{
+			{
+				Type:               models.RunCancelledCondition,
+				Status:             models.RunConditionTrue,
+				ObservedRunAttempt: runAttempt,
+				LastTransitionTime: now,
+				Reason:             "CancellationCompleted",
+				Message:            "Cancellation completed; the runner is not running.",
 			},
 			completedCondition(runAttempt, now),
 		},

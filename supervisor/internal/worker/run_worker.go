@@ -73,34 +73,82 @@ func (w *RunWorker) GetInput(ctx context.Context) ([]worker.Operand, error) {
 	return operands, nil
 }
 
-func (w *RunWorker) Execute(ctx context.Context, operand worker.Operand) (worker.Result, error) {
+func (w *RunWorker) Execute(
+	ctx context.Context,
+	operand worker.Operand,
+) (worker.Result, error) {
 	runID := operand.(RunOperand).ID
 	run, err := w.service.Get(ctx, runID)
 	if err != nil {
 		return worker.Result{}, fmt.Errorf("load run %s: %w", runID, err)
 	}
-	harnessRunner, err := w.execution.Inspect(ctx, run.ID, run.Status.RunAttempt)
+
+	result, err := w.reconcileRun(ctx, run)
 	if err != nil {
-		return worker.Result{}, fmt.Errorf("inspect child for run %s: %w", run.ID, err)
+		return w.handleReconcileError(ctx, run, err)
+	}
+	return result, nil
+}
+
+func (w *RunWorker) reconcileRun(
+	ctx context.Context,
+	run models.Run,
+) (worker.Result, error) {
+	if run.Status.IsConditionTrue(models.RunCompletedCondition) {
+		return worker.Result{}, nil
 	}
 
-	var result worker.Result
+	process, err := w.execution.Inspect(ctx, run.ID, run.Status.RunAttempt)
+	if err != nil {
+		return worker.Result{}, fmt.Errorf("inspect runner for run %s: %w", run.ID, err)
+	}
 
-	switch harnessRunner.Phase {
-	case runnerprocess.PhaseAbsent, runnerprocess.PhaseExited:
-		result, err = w.reconcileStoppedRunner(ctx, run, harnessRunner)
+	if run.Status.CancellationRequestedAt != nil {
+		return w.reconcileCancellation(ctx, run, process)
+	}
+
+	switch process.Phase {
 	case runnerprocess.PhaseRunning:
-		result, err = w.reconcileRunningRunner(ctx, run)
+		return w.reconcileRunningRunner(ctx, run)
+	case runnerprocess.PhaseAbsent, runnerprocess.PhaseExited:
+		return w.reconcileStoppedRunner(ctx, run, process)
 	default:
-		err = fmt.Errorf("run %s: unrecognized harness runner phase %q", run.ID, harnessRunner.Phase)
+		return worker.Result{}, fmt.Errorf("run %s: unexpected runner phase %q", run.ID, process.Phase)
 	}
-	if errors.Is(err, errRunnerProtocol) {
-		if failureErr := w.recordProtocolFailure(ctx, run, err); failureErr != nil {
-			return worker.Result{}, failureErr
-		}
+}
+
+func (w *RunWorker) handleReconcileError(
+	ctx context.Context,
+	run models.Run,
+	reconcileErr error,
+) (worker.Result, error) {
+	if errors.Is(reconcileErr, errRunnerProtocol) {
+		reconcileErr = w.recordProtocolFailure(ctx, run, reconcileErr)
+	}
+
+	switch {
+	case reconcileErr == nil:
 		return worker.Result{Requeue: true}, nil
+	case errors.Is(reconcileErr, stores.ErrCancellationRequested):
+		return worker.Result{Requeue: true}, nil
+	default:
+		return worker.Result{}, reconcileErr
 	}
-	return result, err
+}
+
+func (w *RunWorker) reconcileCancellation(
+	ctx context.Context,
+	run models.Run,
+	process runnerprocess.State,
+) (worker.Result, error) {
+	switch process.Phase {
+	case runnerprocess.PhaseRunning:
+		return worker.Result{}, w.execution.Stop(ctx, run.ID)
+	case runnerprocess.PhaseAbsent, runnerprocess.PhaseExited:
+		return worker.Result{}, w.service.RecordCompletedWithCancellation(ctx, run.ID, run.Status.RunAttempt)
+	default:
+		return worker.Result{}, fmt.Errorf("cancel run %s: unexpected runner phase %q", run.ID, process.Phase)
+	}
 }
 
 func (w *RunWorker) reconcileRunningRunner(ctx context.Context, run models.Run) (worker.Result, error) {
@@ -128,9 +176,6 @@ func (w *RunWorker) reconcileStoppedRunner(
 	run models.Run,
 	process runnerprocess.State,
 ) (worker.Result, error) {
-	if run.Status.IsConditionTrue(models.RunCompletedCondition) {
-		return worker.Result{}, nil
-	}
 	if run.Status.IsConditionTrue(models.RunFailedCondition) {
 		return worker.Result{}, w.service.RecordProcessingCompleted(ctx, run.ID, run.Status.RunAttempt)
 	}

@@ -24,13 +24,16 @@ type RunDetails struct {
 
 type RunConditionType string
 
-const RunAwaitingCredentialsCondition RunConditionType = "AwaitingCredentials"
-const RunInterruptedCondition RunConditionType = "Interrupted"
-const RunCompletedCondition RunConditionType = "Completed"
-const RunFailedCondition RunConditionType = "Failed"
-const RunExecutionCompletedCondition RunConditionType = "ExecutionCompleted"
-const RunExecutionStartedCondition RunConditionType = "ExecutionStarted"
-const RunCheckpointReadyCondition RunConditionType = "CheckpointReady"
+const (
+	RunAwaitingCredentialsCondition RunConditionType = "AwaitingCredentials"
+	RunInterruptedCondition         RunConditionType = "Interrupted"
+	RunCancelledCondition           RunConditionType = "Cancelled"
+	RunCompletedCondition           RunConditionType = "Completed"
+	RunFailedCondition              RunConditionType = "Failed"
+	RunExecutionCompletedCondition  RunConditionType = "ExecutionCompleted"
+	RunExecutionStartedCondition    RunConditionType = "ExecutionStarted"
+	RunCheckpointReadyCondition     RunConditionType = "CheckpointReady"
+)
 
 const (
 	RunCheckpointPendingReason       = "CheckpointPending"
@@ -41,13 +44,15 @@ const (
 
 type RunFailureCode string
 
-const RunFailureRunnerProtocol RunFailureCode = "RUNNER_PROTOCOL_FAILED"
-const RunFailureEventCapture RunFailureCode = "EVENT_CAPTURE_FAILED"
-const RunFailureAuditCapture RunFailureCode = "AUDIT_CAPTURE_FAILED"
-const RunFailureAttemptsExhausted RunFailureCode = "RUN_ATTEMPTS_EXHAUSTED"
-const RunFailureDeadlineExceeded RunFailureCode = "DEADLINE_EXCEEDED"
-const RunFailureAttachmentValidation RunFailureCode = "ATTACHMENT_VALIDATION_FAILED"
-const RunFailureSkillResolution RunFailureCode = "SKILL_RESOLUTION_FAILED"
+const (
+	RunFailureRunnerProtocol       RunFailureCode = "RUNNER_PROTOCOL_FAILED"
+	RunFailureEventCapture         RunFailureCode = "EVENT_CAPTURE_FAILED"
+	RunFailureAuditCapture         RunFailureCode = "AUDIT_CAPTURE_FAILED"
+	RunFailureAttemptsExhausted    RunFailureCode = "RUN_ATTEMPTS_EXHAUSTED"
+	RunFailureDeadlineExceeded     RunFailureCode = "DEADLINE_EXCEEDED"
+	RunFailureAttachmentValidation RunFailureCode = "ATTACHMENT_VALIDATION_FAILED"
+	RunFailureSkillResolution      RunFailureCode = "SKILL_RESOLUTION_FAILED"
+)
 
 type RunFailure struct {
 	Code    RunFailureCode `json:"code"`
@@ -98,13 +103,14 @@ type RunCheckpoint struct {
 }
 
 type RunStatus struct {
-	Checkpoint         *RunCheckpoint `json:"checkpoint,omitempty"`
-	SubmissionAttempts int            `json:"submissionAttempts"`
-	RunAttempt         int            `json:"runAttempt"`
-	Conditions         []RunCondition `json:"conditions,omitempty"`
-	SessionID          *string        `json:"sessionId,omitempty"`
-	StartedAt          *time.Time     `json:"startedAt,omitempty"`
-	Failure            *RunFailure    `json:"failure,omitempty"`
+	CancellationRequestedAt *time.Time     `json:"cancellationRequestedAt,omitempty"`
+	Checkpoint              *RunCheckpoint `json:"checkpoint,omitempty"`
+	SubmissionAttempts      int            `json:"submissionAttempts"`
+	RunAttempt              int            `json:"runAttempt"`
+	Conditions              []RunCondition `json:"conditions,omitempty"`
+	SessionID               *string        `json:"sessionId,omitempty"`
+	StartedAt               *time.Time     `json:"startedAt,omitempty"`
+	Failure                 *RunFailure    `json:"failure,omitempty"`
 }
 
 // RunStatusUpdate merges conditions and replaces non-nil failure or checkpoint details.
