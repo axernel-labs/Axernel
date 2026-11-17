@@ -1880,7 +1880,7 @@ components:
       required: [input]
       properties:
         input:
-          $ref: '#/components/schemas/RunInput'
+          $ref: '#/components/schemas/RunInputRequest'
         timeoutMinutes:
           type: integer
           format: int32
@@ -1891,6 +1891,45 @@ components:
           description: Overrides session credentials for the named MCP connections.
           items:
             $ref: '#/components/schemas/MCPCredentialsInput'
+    RunInputRequest:
+      oneOf:
+        - $ref: '#/components/schemas/RunDataInputRequest'
+        - $ref: '#/components/schemas/RunReplyInputRequest'
+    RunDataInputRequest:
+      type: object
+      additionalProperties: false
+      required: [data]
+      properties:
+        data:
+          format: json-value
+          nullable: true
+        attachments:
+          type: array
+          maxItems: 20
+          items:
+            $ref: '#/components/schemas/RunAttachmentInput'
+    RunReplyInputRequest:
+      type: object
+      additionalProperties: false
+      required: [reply]
+      properties:
+        reply:
+          $ref: '#/components/schemas/RunReply'
+        attachments:
+          type: array
+          maxItems: 20
+          items:
+            $ref: '#/components/schemas/RunAttachmentInput'
+    RunAttachmentInput:
+      type: object
+      additionalProperties: false
+      required: [fileId]
+      properties:
+        fileId:
+          type: string
+          format: uuid
+        description:
+          type: string
     RunInput:
       oneOf:
         - $ref: '#/components/schemas/RunDataInput'
@@ -1903,6 +1942,11 @@ components:
         data:
           format: json-value
           nullable: true
+        attachments:
+          type: array
+          maxItems: 20
+          items:
+            $ref: '#/components/schemas/RunAttachment'
     RunReplyInput:
       type: object
       additionalProperties: false
@@ -1910,6 +1954,25 @@ components:
       properties:
         reply:
           $ref: '#/components/schemas/RunReply'
+        attachments:
+          type: array
+          maxItems: 20
+          items:
+            $ref: '#/components/schemas/RunAttachment'
+    RunAttachment:
+      type: object
+      additionalProperties: false
+      required: [fileId, name, mediaType]
+      properties:
+        fileId:
+          type: string
+          format: uuid
+        name:
+          type: string
+        mediaType:
+          type: string
+        description:
+          type: string
     RunReply:
       type: object
       additionalProperties: false

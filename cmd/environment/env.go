@@ -128,13 +128,6 @@ func (e *environmentImpl) initializeServices(encryption services.EncryptionServi
 	filesStore := pgstore.NewFileStore(pgstore.FileStoreSpec{
 		SessionFactory: e.DBSession,
 	})
-	fileService := services.NewFileService(services.FileServiceSpec{
-		FilesStore:           filesStore,
-		PermissionService:    permissionService,
-		OrganisationResolver: organisationResolver,
-		StorageBackend:       e.StorageBackend,
-		MaxFileSizeBytes:     e.Config.MaxFileSizeBytes,
-	})
 
 	secretStore := pgstore.NewSecretStore(pgstore.SecretStoreSpec{
 		SessionFactory: e.DBSession,
@@ -314,6 +307,15 @@ func (e *environmentImpl) initializeServices(encryption services.EncryptionServi
 		},
 	)
 
+	fileService := services.NewFileService(services.FileServiceSpec{
+		ComputeProvider:      computeProviderOperationsService,
+		FilesStore:           filesStore,
+		PermissionService:    permissionService,
+		OrganisationResolver: organisationResolver,
+		StorageBackend:       e.StorageBackend,
+		MaxFileSizeBytes:     e.Config.MaxFileSizeBytes,
+	})
+
 	skillBundleService := services.NewSkillBundleService(services.SkillBundleServiceSpec{
 		FilesStore:        filesStore,
 		StorageBackend:    e.StorageBackend,
@@ -353,6 +355,7 @@ func (e *environmentImpl) initializeServices(encryption services.EncryptionServi
 		SessionFactory: e.DBSession,
 	})
 	runService := services.NewRunService(services.RunServiceSpec{
+		FilesStore:                 filesStore,
 		MCPAuthorizationsStore:     mcpAuthorizationsStore,
 		MCPCredentialsValidator:    mcpCredentialsValidator,
 		MCPConnectionsStore:        mcpConnectionsStore,
@@ -429,6 +432,7 @@ func (e *environmentImpl) initializeServices(encryption services.EncryptionServi
 	})
 
 	supervisorRunAssigner := services.NewSupervisorRunAssigner(services.SupervisorRunAssignerSpec{
+		FileService:              fileService,
 		SkillBundleService:       skillBundleService,
 		RunsStore:                runStore,
 		SessionsStore:            sessionStore,

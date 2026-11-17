@@ -35,10 +35,10 @@ func (f runEnqueuerFunc) Enqueue(operand worker.Operand) error {
 
 var _ = Describe("Run request hashing", func() {
 	It("normalizes whitespace and nested object key order", func() {
-		first := models.RunInput{
+		first := RunInput{
 			Data: json.RawMessage(`{"task":"Review","options":{"depth":2,"format":"markdown"}}`),
 		}
-		second := models.RunInput{
+		second := RunInput{
 			Data: json.RawMessage(`{
 				"options": {"format": "markdown", "depth": 2},
 				"task": "Review"
@@ -59,10 +59,10 @@ var _ = Describe("Run request hashing", func() {
 	})
 
 	DescribeTable("distinguishes meaningful task changes", func(first, second string) {
-		firstHash, err := hashRunRequest(CreateRunInput{Input: models.RunInput{Data: json.RawMessage(first)}})
+		firstHash, err := hashRunRequest(CreateRunInput{Input: RunInput{Data: json.RawMessage(first)}})
 		Expect(err).NotTo(HaveOccurred())
 
-		secondHash, err := hashRunRequest(CreateRunInput{Input: models.RunInput{Data: json.RawMessage(second)}})
+		secondHash, err := hashRunRequest(CreateRunInput{Input: RunInput{Data: json.RawMessage(second)}})
 		Expect(err).NotTo(HaveOccurred())
 
 		Expect(secondHash).NotTo(Equal(firstHash))
@@ -78,10 +78,10 @@ var _ = Describe("Run request hashing", func() {
 		changed := replyForHashing()
 		change(changed)
 
-		firstHash, err := hashRunRequest(CreateRunInput{Input: models.RunInput{Reply: original}})
+		firstHash, err := hashRunRequest(CreateRunInput{Input: RunInput{Reply: original}})
 		Expect(err).NotTo(HaveOccurred())
 
-		secondHash, err := hashRunRequest(CreateRunInput{Input: models.RunInput{Reply: changed}})
+		secondHash, err := hashRunRequest(CreateRunInput{Input: RunInput{Reply: changed}})
 		Expect(err).NotTo(HaveOccurred())
 
 		Expect(secondHash).NotTo(Equal(firstHash))
@@ -98,17 +98,17 @@ var _ = Describe("Run request hashing", func() {
 	)
 
 	It("returns the same hash for an identical reply", func() {
-		firstHash, err := hashRunRequest(CreateRunInput{Input: models.RunInput{Reply: replyForHashing()}})
+		firstHash, err := hashRunRequest(CreateRunInput{Input: RunInput{Reply: replyForHashing()}})
 		Expect(err).NotTo(HaveOccurred())
 
-		secondHash, err := hashRunRequest(CreateRunInput{Input: models.RunInput{Reply: replyForHashing()}})
+		secondHash, err := hashRunRequest(CreateRunInput{Input: RunInput{Reply: replyForHashing()}})
 		Expect(err).NotTo(HaveOccurred())
 
 		Expect(secondHash).To(Equal(firstHash))
 	})
 
 	DescribeTable("includes the requested timeout in request identity", func(first, second *int32, same bool) {
-		input := models.RunInput{Data: json.RawMessage(`{"task":"Review"}`)}
+		input := RunInput{Data: json.RawMessage(`{"task":"Review"}`)}
 
 		firstHash, err := hashRunRequest(CreateRunInput{Input: input, TimeoutMinutes: first})
 		Expect(err).NotTo(HaveOccurred())
@@ -127,7 +127,7 @@ var _ = Describe("Run request hashing", func() {
 	It("excludes the idempotency key from the content hash", func() {
 		input := CreateRunInput{
 			IdempotencyKey: "key-1",
-			Input:          models.RunInput{Data: json.RawMessage(`{"task":"Review"}`)},
+			Input:          RunInput{Data: json.RawMessage(`{"task":"Review"}`)},
 		}
 
 		firstHash, err := hashRunRequest(input)
@@ -141,7 +141,7 @@ var _ = Describe("Run request hashing", func() {
 	})
 
 	It("classifies malformed task JSON as invalid input", func() {
-		hash, err := hashRunRequest(CreateRunInput{Input: models.RunInput{Data: json.RawMessage(`{"task":`)}})
+		hash, err := hashRunRequest(CreateRunInput{Input: RunInput{Data: json.RawMessage(`{"task":`)}})
 		Expect(hash).To(BeEmpty())
 		expectRunErrorCode(err, apperrors.CodeInvalidRequest)
 	})
@@ -289,7 +289,7 @@ var _ = Describe("Run creation", func() {
 		}
 		input = CreateRunInput{
 			IdempotencyKey: "key-1",
-			Input:          models.RunInput{Data: json.RawMessage(`{"task":"Review"}`)},
+			Input:          RunInput{Data: json.RawMessage(`{"task":"Review"}`)},
 		}
 	})
 
@@ -334,7 +334,10 @@ var _ = Describe("Run creation", func() {
 					Expect(run.SessionID).To(Equal(session.ID))
 					Expect(run.IdempotencyKey).To(Equal(input.IdempotencyKey))
 					Expect(run.RequestHash).To(Equal(requestHash))
-					Expect(run.Spec.Input).To(Equal(input.Input))
+					Expect(run.Spec.Input).To(Equal(models.RunInput{
+						Data:  input.Input.Data,
+						Reply: input.Input.Reply,
+					}))
 					Expect(run.Spec.TimeoutMinutes).To(Equal(expected))
 					Expect(run.Status.Phase).To(Equal(models.RunPending))
 					Expect(run.Status.StartedAt).To(BeNil())

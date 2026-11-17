@@ -33,12 +33,14 @@ const (
 
 const writeUploadScript = `
 set -eu
-umask 077
 
 parent="$1"
 temporary="$2"
+directory_umask="$3"
 
+umask "$directory_umask"
 mkdir -p -- "$parent"
+umask 077
 cat > "$temporary"
 `
 
@@ -234,7 +236,14 @@ func (p *Provider) Upload(
 	parentDestinationDirectory := path.Dir(destination)
 	temporaryFilePath := path.Join(parentDestinationDirectory, ".axernel-upload-"+uuid.NewString())
 
-	if err := p.writeUploadFile(ctx, reference, parentDestinationDirectory, temporaryFilePath, file.Content); err != nil {
+	directoryMode := file.DirectoryMode
+	if directoryMode == 0 {
+		directoryMode = 0700
+	}
+
+	if err := p.writeUploadFile(
+		ctx, reference, parentDestinationDirectory, temporaryFilePath, directoryMode, file.Content,
+	); err != nil {
 		return fmt.Errorf("transfer upload %q: %w", destination, err)
 	}
 	if err := p.publishUploadFile(ctx, reference, temporaryFilePath, destination, file.Mode); err != nil {
@@ -580,10 +589,18 @@ func (p *Provider) writeUploadFile(
 	reference compute.InstanceReference,
 	parentDestinationDirectory string,
 	temporaryFilePath string,
+	directoryMode fs.FileMode,
 	content io.Reader,
 ) error {
+	directoryUmask := 0777 &^ directoryMode.Perm()
+
 	return p.executeUploadCommand(ctx, reference, compute.Command{
-		Args:  []string{"sh", "-c", writeUploadScript, "write-upload", parentDestinationDirectory, temporaryFilePath},
+		Args: []string{
+			"sh", "-c", writeUploadScript, "write-upload",
+			parentDestinationDirectory,
+			temporaryFilePath,
+			strconv.FormatUint(uint64(directoryUmask), 8),
+		},
 		Stdin: content,
 	})
 }

@@ -16,7 +16,8 @@ import (
 
 // RunDataInput struct for RunDataInput
 type RunDataInput struct {
-	Data json.RawMessage `json:"data"`
+	Data        json.RawMessage `json:"data"`
+	Attachments []RunAttachment `json:"attachments,omitempty"`
 }
 
 // NewRunDataInput instantiates a new RunDataInput object
@@ -63,10 +64,45 @@ func (o *RunDataInput) SetData(v json.RawMessage) {
 	o.Data = v
 }
 
+// GetAttachments returns the Attachments field value if set, zero value otherwise.
+func (o *RunDataInput) GetAttachments() []RunAttachment {
+	if o == nil || o.Attachments == nil {
+		var ret []RunAttachment
+		return ret
+	}
+	return o.Attachments
+}
+
+// GetAttachmentsOk returns a tuple with the Attachments field value if set, nil otherwise
+// and a boolean to check if the value has been set.
+func (o *RunDataInput) GetAttachmentsOk() ([]RunAttachment, bool) {
+	if o == nil || o.Attachments == nil {
+		return nil, false
+	}
+	return o.Attachments, true
+}
+
+// HasAttachments returns a boolean if a field has been set.
+func (o *RunDataInput) HasAttachments() bool {
+	if o != nil && o.Attachments != nil {
+		return true
+	}
+
+	return false
+}
+
+// SetAttachments gets a reference to the given []RunAttachment and assigns it to the Attachments field.
+func (o *RunDataInput) SetAttachments(v []RunAttachment) {
+	o.Attachments = v
+}
+
 func (o RunDataInput) MarshalJSON() ([]byte, error) {
 	toSerialize := map[string]interface{}{}
 	if o.Data != nil {
 		toSerialize["data"] = o.Data
+	}
+	if o.Attachments != nil {
+		toSerialize["attachments"] = o.Attachments
 	}
 	return json.Marshal(toSerialize)
 }

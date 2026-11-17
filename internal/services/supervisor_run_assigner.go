@@ -23,6 +23,7 @@ const (
 )
 
 type SupervisorRunAssignerSpec struct {
+	FileService              FileService
 	SkillBundleService       SkillBundleService
 	RunsStore                stores.RunStore
 	SessionsStore            stores.SessionStore
@@ -40,6 +41,7 @@ type SupervisorRunAssignerSpec struct {
 }
 
 type supervisorRunAssigner struct {
+	files                    FileService
 	skillBundles             SkillBundleService
 	sessionsStore            stores.SessionStore
 	agentVersionsStore       stores.AgentVersionStore
@@ -63,6 +65,7 @@ type supervisorModelAccess struct {
 }
 
 type supervisorAssignmentInput struct {
+	Attachments     []supervisor.PreparedAttachment
 	Skills          []supervisor.SkillSource
 	Run             *models.Run
 	Session         *models.Session
@@ -76,6 +79,7 @@ type supervisorAssignmentInput struct {
 
 func NewSupervisorRunAssigner(spec SupervisorRunAssignerSpec) runworker.SupervisorRunAssigner {
 	return &supervisorRunAssigner{
+		files:                    spec.FileService,
 		skillBundles:             spec.SkillBundleService,
 		runsStore:                spec.RunsStore,
 		sessionsStore:            spec.SessionsStore,
@@ -133,7 +137,13 @@ func (s *supervisorRunAssigner) Assign(
 		return err
 	}
 
+	attachments, err := s.files.InternalPrepareRunAttachments(ctx, run, instance)
+	if err != nil {
+		return err
+	}
+
 	assignment, err := buildSupervisorAssignment(supervisorAssignmentInput{
+		Attachments:     attachments,
 		Skills:          skills,
 		Run:             run,
 		Session:         session,
@@ -380,7 +390,7 @@ func buildSupervisorAssignment(input supervisorAssignmentInput) (supervisor.Assi
 		Spec: supervisor.RunSpec{
 			CheckpointEnabled: &input.Session.CheckpointEnabled,
 			SessionId:         input.RunnerSessionID,
-			Input:             buildSupervisorInput(input.Run.Spec.Input),
+			Input:             buildSupervisorInput(input.Run.Spec.Input, input.Attachments),
 			Agent: supervisor.AgentSpec{
 				Instructions:     input.AgentVersion.Spec.Instructions,
 				OutputSchema:     outputSchema,
@@ -410,10 +420,16 @@ func buildSupervisorAssignment(input supervisorAssignmentInput) (supervisor.Assi
 	return assignment, nil
 }
 
-func buildSupervisorInput(input models.RunInput) supervisor.RunInput {
+func buildSupervisorInput(
+	input models.RunInput,
+	attachments []supervisor.PreparedAttachment,
+) supervisor.RunInput {
 	if input.Reply == nil {
 		return supervisor.RunInput{
-			DataInput: &supervisor.DataInput{Data: input.Data},
+			DataInput: &supervisor.DataInput{
+				Data:        input.Data,
+				Attachments: attachments,
+			},
 		}
 	}
 
@@ -426,6 +442,7 @@ func buildSupervisorInput(input models.RunInput) supervisor.RunInput {
 
 	return supervisor.RunInput{
 		ReplyInput: &supervisor.ReplyInput{
+			Attachments: attachments,
 			Reply: supervisor.Reply{
 				ToRunId: input.Reply.ToRunID,
 				Answers: answers,

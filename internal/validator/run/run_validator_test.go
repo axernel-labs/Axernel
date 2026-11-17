@@ -59,7 +59,7 @@ var _ = Describe("RunValidator", func() {
 		}, Entry("empty", ""), Entry("blank", " \t\n"))
 
 		It("requires task data or a reply", func() {
-			err := subject.ValidateCreateInput(ctx, "session-1", "request-1", models.RunInput{}, nil)
+			err := subject.ValidateCreateInput(ctx, "session-1", "request-1", validator.RunInput{}, nil)
 			expectErrorCode(err, apperrors.CodeInvalidRequest)
 		})
 
@@ -120,7 +120,7 @@ var _ = Describe("RunValidator", func() {
 		DescribeTable("rejects malformed replies before querying the store", func(change func(*models.RunReply)) {
 			reply := validReply()
 			change(reply)
-			err := subject.ValidateCreateInput(ctx, "session-1", "request-1", models.RunInput{Reply: reply}, nil)
+			err := subject.ValidateCreateInput(ctx, "session-1", "request-1", validator.RunInput{Reply: reply}, nil)
 			expectErrorCode(err, apperrors.CodeInvalidRequest)
 		},
 			Entry("blank target", func(reply *models.RunReply) { reply.ToRunID = " " }),
@@ -137,12 +137,12 @@ var _ = Describe("RunValidator", func() {
 	Describe("reply target and questions", func() {
 		var (
 			target *models.Run
-			input  models.RunInput
+			input  validator.RunInput
 		)
 
 		BeforeEach(func() {
 			target = completedNeedsInputRun()
-			input = models.RunInput{Reply: validReply()}
+			input = validator.RunInput{Reply: validReply()}
 		})
 
 		It("accepts an answer to a question in a completed needs-input run", func() {
@@ -220,8 +220,8 @@ var _ = Describe("RunValidator", func() {
 	})
 })
 
-func taskInput(data string) models.RunInput {
-	return models.RunInput{Data: json.RawMessage(data)}
+func taskInput(data string) validator.RunInput {
+	return validator.RunInput{Data: json.RawMessage(data)}
 }
 
 func validReply() *models.RunReply {

@@ -19,5 +19,6 @@ type FileTransfer interface {
 type UploadFile struct {
 	DestinationPath string
 	Mode            fs.FileMode
+	DirectoryMode   fs.FileMode
 	Content         io.Reader
 }

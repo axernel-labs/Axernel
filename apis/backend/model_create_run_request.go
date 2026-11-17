@@ -16,7 +16,7 @@ import (
 
 // CreateRunRequest struct for CreateRunRequest
 type CreateRunRequest struct {
-	Input RunInput `json:"input"`
+	Input RunInputRequest `json:"input"`
 	// Defaults to the agent version's timeout.
 	TimeoutMinutes *int32 `json:"timeoutMinutes,omitempty"`
 	// Overrides session credentials for the named MCP connections.
@@ -27,7 +27,7 @@ type CreateRunRequest struct {
 // This constructor will assign default values to properties that have it defined,
 // and makes sure properties required by API are set, but the set of arguments
 // will change when the set of required properties is changed
-func NewCreateRunRequest(input RunInput) *CreateRunRequest {
+func NewCreateRunRequest(input RunInputRequest) *CreateRunRequest {
 	this := CreateRunRequest{}
 	this.Input = input
 	return &this
@@ -42,9 +42,9 @@ func NewCreateRunRequestWithDefaults() *CreateRunRequest {
 }
 
 // GetInput returns the Input field value
-func (o *CreateRunRequest) GetInput() RunInput {
+func (o *CreateRunRequest) GetInput() RunInputRequest {
 	if o == nil {
-		var ret RunInput
+		var ret RunInputRequest
 		return ret
 	}
 
@@ -53,7 +53,7 @@ func (o *CreateRunRequest) GetInput() RunInput {
 
 // GetInputOk returns a tuple with the Input field value
 // and a boolean to check if the value has been set.
-func (o *CreateRunRequest) GetInputOk() (*RunInput, bool) {
+func (o *CreateRunRequest) GetInputOk() (*RunInputRequest, bool) {
 	if o == nil {
 		return nil, false
 	}
@@ -61,7 +61,7 @@ func (o *CreateRunRequest) GetInputOk() (*RunInput, bool) {
 }
 
 // SetInput sets field value
-func (o *CreateRunRequest) SetInput(v RunInput) {
+func (o *CreateRunRequest) SetInput(v RunInputRequest) {
 	o.Input = v
 }
 

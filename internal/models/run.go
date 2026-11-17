@@ -25,8 +25,16 @@ type RunSpec struct {
 }
 
 type RunInput struct {
-	Data  json.RawMessage `json:"data,omitempty"`
-	Reply *RunReply       `json:"reply,omitempty"`
+	Data        json.RawMessage `json:"data,omitempty"`
+	Reply       *RunReply       `json:"reply,omitempty"`
+	Attachments []RunAttachment `json:"attachments,omitempty"`
+}
+
+type RunAttachment struct {
+	Name        string `json:"name"`
+	MediaType   string `json:"mediaType"`
+	FileID      string `json:"fileId"`
+	Description string `json:"description,omitempty"`
 }
 
 type RunReply struct {

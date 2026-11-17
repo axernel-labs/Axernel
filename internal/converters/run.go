@@ -15,16 +15,29 @@ func ConvertCreateRunRequest(request api.CreateRunRequest, idempotencyKey string
 	}
 }
 
-func convertRunInput(input api.RunInput) models.RunInput {
-	var converted models.RunInput
+func convertRunInput(input api.RunInputRequest) services.RunInput {
+	var converted services.RunInput
 
-	if input.RunDataInput != nil {
-		converted.Data = input.RunDataInput.Data
+	if input.RunDataInputRequest != nil {
+		converted.Data = input.RunDataInputRequest.Data
+		converted.Attachments = convertRunAttachments(input.RunDataInputRequest.Attachments)
 	}
-	if input.RunReplyInput != nil {
-		converted.Reply = convertRunReply(input.RunReplyInput.Reply)
+	if input.RunReplyInputRequest != nil {
+		converted.Reply = convertRunReply(input.RunReplyInputRequest.Reply)
+		converted.Attachments = convertRunAttachments(input.RunReplyInputRequest.Attachments)
 	}
 
+	return converted
+}
+
+func convertRunAttachments(attachments []api.RunAttachmentInput) []services.RunAttachmentInput {
+	var converted []services.RunAttachmentInput
+	for _, attachment := range attachments {
+		converted = append(converted, services.RunAttachmentInput{
+			FileID:      attachment.FileId,
+			Description: attachment.GetDescription(),
+		})
+	}
 	return converted
 }
 

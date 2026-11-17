@@ -7,6 +7,17 @@ import (
 	"github.com/Stackdome/Axernel-Strands/internal/models"
 )
 
+type RunInput struct {
+	Data        json.RawMessage      `json:"data,omitempty"`
+	Reply       *models.RunReply     `json:"reply,omitempty"`
+	Attachments []RunAttachmentInput `json:"attachments,omitempty"`
+}
+
+type RunAttachmentInput struct {
+	FileID      string `json:"fileId"`
+	Description string `json:"description,omitempty"`
+}
+
 type AgentMCPConnectionInput struct {
 	ConnectionName string
 	AllowedTools   []string
@@ -58,7 +69,7 @@ type RunValidator interface {
 		ctx context.Context,
 		sessionID string,
 		idempotencyKey string,
-		input models.RunInput,
+		input RunInput,
 		inputSchema json.RawMessage,
 	) error
 }

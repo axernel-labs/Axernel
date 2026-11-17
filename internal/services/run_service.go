@@ -26,10 +26,14 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
+type RunInput = validator.RunInput
+
+type RunAttachmentInput = validator.RunAttachmentInput
+
 type CreateRunInput struct {
 	MCPCredentials []MCPCredentialsInput `json:"mcpCredentials,omitempty"`
 	IdempotencyKey string                `json:"-"`
-	Input          models.RunInput       `json:"input"`
+	Input          RunInput              `json:"input"`
 	TimeoutMinutes *int32                `json:"timeoutMinutes,omitempty"`
 }
 
@@ -76,6 +80,7 @@ type selectedRunMCPCredentials struct {
 }
 
 type RunServiceSpec struct {
+	FilesStore                 stores.FileStore
 	MCPAuthorizationsStore     stores.MCPAuthorizationStore
 	MCPCredentialsValidator    validator.MCPCredentialsValidator
 	MCPConnectionsStore        stores.MCPConnectionStore
@@ -94,6 +99,7 @@ type RunServiceSpec struct {
 }
 
 type runService struct {
+	filesStore                 stores.FileStore
 	mcpAuthorizationsStore     stores.MCPAuthorizationStore
 	mcpCredentialsValidator    validator.MCPCredentialsValidator
 	mcpConnectionsStore        stores.MCPConnectionStore
@@ -113,6 +119,7 @@ type runService struct {
 
 func NewRunService(spec RunServiceSpec) RunService {
 	return &runService{
+		filesStore:                 spec.FilesStore,
 		mcpAuthorizationsStore:     spec.MCPAuthorizationsStore,
 		mcpCredentialsValidator:    spec.MCPCredentialsValidator,
 		mcpConnectionsStore:        spec.MCPConnectionsStore,
@@ -232,6 +239,11 @@ func (s *runService) createPendingRun(
 		return nil, err
 	}
 
+	attachments, err := s.resolveRunAttachments(ctx, session.ProjectID, input.Input.Attachments)
+	if err != nil {
+		return nil, err
+	}
+
 	credentials, err := s.prepareRunMCPCredentials(ctx, session, version.Spec.MCPConnections, input.MCPCredentials)
 	if err != nil {
 		return nil, err
@@ -250,7 +262,11 @@ func (s *runService) createPendingRun(
 		IdempotencyKey: input.IdempotencyKey,
 		RequestHash:    requestHash,
 		Spec: models.RunSpec{
-			Input:          input.Input,
+			Input: models.RunInput{
+				Data:        input.Input.Data,
+				Reply:       input.Input.Reply,
+				Attachments: attachments,
+			},
 			TimeoutMinutes: timeoutMinutes,
 		},
 		Status: models.RunStatus{
@@ -563,6 +579,70 @@ func (s *runService) InternalRecordCompleted(ctx context.Context, runID string) 
 		})
 	})
 	return err
+}
+
+func (s *runService) resolveRunAttachments(
+	ctx context.Context,
+	projectID string,
+	attachments []RunAttachmentInput,
+) ([]models.RunAttachment, error) {
+	if len(attachments) == 0 {
+		return nil, nil
+	}
+	organisationID, err := s.organisationResolver.OrganisationID(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+	resolved := make([]models.RunAttachment, 0, len(attachments))
+	for _, attachment := range attachments {
+		file, err := s.filesStore.Get(ctx, attachment.FileID)
+		if err != nil {
+			return nil, err
+		}
+		if err := s.checkAttachmentFileAccess(ctx, projectID, organisationID, file); err != nil {
+			return nil, err
+		}
+		resolved = append(resolved, models.RunAttachment{
+			FileID:      file.ID,
+			Name:        file.Name,
+			MediaType:   file.MediaType,
+			Description: attachment.Description,
+		})
+	}
+	return resolved, nil
+}
+
+func (s *runService) checkAttachmentFileAccess(
+	ctx context.Context,
+	projectID string,
+	organisationID string,
+	file *models.File,
+) error {
+	if file.OrgID != organisationID {
+		return apperrors.NotFound("Attachment file not found.")
+	}
+
+	if file.ProjectID == nil {
+		return s.permissions.Check(
+			ctx,
+			auth.OrganisationScope(organisationID),
+			auth.ResourceFiles,
+			file.ID,
+			auth.ActionRead,
+		)
+	}
+
+	if *file.ProjectID != projectID {
+		return apperrors.NotFound("Attachment file not found.")
+	}
+
+	return s.permissions.Check(
+		ctx,
+		auth.ProjectScope(projectID),
+		auth.ResourceFiles,
+		file.ID,
+		auth.ActionRead,
+	)
 }
 
 func (s *runService) prepareRunMCPCredentials(

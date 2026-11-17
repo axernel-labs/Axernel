@@ -16,8 +16,9 @@ import (
 )
 
 const (
-	inputSchemaID   = "urn:axernel:run-input-schema"
-	maxReplyAnswers = 128
+	inputSchemaID     = "urn:axernel:run-input-schema"
+	maxReplyAnswers   = 128
+	maxRunAttachments = 20
 )
 
 type RunValidatorSpec struct {
@@ -45,11 +46,15 @@ func (v *runValidator) ValidateCreateInput(
 	ctx context.Context,
 	sessionID string,
 	idempotencyKey string,
-	input models.RunInput,
+	input validator.RunInput,
 	inputSchema json.RawMessage,
 ) error {
 	if strings.TrimSpace(idempotencyKey) == "" {
 		return apperrors.InvalidRequest("Idempotency key is required.")
+	}
+
+	if err := validateAttachments(input.Attachments); err != nil {
+		return err
 	}
 
 	hasData := len(input.Data) > 0
@@ -65,6 +70,30 @@ func (v *runValidator) ValidateCreateInput(
 	default:
 		return apperrors.InvalidRequest("Task data or a reply is required.")
 	}
+}
+
+func validateAttachments(attachments []validator.RunAttachmentInput) error {
+	if len(attachments) > maxRunAttachments {
+		return apperrors.InvalidRequest("A run can contain at most 20 attachments.")
+	}
+
+	fileIDs := make(map[string]struct{}, len(attachments))
+
+	for _, attachment := range attachments {
+		if strings.TrimSpace(attachment.FileID) == "" {
+			return apperrors.InvalidRequest("Attachment file ID is required.")
+		}
+
+		if _, exists := fileIDs[attachment.FileID]; exists {
+			return apperrors.InvalidRequest(
+				fmt.Sprintf("Attachment file %q is included more than once.", attachment.FileID),
+			)
+		}
+
+		fileIDs[attachment.FileID] = struct{}{}
+	}
+
+	return nil
 }
 
 func validateTaskData(data json.RawMessage, inputSchema json.RawMessage) error {

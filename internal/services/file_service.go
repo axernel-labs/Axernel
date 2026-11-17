@@ -7,16 +7,22 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"path"
 	"strings"
 
+	"github.com/Stackdome/Axernel-Strands/apis/supervisor"
 	"github.com/Stackdome/Axernel-Strands/internal/auth"
 	apperrors "github.com/Stackdome/Axernel-Strands/internal/errors"
 	"github.com/Stackdome/Axernel-Strands/internal/models"
 	"github.com/Stackdome/Axernel-Strands/internal/stores"
 	filevalidator "github.com/Stackdome/Axernel-Strands/internal/validator/file"
+	"github.com/Stackdome/Axernel-Strands/pkg/compute"
 	"github.com/Stackdome/Axernel-Strands/pkg/storage"
 	"github.com/google/uuid"
+	"golang.org/x/sync/errgroup"
 )
+
+const maxConcurrentAttachmentUploads = 5
 
 type UploadFileInput struct {
 	Name      string
@@ -25,6 +31,12 @@ type UploadFileInput struct {
 }
 
 type FileService interface {
+	InternalPrepareRunAttachments(
+		ctx context.Context,
+		run *models.Run,
+		instance *models.ComputeInstance,
+	) ([]supervisor.PreparedAttachment, error)
+
 	OpenContentForOrganisation(
 		ctx context.Context,
 		orgID string,
@@ -53,6 +65,7 @@ type FileService interface {
 }
 
 type FileServiceSpec struct {
+	ComputeProvider      ComputeProviderOperationsService
 	StorageBackend       storage.StorageBackend
 	MaxFileSizeBytes     int64
 	FilesStore           stores.FileStore
@@ -61,6 +74,7 @@ type FileServiceSpec struct {
 }
 
 type fileService struct {
+	computeProvider      ComputeProviderOperationsService
 	storageBackend       storage.StorageBackend
 	maxFileSizeBytes     int64
 	filesStore           stores.FileStore
@@ -70,6 +84,7 @@ type fileService struct {
 
 func NewFileService(spec FileServiceSpec) FileService {
 	return &fileService{
+		computeProvider:      spec.ComputeProvider,
 		storageBackend:       spec.StorageBackend,
 		maxFileSizeBytes:     spec.MaxFileSizeBytes,
 		filesStore:           spec.FilesStore,
@@ -250,6 +265,87 @@ func (s *fileService) OpenContentForProject(
 	}
 
 	return s.openFileContent(ctx, file)
+}
+
+func (s *fileService) InternalPrepareRunAttachments(
+	ctx context.Context,
+	run *models.Run,
+	instance *models.ComputeInstance,
+) ([]supervisor.PreparedAttachment, error) {
+	prepared := make([]supervisor.PreparedAttachment, len(run.Spec.Input.Attachments))
+	group, uploadCtx := errgroup.WithContext(ctx)
+	group.SetLimit(maxConcurrentAttachmentUploads)
+
+	for index, attachment := range run.Spec.Input.Attachments {
+		group.Go(func() error {
+			result, err := s.prepareRunAttachment(uploadCtx, run.ID, instance, attachment)
+			if err != nil {
+				return fmt.Errorf("prepare attachment %q for run %s: %w", attachment.Name, run.ID, err)
+			}
+			prepared[index] = result
+			return nil
+		})
+	}
+	if err := group.Wait(); err != nil {
+		return nil, err
+	}
+	return prepared, nil
+}
+
+func (s *fileService) prepareRunAttachment(
+	ctx context.Context,
+	runID string,
+	instance *models.ComputeInstance,
+	attachment models.RunAttachment,
+) (supervisor.PreparedAttachment, error) {
+	file, err := s.filesStore.Get(ctx, attachment.FileID)
+	if err != nil {
+		return supervisor.PreparedAttachment{}, err
+	}
+
+	destination := path.Join(
+		models.ComputeInstanceAttachmentsDirectory,
+		runID,
+		file.ID,
+		attachment.Name,
+	)
+	if err := s.uploadAttachmentFile(ctx, instance, file.StorageKey, destination); err != nil {
+		return supervisor.PreparedAttachment{}, err
+	}
+
+	prepared := supervisor.PreparedAttachment{
+		Name:      attachment.Name,
+		Path:      destination,
+		MediaType: attachment.MediaType,
+		SizeBytes: &file.SizeBytes,
+		Sha256:    &file.SHA256,
+	}
+	if attachment.Description != "" {
+		prepared.Description = &attachment.Description
+	}
+	return prepared, nil
+}
+
+func (s *fileService) uploadAttachmentFile(
+	ctx context.Context,
+	instance *models.ComputeInstance,
+	storageKey string,
+	destination string,
+) (uploadErr error) {
+	content, err := s.storageBackend.Open(ctx, storageKey)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		uploadErr = errors.Join(uploadErr, content.Close())
+	}()
+
+	return s.computeProvider.Upload(ctx, instance, compute.UploadFile{
+		DestinationPath: destination,
+		Mode:            0644,
+		DirectoryMode:   0755,
+		Content:         content,
+	})
 }
 
 func (s *fileService) openFileContent(

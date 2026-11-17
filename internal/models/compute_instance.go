@@ -6,7 +6,10 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
-const ComputeInstanceSkillBundlesDirectory = "/axernel/skill-bundles"
+const (
+	ComputeInstanceSkillBundlesDirectory = "/axernel/skill-bundles"
+	ComputeInstanceAttachmentsDirectory  = "/workspace/attachments"
+)
 
 type ComputeInstance struct {
 	ID                string                `gorm:"type:uuid;primaryKey;default:gen_random_uuid()"`
