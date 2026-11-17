@@ -12,7 +12,6 @@ import (
 	"github.com/Stackdome/Axernel-Strands/internal/stores"
 	"github.com/Stackdome/Axernel-Strands/pkg/storage"
 	"github.com/Stackdome/Axernel-Strands/pkg/worker"
-	"k8s.io/apimachinery/pkg/api/meta"
 )
 
 const (
@@ -44,11 +43,14 @@ type RunWorkerSpec struct {
 
 type RunWorker struct {
 	worker.BaseWorker
-	runsStore      stores.RunStore
-	sessionsStore  stores.SessionStore
-	subReconcilers []subReconciler
-	statusRecorder RunStatusRecorder
-	failureCleanup *failureCleanupReconciler
+	runsStore       stores.RunStore
+	sessionsStore   stores.SessionStore
+	subReconcilers  []subReconciler
+	statusRecorder  RunStatusRecorder
+	cleanup         *cleanupReconciler
+	instancesStore  stores.ComputeInstanceStore
+	computeProvider ComputeProvider
+	supervisor      SupervisorClient
 }
 
 var _ worker.Worker = (*RunWorker)(nil)
@@ -57,18 +59,22 @@ var _ worker.PeriodicReconcilable = (*RunWorker)(nil)
 func NewRunWorker(spec RunWorkerSpec) *RunWorker {
 	base := worker.NewBaseWorker(RunWorkerName)
 	computeReconciler := newComputeReconciler(spec, base.Logger())
+	cleanup := newCleanupReconciler(spec)
 	return &RunWorker{
-		BaseWorker:     base,
-		runsStore:      spec.RunsStore,
-		sessionsStore:  spec.SessionsStore,
-		statusRecorder: spec.StatusRecorder,
-		failureCleanup: newFailureCleanupReconciler(spec),
+		BaseWorker:      base,
+		runsStore:       spec.RunsStore,
+		sessionsStore:   spec.SessionsStore,
+		statusRecorder:  spec.StatusRecorder,
+		cleanup:         cleanup,
+		instancesStore:  spec.InstancesStore,
+		computeProvider: spec.ComputeProvider,
+		supervisor:      spec.Supervisor,
 		subReconcilers: []subReconciler{
 			computeReconciler,
 			newSupervisorPreparationReconciler(spec),
 			newSupervisorExecutionReconciler(spec, computeReconciler),
 			newPublicationReconciler(spec),
-			newCompletionReconciler(spec),
+			newCompletionReconciler(spec, cleanup),
 		},
 	}
 }
@@ -82,7 +88,7 @@ func (w *RunWorker) Execute(ctx context.Context, operand worker.Operand) (worker
 		return worker.Result{}, nil
 	case err != nil:
 		return worker.Result{}, fmt.Errorf("load run %s: %w", runID, err)
-	case meta.IsStatusConditionTrue(run.Status.Conditions, models.RunCompletedCondition):
+	case run.Status.IsCompleted():
 		return worker.Result{}, nil
 	}
 
@@ -118,7 +124,7 @@ func (w *RunWorker) GetInput(ctx context.Context) ([]worker.Operand, error) {
 	return operands, nil
 }
 
-func (w *RunWorker) reconcile(
+func (w *RunWorker) reconcileStages(
 	ctx context.Context,
 	run *models.Run,
 	session *models.Session,
@@ -158,11 +164,39 @@ func (w *RunWorker) reconcileRun(
 		return worker.Result{}, ctx.Err()
 	}
 
-	if meta.IsStatusConditionTrue(run.Status.Conditions, models.RunFailedCondition) {
-		return w.failureCleanup.ReconcileFailureCleanup(ctx, run)
+	if cancellationPending(run) {
+		current, err := w.statusRecorder.InternalRecordCancelled(ctx, run.ID)
+		if err != nil {
+			return worker.Result{}, err
+		}
+		run = current
 	}
 
-	result, err := w.reconcile(ctx, run, session)
+	switch {
+	case run.Status.IsCompleted():
+		return worker.Result{}, nil
+	case run.Status.IsFailed():
+		return w.cleanup.ReconcileCleanup(ctx, run, session)
+	case run.Status.IsCancelled():
+		return w.reconcileCancelledRun(ctx, run, session)
+	}
+
+	if runReadyForCompletion(run, session) {
+		return w.cleanup.ReconcileCleanup(ctx, run, session)
+	}
+
+	return w.reconcileActiveRun(ctx, run, session)
+}
+
+func cancellationPending(run *models.Run) bool {
+	return run.CancellationRequestedAt != nil &&
+		!run.Status.IsCompleted() &&
+		!run.Status.IsFailed() &&
+		!run.Status.IsCancelled()
+}
+
+func (w *RunWorker) reconcileActiveRun(ctx context.Context, run *models.Run, session *models.Session) (worker.Result, error) {
+	result, err := w.reconcileStages(ctx, run, session)
 	if err == nil {
 		return result, nil
 	}

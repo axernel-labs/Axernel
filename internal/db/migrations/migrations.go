@@ -45,4 +45,5 @@ var MigrationList = []*gormigrate.Migration{
 	addSessionMetadata(),
 	createFilesTable(),
 	createSkillBundlesTables(),
+	addRunCancellationRequestedAt(),
 }

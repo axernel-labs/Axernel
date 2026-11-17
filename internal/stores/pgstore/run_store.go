@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"time"
 
 	"github.com/Stackdome/Axernel-Strands/internal/auth"
 	"github.com/Stackdome/Axernel-Strands/internal/db"
@@ -304,4 +305,17 @@ func (s *runStore) HasUnfinishedRunUsingMCPAuthorization(
 	}
 
 	return inUse, nil
+}
+
+func (s *runStore) UpdateCancellationRequestedAt(ctx context.Context, runID string, requestedAt time.Time) error {
+	result := s.sessionFactory.New(ctx).Model(&models.Run{}).
+		Where("id = ?", runID).
+		Update("cancellation_requested_at", requestedAt)
+	if result.Error != nil {
+		return translateDatabaseError("update run cancellation request", result.Error)
+	}
+	if result.RowsAffected == 0 {
+		return translateDatabaseError("update run cancellation request", gorm.ErrRecordNotFound)
+	}
+	return nil
 }

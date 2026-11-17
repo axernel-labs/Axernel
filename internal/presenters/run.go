@@ -9,8 +9,9 @@ import (
 
 func PresentRun(run models.Run) api.Run {
 	return api.Run{
-		Id:        run.ID,
-		SessionId: run.SessionID,
+		Id:                      run.ID,
+		CancellationRequestedAt: run.CancellationRequestedAt,
+		SessionId:               run.SessionID,
 		Spec: api.RunSpec{
 			Input:          presentRunInput(run.Spec.Input),
 			TimeoutMinutes: run.Spec.TimeoutMinutes,

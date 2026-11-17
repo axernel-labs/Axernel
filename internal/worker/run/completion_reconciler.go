@@ -9,24 +9,16 @@ import (
 )
 
 type completionReconciler struct {
-	runsStore        stores.RunStore
-	sessionsStore    stores.SessionStore
-	computeInstances ComputeInstanceService
-	statusRecorder   RunStatusRecorder
-	gatewayEnabled   bool
-	modelGateway     ModelGateway
-	mcpAccess        MCPAccess
+	runsStore     stores.RunStore
+	sessionsStore stores.SessionStore
+	cleanup       *cleanupReconciler
 }
 
-func newCompletionReconciler(spec RunWorkerSpec) *completionReconciler {
+func newCompletionReconciler(spec RunWorkerSpec, cleanup *cleanupReconciler) *completionReconciler {
 	return &completionReconciler{
-		runsStore:        spec.RunsStore,
-		sessionsStore:    spec.SessionsStore,
-		computeInstances: spec.ComputeInstances,
-		statusRecorder:   spec.StatusRecorder,
-		gatewayEnabled:   spec.GatewayEnabled,
-		modelGateway:     spec.ModelGateway,
-		mcpAccess:        spec.MCPAccess,
+		runsStore:     spec.RunsStore,
+		sessionsStore: spec.SessionsStore,
+		cleanup:       cleanup,
 	}
 }
 
@@ -44,10 +36,10 @@ func (r *completionReconciler) Reconcile(
 		return subReconcilerResult{}, err
 	}
 
-	if meta.IsStatusConditionTrue(current.Status.Conditions, models.RunCompletedCondition) {
+	if current.Status.IsCompleted() {
 		return subReconcilerResult{}, nil
 	}
-	if meta.IsStatusConditionTrue(current.Status.Conditions, models.RunFailedCondition) {
+	if current.Status.IsFailed() || current.Status.IsCancelled() {
 		return subReconcilerResult{Requeue: true}, nil
 	}
 
@@ -59,24 +51,12 @@ func (r *completionReconciler) Reconcile(
 		return subReconcilerResult{Requeue: true}, nil
 	}
 
-	if r.gatewayEnabled {
-		if err := r.modelGateway.InternalRevokeRunVirtualKey(ctx, current.ID); err != nil {
-			return subReconcilerResult{}, err
-		}
-		if err := r.mcpAccess.InternalRevokeRunAccess(ctx, current.ID); err != nil {
-			return subReconcilerResult{}, err
-		}
-	}
-
-	if err := r.mcpAccess.InternalDeleteRunHeaderCredentials(ctx, current.ID); err != nil {
-		return subReconcilerResult{}, err
-	}
-
-	if err := r.computeInstances.InternalReleaseFromRun(ctx, *current.Status.ComputeInstanceID, current.ID); err != nil {
-		return subReconcilerResult{}, err
-	}
-
-	return subReconcilerResult{}, r.statusRecorder.InternalRecordCompleted(ctx, current.ID)
+	result, err := r.cleanup.ReconcileCleanup(ctx, current, session)
+	return subReconcilerResult{
+		Stop:         true,
+		Requeue:      result.Requeue,
+		RequeueAfter: result.RequeueAfter,
+	}, err
 }
 
 func runReadyForCompletion(run *models.Run, session *models.Session) bool {

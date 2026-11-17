@@ -111,7 +111,8 @@ type ComputeProvider interface {
 }
 
 type RunStatusRecorder interface {
-	InternalRecordCompleted(ctx context.Context, runID string) error
+	InternalRecordCancelled(ctx context.Context, runID string) (*models.Run, error)
+	InternalRecordCompleted(ctx context.Context, run *models.Run) (bool, error)
 	InternalRecordCheckpointPublished(ctx context.Context, runID string, checkpoint models.RunCheckpoint) error
 	InternalRecordArtifactsPublished(ctx context.Context, runID string, artifacts []models.RunArtifact) error
 	InternalRecordExecutionStarted(ctx context.Context, runID string, startedAt time.Time) error
@@ -126,6 +127,11 @@ type RunStatusRecorder interface {
 }
 
 type SupervisorClient interface {
+	CancelRun(
+		ctx context.Context,
+		instance *models.ComputeInstance,
+		runID string,
+	) (run *supervisor.Run, found bool, err error)
 	OpenCheckpoint(ctx context.Context, instance *models.ComputeInstance, runID string) (io.ReadCloser, error)
 	CheckReady(ctx context.Context, instance *models.ComputeInstance) error
 	GetRun(

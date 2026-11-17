@@ -152,6 +152,7 @@ func newRouter(env *environment.Env) *mux.Router {
 	runs.HandleFunc("", runHandler.Create).Methods(http.MethodPost)
 	runs.HandleFunc("", runHandler.List).Methods(http.MethodGet)
 	runs.HandleFunc("/{runId}", runHandler.Get).Methods(http.MethodGet)
+	runs.HandleFunc("/{runId}/cancel", runHandler.Cancel).Methods(http.MethodPost)
 	runs.HandleFunc("/{runId}/events", runStreamHandler.Events).Methods(http.MethodGet)
 	runs.HandleFunc("/{runId}/audit", runStreamHandler.Audit).Methods(http.MethodGet)
 

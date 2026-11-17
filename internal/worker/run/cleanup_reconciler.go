@@ -1,0 +1,129 @@
+package run
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/Stackdome/Axernel-Strands/internal/models"
+	"github.com/Stackdome/Axernel-Strands/internal/stores"
+	"github.com/Stackdome/Axernel-Strands/pkg/compute"
+	"github.com/Stackdome/Axernel-Strands/pkg/worker"
+)
+
+type cleanupReconciler struct {
+	instancesStore   stores.ComputeInstanceStore
+	computeInstances ComputeInstanceService
+	computeProvider  ComputeProvider
+	statusRecorder   RunStatusRecorder
+	gatewayEnabled   bool
+	modelGateway     ModelGateway
+	mcpAccess        MCPAccess
+}
+
+func newCleanupReconciler(spec RunWorkerSpec) *cleanupReconciler {
+	return &cleanupReconciler{
+		instancesStore:   spec.InstancesStore,
+		computeInstances: spec.ComputeInstances,
+		computeProvider:  spec.ComputeProvider,
+		statusRecorder:   spec.StatusRecorder,
+		gatewayEnabled:   spec.GatewayEnabled,
+		modelGateway:     spec.ModelGateway,
+		mcpAccess:        spec.MCPAccess,
+	}
+}
+
+func (r *cleanupReconciler) ReconcileCleanup(
+	ctx context.Context,
+	run *models.Run,
+	session *models.Session,
+) (worker.Result, error) {
+	if run.Status.IsCompleted() {
+		return worker.Result{}, nil
+	}
+	instance, err := findRunComputeInstance(ctx, r.instancesStore, run, session)
+	if err != nil {
+		return worker.Result{}, err
+	}
+	if run.Status.IsFailed() && instance != nil {
+		removed, err := r.removeFailedComputeInstance(ctx, run.ID, instance)
+		if err != nil {
+			return worker.Result{}, err
+		}
+		if !removed {
+			return worker.Result{RequeueAfter: defaultRequeueAfter}, nil
+		}
+	}
+
+	if err := r.revokeRunAccess(ctx, run.ID); err != nil {
+		return worker.Result{}, err
+	}
+	if err := r.mcpAccess.InternalDeleteRunHeaderCredentials(ctx, run.ID); err != nil {
+		return worker.Result{}, err
+	}
+	if instance != nil {
+		if err := r.computeInstances.InternalReleaseFromRun(ctx, instance.ID, run.ID); err != nil {
+			return worker.Result{}, err
+		}
+	}
+
+	completed, err := r.statusRecorder.InternalRecordCompleted(ctx, run)
+	if err != nil {
+		return worker.Result{}, err
+	}
+	if !completed {
+		return worker.Result{Requeue: true}, nil
+	}
+	return worker.Result{}, nil
+}
+
+func (r *cleanupReconciler) revokeRunAccess(ctx context.Context, runID string) error {
+	if !r.gatewayEnabled {
+		return nil
+	}
+	if err := r.modelGateway.InternalRevokeRunVirtualKey(ctx, runID); err != nil {
+		return err
+	}
+	return r.mcpAccess.InternalRevokeRunAccess(ctx, runID)
+}
+
+func (r *cleanupReconciler) removeFailedComputeInstance(
+	ctx context.Context,
+	runID string,
+	instance *models.ComputeInstance,
+) (bool, error) {
+	if instance.DeletionTimestamp == nil {
+		if err := r.computeInstances.InternalRequestDeletion(ctx, instance.ID, runID); err != nil {
+			return false, err
+		}
+	}
+	observed, err := r.computeProvider.Inspect(ctx, instance)
+	if err != nil {
+		return false, fmt.Errorf("inspect compute instance %s during failure cleanup: %w", instance.ID, err)
+	}
+	return observed.State == compute.InstanceAbsent, nil
+}
+
+func findRunComputeInstance(
+	ctx context.Context,
+	instancesStore stores.ComputeInstanceStore,
+	run *models.Run,
+	session *models.Session,
+) (*models.ComputeInstance, error) {
+	instanceID := selectedComputeInstanceID(run, session)
+	if instanceID == nil {
+		return nil, nil
+	}
+	instance, err := instancesStore.Get(ctx, *instanceID)
+	if err != nil {
+		return nil, err
+	}
+	if run.Status.ComputeInstanceID == nil {
+		if instance.ActiveRunID == nil || *instance.ActiveRunID != run.ID {
+			return nil, nil
+		}
+	}
+	if claimedByAnotherRun(instance, run.ID) {
+		return nil, fmt.Errorf("compute instance %s is claimed by another run", instance.ID)
+	}
+	return instance, nil
+}

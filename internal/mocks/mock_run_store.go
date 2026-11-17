@@ -12,6 +12,7 @@ package mocks
 import (
 	context "context"
 	reflect "reflect"
+	time "time"
 
 	auth "github.com/Stackdome/Axernel-Strands/internal/auth"
 	models "github.com/Stackdome/Axernel-Strands/internal/models"
@@ -205,6 +206,20 @@ func (m *MockRunStore) RecordComputeInstance(ctx context.Context, runID, compute
 func (mr *MockRunStoreMockRecorder) RecordComputeInstance(ctx, runID, computeInstanceID any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "RecordComputeInstance", reflect.TypeOf((*MockRunStore)(nil).RecordComputeInstance), ctx, runID, computeInstanceID)
+}
+
+// UpdateCancellationRequestedAt mocks base method.
+func (m *MockRunStore) UpdateCancellationRequestedAt(ctx context.Context, runID string, requestedAt time.Time) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "UpdateCancellationRequestedAt", ctx, runID, requestedAt)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// UpdateCancellationRequestedAt indicates an expected call of UpdateCancellationRequestedAt.
+func (mr *MockRunStoreMockRecorder) UpdateCancellationRequestedAt(ctx, runID, requestedAt any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "UpdateCancellationRequestedAt", reflect.TypeOf((*MockRunStore)(nil).UpdateCancellationRequestedAt), ctx, runID, requestedAt)
 }
 
 // UpdateStatus mocks base method.

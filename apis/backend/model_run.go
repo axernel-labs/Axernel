@@ -21,8 +21,10 @@ type Run struct {
 	SessionId string    `json:"sessionId"`
 	Spec      RunSpec   `json:"spec"`
 	Status    RunStatus `json:"status"`
-	CreatedAt time.Time `json:"createdAt"`
-	UpdatedAt time.Time `json:"updatedAt"`
+	// When cancellation was accepted; processing may still be active.
+	CancellationRequestedAt *time.Time `json:"cancellationRequestedAt,omitempty"`
+	CreatedAt               time.Time  `json:"createdAt"`
+	UpdatedAt               time.Time  `json:"updatedAt"`
 }
 
 // NewRun instantiates a new Run object
@@ -144,6 +146,38 @@ func (o *Run) SetStatus(v RunStatus) {
 	o.Status = v
 }
 
+// GetCancellationRequestedAt returns the CancellationRequestedAt field value if set, zero value otherwise.
+func (o *Run) GetCancellationRequestedAt() time.Time {
+	if o == nil || o.CancellationRequestedAt == nil {
+		var ret time.Time
+		return ret
+	}
+	return *o.CancellationRequestedAt
+}
+
+// GetCancellationRequestedAtOk returns a tuple with the CancellationRequestedAt field value if set, nil otherwise
+// and a boolean to check if the value has been set.
+func (o *Run) GetCancellationRequestedAtOk() (*time.Time, bool) {
+	if o == nil || o.CancellationRequestedAt == nil {
+		return nil, false
+	}
+	return o.CancellationRequestedAt, true
+}
+
+// HasCancellationRequestedAt returns a boolean if a field has been set.
+func (o *Run) HasCancellationRequestedAt() bool {
+	if o != nil && o.CancellationRequestedAt != nil {
+		return true
+	}
+
+	return false
+}
+
+// SetCancellationRequestedAt gets a reference to the given time.Time and assigns it to the CancellationRequestedAt field.
+func (o *Run) SetCancellationRequestedAt(v time.Time) {
+	o.CancellationRequestedAt = &v
+}
+
 // GetCreatedAt returns the CreatedAt field value
 func (o *Run) GetCreatedAt() time.Time {
 	if o == nil {
@@ -205,6 +239,9 @@ func (o Run) MarshalJSON() ([]byte, error) {
 	}
 	if true {
 		toSerialize["status"] = o.Status
+	}
+	if o.CancellationRequestedAt != nil {
+		toSerialize["cancellationRequestedAt"] = o.CancellationRequestedAt
 	}
 	if true {
 		toSerialize["createdAt"] = o.CreatedAt

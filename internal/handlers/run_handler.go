@@ -5,10 +5,12 @@ import (
 
 	api "github.com/Stackdome/Axernel-Strands/apis/backend"
 	"github.com/Stackdome/Axernel-Strands/internal/converters"
+	"github.com/Stackdome/Axernel-Strands/internal/models"
 	"github.com/Stackdome/Axernel-Strands/internal/presenters"
 	"github.com/Stackdome/Axernel-Strands/internal/services"
 	"github.com/Stackdome/Axernel-Strands/pkg/logger"
 	"github.com/gorilla/mux"
+	"k8s.io/apimachinery/pkg/api/meta"
 )
 
 const idempotencyKeyHeader = "Idempotency-Key"
@@ -95,5 +97,31 @@ func (h *runHandler) List(w http.ResponseWriter, r *http.Request) {
 	response := presenters.PresentRunList(runs)
 	if err := writeJSON(w, http.StatusOK, response); err != nil {
 		h.logger.Error(ctx, "write run list response: %v", err)
+	}
+}
+
+func (h *runHandler) Cancel(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	params := mux.Vars(r)
+
+	accepted, run, err := h.runService.RequestCancellation(
+		ctx,
+		params["projectId"],
+		params["sessionId"],
+		params["runId"],
+	)
+	if err != nil {
+		writeError(ctx, w, h.logger, err)
+		return
+	}
+
+	status := http.StatusOK
+	if accepted && !meta.IsStatusConditionTrue(run.Status.Conditions, models.RunCompletedCondition) {
+		status = http.StatusAccepted
+	}
+
+	response := presenters.PresentRun(*run)
+	if err := writeJSON(w, status, response); err != nil {
+		h.logger.Error(ctx, "write run cancellation response: %v", err)
 	}
 }

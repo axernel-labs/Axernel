@@ -31,6 +31,7 @@ type SupervisorService interface {
 	) (*sdk.Stream[supervisor.AuditRecord], error)
 	CheckReady(ctx context.Context, instance *models.ComputeInstance) error
 	GetRun(ctx context.Context, instance *models.ComputeInstance, runID string) (*supervisor.Run, bool, error)
+	CancelRun(ctx context.Context, instance *models.ComputeInstance, runID string) (*supervisor.Run, bool, error)
 	AssignRun(
 		ctx context.Context,
 		instance *models.ComputeInstance,
@@ -97,6 +98,27 @@ func (s *supervisorService) GetRun(
 	if err != nil {
 		return nil, false, fmt.Errorf("get supervisor run %s: %w", runID, err)
 	}
+	return run, true, nil
+}
+
+func (s *supervisorService) CancelRun(
+	ctx context.Context,
+	instance *models.ComputeInstance,
+	runID string,
+) (*supervisor.Run, bool, error) {
+	client, err := s.clientForInstance(ctx, instance)
+	if err != nil {
+		return nil, false, err
+	}
+
+	run, response, err := client.API.DefaultApi.CancelRun(ctx, runID).Execute()
+	if response != nil && response.StatusCode == http.StatusNotFound {
+		return nil, false, nil
+	}
+	if err != nil {
+		return nil, false, fmt.Errorf("cancel supervisor run %s: %w", runID, err)
+	}
+
 	return run, true, nil
 }
 

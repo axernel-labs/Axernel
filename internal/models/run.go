@@ -5,18 +5,20 @@ import (
 	"path"
 	"time"
 
+	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
 type Run struct {
-	ID             string    `gorm:"type:uuid;primaryKey;default:gen_random_uuid()"`
-	SessionID      string    `gorm:"type:uuid;not null"`
-	IdempotencyKey string    `gorm:"not null"`
-	RequestHash    string    `gorm:"not null"`
-	Spec           RunSpec   `gorm:"type:jsonb;serializer:json;not null"`
-	Status         RunStatus `gorm:"type:jsonb;serializer:json;not null"`
-	CreatedAt      time.Time
-	UpdatedAt      time.Time
+	CancellationRequestedAt *time.Time
+	ID                      string    `gorm:"type:uuid;primaryKey;default:gen_random_uuid()"`
+	SessionID               string    `gorm:"type:uuid;not null"`
+	IdempotencyKey          string    `gorm:"not null"`
+	RequestHash             string    `gorm:"not null"`
+	Spec                    RunSpec   `gorm:"type:jsonb;serializer:json;not null"`
+	Status                  RunStatus `gorm:"type:jsonb;serializer:json;not null"`
+	CreatedAt               time.Time
+	UpdatedAt               time.Time
 }
 
 type RunSpec struct {
@@ -116,6 +118,7 @@ const (
 	RunPublishing RunPhase = "Publishing"
 	RunCompleted  RunPhase = "Completed"
 	RunFailed     RunPhase = "Failed"
+	RunCancelled  RunPhase = "Cancelled"
 )
 
 const (
@@ -125,6 +128,7 @@ const (
 	RunCheckpointPublishedCondition = "CheckpointPublished"
 	RunCompletedCondition           = "Completed"
 	RunFailedCondition              = "Failed"
+	RunCancelledCondition           = "Cancelled"
 )
 
 const RunComputeReadyCondition = "ComputeReady"
@@ -140,10 +144,23 @@ const (
 )
 
 const (
-	RunReasonProcessingCompleted = "ProcessingCompleted"
-	RunReasonCheckpointPublished = "CheckpointPublished"
-	RunReasonArtifactsPublished  = "ArtifactsPublished"
-	RunReasonExecutionStarted    = "ExecutionStarted"
-	RunReasonExecutionCompleted  = "ExecutionCompleted"
-	RunReasonTerminalFailure     = "TerminalFailure"
+	RunReasonProcessingCompleted  = "ProcessingCompleted"
+	RunReasonCheckpointPublished  = "CheckpointPublished"
+	RunReasonArtifactsPublished   = "ArtifactsPublished"
+	RunReasonExecutionStarted     = "ExecutionStarted"
+	RunReasonExecutionCompleted   = "ExecutionCompleted"
+	RunReasonTerminalFailure      = "TerminalFailure"
+	RunReasonCancellationRecorded = "CancellationRecorded"
 )
+
+func (s RunStatus) IsCompleted() bool {
+	return meta.IsStatusConditionTrue(s.Conditions, RunCompletedCondition)
+}
+
+func (s RunStatus) IsFailed() bool {
+	return meta.IsStatusConditionTrue(s.Conditions, RunFailedCondition)
+}
+
+func (s RunStatus) IsCancelled() bool {
+	return meta.IsStatusConditionTrue(s.Conditions, RunCancelledCondition)
+}

@@ -2,6 +2,7 @@ package stores
 
 import (
 	"context"
+	"time"
 
 	"github.com/Stackdome/Axernel-Strands/internal/auth"
 	"github.com/Stackdome/Axernel-Strands/internal/models"
@@ -9,6 +10,7 @@ import (
 
 //go:generate go run go.uber.org/mock/mockgen@v0.6.0 -source=run_store.go -destination=../mocks/mock_run_store.go -package=mocks
 type RunStore interface {
+	UpdateCancellationRequestedAt(ctx context.Context, runID string, requestedAt time.Time) error
 	List(
 		ctx context.Context,
 		sessionID string,

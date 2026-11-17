@@ -42,6 +42,14 @@ type RunEnqueuer interface {
 }
 
 type RunService interface {
+	InternalRecordCancelled(ctx context.Context, runID string) (*models.Run, error)
+	RequestCancellation(
+		ctx context.Context,
+		projectID string,
+		sessionID string,
+		runID string,
+	) (accepted bool, run *models.Run, err error)
+
 	List(
 		ctx context.Context,
 		projectID string,
@@ -49,7 +57,7 @@ type RunService interface {
 		params stores.ListParams,
 	) (*stores.PaginatedResult[models.Run], error)
 
-	InternalRecordCompleted(ctx context.Context, runID string) error
+	InternalRecordCompleted(ctx context.Context, run *models.Run) (bool, error)
 	InternalRecordCheckpointPublished(ctx context.Context, runID string, checkpoint models.RunCheckpoint) error
 	InternalRecordArtifactsPublished(ctx context.Context, runID string, artifacts []models.RunArtifact) error
 	InternalRecordComputeCondition(
@@ -352,6 +360,79 @@ func (s *runService) Get(
 	return run, nil
 }
 
+func (s *runService) RequestCancellation(
+	ctx context.Context,
+	projectID string,
+	sessionID string,
+	runID string,
+) (accepted bool, run *models.Run, err error) {
+	err = s.atomicExecutor.WithTransaction(ctx, func(txCtx context.Context) error {
+		run, err = s.runsStore.GetForUpdate(txCtx, runID)
+		if err != nil {
+			return err
+		}
+
+		if err := s.checkRunCancellationAccess(txCtx, projectID, sessionID, run); err != nil {
+			return err
+		}
+
+		if run.CancellationRequestedAt != nil {
+			accepted = true
+			if !meta.IsStatusConditionTrue(run.Status.Conditions, models.RunCompletedCondition) {
+				s.enqueueRunAfterCommit(txCtx, run.ID)
+			}
+			return nil
+		}
+
+		if run.Status.IsCompleted() || run.Status.IsFailed() || run.Status.IsCancelled() {
+			return nil
+		}
+
+		requestedAt := time.Now().UTC()
+		run.CancellationRequestedAt = &requestedAt
+
+		if err := s.runsStore.UpdateCancellationRequestedAt(txCtx, run.ID, requestedAt); err != nil {
+			return err
+		}
+
+		accepted = true
+		s.enqueueRunAfterCommit(txCtx, run.ID)
+		return nil
+	})
+	if err != nil {
+		return false, nil, err
+	}
+
+	return accepted, run, nil
+}
+
+func (s *runService) checkRunCancellationAccess(
+	ctx context.Context,
+	projectID string,
+	sessionID string,
+	run *models.Run,
+) error {
+	if run.SessionID != sessionID {
+		return apperrors.NotFound("Run not found.")
+	}
+
+	session, err := s.sessionsStore.Get(ctx, run.SessionID)
+	if err != nil {
+		return err
+	}
+	if session.ProjectID != projectID {
+		return apperrors.NotFound("Run not found.")
+	}
+
+	return s.permissions.Check(
+		ctx,
+		auth.ProjectScope(projectID),
+		auth.ResourceRuns,
+		run.ID,
+		auth.ActionWrite,
+	)
+}
+
 func (s *runService) findMatchingRun(
 	ctx context.Context,
 	sessionID string,
@@ -412,11 +493,10 @@ func (s *runService) InternalRecordComputeInstance(
 	runID string,
 	computeInstanceID string,
 ) error {
-	return s.runsStore.RecordComputeInstance(
-		ctx,
-		runID,
-		computeInstanceID,
-	)
+	_, err := s.updateRunStatus(ctx, runID, func(status *models.RunStatus) {
+		status.ComputeInstanceID = &computeInstanceID
+	})
+	return err
 }
 
 func (s *runService) InternalEnqueueUnfinishedForSession(
@@ -496,15 +576,39 @@ func (s *runService) InternalRecordFailure(
 	runID string,
 	failure models.RunFailure,
 ) (bool, error) {
-	return s.updateRunStatus(ctx, runID, func(status *models.RunStatus) {
-		status.Failure = &failure
+	return s.recordRunOutcome(ctx, runID, metav1.Condition{
+		Type:    models.RunFailedCondition,
+		Status:  metav1.ConditionTrue,
+		Reason:  models.RunReasonTerminalFailure,
+		Message: failure.Message,
+	}, &failure)
+}
 
-		meta.SetStatusCondition(&status.Conditions, metav1.Condition{
-			Type:    models.RunFailedCondition,
-			Status:  metav1.ConditionTrue,
-			Reason:  models.RunReasonTerminalFailure,
-			Message: failure.Message,
-		})
+func (s *runService) InternalRecordCancelled(ctx context.Context, runID string) (*models.Run, error) {
+	_, err := s.recordRunOutcome(ctx, runID, metav1.Condition{
+		Type:    models.RunCancelledCondition,
+		Status:  metav1.ConditionTrue,
+		Reason:  models.RunReasonCancellationRecorded,
+		Message: "Run cancellation has been recorded; stopping and cleanup are pending.",
+	}, nil)
+	if err != nil {
+		return nil, err
+	}
+	return s.runsStore.Get(ctx, runID)
+}
+
+func (s *runService) recordRunOutcome(
+	ctx context.Context,
+	runID string,
+	condition metav1.Condition,
+	failure *models.RunFailure,
+) (bool, error) {
+	return s.updateRunStatus(ctx, runID, func(status *models.RunStatus) {
+		if status.IsCompleted() || status.IsFailed() || status.IsCancelled() {
+			return
+		}
+		meta.SetStatusCondition(&status.Conditions, condition)
+		status.Failure = failure
 	})
 }
 
@@ -525,6 +629,9 @@ func (s *runService) updateRunStatus(
 		status.Conditions = slices.Clone(run.Status.Conditions)
 
 		update(&status)
+		if run.Status.IsCompleted() {
+			return nil
+		}
 		status.Phase = phaseForRunStatus(status)
 
 		if equality.Semantic.DeepEqual(run.Status, status) {
@@ -543,6 +650,8 @@ func (s *runService) updateRunStatus(
 
 func phaseForRunStatus(status models.RunStatus) models.RunPhase {
 	switch {
+	case meta.IsStatusConditionTrue(status.Conditions, models.RunCancelledCondition):
+		return models.RunCancelled
 	case meta.IsStatusConditionTrue(status.Conditions, models.RunFailedCondition):
 		return models.RunFailed
 	case meta.IsStatusConditionTrue(status.Conditions, models.RunCompletedCondition):
@@ -591,9 +700,14 @@ func (s *runService) InternalRecordCheckpointPublished(
 	return err
 }
 
-func (s *runService) InternalRecordCompleted(ctx context.Context, runID string) error {
-	_, err := s.updateRunStatus(ctx, runID, func(status *models.RunStatus) {
-		if meta.IsStatusConditionTrue(status.Conditions, models.RunCompletedCondition) {
+func (s *runService) InternalRecordCompleted(ctx context.Context, run *models.Run) (bool, error) {
+	completed := false
+	_, err := s.updateRunStatus(ctx, run.ID, func(status *models.RunStatus) {
+		if status.IsCompleted() {
+			completed = true
+			return
+		}
+		if status.IsFailed() != run.Status.IsFailed() || status.IsCancelled() != run.Status.IsCancelled() {
 			return
 		}
 		now := time.Now().UTC()
@@ -605,8 +719,9 @@ func (s *runService) InternalRecordCompleted(ctx context.Context, runID string) 
 			Reason:             models.RunReasonProcessingCompleted,
 			Message:            "Run processing has completed.",
 		})
+		completed = true
 	})
-	return err
+	return completed, err
 }
 
 func (s *runService) resolveRunAttachments(
