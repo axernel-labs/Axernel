@@ -640,6 +640,30 @@ paths:
                 $ref: '#/components/schemas/APIError'
         '500':
           $ref: '#/components/responses/InternalError'
+    get:
+      tags: [Runs]
+      operationId: listRuns
+      summary: List runs for a session
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: Runs ordered by creation time, then ID, descending.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RunList'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
   /api/v1/projects/{projectId}/sessions/{sessionId}/runs/{runId}:
     parameters:
       - $ref: '#/components/parameters/ProjectId'
@@ -2979,6 +3003,16 @@ components:
               type: array
               items:
                 $ref: '#/components/schemas/ModelProvider'
+    RunList:
+      allOf:
+        - $ref: '#/components/schemas/Pagination'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/Run'
     SessionList:
       allOf:
         - $ref: '#/components/schemas/Pagination'

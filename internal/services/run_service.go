@@ -42,6 +42,13 @@ type RunEnqueuer interface {
 }
 
 type RunService interface {
+	List(
+		ctx context.Context,
+		projectID string,
+		sessionID string,
+		params stores.ListParams,
+	) (*stores.PaginatedResult[models.Run], error)
+
 	InternalRecordCompleted(ctx context.Context, runID string) error
 	InternalRecordCheckpointPublished(ctx context.Context, runID string, checkpoint models.RunCheckpoint) error
 	InternalRecordArtifactsPublished(ctx context.Context, runID string, artifacts []models.RunArtifact) error
@@ -287,6 +294,26 @@ func (s *runService) createPendingRun(
 	}
 
 	return run, nil
+}
+
+func (s *runService) List(
+	ctx context.Context,
+	projectID string,
+	sessionID string,
+	params stores.ListParams,
+) (*stores.PaginatedResult[models.Run], error) {
+	session, err := s.sessionsStore.Get(ctx, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	if session.ProjectID != projectID {
+		return nil, apperrors.NotFound("Session not found.")
+	}
+	access, err := s.permissions.ListAccess(ctx, auth.ProjectScope(projectID), auth.ResourceRuns)
+	if err != nil {
+		return nil, err
+	}
+	return s.runsStore.List(ctx, session.ID, access, params)
 }
 
 func (s *runService) Get(

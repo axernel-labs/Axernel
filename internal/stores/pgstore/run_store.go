@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 
+	"github.com/Stackdome/Axernel-Strands/internal/auth"
 	"github.com/Stackdome/Axernel-Strands/internal/db"
 	"github.com/Stackdome/Axernel-Strands/internal/models"
 	"github.com/Stackdome/Axernel-Strands/internal/stores"
@@ -12,6 +13,8 @@ import (
 	"gorm.io/gorm/clause"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
+
+const runsTable = "runs"
 
 type RunStoreSpec struct {
 	SessionFactory db.SessionFactory
@@ -38,6 +41,20 @@ func (s *runStore) Create(
 	}
 
 	return run, nil
+}
+
+func (s *runStore) List(
+	ctx context.Context,
+	sessionID string,
+	access auth.ResourceAccess,
+	params stores.ListParams,
+) (*stores.PaginatedResult[models.Run], error) {
+	database := s.sessionFactory.New(ctx)
+	query := database.Model(&models.Run{}).
+		Where("session_id = ?", sessionID).
+		Order("created_at DESC, id DESC")
+	query = applyResourceAccess(query, clause.Column{Table: runsTable, Name: resourceIDColumn}, access)
+	return paginate[models.Run](query, params)
 }
 
 func (s *runStore) Get(

@@ -3,6 +3,7 @@ package presenters
 import (
 	api "github.com/Stackdome/Axernel-Strands/apis/backend"
 	"github.com/Stackdome/Axernel-Strands/internal/models"
+	"github.com/Stackdome/Axernel-Strands/internal/stores"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
@@ -17,6 +18,20 @@ func PresentRun(run models.Run) api.Run {
 		Status:    presentRunStatus(run.Status),
 		CreatedAt: run.CreatedAt,
 		UpdatedAt: run.UpdatedAt,
+	}
+}
+
+func PresentRunList(result *stores.PaginatedResult[models.Run]) api.RunList {
+	items := make([]api.Run, 0, len(result.Items))
+	for _, run := range result.Items {
+		items = append(items, PresentRun(run))
+	}
+	return api.RunList{
+		Items:      items,
+		Total:      result.Total,
+		Page:       int32(result.Page),
+		PageSize:   int32(result.PageSize),
+		TotalPages: int32(result.TotalPages),
 	}
 }
 

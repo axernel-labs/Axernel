@@ -13,7 +13,9 @@ import (
 	context "context"
 	reflect "reflect"
 
+	auth "github.com/Stackdome/Axernel-Strands/internal/auth"
 	models "github.com/Stackdome/Axernel-Strands/internal/models"
+	stores "github.com/Stackdome/Axernel-Strands/internal/stores"
 	gomock "go.uber.org/mock/gomock"
 )
 
@@ -144,6 +146,21 @@ func (m *MockRunStore) HasUnfinishedRunUsingMCPAuthorization(ctx context.Context
 func (mr *MockRunStoreMockRecorder) HasUnfinishedRunUsingMCPAuthorization(ctx, authorizationID any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "HasUnfinishedRunUsingMCPAuthorization", reflect.TypeOf((*MockRunStore)(nil).HasUnfinishedRunUsingMCPAuthorization), ctx, authorizationID)
+}
+
+// List mocks base method.
+func (m *MockRunStore) List(ctx context.Context, sessionID string, access auth.ResourceAccess, params stores.ListParams) (*stores.PaginatedResult[models.Run], error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "List", ctx, sessionID, access, params)
+	ret0, _ := ret[0].(*stores.PaginatedResult[models.Run])
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// List indicates an expected call of List.
+func (mr *MockRunStoreMockRecorder) List(ctx, sessionID, access, params any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "List", reflect.TypeOf((*MockRunStore)(nil).List), ctx, sessionID, access, params)
 }
 
 // ListUnfinishedIDs mocks base method.

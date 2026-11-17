@@ -78,3 +78,22 @@ func (h *runHandler) Get(w http.ResponseWriter, r *http.Request) {
 		h.logger.Error(ctx, "write run response: %v", err)
 	}
 }
+
+func (h *runHandler) List(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	routeParams := mux.Vars(r)
+	params, err := parseListParams(r)
+	if err != nil {
+		writeError(ctx, w, h.logger, err)
+		return
+	}
+	runs, err := h.runService.List(ctx, routeParams["projectId"], routeParams["sessionId"], params)
+	if err != nil {
+		writeError(ctx, w, h.logger, err)
+		return
+	}
+	response := presenters.PresentRunList(runs)
+	if err := writeJSON(w, http.StatusOK, response); err != nil {
+		h.logger.Error(ctx, "write run list response: %v", err)
+	}
+}
