@@ -23,6 +23,7 @@ func ConvertCreateAgentRequest(request api.CreateAgentRequest) (services.CreateA
 		EnvironmentVersionID: request.EnvironmentVersionId,
 		Spec:                 spec,
 		MCPConnections:       agentMCPConnectionInputs(request.McpConnections),
+		SkillBundles:         agentSkillBundleInputs(request.SkillBundles),
 	}, nil
 }
 
@@ -80,4 +81,15 @@ func agentMCPConnectionInputs(selections []api.AgentMCPConnectionInput) []servic
 		})
 	}
 	return connections
+}
+
+func agentSkillBundleInputs(selections []api.AgentSkillBundleInput) []services.AgentSkillBundleInput {
+	bundles := make([]services.AgentSkillBundleInput, 0, len(selections))
+	for _, selection := range selections {
+		bundles = append(bundles, services.AgentSkillBundleInput{
+			Name:    selection.Name,
+			Version: selection.Version,
+		})
+	}
+	return bundles
 }

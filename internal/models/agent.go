@@ -27,6 +27,7 @@ type AgentVersion struct {
 }
 
 type AgentSpec struct {
+	SkillBundles   []AgentSkillBundle         `json:"skillBundles,omitempty"`
 	MCPConnections []AgentMCPConnection       `json:"mcpConnections,omitempty"`
 	Instructions   string                     `json:"instructions"`
 	InputSchema    json.RawMessage            `json:"inputSchema,omitempty"`
@@ -56,6 +57,12 @@ type AgentMCPConnection struct {
 	ConnectionID   string   `json:"connectionId"`
 	ConnectionName string   `json:"connectionName"`
 	AllowedTools   []string `json:"allowedTools"`
+}
+
+type AgentSkillBundle struct {
+	BundleName      string `json:"bundleName"`
+	BundleVersionID string `json:"bundleVersionId"`
+	Version         int32  `json:"version"`
 }
 
 const MCPAllTools = "*"

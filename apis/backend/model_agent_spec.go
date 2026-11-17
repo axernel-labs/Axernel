@@ -22,6 +22,8 @@ type AgentSpec struct {
 	// Required JSON Schema document with no external references.
 	OutputSchema  map[string]interface{} `json:"outputSchema"`
 	ModelSettings *AgentModelSettings    `json:"modelSettings,omitempty"`
+	// Pinned skill bundle versions.
+	SkillBundles []AgentSkillBundle `json:"skillBundles,omitempty"`
 	// Resolved MCP connections for this agent version.
 	McpConnections []AgentMCPConnection `json:"mcpConnections,omitempty"`
 	// Artifact names and destination filenames must be unique.
@@ -161,6 +163,38 @@ func (o *AgentSpec) SetModelSettings(v AgentModelSettings) {
 	o.ModelSettings = &v
 }
 
+// GetSkillBundles returns the SkillBundles field value if set, zero value otherwise.
+func (o *AgentSpec) GetSkillBundles() []AgentSkillBundle {
+	if o == nil || o.SkillBundles == nil {
+		var ret []AgentSkillBundle
+		return ret
+	}
+	return o.SkillBundles
+}
+
+// GetSkillBundlesOk returns a tuple with the SkillBundles field value if set, nil otherwise
+// and a boolean to check if the value has been set.
+func (o *AgentSpec) GetSkillBundlesOk() ([]AgentSkillBundle, bool) {
+	if o == nil || o.SkillBundles == nil {
+		return nil, false
+	}
+	return o.SkillBundles, true
+}
+
+// HasSkillBundles returns a boolean if a field has been set.
+func (o *AgentSpec) HasSkillBundles() bool {
+	if o != nil && o.SkillBundles != nil {
+		return true
+	}
+
+	return false
+}
+
+// SetSkillBundles gets a reference to the given []AgentSkillBundle and assigns it to the SkillBundles field.
+func (o *AgentSpec) SetSkillBundles(v []AgentSkillBundle) {
+	o.SkillBundles = v
+}
+
 // GetMcpConnections returns the McpConnections field value if set, zero value otherwise.
 func (o *AgentSpec) GetMcpConnections() []AgentMCPConnection {
 	if o == nil || o.McpConnections == nil {
@@ -262,6 +296,9 @@ func (o AgentSpec) MarshalJSON() ([]byte, error) {
 	}
 	if o.ModelSettings != nil {
 		toSerialize["modelSettings"] = o.ModelSettings
+	}
+	if o.SkillBundles != nil {
+		toSerialize["skillBundles"] = o.SkillBundles
 	}
 	if o.McpConnections != nil {
 		toSerialize["mcpConnections"] = o.McpConnections

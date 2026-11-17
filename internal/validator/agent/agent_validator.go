@@ -49,6 +49,26 @@ func (v *agentValidator) ValidateMCPConnections(selections []validator.AgentMCPC
 	return nil
 }
 
+func (v *agentValidator) ValidateSkillBundles(selections []validator.AgentSkillBundleInput) error {
+	seenNames := make(map[string]struct{}, len(selections))
+
+	for _, selection := range selections {
+		if strings.TrimSpace(selection.Name) == "" {
+			return apperrors.InvalidRequest("Skill bundle name is required.")
+		}
+		if selection.Version != nil && *selection.Version <= 0 {
+			return apperrors.InvalidRequest("Skill bundle version must be positive.")
+		}
+		if _, exists := seenNames[selection.Name]; exists {
+			return apperrors.InvalidRequest(fmt.Sprintf("Duplicate skill bundle %q.", selection.Name))
+		}
+
+		seenNames[selection.Name] = struct{}{}
+	}
+
+	return nil
+}
+
 func validateRequiredFields(spec models.AgentSpec) error {
 	if strings.TrimSpace(spec.Instructions) == "" {
 		return apperrors.InvalidRequest("Agent instructions are required.")

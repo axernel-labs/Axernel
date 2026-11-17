@@ -22,6 +22,8 @@ type CreateAgentRequest struct {
 	ConfiguredModelId string `json:"configuredModelId"`
 	// A version of a platform-owned environment or this project's environment.
 	EnvironmentVersionId string `json:"environmentVersionId"`
+	// Skill bundles selected by name within the project's organisation.
+	SkillBundles []AgentSkillBundleInput `json:"skillBundles,omitempty"`
 	// MCP connections selected by name within the project's organisation.
 	McpConnections []AgentMCPConnectionInput `json:"mcpConnections,omitempty"`
 	Spec           AgentSpec                 `json:"spec"`
@@ -152,6 +154,38 @@ func (o *CreateAgentRequest) SetEnvironmentVersionId(v string) {
 	o.EnvironmentVersionId = v
 }
 
+// GetSkillBundles returns the SkillBundles field value if set, zero value otherwise.
+func (o *CreateAgentRequest) GetSkillBundles() []AgentSkillBundleInput {
+	if o == nil || o.SkillBundles == nil {
+		var ret []AgentSkillBundleInput
+		return ret
+	}
+	return o.SkillBundles
+}
+
+// GetSkillBundlesOk returns a tuple with the SkillBundles field value if set, nil otherwise
+// and a boolean to check if the value has been set.
+func (o *CreateAgentRequest) GetSkillBundlesOk() ([]AgentSkillBundleInput, bool) {
+	if o == nil || o.SkillBundles == nil {
+		return nil, false
+	}
+	return o.SkillBundles, true
+}
+
+// HasSkillBundles returns a boolean if a field has been set.
+func (o *CreateAgentRequest) HasSkillBundles() bool {
+	if o != nil && o.SkillBundles != nil {
+		return true
+	}
+
+	return false
+}
+
+// SetSkillBundles gets a reference to the given []AgentSkillBundleInput and assigns it to the SkillBundles field.
+func (o *CreateAgentRequest) SetSkillBundles(v []AgentSkillBundleInput) {
+	o.SkillBundles = v
+}
+
 // GetMcpConnections returns the McpConnections field value if set, zero value otherwise.
 func (o *CreateAgentRequest) GetMcpConnections() []AgentMCPConnectionInput {
 	if o == nil || o.McpConnections == nil {
@@ -221,6 +255,9 @@ func (o CreateAgentRequest) MarshalJSON() ([]byte, error) {
 	}
 	if true {
 		toSerialize["environmentVersionId"] = o.EnvironmentVersionId
+	}
+	if o.SkillBundles != nil {
+		toSerialize["skillBundles"] = o.SkillBundles
 	}
 	if o.McpConnections != nil {
 		toSerialize["mcpConnections"] = o.McpConnections

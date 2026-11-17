@@ -187,15 +187,6 @@ func (e *environmentImpl) initializeServices(encryption services.EncryptionServi
 			FilesStore: filesStore,
 		},
 	)
-	skillBundleService := services.NewSkillBundleService(services.SkillBundleServiceSpec{
-		BundlesStore:      skillBundlesStore,
-		VersionsStore:     skillBundleVersionsStore,
-		FileService:       fileService,
-		PermissionService: permissionService,
-		Validator:         skillBundleValidator,
-		AtomicExecutor:    atomicExecutor,
-	})
-
 	secretService := services.NewSecretService(services.SecretServiceSpec{
 		SecretStore:       secretStore,
 		EncryptionService: encryption,
@@ -292,15 +283,17 @@ func (e *environmentImpl) initializeServices(encryption services.EncryptionServi
 	})
 
 	agentService := services.NewAgentService(services.AgentServiceSpec{
-		MCPConnectionsStore:     mcpConnectionsStore,
-		AgentValidator:          agentvalidator.NewAgentValidator(),
-		PermissionService:       permissionService,
-		OrganisationResolver:    organisationResolver,
-		AgentStore:              agentStore,
-		AgentVersionStore:       agentVersionStore,
-		ConfiguredModelStore:    modelStore,
-		EnvironmentVersionStore: environmentVersionStore,
-		AtomicExecutor:          atomicExecutor,
+		SkillBundlesStore:        skillBundlesStore,
+		SkillBundleVersionsStore: skillBundleVersionsStore,
+		MCPConnectionsStore:      mcpConnectionsStore,
+		AgentValidator:           agentvalidator.NewAgentValidator(),
+		PermissionService:        permissionService,
+		OrganisationResolver:     organisationResolver,
+		AgentStore:               agentStore,
+		AgentVersionStore:        agentVersionStore,
+		ConfiguredModelStore:     modelStore,
+		EnvironmentVersionStore:  environmentVersionStore,
+		AtomicExecutor:           atomicExecutor,
 	})
 
 	computeProviderService := services.NewComputeProviderService(services.ComputeProviderServiceSpec{
@@ -320,6 +313,18 @@ func (e *environmentImpl) initializeServices(encryption services.EncryptionServi
 			EnvironmentVersionsStore: environmentVersionStore,
 		},
 	)
+
+	skillBundleService := services.NewSkillBundleService(services.SkillBundleServiceSpec{
+		FilesStore:        filesStore,
+		StorageBackend:    e.StorageBackend,
+		ComputeProvider:   computeProviderOperationsService,
+		BundlesStore:      skillBundlesStore,
+		VersionsStore:     skillBundleVersionsStore,
+		FileService:       fileService,
+		PermissionService: permissionService,
+		Validator:         skillBundleValidator,
+		AtomicExecutor:    atomicExecutor,
+	})
 
 	sessionMCPCredentialsStore := pgstore.NewSessionMCPCredentialsStore(pgstore.SessionMCPCredentialsStoreSpec{
 		SessionFactory: e.DBSession,
@@ -424,6 +429,7 @@ func (e *environmentImpl) initializeServices(encryption services.EncryptionServi
 	})
 
 	supervisorRunAssigner := services.NewSupervisorRunAssigner(services.SupervisorRunAssignerSpec{
+		SkillBundleService:       skillBundleService,
 		RunsStore:                runStore,
 		SessionsStore:            sessionStore,
 		AgentVersionsStore:       agentVersionStore,

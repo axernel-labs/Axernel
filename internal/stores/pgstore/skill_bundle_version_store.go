@@ -50,3 +50,23 @@ func (s *skillBundleVersionStore) Get(
 
 	return &version, nil
 }
+
+func (s *skillBundleVersionStore) GetByVersion(
+	ctx context.Context,
+	bundleID string,
+	versionNumber int,
+) (*models.SkillBundleVersion, error) {
+	database := s.sessionFactory.New(ctx)
+
+	var version models.SkillBundleVersion
+	err := database.
+		Where("skill_bundle_id = ?", bundleID).
+		Where("version = ?", versionNumber).
+		First(&version).
+		Error
+	if err != nil {
+		return nil, translateDatabaseError("get skill bundle version", err)
+	}
+
+	return &version, nil
+}

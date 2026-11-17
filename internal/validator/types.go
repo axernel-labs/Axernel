@@ -12,6 +12,11 @@ type AgentMCPConnectionInput struct {
 	AllowedTools   []string
 }
 
+type AgentSkillBundleInput struct {
+	Name    string
+	Version *int32
+}
+
 type MCPCredentialsInput struct {
 	ConnectionName  string
 	AuthorizationID *string
@@ -28,6 +33,7 @@ type MCPCredentialsValidator interface {
 }
 
 type AgentValidator interface {
+	ValidateSkillBundles(selections []AgentSkillBundleInput) error
 	ValidateMCPConnections(selections []AgentMCPConnectionInput) error
 	ValidateSpec(ctx context.Context, spec models.AgentSpec) error
 	ValidateModelSettings(settings models.AgentModelSettings, model models.ConfiguredModel) error

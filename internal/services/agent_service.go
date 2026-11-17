@@ -2,6 +2,7 @@ package services
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"strings"
 
@@ -14,7 +15,10 @@ import (
 
 type AgentMCPConnectionInput = validator.AgentMCPConnectionInput
 
+type AgentSkillBundleInput = validator.AgentSkillBundleInput
+
 type CreateAgentInput struct {
+	SkillBundles         []AgentSkillBundleInput
 	MCPConnections       []AgentMCPConnectionInput
 	Name                 string
 	Description          string
@@ -29,18 +33,22 @@ type AgentService interface {
 }
 
 type AgentServiceSpec struct {
-	MCPConnectionsStore     stores.MCPConnectionStore
-	AgentValidator          validator.AgentValidator
-	PermissionService       auth.PermissionService
-	OrganisationResolver    auth.OrganisationResolver
-	AgentStore              stores.AgentStore
-	AgentVersionStore       stores.AgentVersionStore
-	ConfiguredModelStore    stores.ConfiguredModelStore
-	EnvironmentVersionStore stores.EnvironmentVersionStore
-	AtomicExecutor          stores.AtomicExecutor
+	SkillBundlesStore        stores.SkillBundleStore
+	SkillBundleVersionsStore stores.SkillBundleVersionStore
+	MCPConnectionsStore      stores.MCPConnectionStore
+	AgentValidator           validator.AgentValidator
+	PermissionService        auth.PermissionService
+	OrganisationResolver     auth.OrganisationResolver
+	AgentStore               stores.AgentStore
+	AgentVersionStore        stores.AgentVersionStore
+	ConfiguredModelStore     stores.ConfiguredModelStore
+	EnvironmentVersionStore  stores.EnvironmentVersionStore
+	AtomicExecutor           stores.AtomicExecutor
 }
 
 type agentService struct {
+	skillBundlesStore        stores.SkillBundleStore
+	skillBundleVersionsStore stores.SkillBundleVersionStore
 	mcpConnectionsStore      stores.MCPConnectionStore
 	validator                validator.AgentValidator
 	permissions              auth.PermissionService
@@ -54,6 +62,8 @@ type agentService struct {
 
 func NewAgentService(spec AgentServiceSpec) AgentService {
 	return &agentService{
+		skillBundlesStore:        spec.SkillBundlesStore,
+		skillBundleVersionsStore: spec.SkillBundleVersionsStore,
 		mcpConnectionsStore:      spec.MCPConnectionsStore,
 		validator:                spec.AgentValidator,
 		permissions:              spec.PermissionService,
@@ -92,6 +102,10 @@ func (s *agentService) CreateForProject(
 		return nil, err
 	}
 
+	if err := s.validator.ValidateSkillBundles(input.SkillBundles); err != nil {
+		return nil, err
+	}
+
 	organisationID, err := s.organisationResolver.OrganisationID(ctx, projectID)
 	if err != nil {
 		return nil, err
@@ -110,6 +124,11 @@ func (s *agentService) CreateForProject(
 	}
 
 	input.Spec.MCPConnections, err = s.resolveMCPConnections(ctx, organisationID, input.MCPConnections)
+	if err != nil {
+		return nil, err
+	}
+
+	input.Spec.SkillBundles, err = s.resolveSkillBundles(ctx, organisationID, input.SkillBundles)
 	if err != nil {
 		return nil, err
 	}
@@ -205,6 +224,50 @@ func (s *agentService) resolveMCPConnections(
 	}
 
 	return connections, nil
+}
+
+func (s *agentService) resolveSkillBundles(
+	ctx context.Context,
+	organisationID string,
+	selections []AgentSkillBundleInput,
+) ([]models.AgentSkillBundle, error) {
+	bundles := make([]models.AgentSkillBundle, 0, len(selections))
+
+	for _, selection := range selections {
+		bundle, err := s.skillBundlesStore.GetByName(ctx, organisationID, selection.Name)
+		if err != nil {
+			return nil, err
+		}
+
+		version, err := s.resolveSkillBundleVersion(ctx, bundle, selection.Version)
+		if err != nil {
+			return nil, err
+		}
+
+		bundles = append(bundles, models.AgentSkillBundle{
+			BundleName:      bundle.Name,
+			BundleVersionID: version.ID,
+			Version:         int32(version.Version),
+		})
+	}
+
+	return bundles, nil
+}
+
+func (s *agentService) resolveSkillBundleVersion(
+	ctx context.Context,
+	bundle *models.SkillBundle,
+	requestedVersion *int32,
+) (*models.SkillBundleVersion, error) {
+	if requestedVersion != nil {
+		return s.skillBundleVersionsStore.GetByVersion(ctx, bundle.ID, int(*requestedVersion))
+	}
+
+	if bundle.CurrentVersion == nil {
+		return nil, fmt.Errorf("skill bundle %s has no loaded current version", bundle.ID)
+	}
+
+	return bundle.CurrentVersion, nil
 }
 
 func validateAgentInput(input CreateAgentInput) error {

@@ -23,6 +23,7 @@ const (
 )
 
 type SupervisorRunAssignerSpec struct {
+	SkillBundleService       SkillBundleService
 	RunsStore                stores.RunStore
 	SessionsStore            stores.SessionStore
 	AgentVersionsStore       stores.AgentVersionStore
@@ -39,6 +40,7 @@ type SupervisorRunAssignerSpec struct {
 }
 
 type supervisorRunAssigner struct {
+	skillBundles             SkillBundleService
 	sessionsStore            stores.SessionStore
 	agentVersionsStore       stores.AgentVersionStore
 	environmentVersionsStore stores.EnvironmentVersionStore
@@ -61,6 +63,7 @@ type supervisorModelAccess struct {
 }
 
 type supervisorAssignmentInput struct {
+	Skills          []supervisor.SkillSource
 	Run             *models.Run
 	Session         *models.Session
 	AgentVersion    *models.AgentVersion
@@ -73,6 +76,7 @@ type supervisorAssignmentInput struct {
 
 func NewSupervisorRunAssigner(spec SupervisorRunAssignerSpec) runworker.SupervisorRunAssigner {
 	return &supervisorRunAssigner{
+		skillBundles:             spec.SkillBundleService,
 		runsStore:                spec.RunsStore,
 		sessionsStore:            spec.SessionsStore,
 		agentVersionsStore:       spec.AgentVersionsStore,
@@ -120,7 +124,17 @@ func (s *supervisorRunAssigner) Assign(
 		return err
 	}
 
+	skills, err := s.skillBundles.InternalPrepareSupervisorSkills(
+		ctx,
+		instance,
+		agentVersion.Spec.SkillBundles,
+	)
+	if err != nil {
+		return err
+	}
+
 	assignment, err := buildSupervisorAssignment(supervisorAssignmentInput{
+		Skills:          skills,
 		Run:             run,
 		Session:         session,
 		AgentVersion:    agentVersion,
@@ -371,6 +385,7 @@ func buildSupervisorAssignment(input supervisorAssignmentInput) (supervisor.Assi
 				Instructions:     input.AgentVersion.Spec.Instructions,
 				OutputSchema:     outputSchema,
 				EnvironmentTools: buildSupervisorEnvironmentTools(input.Environment.Spec.Tools),
+				Skills:           input.Skills,
 			},
 			Model:     input.ModelAccess.Model,
 			Artifacts: buildSupervisorArtifacts(input.AgentVersion.Spec.Artifacts),

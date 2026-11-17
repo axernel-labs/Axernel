@@ -6,6 +6,8 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
+const ComputeInstanceSkillBundlesDirectory = "/axernel/skill-bundles"
+
 type ComputeInstance struct {
 	ID                string                `gorm:"type:uuid;primaryKey;default:gen_random_uuid()"`
 	Labels            map[string]string     `gorm:"type:jsonb;serializer:json"`

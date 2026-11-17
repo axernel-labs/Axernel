@@ -65,6 +65,7 @@ func presentAgentSpec(spec models.AgentSpec) (api.AgentSpec, error) {
 		ModelSettings:  presentAgentModelSettings(spec.ModelSettings),
 		Artifacts:      presentAgentArtifacts(spec.Artifacts),
 		McpConnections: presentAgentMCPConnections(spec.MCPConnections),
+		SkillBundles:   presentAgentSkillBundles(spec.SkillBundles),
 		Limits: api.AgentLimits{
 			MaxSteps:       spec.Limits.MaxSteps,
 			TimeoutMinutes: spec.Limits.TimeoutMinutes,
@@ -104,4 +105,15 @@ func presentAgentMCPConnections(selections []models.AgentMCPConnection) []api.Ag
 		})
 	}
 	return connections
+}
+
+func presentAgentSkillBundles(selections []models.AgentSkillBundle) []api.AgentSkillBundle {
+	bundles := make([]api.AgentSkillBundle, 0, len(selections))
+	for _, selection := range selections {
+		bundles = append(bundles, api.AgentSkillBundle{
+			Name:    selection.BundleName,
+			Version: selection.Version,
+		})
+	}
+	return bundles
 }

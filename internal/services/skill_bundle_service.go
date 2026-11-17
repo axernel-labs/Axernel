@@ -4,17 +4,25 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
+	"path"
 	"strings"
 
+	supervisor "github.com/Stackdome/Axernel-Strands/apis/supervisor"
 	"github.com/Stackdome/Axernel-Strands/internal/auth"
 
 	apperrors "github.com/Stackdome/Axernel-Strands/internal/errors"
 	"github.com/Stackdome/Axernel-Strands/internal/models"
 	"github.com/Stackdome/Axernel-Strands/internal/stores"
 	"github.com/Stackdome/Axernel-Strands/internal/validator"
+	"github.com/Stackdome/Axernel-Strands/pkg/compute"
+	"github.com/Stackdome/Axernel-Strands/pkg/storage"
+	"golang.org/x/sync/errgroup"
 )
+
+const maxConcurrentSkillPreparations = 5
 
 type CreateSkillBundleInput struct {
 	Name        string
@@ -28,6 +36,11 @@ type UpdateSkillBundleInput struct {
 }
 
 type SkillBundleService interface {
+	InternalPrepareSupervisorSkills(
+		ctx context.Context,
+		instance *models.ComputeInstance,
+		selections []models.AgentSkillBundle,
+	) ([]supervisor.SkillSource, error)
 	Update(
 		ctx context.Context,
 		orgID string,
@@ -44,6 +57,9 @@ type SkillBundleService interface {
 }
 
 type SkillBundleServiceSpec struct {
+	FilesStore        stores.FileStore
+	StorageBackend    storage.StorageBackend
+	ComputeProvider   ComputeProviderOperationsService
 	BundlesStore      stores.SkillBundleStore
 	VersionsStore     stores.SkillBundleVersionStore
 	FileService       FileService
@@ -53,22 +69,28 @@ type SkillBundleServiceSpec struct {
 }
 
 type skillBundleService struct {
-	bundlesStore   stores.SkillBundleStore
-	versionsStore  stores.SkillBundleVersionStore
-	files          FileService
-	permissions    auth.PermissionService
-	validator      validator.SkillBundleValidator
-	atomicExecutor stores.AtomicExecutor
+	filesStore      stores.FileStore
+	storageBackend  storage.StorageBackend
+	computeProvider ComputeProviderOperationsService
+	bundlesStore    stores.SkillBundleStore
+	versionsStore   stores.SkillBundleVersionStore
+	files           FileService
+	permissions     auth.PermissionService
+	validator       validator.SkillBundleValidator
+	atomicExecutor  stores.AtomicExecutor
 }
 
 func NewSkillBundleService(spec SkillBundleServiceSpec) SkillBundleService {
 	return &skillBundleService{
-		bundlesStore:   spec.BundlesStore,
-		versionsStore:  spec.VersionsStore,
-		files:          spec.FileService,
-		permissions:    spec.PermissionService,
-		validator:      spec.Validator,
-		atomicExecutor: spec.AtomicExecutor,
+		filesStore:      spec.FilesStore,
+		storageBackend:  spec.StorageBackend,
+		computeProvider: spec.ComputeProvider,
+		bundlesStore:    spec.BundlesStore,
+		versionsStore:   spec.VersionsStore,
+		files:           spec.FileService,
+		permissions:     spec.PermissionService,
+		validator:       spec.Validator,
+		atomicExecutor:  spec.AtomicExecutor,
 	}
 }
 
@@ -195,6 +217,109 @@ func (s *skillBundleService) Update(
 	}
 
 	return s.updateBundleWithNewVersion(ctx, bundle.ID, input, source)
+}
+
+func (s *skillBundleService) InternalPrepareSupervisorSkills(
+	ctx context.Context,
+	instance *models.ComputeInstance,
+	selections []models.AgentSkillBundle,
+) ([]supervisor.SkillSource, error) {
+	sources := make([]supervisor.SkillSource, len(selections))
+	group, preparationCtx := errgroup.WithContext(ctx)
+	group.SetLimit(maxConcurrentSkillPreparations)
+
+	for index, selection := range selections {
+		group.Go(func() error {
+			source, err := s.prepareSupervisorSkill(preparationCtx, instance, selection.BundleVersionID)
+			if err != nil {
+				return fmt.Errorf(
+					"prepare skill bundle %q version %d: %w",
+					selection.BundleName,
+					selection.Version,
+					err,
+				)
+			}
+			sources[index] = source
+			return nil
+		})
+	}
+	if err := group.Wait(); err != nil {
+		return nil, err
+	}
+
+	return sources, nil
+}
+
+func (s *skillBundleService) prepareSupervisorSkill(
+	ctx context.Context,
+	instance *models.ComputeInstance,
+	versionID string,
+) (supervisor.SkillSource, error) {
+	version, err := s.versionsStore.Get(ctx, versionID)
+	if err != nil {
+		return supervisor.SkillSource{}, err
+	}
+
+	switch version.Source.Type {
+	case models.SkillBundleSourceGitHub:
+		return supervisorGitSource(*version.Source.GitHub), nil
+	case models.SkillBundleSourceInline:
+		return s.uploadSkillArchive(ctx, instance, versionID, version.Source.Inline.FileID)
+	case models.SkillBundleSourceArchive:
+		return s.uploadSkillArchive(ctx, instance, versionID, version.Source.Archive.FileID)
+	default:
+		return supervisor.SkillSource{}, fmt.Errorf("unsupported skill bundle source %q", version.Source.Type)
+	}
+}
+
+func (s *skillBundleService) uploadSkillArchive(
+	ctx context.Context,
+	instance *models.ComputeInstance,
+	versionID string,
+	fileID string,
+) (supervisor.SkillSource, error) {
+	file, err := s.filesStore.Get(ctx, fileID)
+	if err != nil {
+		return supervisor.SkillSource{}, err
+	}
+
+	destination, err := skillArchivePath(versionID, file.Name)
+	if err != nil {
+		return supervisor.SkillSource{}, err
+	}
+	if err := s.copySkillArchiveToInstance(ctx, instance, file.StorageKey, destination); err != nil {
+		return supervisor.SkillSource{}, err
+	}
+
+	return supervisor.ArchiveSkillSourceAsSkillSource(
+		&supervisor.ArchiveSkillSource{
+			Archive: supervisor.SkillArchive{
+				Path:   destination,
+				Sha256: &file.SHA256,
+			},
+		},
+	), nil
+}
+
+func (s *skillBundleService) copySkillArchiveToInstance(
+	ctx context.Context,
+	instance *models.ComputeInstance,
+	storageKey string,
+	destination string,
+) (copyErr error) {
+	content, err := s.storageBackend.Open(ctx, storageKey)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		copyErr = errors.Join(copyErr, content.Close())
+	}()
+
+	return s.computeProvider.Upload(ctx, instance, compute.UploadFile{
+		DestinationPath: destination,
+		Mode:            0600,
+		Content:         content,
+	})
 }
 
 func (s *skillBundleService) updateBundleWithNewVersion(
@@ -363,4 +488,31 @@ func createInlineSkillArchive(content string) ([]byte, error) {
 	}
 
 	return buffer.Bytes(), nil
+}
+
+func skillArchivePath(versionID string, fileName string) (string, error) {
+	name := strings.ToLower(fileName)
+
+	switch {
+	case strings.HasSuffix(name, ".zip"):
+		return path.Join(models.ComputeInstanceSkillBundlesDirectory, versionID+".zip"), nil
+	case strings.HasSuffix(name, ".tar.gz"), strings.HasSuffix(name, ".tgz"):
+		return path.Join(models.ComputeInstanceSkillBundlesDirectory, versionID+".tar.gz"), nil
+	default:
+		return "", fmt.Errorf("unsupported skill archive filename %q", fileName)
+	}
+}
+
+func supervisorGitSource(source models.GitHubSkillSource) supervisor.SkillSource {
+	git := supervisor.GitSkillSource{
+		Url: source.URL,
+		Ref: source.Ref,
+	}
+	if source.Path != "" {
+		git.Path = &source.Path
+	}
+
+	return supervisor.RepositorySkillSourceAsSkillSource(
+		&supervisor.RepositorySkillSource{Git: git},
+	)
 }
