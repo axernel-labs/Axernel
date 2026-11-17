@@ -194,10 +194,6 @@ func (s *Store) RecordExecutionCompleted(
 	runAttempt int,
 ) error {
 	return s.updateStatus(ctx, runID, func(status *models.RunStatus) error {
-		if status.CancellationRequestedAt != nil {
-			return stores.ErrCancellationRequested
-		}
-
 		models.SetStatusCondition(&status.Conditions, models.RunCondition{
 			Type:               models.RunExecutionCompletedCondition,
 			Status:             models.RunConditionTrue,
@@ -212,10 +208,6 @@ func (s *Store) RecordExecutionCompleted(
 
 func (s *Store) RecordFailure(ctx context.Context, runID string, runAttempt int, failure models.RunFailure) error {
 	return s.updateStatus(ctx, runID, func(status *models.RunStatus) error {
-		if status.CancellationRequestedAt != nil {
-			return stores.ErrCancellationRequested
-		}
-
 		status.Failure = &failure
 		models.SetStatusCondition(&status.Conditions, models.RunCondition{
 			Type:               models.RunFailedCondition,
@@ -358,17 +350,6 @@ func get(ctx context.Context, reader rowReader, runID string) (models.Run, []byt
 
 func (s *Store) UpdateStatus(ctx context.Context, runID string, update models.RunStatusUpdate) error {
 	return s.updateStatus(ctx, runID, func(status *models.RunStatus) error {
-		if status.CancellationRequestedAt != nil {
-			if update.Failure != nil {
-				return stores.ErrCancellationRequested
-			}
-			for _, condition := range update.Conditions {
-				if condition.Type == models.RunFailedCondition && condition.Status == models.RunConditionTrue {
-					return stores.ErrCancellationRequested
-				}
-			}
-		}
-
 		for _, condition := range update.Conditions {
 			models.SetStatusCondition(&status.Conditions, condition)
 		}

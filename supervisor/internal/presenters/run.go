@@ -49,8 +49,9 @@ func PresentRun(run models.Run) (api.Run, error) {
 	return api.Run{
 		RunId: run.ID, Spec: spec,
 		Status: api.RunStatus{
-			Checkpoint: checkpoint,
-			Phase:      presentRunPhase(run.Status), RunAttempt: int32(run.Status.RunAttempt),
+			CancellationRequestedAt: run.Status.CancellationRequestedAt,
+			Checkpoint:              checkpoint,
+			Phase:                   presentRunPhase(run.Status), RunAttempt: int32(run.Status.RunAttempt),
 			Conditions: conditions, SessionId: run.Status.SessionID, Failure: failure,
 			StartedAt: startedAt, SubmissionAttempts: int32(run.Status.SubmissionAttempts),
 		},
@@ -63,6 +64,8 @@ func presentRunPhase(status models.RunStatus) string {
 		return "failed"
 	case status.IsConditionTrue(models.RunInterruptedCondition):
 		return "interrupted"
+	case status.IsConditionTrue(models.RunCancelledCondition):
+		return "cancelled"
 	case status.IsConditionTrue(models.RunCompletedCondition):
 		return "completed"
 	case status.IsConditionTrue(models.RunExecutionStartedCondition):

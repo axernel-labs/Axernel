@@ -103,10 +103,6 @@ func (w *RunWorker) reconcileRun(
 		return worker.Result{}, fmt.Errorf("inspect runner for run %s: %w", run.ID, err)
 	}
 
-	if run.Status.CancellationRequestedAt != nil {
-		return w.reconcileCancellation(ctx, run, process)
-	}
-
 	switch process.Phase {
 	case runnerprocess.PhaseRunning:
 		return w.reconcileRunningRunner(ctx, run)
@@ -136,23 +132,11 @@ func (w *RunWorker) handleReconcileError(
 	}
 }
 
-func (w *RunWorker) reconcileCancellation(
-	ctx context.Context,
-	run models.Run,
-	process runnerprocess.State,
-) (worker.Result, error) {
-	switch process.Phase {
-	case runnerprocess.PhaseRunning:
-		return worker.Result{}, w.execution.Stop(ctx, run.ID)
-	case runnerprocess.PhaseAbsent, runnerprocess.PhaseExited:
-		return worker.Result{}, w.service.RecordCompletedWithCancellation(ctx, run.ID, run.Status.RunAttempt)
-	default:
-		return worker.Result{}, fmt.Errorf("cancel run %s: unexpected runner phase %q", run.ID, process.Phase)
-	}
-}
-
 func (w *RunWorker) reconcileRunningRunner(ctx context.Context, run models.Run) (worker.Result, error) {
 	if run.Status.IsConditionTrue(models.RunFailedCondition) {
+		return worker.Result{}, w.execution.Stop(ctx, run.ID)
+	}
+	if run.Status.CancellationRequestedAt != nil {
 		return worker.Result{}, w.execution.Stop(ctx, run.ID)
 	}
 	if isDeadlineExceeded(run) {
@@ -180,6 +164,7 @@ func (w *RunWorker) reconcileStoppedRunner(
 		return worker.Result{}, w.service.RecordProcessingCompleted(ctx, run.ID, run.Status.RunAttempt)
 	}
 
+	// The runner may have finished before cancellation was processed; preserve its saved outcome.
 	outcome, err := w.outcomes.Evaluate(ctx, run, process.Observation)
 	if err != nil {
 		return worker.Result{}, err
@@ -197,6 +182,12 @@ func (w *RunWorker) reconcileStoppedRunner(
 
 	switch outcome.Kind {
 	case runoutcome.RetryRunner:
+		// No outcome was recorded, so cancellation ends the run instead of starting another attempt.
+		if run.Status.CancellationRequestedAt != nil {
+			return worker.Result{}, w.service.RecordCompletedWithCancellation(
+				ctx, run.ID, run.Status.RunAttempt,
+			)
+		}
 		if run.Status.RunAttempt > 0 {
 			w.logger.WithField("run_id", run.ID).
 				Warn(ctx, "runner stopped without a final event or accepted submission; retry requested")

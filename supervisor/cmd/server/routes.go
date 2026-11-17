@@ -21,6 +21,7 @@ func (s *Server) routes() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("PUT /internal/v1/runs/{runId}", runs.Assign)
 	mux.HandleFunc("GET /internal/v1/runs/{runId}", runs.Get)
+	mux.HandleFunc("POST /internal/v1/runs/{runId}/cancel", runs.Cancel)
 	mux.HandleFunc("GET /internal/v1/runs/{runId}/checkpoint", runs.DownloadCheckpoint)
 	mux.HandleFunc("GET /internal/v1/runs/{runId}/events", streams.Events)
 	mux.HandleFunc("GET /internal/v1/runs/{runId}/audit", streams.Audit)

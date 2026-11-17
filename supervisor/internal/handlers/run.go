@@ -6,6 +6,7 @@ import (
 
 	api "github.com/Stackdome/Axernel-Strands/apis/supervisor"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/converters"
+	"github.com/Stackdome/Axernel-Strands/supervisor/internal/models"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/presenters"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/services"
 )
@@ -58,4 +59,22 @@ func (h *RunHandler) Get(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, response)
+}
+
+func (h *RunHandler) Cancel(w http.ResponseWriter, r *http.Request) {
+	accepted, run, err := h.service.RequestCancellation(r.Context(), r.PathValue("runId"))
+	if err != nil {
+		writeRunError(w, err)
+		return
+	}
+	response, err := presenters.PresentRun(run)
+	if err != nil {
+		writeRunError(w, err)
+		return
+	}
+	status := http.StatusOK
+	if accepted && !run.Status.IsConditionTrue(models.RunCompletedCondition) {
+		status = http.StatusAccepted
+	}
+	writeJSON(w, status, response)
 }

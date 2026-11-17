@@ -19,6 +19,7 @@ var ErrInvalidAssignment = errors.New("invalid run assignment")
 var ErrCheckpointNotReady = errors.New("checkpoint is not ready")
 
 type RunService interface {
+	RequestCancellation(ctx context.Context, runID string) (accepted bool, run models.Run, err error)
 	Assign(ctx context.Context, runID string, assignment models.RunAssignment) (models.Run, bool, error)
 	Get(ctx context.Context, runID string) (models.Run, error)
 	GetDetails(ctx context.Context, runID string) (models.RunDetails, error)
@@ -103,6 +104,38 @@ func (s *runService) Assign(ctx context.Context, runID string, assignment models
 		return models.Run{}, false, err
 	}
 	return run, created, nil
+}
+
+func (s *runService) RequestCancellation(
+	ctx context.Context,
+	runID string,
+) (accepted bool, run models.Run, err error) {
+	if err := s.store.RecordCancellationRequested(ctx, runID, time.Now().UTC()); err != nil {
+		return false, models.Run{}, err
+	}
+
+	run, err = s.store.Get(ctx, runID)
+	if err != nil {
+		return false, models.Run{}, err
+	}
+
+	if run.Status.CancellationRequestedAt == nil {
+		// Execution completion, failure, or another terminal outcome won.
+		return false, run, nil
+	}
+
+	if run.Status.IsConditionTrue(models.RunCompletedCondition) {
+		// The request was accepted, and run processing has finished with its final outcome.
+		return true, run, nil
+	}
+
+	// Also re-enqueue repeated requests to recover from an earlier enqueue failure.
+	if err := s.queue.Enqueue(runworker.RunOperand{ID: run.ID}); err != nil {
+		return true, run, err
+	}
+
+	// The request is persisted; the worker will stop execution or preserve its outcome.
+	return true, run, nil
 }
 
 func (s *runService) Get(ctx context.Context, runID string) (models.Run, error) {

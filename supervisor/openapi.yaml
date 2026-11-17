@@ -110,6 +110,32 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '503':
           $ref: '#/components/responses/Unavailable'
+  /internal/v1/runs/{runId}/cancel:
+    parameters:
+      - $ref: '#/components/parameters/RunId'
+    post:
+      operationId: cancelRun
+      summary: Request run cancellation
+      description: Cancellation is best effort; an observed execution outcome may still win.
+      responses:
+        '202':
+          description: Cancellation is pending.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Run'
+        '200':
+          description: Cancellation has finished or the existing outcome is preserved.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Run'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/Unavailable'
   /internal/v1/runs/{runId}/events:
     parameters:
       - $ref: '#/components/parameters/RunId'
@@ -676,7 +702,7 @@ components:
         phase:
           description: Display summary derived from conditions for the current run attempt.
           type: string
-          enum: [preparing, running, completed, failed, interrupted]
+          enum: [preparing, running, completed, failed, interrupted, cancelled]
         runAttempt:
           type: integer
           minimum: 0
@@ -701,6 +727,10 @@ components:
           description: Present after this run's checkpoint has been captured successfully.
         failure:
           $ref: '#/components/schemas/SupervisorRunFailure'
+        cancellationRequestedAt:
+          type: string
+          format: date-time
+          description: When cancellation was accepted; does not imply the runner has stopped.
         startedAt:
           type: string
           format: date-time
@@ -713,7 +743,9 @@ components:
         the assignment with credentials. ExecutionCompleted=True records a stopped runner
         with a verified accepted submission (result, needs_input, or unable_to_complete),
         before checkpoint capture. Completed=True means all supervisor processing has
-        finished. When checkpointEnabled is true, completed also
+        finished. Cancelled=True records completed cancellation without checkpoint capture.
+        Cancellation requests do not override observed execution outcomes.
+        When checkpointEnabled is true, the completed phase also
         requires successful local checkpoint capture. CheckpointReady=False reports
         pending or failed capture; capture retries do not rerun the agent. The backend
         publishes the durable recovery point after retaining the downloaded bundle.
@@ -732,7 +764,7 @@ components:
           minimum: 0
     RunConditionType:
       type: string
-      enum: [AwaitingCredentials, ExecutionStarted, ExecutionCompleted, CheckpointReady, Completed, Failed, Interrupted]
+      enum: [AwaitingCredentials, ExecutionStarted, ExecutionCompleted, CheckpointReady, Completed, Failed, Interrupted, Cancelled]
     RunConditionStatus:
       type: string
       enum: ["True", "False", "Unknown"]

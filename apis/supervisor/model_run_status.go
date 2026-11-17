@@ -15,7 +15,7 @@ import (
 	"time"
 )
 
-// RunStatus The completed phase requires an accepted submission and a stopped runner. Deadline failures use phase failed with a failure code. A terminal interrupted run is not reopened by repeating its assignment. Runner exit is not a guarantee that every descendant tool process has stopped. AwaitingCredentials=True leaves phase unchanged and asks the backend to repeat the assignment with credentials. ExecutionCompleted=True records a stopped runner with a verified accepted submission (result, needs_input, or unable_to_complete), before checkpoint capture. Completed=True means all supervisor processing has finished. When checkpointEnabled is true, completed also requires successful local checkpoint capture. CheckpointReady=False reports pending or failed capture; capture retries do not rerun the agent. The backend publishes the durable recovery point after retaining the downloaded bundle.
+// RunStatus The completed phase requires an accepted submission and a stopped runner. Deadline failures use phase failed with a failure code. A terminal interrupted run is not reopened by repeating its assignment. Runner exit is not a guarantee that every descendant tool process has stopped. AwaitingCredentials=True leaves phase unchanged and asks the backend to repeat the assignment with credentials. ExecutionCompleted=True records a stopped runner with a verified accepted submission (result, needs_input, or unable_to_complete), before checkpoint capture. Completed=True means all supervisor processing has finished. Cancelled=True records completed cancellation without checkpoint capture. Cancellation requests do not override observed execution outcomes. When checkpointEnabled is true, the completed phase also requires successful local checkpoint capture. CheckpointReady=False reports pending or failed capture; capture retries do not rerun the agent. The backend publishes the durable recovery point after retaining the downloaded bundle.
 type RunStatus struct {
 	// Display summary derived from conditions for the current run attempt.
 	Phase string `json:"phase"`
@@ -29,7 +29,9 @@ type RunStatus struct {
 	Submission         *AcceptedSubmission   `json:"submission,omitempty"`
 	Checkpoint         *RunCheckpoint        `json:"checkpoint,omitempty"`
 	Failure            *SupervisorRunFailure `json:"failure,omitempty"`
-	StartedAt          *time.Time            `json:"startedAt,omitempty"`
+	// When cancellation was accepted; does not imply the runner has stopped.
+	CancellationRequestedAt *time.Time `json:"cancellationRequestedAt,omitempty"`
+	StartedAt               *time.Time `json:"startedAt,omitempty"`
 }
 
 // NewRunStatus instantiates a new RunStatus object
@@ -284,6 +286,38 @@ func (o *RunStatus) SetFailure(v SupervisorRunFailure) {
 	o.Failure = &v
 }
 
+// GetCancellationRequestedAt returns the CancellationRequestedAt field value if set, zero value otherwise.
+func (o *RunStatus) GetCancellationRequestedAt() time.Time {
+	if o == nil || o.CancellationRequestedAt == nil {
+		var ret time.Time
+		return ret
+	}
+	return *o.CancellationRequestedAt
+}
+
+// GetCancellationRequestedAtOk returns a tuple with the CancellationRequestedAt field value if set, nil otherwise
+// and a boolean to check if the value has been set.
+func (o *RunStatus) GetCancellationRequestedAtOk() (*time.Time, bool) {
+	if o == nil || o.CancellationRequestedAt == nil {
+		return nil, false
+	}
+	return o.CancellationRequestedAt, true
+}
+
+// HasCancellationRequestedAt returns a boolean if a field has been set.
+func (o *RunStatus) HasCancellationRequestedAt() bool {
+	if o != nil && o.CancellationRequestedAt != nil {
+		return true
+	}
+
+	return false
+}
+
+// SetCancellationRequestedAt gets a reference to the given time.Time and assigns it to the CancellationRequestedAt field.
+func (o *RunStatus) SetCancellationRequestedAt(v time.Time) {
+	o.CancellationRequestedAt = &v
+}
+
 // GetStartedAt returns the StartedAt field value if set, zero value otherwise.
 func (o *RunStatus) GetStartedAt() time.Time {
 	if o == nil || o.StartedAt == nil {
@@ -341,6 +375,9 @@ func (o RunStatus) MarshalJSON() ([]byte, error) {
 	}
 	if o.Failure != nil {
 		toSerialize["failure"] = o.Failure
+	}
+	if o.CancellationRequestedAt != nil {
+		toSerialize["cancellationRequestedAt"] = o.CancellationRequestedAt
 	}
 	if o.StartedAt != nil {
 		toSerialize["startedAt"] = o.StartedAt

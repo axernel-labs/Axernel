@@ -27,6 +27,7 @@ const (
 	COMPLETED            RunConditionType = "Completed"
 	FAILED               RunConditionType = "Failed"
 	INTERRUPTED          RunConditionType = "Interrupted"
+	CANCELLED            RunConditionType = "Cancelled"
 )
 
 // All allowed values of RunConditionType enum
@@ -38,6 +39,7 @@ var AllowedRunConditionTypeEnumValues = []RunConditionType{
 	"Completed",
 	"Failed",
 	"Interrupted",
+	"Cancelled",
 }
 
 func (v *RunConditionType) UnmarshalJSON(src []byte) error {
