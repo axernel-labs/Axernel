@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"time"
 
 	"github.com/Stackdome/Axernel-Strands/internal/config"
 	"gorm.io/driver/postgres"
@@ -24,6 +25,7 @@ func NewSession(ctx context.Context, config config.DatabaseConfig) (*Session, er
 		postgres.Open(config.ConnectionString()),
 		&gorm.Config{
 			TranslateError:       true,
+			NowFunc:              func() time.Time { return time.Now().UTC() },
 			DisableAutomaticPing: true,
 		},
 	)

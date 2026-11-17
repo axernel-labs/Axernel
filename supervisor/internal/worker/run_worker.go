@@ -334,7 +334,7 @@ func hasAcknowledgedExecution(status models.RunStatus) bool {
 func deadlineFailure(run models.Run) models.RunFailure {
 	return models.RunFailure{
 		Code:    models.RunFailureDeadlineExceeded,
-		Message: fmt.Sprintf("Run exceeded its deadline of %s.", run.Spec.Limits.DeadlineAt.Format(time.RFC3339)),
+		Message: fmt.Sprintf("Run exceeded its deadline of %s.", run.Spec.Limits.DeadlineAt.UTC().Format(time.RFC3339)),
 	}
 }
 

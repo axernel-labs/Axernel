@@ -85,6 +85,7 @@ func (c *DatabaseConfig) Validate() error {
 
 func (c DatabaseConfig) ConnectionString() string {
 	options := url.Values{}
+	options.Set("timezone", "UTC")
 	options.Set("sslmode", string(c.SSLMode))
 	if c.RootCertFile != "" {
 		options.Set("sslrootcert", c.RootCertFile)

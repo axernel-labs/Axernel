@@ -175,6 +175,7 @@ func (s *Store) RecordSessionID(ctx context.Context, runID, sessionID string) er
 
 func (s *Store) RecordExecutionStarted(ctx context.Context, runID string, startedAt time.Time) error {
 	return s.updateStatus(ctx, runID, func(status *models.RunStatus) error {
+		startedAt = startedAt.UTC()
 		status.StartedAt = &startedAt
 		models.SetStatusCondition(&status.Conditions, models.RunCondition{
 			Type:               models.RunExecutionStartedCondition,

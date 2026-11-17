@@ -321,7 +321,7 @@ func (s *mcpAuthorizationService) recordDeletionTimestampIfUnused(
 		return apperrors.MCPAuthorizationInUse(mcpAuth.ID)
 	}
 
-	requestedAt := time.Now()
+	requestedAt := time.Now().UTC()
 	if err := s.authorizationsStore.UpdateDeletionTimestamp(ctx, mcpAuth.ID, requestedAt); err != nil {
 		return err
 	}
@@ -374,7 +374,7 @@ func (s *mcpAuthorizationService) deleteAuthorizationSecretAndSoftDelete(
 			}
 		}
 
-		return s.authorizationsStore.SoftDelete(txCtx, current.ID, time.Now())
+		return s.authorizationsStore.SoftDelete(txCtx, current.ID, time.Now().UTC())
 	})
 }
 
@@ -997,7 +997,7 @@ func (s *mcpAuthorizationService) recordPendingOAuthFlow(
 		OAuthConfigID:    flow.OAuthConfigID,
 		RegistrationID:   flow.RegistrationID,
 		AuthorizationURL: flow.AuthorizationURL,
-		ExpiresAt:        flow.ExpiresAt,
+		ExpiresAt:        flow.ExpiresAt.UTC(),
 	}
 
 	err := s.atomicExecutor.WithTransaction(ctx, func(txCtx context.Context) error {
@@ -1043,7 +1043,7 @@ func (s *mcpAuthorizationService) recordPendingOAuthFlow(
 func oauthConnectResult(flow *models.MCPAuthorizationOAuthFlow) *MCPAuthorizationConnectResult {
 	return &MCPAuthorizationConnectResult{
 		AuthorizationURL: flow.AuthorizationURL,
-		ExpiresAt:        flow.ExpiresAt,
+		ExpiresAt:        flow.ExpiresAt.UTC(),
 	}
 }
 

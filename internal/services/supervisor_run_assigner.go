@@ -501,5 +501,5 @@ func verifySavedModelRoute(saved supervisor.ModelSpec, current supervisor.ModelS
 
 func supervisorAssignmentDeadline(run *models.Run) time.Time {
 	timeout := time.Duration(run.Spec.TimeoutMinutes) * time.Minute
-	return time.Now().Add(timeout + runworker.SupervisorPreparationAllowance)
+	return time.Now().UTC().Add(timeout + runworker.SupervisorPreparationAllowance)
 }

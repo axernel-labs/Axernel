@@ -459,7 +459,8 @@ func (s *runService) InternalRecordExecutionStarted(
 ) error {
 	_, err := s.updateRunStatus(ctx, runID, func(status *models.RunStatus) {
 		if status.StartedAt == nil {
-			status.StartedAt = &startedAt
+			utcStartedAt := startedAt.UTC()
+			status.StartedAt = &utcStartedAt
 		}
 
 		meta.SetStatusCondition(&status.Conditions, metav1.Condition{
