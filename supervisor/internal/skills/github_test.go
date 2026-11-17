@@ -97,21 +97,37 @@ var _ = Describe("downloading GitHub skill archives", func() {
 		Entry("query", "https://github.com/acme/skills?ref=main"),
 	)
 
-	It("reports GitHub API failures without creating a file", func() {
-		apiStatus = http.StatusNotFound
-		Expect(
-			skills.DownloadGitHubArchive(context.Background(), client, source, destination),
-		).To(MatchError(ContainSubstring("get GitHub skill archive")))
-		Expect(destination).NotTo(BeAnExistingFile())
-	})
+	DescribeTable("classifies missing GitHub sources without creating a file",
+		func(lookupStatus, archiveStatus int) {
+			apiStatus, downloadStatus = lookupStatus, archiveStatus
+			err := skills.DownloadGitHubArchive(context.Background(), client, source, destination)
 
-	It("reports download failures without creating a file", func() {
-		downloadStatus = http.StatusServiceUnavailable
-		Expect(
-			skills.DownloadGitHubArchive(context.Background(), client, source, destination),
-		).To(MatchError(ContainSubstring("HTTP 503")))
-		Expect(destination).NotTo(BeAnExistingFile())
-	})
+			Expect(errors.Is(err, skills.ErrInvalidSkillSource)).To(BeTrue())
+			Expect(err).To(MatchError(ContainSubstring("was not found or is not publicly accessible")))
+			Expect(err).To(MatchError(ContainSubstring(source.URL)))
+			Expect(err).To(MatchError(ContainSubstring(source.Ref)))
+			Expect(destination).NotTo(BeAnExistingFile())
+		},
+		Entry("API lookup", http.StatusNotFound, http.StatusOK),
+		Entry("archive download", http.StatusFound, http.StatusNotFound),
+	)
+
+	DescribeTable("keeps other GitHub failures retryable",
+		func(lookupStatus, archiveStatus int) {
+			apiStatus, downloadStatus = lookupStatus, archiveStatus
+			err := skills.DownloadGitHubArchive(context.Background(), client, source, destination)
+
+			Expect(err).To(HaveOccurred())
+			Expect(errors.Is(err, skills.ErrInvalidSkillSource)).To(BeFalse())
+			Expect(destination).NotTo(BeAnExistingFile())
+		},
+		Entry("API unavailable", http.StatusServiceUnavailable, http.StatusOK),
+		Entry("API forbidden", http.StatusForbidden, http.StatusOK),
+		Entry("API rate limit", http.StatusTooManyRequests, http.StatusOK),
+		Entry("download unavailable", http.StatusFound, http.StatusServiceUnavailable),
+		Entry("download forbidden", http.StatusFound, http.StatusForbidden),
+		Entry("download rate limit", http.StatusFound, http.StatusTooManyRequests),
+	)
 
 	It("does not overwrite an existing archive", func() {
 		Expect(os.WriteFile(destination, []byte("existing"), 0600)).To(Succeed())

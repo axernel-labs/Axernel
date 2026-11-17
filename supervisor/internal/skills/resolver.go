@@ -47,13 +47,13 @@ func (r *Resolver) installedDirectories() ([]string, bool, error) {
 	if err != nil {
 		return nil, false, fmt.Errorf("inspect installed skills: %w", err)
 	}
-	skills, err := Discover(directory)
+	skills, err := Discover(directory, ".")
 	if err != nil {
 		return nil, true, err
 	}
 	directories := make([]string, 0, len(skills))
 	for _, skill := range skills {
-		directories = append(directories, skill.Directory)
+		directories = append(directories, filepath.Join(skill.SourceRoot, skill.RelativeDirectory))
 	}
 	return directories, true, nil
 }

@@ -22,7 +22,7 @@ var _ = Describe("installed skill ownership", func() {
 		Expect(os.WriteFile(filepath.Join(source, "SKILL.md"), []byte("---\nname: review\n---\n"), 0644)).To(Succeed())
 		Expect(os.WriteFile(filepath.Join(source, "references/guide.md"), []byte("Guide"), 0644)).To(Succeed())
 		spec := skills.InstallSpec{InstallationDirectory: filepath.Join(directory, "installed"), OwnerUID: 10001, OwnerGID: 10001}
-		_, err := skills.Install([]skills.DiscoveredSkill{{Name: "review", Directory: source}}, spec)
+		_, err := skills.Install([]skills.DiscoveredSkill{{Name: "review", SourceRoot: source, RelativeDirectory: "."}}, spec)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(filepath.WalkDir(spec.InstallationDirectory, func(path string, entry fs.DirEntry, err error) error {
 			if err != nil {

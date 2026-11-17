@@ -27,7 +27,7 @@ var _ = Describe("installing skills", func() {
 	})
 
 	It("copies supporting files and preserves executable permissions", func() {
-		paths, err := skills.Install([]skills.DiscoveredSkill{{Name: "review", Directory: source}}, spec)
+		paths, err := skills.Install([]skills.DiscoveredSkill{{Name: "review", SourceRoot: source, RelativeDirectory: "."}}, spec)
 		Expect(err).NotTo(HaveOccurred())
 		destination := filepath.Join(spec.InstallationDirectory, "review")
 		Expect(paths).To(Equal([]string{destination}))
@@ -42,7 +42,7 @@ var _ = Describe("installing skills", func() {
 	})
 
 	It("returns a typed error and leaves an existing installation untouched", func() {
-		selected := []skills.DiscoveredSkill{{Name: "review", Directory: source}}
+		selected := []skills.DiscoveredSkill{{Name: "review", SourceRoot: source, RelativeDirectory: "."}}
 		_, err := skills.Install(selected, spec)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(os.WriteFile(filepath.Join(source, "SKILL.md"), []byte("changed"), 0644)).To(Succeed())
@@ -59,7 +59,7 @@ var _ = Describe("installing skills", func() {
 
 	It("rejects duplicate names before copying any skills", func() {
 		_, err := skills.Install([]skills.DiscoveredSkill{
-			{Name: "review", Directory: source}, {Name: "review", Directory: source},
+			{Name: "review", SourceRoot: source, RelativeDirectory: "."}, {Name: "review", SourceRoot: source, RelativeDirectory: "."},
 		}, spec)
 		Expect(err).To(MatchError(ContainSubstring("duplicate skill")))
 		Expect(errors.Is(err, skills.ErrInvalidSkillSource)).To(BeTrue())
@@ -69,7 +69,7 @@ var _ = Describe("installing skills", func() {
 	DescribeTable(
 		"rejects unsafe destination names",
 		func(name string) {
-			_, err := skills.Install([]skills.DiscoveredSkill{{Name: name, Directory: source}}, spec)
+			_, err := skills.Install([]skills.DiscoveredSkill{{Name: name, SourceRoot: source, RelativeDirectory: "."}}, spec)
 			Expect(errors.Is(err, skills.ErrInvalidSkillSource)).To(BeTrue())
 		},
 		Entry("empty", ""),
@@ -84,10 +84,10 @@ var _ = Describe("installing skills", func() {
 		Entry("backslash", `skills\review`),
 	)
 
-	It("removes a partial installation when a symlink is encountered", func() {
-		Expect(os.Symlink("SKILL.md", filepath.Join(source, "z-link"))).To(Succeed())
-		_, err := skills.Install([]skills.DiscoveredSkill{{Name: "review", Directory: source}}, spec)
-		Expect(err).To(MatchError(ContainSubstring("regular file or directory")))
+	It("removes a partial installation when a directory symlink is encountered", func() {
+		Expect(os.Symlink("scripts", filepath.Join(source, "z-link"))).To(Succeed())
+		_, err := skills.Install([]skills.DiscoveredSkill{{Name: "review", SourceRoot: source, RelativeDirectory: "."}}, spec)
+		Expect(err).To(MatchError(ContainSubstring("directory links are not supported")))
 		Expect(errors.Is(err, skills.ErrInvalidSkillSource)).To(BeTrue())
 		Expect(filepath.Join(spec.InstallationDirectory, "review")).NotTo(BeAnExistingFile())
 	})

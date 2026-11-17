@@ -90,15 +90,15 @@ var _ = Describe("extracting skill archives", func() {
 				{name: "bundle/review/scripts/check.sh", content: "#!/bin/sh\nexit 0\n", mode: 0755},
 			})
 			Expect(skills.ExtractArchive(context.Background(), source, destination)).To(Succeed())
-			found, err := skills.Discover(destination)
+			found, err := skills.Discover(destination, ".")
 			Expect(err).NotTo(HaveOccurred())
 			Expect(found).To(Equal([]skills.DiscoveredSkill{
-				{Name: "review", Directory: filepath.Join(destination, "bundle/review")},
+				{Name: "review", SourceRoot: destination, RelativeDirectory: "bundle/review"},
 			}))
-			contents, err := os.ReadFile(filepath.Join(found[0].Directory, "scripts/check.sh"))
+			contents, err := os.ReadFile(filepath.Join(filepath.Join(found[0].SourceRoot, found[0].RelativeDirectory), "scripts/check.sh"))
 			Expect(err).NotTo(HaveOccurred())
 			Expect(string(contents)).To(Equal("#!/bin/sh\nexit 0\n"))
-			info, err := os.Stat(filepath.Join(found[0].Directory, "scripts/check.sh"))
+			info, err := os.Stat(filepath.Join(filepath.Join(found[0].SourceRoot, found[0].RelativeDirectory), "scripts/check.sh"))
 			Expect(err).NotTo(HaveOccurred())
 			Expect(info.Mode().Perm()).To(Equal(os.FileMode(0755)))
 		},
@@ -153,12 +153,13 @@ var _ = Describe("extracting skill archives", func() {
 		Expect(errors.Is(err, skills.ErrInvalidSkillSource)).To(BeFalse())
 	})
 
-	It("does not classify library extraction errors yet", func() {
+	It("classifies corrupt ZIP archives as invalid skill sources", func() {
 		path := filepath.Join(directory, "broken.zip")
 		Expect(os.WriteFile(path, []byte("not a ZIP archive"), 0600)).To(Succeed())
 		err := skills.ExtractArchive(context.Background(), models.SkillArchive{Path: path}, destination)
 		Expect(err).To(HaveOccurred())
-		Expect(errors.Is(err, skills.ErrInvalidSkillSource)).To(BeFalse())
+		Expect(err).To(MatchError(ContainSubstring("zip: not a valid zip file")))
+		Expect(errors.Is(err, skills.ErrInvalidSkillSource)).To(BeTrue())
 	})
 
 	DescribeTable("rejects escaping paths, links, and special files",
