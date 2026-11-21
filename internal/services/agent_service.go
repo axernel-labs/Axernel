@@ -84,9 +84,8 @@ func (s *agentService) CreateForProject(
 	if err := s.permissions.Check(
 		ctx,
 		auth.ProjectScope(projectID),
-		auth.ResourceAgents,
 		"",
-		auth.ActionCreate,
+		auth.AgentCreate,
 	); err != nil {
 		return nil, err
 	}
@@ -152,9 +151,8 @@ func (s *agentService) GetForProject(
 	if err := s.permissions.Check(
 		ctx,
 		auth.ProjectScope(projectID),
-		auth.ResourceAgents,
 		agent.ID,
-		auth.ActionRead,
+		auth.AgentRead,
 	); err != nil {
 		return nil, err
 	}

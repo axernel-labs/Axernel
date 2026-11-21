@@ -1,5 +1,7 @@
 package auth
 
+type RoleID string
+
 type OrganisationRole string
 
 const (
@@ -10,8 +12,16 @@ const (
 type ProjectRole string
 
 const (
-	ProjectRoleAdmin  ProjectRole = "admin"
-	ProjectRoleEditor ProjectRole = "editor"
-	ProjectRoleRunner ProjectRole = "runner"
-	ProjectRoleViewer ProjectRole = "viewer"
+	ProjectRoleAdmin       ProjectRole = "admin"
+	ProjectRoleEditor      ProjectRole = "editor"
+	ProjectRoleAgentRunner ProjectRole = "agent_runner"
+	ProjectRoleViewer      ProjectRole = "viewer"
 )
+
+func (r OrganisationRole) RoleID() RoleID {
+	return RoleID("org_" + string(r))
+}
+
+func (r ProjectRole) RoleID() RoleID {
+	return RoleID("project_" + string(r))
+}

@@ -75,9 +75,8 @@ func (s *computeProviderService) CreateForOrganisation(
 	if err := s.permissions.Check(
 		ctx,
 		auth.OrganisationScope(orgID),
-		auth.ResourceComputeProviders,
 		"",
-		auth.ActionCreate,
+		auth.ComputeProviderCreate,
 	); err != nil {
 		return nil, err
 	}
@@ -89,11 +88,7 @@ func (s *computeProviderService) CreateForPlatform(
 	ctx context.Context,
 	input CreateComputeProviderInput,
 ) (*models.ComputeProvider, error) {
-	if err := s.permissions.CheckPlatformResourceAccess(
-		ctx,
-		auth.ResourceComputeProviders,
-		auth.ActionCreate,
-	); err != nil {
+	if err := s.permissions.RequireSystemAccess(ctx); err != nil {
 		return nil, err
 	}
 
@@ -193,9 +188,8 @@ func (s *computeProviderService) GetForOrganisation(
 	if err := s.permissions.Check(
 		ctx,
 		auth.OrganisationScope(orgID),
-		auth.ResourceComputeProviders,
 		provider.ID,
-		auth.ActionRead,
+		auth.ComputeProviderRead,
 	); err != nil {
 		return nil, err
 	}
@@ -207,11 +201,7 @@ func (s *computeProviderService) GetForPlatform(
 	ctx context.Context,
 	providerID string,
 ) (*models.ComputeProvider, error) {
-	if err := s.permissions.CheckPlatformResourceAccess(
-		ctx,
-		auth.ResourceComputeProviders,
-		auth.ActionRead,
-	); err != nil {
+	if err := s.permissions.RequireSystemAccess(ctx); err != nil {
 		return nil, err
 	}
 
@@ -231,11 +221,7 @@ func (s *computeProviderService) UpsertForPlatform(
 	ctx context.Context,
 	input CreateComputeProviderInput,
 ) (*models.ComputeProvider, error) {
-	if err := s.permissions.CheckPlatformResourceAccess(
-		ctx,
-		auth.ResourceComputeProviders,
-		auth.ActionWrite,
-	); err != nil {
+	if err := s.permissions.RequireSystemAccess(ctx); err != nil {
 		return nil, err
 	}
 	if err := validateComputeProviderInput(input); err != nil {
@@ -348,9 +334,8 @@ func (s *computeProviderService) SetDefaultForOrganisation(
 	if err := s.permissions.Check(
 		ctx,
 		auth.OrganisationScope(orgID),
-		auth.ResourceComputeProviders,
 		provider.ID,
-		auth.ActionWrite,
+		auth.ComputeProviderWrite,
 	); err != nil {
 		return err
 	}
@@ -362,11 +347,7 @@ func (s *computeProviderService) SetDefaultForPlatform(
 	ctx context.Context,
 	providerID string,
 ) error {
-	if err := s.permissions.CheckPlatformResourceAccess(
-		ctx,
-		auth.ResourceComputeProviders,
-		auth.ActionWrite,
-	); err != nil {
+	if err := s.permissions.RequireSystemAccess(ctx); err != nil {
 		return err
 	}
 

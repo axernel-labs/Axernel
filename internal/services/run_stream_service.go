@@ -77,7 +77,11 @@ func (s *runStreamService) OpenEvents(
 	runID string,
 	cursor string,
 ) (*RunStream[supervisor.RunEvent], error) {
-	instance, afterSequence, err := s.resolveStreamSource(ctx, projectID, sessionID, runID, cursor)
+	run, err := s.runsService.Get(ctx, projectID, sessionID, runID)
+	if err != nil {
+		return nil, err
+	}
+	instance, afterSequence, err := s.resolveStreamSource(ctx, run, cursor)
 	if err != nil {
 		return nil, err
 	}
@@ -100,7 +104,11 @@ func (s *runStreamService) OpenAudit(
 	runID string,
 	cursor string,
 ) (*RunStream[supervisor.AuditRecord], error) {
-	instance, afterSequence, err := s.resolveStreamSource(ctx, projectID, sessionID, runID, cursor)
+	run, err := s.runsService.GetForAudit(ctx, projectID, sessionID, runID)
+	if err != nil {
+		return nil, err
+	}
+	instance, afterSequence, err := s.resolveStreamSource(ctx, run, cursor)
 	if err != nil {
 		return nil, err
 	}
@@ -130,16 +138,9 @@ func (s *RunStream[T]) Cursor(sequence int64) string {
 
 func (s *runStreamService) resolveStreamSource(
 	ctx context.Context,
-	projectID string,
-	sessionID string,
-	runID string,
+	run *models.Run,
 	cursor string,
 ) (*models.ComputeInstance, int64, error) {
-	run, err := s.runsService.Get(ctx, projectID, sessionID, runID)
-	if err != nil {
-		return nil, 0, err
-	}
-
 	position, err := parseStreamCursor(cursor)
 	if err != nil {
 		return nil, 0, err

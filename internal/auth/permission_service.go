@@ -8,91 +8,98 @@ import (
 	apperrors "github.com/Stackdome/Axernel-Strands/internal/errors"
 )
 
+type PermissionService interface {
+	Check(ctx context.Context, scope Scope, resourceID string, permission Permission) error
+	ListAccess(ctx context.Context, scope Scope, resource Resource) (ResourceAccess, error)
+	RequireSystemAccess(ctx context.Context) error
+}
+
+type ResourceAccess struct {
+	All bool
+	IDs []string
+}
+
+func (access ResourceAccess) includes(resourceID string) bool {
+	return access.All || (resourceID != "" && slices.Contains(access.IDs, resourceID))
+}
+
+type PolicyEvaluator interface {
+	PrincipalHasPermission(principal Principal, scope Scope, permission Permission) (bool, error)
+	PrincipalHasRole(principal Principal, scope Scope, role RoleID) (bool, error)
+	RoleHasPermission(role RoleID, permission Permission) (bool, error)
+}
+
 type OrganisationResolver interface {
 	OrganisationID(ctx context.Context, projectID string) (string, error)
 }
 
 type PermissionServiceSpec struct {
-	PolicyManager        PolicyManager
+	Policies             PolicyEvaluator
 	OrganisationResolver OrganisationResolver
 }
 
 type permissionService struct {
-	policies             PolicyManager
+	policies             PolicyEvaluator
 	organisationResolver OrganisationResolver
 }
 
 func NewPermissionService(spec PermissionServiceSpec) PermissionService {
 	return &permissionService{
-		policies:             spec.PolicyManager,
+		policies:             spec.Policies,
 		organisationResolver: spec.OrganisationResolver,
 	}
 }
 
-func (s *permissionService) Check(ctx context.Context, scope Scope, resource Resource, resourceID string, action Action) error {
-	access, err := s.authorizedResourceAccess(ctx, scope, resource, action)
+func (s *permissionService) Check(ctx context.Context, scope Scope, resourceID string, permission Permission) error {
+	access, err := s.resolveAccess(ctx, scope, permission)
 	if err != nil {
 		return err
 	}
-	if access.All {
-		return nil
+	if !access.includes(resourceID) {
+		return apperrors.Forbidden(fmt.Sprintf("Permission %s is not granted for ID %q.", permission, resourceID))
 	}
-	if resourceID != "" && slices.Contains(access.IDs, resourceID) {
-		return nil
-	}
-	return apperrors.Forbidden(fmt.Sprintf(
-		"API token does not permit action %q on resource %q with ID %q.",
-		action, resource, resourceID,
-	))
+	return nil
 }
 
-func (s *permissionService) authorizedResourceAccess(
-	ctx context.Context,
-	scope Scope,
-	resource Resource,
-	action Action,
-) (ResourceAccess, error) {
+func (s *permissionService) ListAccess(ctx context.Context, scope Scope, resource Resource) (ResourceAccess, error) {
+	return s.resolveAccess(ctx, scope, Permission{Resource: resource, Action: actionList})
+}
+
+func (s *permissionService) RequireSystemAccess(ctx context.Context) error {
+	identity, err := requireIdentity(ctx)
+	if err != nil {
+		return err
+	}
+	if identity.AuthMethod != AuthMethodSystem {
+		return apperrors.Forbidden("Platform management requires system access.")
+	}
+	return nil
+}
+
+func (s *permissionService) resolveAccess(ctx context.Context, scope Scope, permission Permission) (ResourceAccess, error) {
 	identity, err := requireIdentity(ctx)
 	if err != nil {
 		return ResourceAccess{}, err
 	}
-
 	if identity.AuthMethod == AuthMethodSystem {
 		return ResourceAccess{All: true}, nil
 	}
 
-	organisationID, err := s.scopeOrganisationID(ctx, scope)
+	organisationID, err := s.organisationIDForScope(ctx, scope)
 	if err != nil {
 		return ResourceAccess{}, err
 	}
-
-	var access ResourceAccess
-	switch identity.AuthMethod {
-	case AuthMethodSession:
-		access = ResourceAccess{All: true}
-	case AuthMethodAPIToken:
-		access, err = tokenResourceAccess(identity.Token, organisationID, resource, action)
-		if err != nil {
-			return ResourceAccess{}, err
-		}
-	default:
-		return ResourceAccess{}, apperrors.InvalidRequest("Unsupported authorization method.")
-	}
-
-	subject := userSubject(identity.UserID)
-	switch scope.Kind {
-	case ScopeOrganisation:
-		err = s.checkDomainPermission(subject, organisationDomain(scope.ID), resource, action)
-	case ScopeProject:
-		err = s.checkProjectPermission(subject, scope.ID, organisationID, resource, action)
-	}
-	if err != nil {
+	if err := s.requireRolePermission(identity.Principal, scope, organisationID, permission); err != nil {
 		return ResourceAccess{}, err
 	}
-	return access, nil
+
+	if identity.AuthMethod == AuthMethodAPIToken {
+		return identity.Token.accessTo(organisationID, permission)
+	}
+	return ResourceAccess{All: true}, nil
 }
 
-func (s *permissionService) scopeOrganisationID(ctx context.Context, scope Scope) (string, error) {
+func (s *permissionService) organisationIDForScope(ctx context.Context, scope Scope) (string, error) {
 	if scope.ID == "" {
 		return "", apperrors.InvalidRequest("Scope ID is required.")
 	}
@@ -106,72 +113,42 @@ func (s *permissionService) scopeOrganisationID(ctx context.Context, scope Scope
 	}
 }
 
-func (s *permissionService) checkProjectPermission(
-	subject, projectID, organisationID string, resource Resource, action Action) error {
-	isOrganisationAdmin, err := s.policies.HasRole(subject, organisationDomain(organisationID), casbinOrganisationAdmin)
-	if err != nil {
-		return apperrors.Internal("Unable to check organisation administrator access.", err)
-	}
-	if isOrganisationAdmin {
-		return nil
-	}
-	return s.checkDomainPermission(subject, projectDomain(projectID), resource, action)
-}
-
-func (s *permissionService) checkDomainPermission(subject, domain string, resource Resource, action Action) error {
-	allowed, err := s.policies.CheckPermission(subject, domain, resource, action)
+func (s *permissionService) requireRolePermission(
+	principal Principal, scope Scope, organisationID string, permission Permission,
+) error {
+	granted, err := s.policies.PrincipalHasPermission(principal, scope, permission)
 	if err != nil {
 		return apperrors.Internal("Unable to check permissions.", err)
 	}
-	if !allowed {
+	if !granted && scope.Kind == ScopeProject {
+		granted, err = s.grantedByOrganisationAdmin(principal, organisationID, permission)
+		if err != nil {
+			return err
+		}
+	}
+	if !granted {
 		return apperrors.Forbidden(fmt.Sprintf(
-			"Subject %q does not have permission to %q resource %q in %q.",
-			subject, action, resource, domain,
+			"Principal %q lacks permission %s in %s %q.",
+			principal.ID, permission, scope.Kind, scope.ID,
 		))
 	}
 	return nil
 }
 
-func (s *permissionService) ListAccess(ctx context.Context, scope Scope, resource Resource) (ResourceAccess, error) {
-	return s.authorizedResourceAccess(ctx, scope, resource, ActionList)
-}
-
-func (s *permissionService) CheckPlatformResourceAccess(ctx context.Context, resource Resource, action Action) error {
-	identity, err := requireIdentity(ctx)
+func (s *permissionService) grantedByOrganisationAdmin(
+	principal Principal, organisationID string, permission Permission,
+) (bool, error) {
+	isAdmin, err := s.policies.PrincipalHasRole(principal, OrganisationScope(organisationID), OrganisationRoleAdmin.RoleID())
 	if err != nil {
-		return err
+		return false, apperrors.Internal("Unable to check organisation administrator access.", err)
 	}
-	if identity.AuthMethod != AuthMethodSystem {
-		return apperrors.Forbidden("Platform management requires system access.")
-	}
-	return nil
-}
-
-func requireIdentity(ctx context.Context) (Identity, error) {
-	identity, found := IdentityFromContext(ctx)
-	if !found {
-		return Identity{}, apperrors.Unauthenticated("Authentication is required.")
+	if !isAdmin {
+		return false, nil
 	}
 
-	switch identity.AuthMethod {
-	case AuthMethodSystem:
-		return identity, nil
-	case AuthMethodSession, AuthMethodAPIToken:
-		if identity.UserID != "" {
-			return identity, nil
-		}
+	granted, err := s.policies.RoleHasPermission(ProjectRoleAdmin.RoleID(), permission)
+	if err != nil {
+		return false, apperrors.Internal("Unable to check inherited project administrator permissions.", err)
 	}
-	return Identity{}, apperrors.Unauthenticated("Invalid identity.")
-}
-
-func userSubject(userID string) string {
-	return "user:" + userID
-}
-
-func organisationDomain(organisationID string) string {
-	return "organisation:" + organisationID
-}
-
-func projectDomain(projectID string) string {
-	return "project:" + projectID
+	return granted, nil
 }

@@ -90,9 +90,8 @@ func (s *sessionService) Create(
 	if err := s.permissions.Check(
 		ctx,
 		auth.ProjectScope(projectID),
-		auth.ResourceSessions,
 		"",
-		auth.ActionCreate,
+		auth.SessionCreate,
 	); err != nil {
 		return nil, err
 	}
@@ -211,9 +210,8 @@ func (s *sessionService) Get(
 	if err := s.permissions.Check(
 		ctx,
 		auth.ProjectScope(session.ProjectID),
-		auth.ResourceSessions,
 		session.ID,
-		auth.ActionRead,
+		auth.SessionRead,
 	); err != nil {
 		return nil, err
 	}
@@ -312,9 +310,8 @@ func (s *sessionService) checkMCPCredentialPermissions(
 		if err := s.permissions.Check(
 			ctx,
 			auth.ProjectScope(projectID),
-			auth.ResourceMCPAuthorizations,
 			*credentials.AuthorizationID,
-			auth.ActionExecute,
+			auth.MCPAuthorizationExecute,
 		); err != nil {
 			return err
 		}

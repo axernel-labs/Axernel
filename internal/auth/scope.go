@@ -1,7 +1,5 @@
 package auth
 
-import "context"
-
 type ScopeKind string
 
 const (
@@ -26,10 +24,4 @@ func ProjectScope(projectID string) Scope {
 		Kind: ScopeProject,
 		ID:   projectID,
 	}
-}
-
-type PermissionService interface {
-	Check(ctx context.Context, scope Scope, resource Resource, resourceID string, action Action) error
-	ListAccess(ctx context.Context, scope Scope, resource Resource) (ResourceAccess, error)
-	CheckPlatformResourceAccess(ctx context.Context, resource Resource, action Action) error
 }

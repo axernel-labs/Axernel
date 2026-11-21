@@ -3,7 +3,7 @@ package environment
 import (
 	"context"
 
-	"github.com/Stackdome/Axernel-Strands/internal/auth"
+	"github.com/Stackdome/Axernel-Strands/internal/auth/casbin"
 	"github.com/Stackdome/Axernel-Strands/internal/config"
 	"github.com/Stackdome/Axernel-Strands/internal/db"
 	"github.com/Stackdome/Axernel-Strands/internal/gateway/bifrost"
@@ -27,7 +27,7 @@ type Env struct {
 	Name           string
 	Config         *config.ApplicationConfig
 	DBSession      *db.Session
-	PolicyManager  auth.PolicyManager
+	PolicyManager  *casbin.Manager
 	Services       Services
 	Logger         logger.Logger
 	WorkerManager  *workermanager.WorkerManager

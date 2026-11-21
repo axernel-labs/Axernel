@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"github.com/Stackdome/Axernel-Strands/internal/auth"
+	"github.com/Stackdome/Axernel-Strands/internal/auth/casbin"
+	"github.com/Stackdome/Axernel-Strands/internal/auth/policy"
 	"github.com/Stackdome/Axernel-Strands/internal/config"
 	"github.com/Stackdome/Axernel-Strands/internal/db"
 	"github.com/Stackdome/Axernel-Strands/internal/mcpclient"
@@ -105,9 +107,10 @@ func (e *environmentImpl) initializeDatabase(ctx context.Context) error {
 }
 
 func (e *environmentImpl) initializePolicyManager(ctx context.Context) error {
-	manager, err := auth.NewPolicyManager(ctx, auth.PolicyManagerSpec{
+	manager, err := casbin.NewManager(ctx, casbin.ManagerSpec{
 		SessionFactory:  e.DBSession,
 		RefreshInterval: e.Config.PolicyRefreshInterval,
+		Defaults:        policy.Defaults(),
 	})
 	if err != nil {
 		return fmt.Errorf("initialize policy manager: %w", err)
@@ -121,7 +124,7 @@ func (e *environmentImpl) initializeServices(encryption services.EncryptionServi
 		SessionFactory: e.DBSession,
 	})
 	permissionService := auth.NewPermissionService(auth.PermissionServiceSpec{
-		PolicyManager:        e.PolicyManager,
+		Policies:             e.PolicyManager,
 		OrganisationResolver: organisationResolver,
 	})
 

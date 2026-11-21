@@ -106,9 +106,8 @@ func (s *skillBundleService) Create(
 	if err := s.permissions.Check(
 		ctx,
 		auth.OrganisationScope(orgID),
-		auth.ResourceSkillBundles,
 		"",
-		auth.ActionCreate,
+		auth.SkillBundleCreate,
 	); err != nil {
 		return nil, err
 	}
@@ -148,9 +147,8 @@ func (s *skillBundleService) Get(
 	if err := s.permissions.Check(
 		ctx,
 		auth.OrganisationScope(bundle.OrgID),
-		auth.ResourceSkillBundles,
 		bundle.ID,
-		auth.ActionRead,
+		auth.SkillBundleRead,
 	); err != nil {
 		return nil, err
 	}
@@ -200,9 +198,8 @@ func (s *skillBundleService) Update(
 	if err := s.permissions.Check(
 		ctx,
 		auth.OrganisationScope(bundle.OrgID),
-		auth.ResourceSkillBundles,
 		bundle.ID,
-		auth.ActionWrite,
+		auth.SkillBundleWrite,
 	); err != nil {
 		return nil, err
 	}

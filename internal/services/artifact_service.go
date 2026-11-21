@@ -97,9 +97,8 @@ func (s *artifactService) Get(
 	if err := s.permissions.Check(
 		ctx,
 		auth.ProjectScope(session.ProjectID),
-		auth.ResourceArtifacts,
 		artifact.ID,
-		auth.ActionRead,
+		auth.ArtifactRead,
 	); err != nil {
 		return nil, err
 	}

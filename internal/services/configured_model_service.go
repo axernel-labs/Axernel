@@ -64,9 +64,8 @@ func (s *configuredModelService) CreateForOrganisation(
 	if err := s.permissions.Check(
 		ctx,
 		auth.OrganisationScope(orgID),
-		auth.ResourceConfiguredModels,
 		"",
-		auth.ActionCreate,
+		auth.ConfiguredModelCreate,
 	); err != nil {
 		return nil, err
 	}
@@ -78,11 +77,7 @@ func (s *configuredModelService) CreateForPlatform(
 	ctx context.Context,
 	params CreateConfiguredModelParams,
 ) (*models.ConfiguredModel, error) {
-	if err := s.permissions.CheckPlatformResourceAccess(
-		ctx,
-		auth.ResourceConfiguredModels,
-		auth.ActionCreate,
-	); err != nil {
+	if err := s.permissions.RequireSystemAccess(ctx); err != nil {
 		return nil, err
 	}
 
@@ -93,11 +88,7 @@ func (s *configuredModelService) UpsertForPlatform(
 	ctx context.Context,
 	params CreateConfiguredModelParams,
 ) (*models.ConfiguredModel, error) {
-	if err := s.permissions.CheckPlatformResourceAccess(
-		ctx,
-		auth.ResourceConfiguredModels,
-		auth.ActionWrite,
-	); err != nil {
+	if err := s.permissions.RequireSystemAccess(ctx); err != nil {
 		return nil, err
 	}
 	if err := validateConfiguredModel(params); err != nil {
@@ -201,9 +192,8 @@ func (s *configuredModelService) GetForOrganisation(
 	if err := s.permissions.Check(
 		ctx,
 		auth.OrganisationScope(orgID),
-		auth.ResourceConfiguredModels,
 		model.ID,
-		auth.ActionRead,
+		auth.ConfiguredModelRead,
 	); err != nil {
 		return nil, err
 	}
@@ -212,11 +202,7 @@ func (s *configuredModelService) GetForOrganisation(
 }
 
 func (s *configuredModelService) GetForPlatform(ctx context.Context, id string) (*models.ConfiguredModel, error) {
-	if err := s.permissions.CheckPlatformResourceAccess(
-		ctx,
-		auth.ResourceConfiguredModels,
-		auth.ActionRead,
-	); err != nil {
+	if err := s.permissions.RequireSystemAccess(ctx); err != nil {
 		return nil, err
 	}
 
@@ -259,7 +245,7 @@ func (s *configuredModelService) ListForPlatform(
 	ctx context.Context,
 	params stores.ListParams,
 ) (*stores.PaginatedResult[models.ConfiguredModel], error) {
-	if err := s.permissions.CheckPlatformResourceAccess(ctx, auth.ResourceConfiguredModels, auth.ActionList); err != nil {
+	if err := s.permissions.RequireSystemAccess(ctx); err != nil {
 		return nil, err
 	}
 	return s.modelsStore.List(ctx, nil, auth.ResourceAccess{All: true}, params)

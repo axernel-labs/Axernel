@@ -65,9 +65,8 @@ func (s *environmentService) CreateForProject(
 	if err := s.permissions.Check(
 		ctx,
 		auth.ProjectScope(projectID),
-		auth.ResourceEnvironments,
 		"",
-		auth.ActionCreate,
+		auth.EnvironmentCreate,
 	); err != nil {
 		return nil, err
 	}
@@ -79,11 +78,7 @@ func (s *environmentService) CreateForPlatform(
 	ctx context.Context,
 	input CreateEnvironmentInput,
 ) (*models.Environment, error) {
-	if err := s.permissions.CheckPlatformResourceAccess(
-		ctx,
-		auth.ResourceEnvironments,
-		auth.ActionCreate,
-	); err != nil {
+	if err := s.permissions.RequireSystemAccess(ctx); err != nil {
 		return nil, err
 	}
 
@@ -140,11 +135,7 @@ func (s *environmentService) UpsertForPlatform(
 	ctx context.Context,
 	input CreateEnvironmentInput,
 ) (*models.Environment, error) {
-	if err := s.permissions.CheckPlatformResourceAccess(
-		ctx,
-		auth.ResourceEnvironments,
-		auth.ActionWrite,
-	); err != nil {
+	if err := s.permissions.RequireSystemAccess(ctx); err != nil {
 		return nil, err
 	}
 

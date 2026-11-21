@@ -89,9 +89,8 @@ func (s *mcpConnectionService) Create(
 	if err := s.permissions.Check(
 		ctx,
 		auth.OrganisationScope(orgID),
-		auth.ResourceMCPConnections,
 		"",
-		auth.ActionCreate,
+		auth.MCPConnectionCreate,
 	); err != nil {
 		return nil, err
 	}
@@ -155,9 +154,8 @@ func (s *mcpConnectionService) Get(
 	if err := s.permissions.Check(
 		ctx,
 		auth.OrganisationScope(connection.OrgID),
-		auth.ResourceMCPConnections,
 		connection.ID,
-		auth.ActionRead,
+		auth.MCPConnectionRead,
 	); err != nil {
 		return nil, err
 	}
@@ -236,9 +234,8 @@ func (s *mcpConnectionService) loadConnectionForDiscovery(
 	if err := s.permissions.Check(
 		ctx,
 		auth.ProjectScope(projectID),
-		auth.ResourceMCPConnections,
 		connectionID,
-		auth.ActionExecute,
+		auth.MCPConnectionExecute,
 	); err != nil {
 		return nil, err
 	}
@@ -320,9 +317,8 @@ func (s *mcpConnectionService) loadAuthorizationForDiscovery(
 	if err := s.permissions.Check(
 		ctx,
 		auth.ProjectScope(authorization.ProjectID),
-		auth.ResourceMCPAuthorizations,
 		authorization.ID,
-		auth.ActionExecute,
+		auth.MCPAuthorizationExecute,
 	); err != nil {
 		return nil, err
 	}

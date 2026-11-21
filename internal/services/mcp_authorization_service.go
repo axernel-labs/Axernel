@@ -169,9 +169,8 @@ func (s *mcpAuthorizationService) Create(
 	if err := s.permissions.Check(
 		ctx,
 		auth.ProjectScope(projectID),
-		auth.ResourceMCPAuthorizations,
 		"",
-		auth.ActionCreate,
+		auth.MCPAuthorizationCreate,
 	); err != nil {
 		return nil, err
 	}
@@ -239,7 +238,7 @@ func (s *mcpAuthorizationService) Delete(
 		return false, apperrors.InvalidRequest("MCP authorization ID is required.")
 	}
 	if err := s.permissions.Check(
-		ctx, auth.ProjectScope(projectID), auth.ResourceMCPAuthorizations, authorizationID, auth.ActionDelete,
+		ctx, auth.ProjectScope(projectID), authorizationID, auth.MCPAuthorizationDelete,
 	); err != nil {
 		return false, err
 	}
@@ -522,9 +521,8 @@ func (s *mcpAuthorizationService) Verify(
 	if err := s.permissions.Check(
 		ctx,
 		auth.ProjectScope(authorization.ProjectID),
-		auth.ResourceMCPAuthorizations,
 		authorization.ID,
-		auth.ActionExecute,
+		auth.MCPAuthorizationExecute,
 	); err != nil {
 		return nil, err
 	}
@@ -556,9 +554,8 @@ func (s *mcpAuthorizationService) Get(
 	if err := s.permissions.Check(
 		ctx,
 		auth.ProjectScope(authorization.ProjectID),
-		auth.ResourceMCPAuthorizations,
 		authorization.ID,
-		auth.ActionRead,
+		auth.MCPAuthorizationRead,
 	); err != nil {
 		return nil, err
 	}
@@ -701,9 +698,8 @@ func (s *mcpAuthorizationService) verifyOAuthAuthorization(
 	if err := s.permissions.Check(
 		ctx,
 		auth.ProjectScope(mcpAuth.ProjectID),
-		auth.ResourceMCPConnections,
 		mcpAuth.ConnectionID,
-		auth.ActionExecute,
+		auth.MCPConnectionExecute,
 	); err != nil {
 		return nil, err
 	}
@@ -838,13 +834,12 @@ func (s *mcpAuthorizationService) checkAuthorizationCredentialPermissions(
 	ctx context.Context,
 	authorization *models.MCPAuthorization,
 ) error {
-	for _, action := range []auth.Action{auth.ActionWrite, auth.ActionExecute} {
+	for _, permission := range []auth.Permission{auth.MCPAuthorizationWrite, auth.MCPAuthorizationExecute} {
 		if err := s.permissions.Check(
 			ctx,
 			auth.ProjectScope(authorization.ProjectID),
-			auth.ResourceMCPAuthorizations,
 			authorization.ID,
-			action,
+			permission,
 		); err != nil {
 			return err
 		}
@@ -853,9 +848,8 @@ func (s *mcpAuthorizationService) checkAuthorizationCredentialPermissions(
 	return s.permissions.Check(
 		ctx,
 		auth.ProjectScope(authorization.ProjectID),
-		auth.ResourceMCPConnections,
 		authorization.ConnectionID,
-		auth.ActionExecute,
+		auth.MCPConnectionExecute,
 	)
 }
 
@@ -880,9 +874,8 @@ func (s *mcpAuthorizationService) loadHeaderVerificationSnapshot(
 		if err := s.permissions.Check(
 			txCtx,
 			auth.ProjectScope(authorization.ProjectID),
-			auth.ResourceMCPAuthorizations,
 			authorization.ID,
-			auth.ActionExecute,
+			auth.MCPAuthorizationExecute,
 		); err != nil {
 			return err
 		}

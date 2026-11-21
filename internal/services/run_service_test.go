@@ -298,7 +298,7 @@ var _ = Describe("Run creation", func() {
 		gomock.InOrder(
 			sessionsStore.EXPECT().GetForUpdate(txCtx, session.ID).Return(session, nil),
 			permissions.EXPECT().Check(
-				txCtx, auth.ProjectScope(session.ProjectID), auth.ResourceRuns, "", auth.ActionCreate,
+				txCtx, auth.ProjectScope(session.ProjectID), "", auth.RunCreate,
 			).Return(nil),
 		)
 	}
@@ -412,7 +412,7 @@ var _ = Describe("Run creation", func() {
 		denied := apperrors.Forbidden("Not permitted.")
 		sessionsStore.EXPECT().GetForUpdate(txCtx, session.ID).Return(session, nil)
 		permissions.EXPECT().Check(
-			txCtx, auth.ProjectScope(session.ProjectID), auth.ResourceRuns, "", auth.ActionCreate,
+			txCtx, auth.ProjectScope(session.ProjectID), "", auth.RunCreate,
 		).Return(denied)
 
 		run, created, err := service.Create(ctx, session.ProjectID, session.ID, input)
@@ -549,12 +549,47 @@ var _ = Describe("Run retrieval", func() {
 		session = &models.Session{ID: "session-1", ProjectID: "project-1"}
 	})
 
+	DescribeTable("authorizes the stream before resolving its compute instance",
+		func(audit bool, permission auth.Permission, denied bool) {
+			runsStore.EXPECT().Get(ctx, run.ID).Return(run, nil)
+			sessionsStore.EXPECT().Get(ctx, session.ID).Return(session, nil)
+			var permissionErr error
+			want := apperrors.CodeStreamNotReady
+			if denied {
+				permissionErr = apperrors.Forbidden("Audit denied.")
+				want = apperrors.CodeForbidden
+			}
+			permissions.EXPECT().Check(
+				ctx, auth.ProjectScope(session.ProjectID), run.ID, permission,
+			).Return(permissionErr)
+			streams := NewRunStreamService(RunStreamServiceSpec{RunsService: service})
+			var err error
+			if audit {
+				_, err = streams.OpenAudit(ctx, session.ProjectID, session.ID, run.ID, "")
+			} else {
+				_, err = streams.OpenEvents(ctx, session.ProjectID, session.ID, run.ID, "")
+			}
+			expectRunErrorCode(err, want)
+		},
+		Entry("ordinary events", false, auth.RunRead, false),
+		Entry("audit-only access", true, auth.RunReadAudit, false),
+		Entry("audit denied", true, auth.RunReadAudit, true),
+	)
+
+	It("rejects an audit request for a different project before checking grants", func() {
+		runsStore.EXPECT().Get(ctx, run.ID).Return(run, nil)
+		sessionsStore.EXPECT().Get(ctx, session.ID).Return(session, nil)
+		streams := NewRunStreamService(RunStreamServiceSpec{RunsService: service})
+		_, err := streams.OpenAudit(ctx, "another-project", session.ID, run.ID, "")
+		expectRunErrorCode(err, apperrors.CodeNotFound)
+	})
+
 	It("returns the run after checking its session, project, and read permission", func() {
 		gomock.InOrder(
 			runsStore.EXPECT().Get(ctx, run.ID).Return(run, nil),
 			sessionsStore.EXPECT().Get(ctx, session.ID).Return(session, nil),
 			permissions.EXPECT().Check(
-				ctx, auth.ProjectScope(session.ProjectID), auth.ResourceRuns, run.ID, auth.ActionRead,
+				ctx, auth.ProjectScope(session.ProjectID), run.ID, auth.RunRead,
 			).Return(nil),
 		)
 
@@ -604,7 +639,7 @@ var _ = Describe("Run retrieval", func() {
 		runsStore.EXPECT().Get(ctx, run.ID).Return(run, nil)
 		sessionsStore.EXPECT().Get(ctx, session.ID).Return(session, nil)
 		permissions.EXPECT().Check(
-			ctx, auth.ProjectScope(session.ProjectID), auth.ResourceRuns, run.ID, auth.ActionRead,
+			ctx, auth.ProjectScope(session.ProjectID), run.ID, auth.RunRead,
 		).Return(denied)
 
 		found, err := service.Get(ctx, session.ProjectID, session.ID, run.ID)

@@ -42,31 +42,17 @@ func (m *MockPermissionService) EXPECT() *MockPermissionServiceMockRecorder {
 }
 
 // Check mocks base method.
-func (m *MockPermissionService) Check(ctx context.Context, scope auth.Scope, resource auth.Resource, resourceID string, action auth.Action) error {
+func (m *MockPermissionService) Check(ctx context.Context, scope auth.Scope, resourceID string, permission auth.Permission) error {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "Check", ctx, scope, resource, resourceID, action)
+	ret := m.ctrl.Call(m, "Check", ctx, scope, resourceID, permission)
 	ret0, _ := ret[0].(error)
 	return ret0
 }
 
 // Check indicates an expected call of Check.
-func (mr *MockPermissionServiceMockRecorder) Check(ctx, scope, resource, resourceID, action any) *gomock.Call {
+func (mr *MockPermissionServiceMockRecorder) Check(ctx, scope, resourceID, permission any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Check", reflect.TypeOf((*MockPermissionService)(nil).Check), ctx, scope, resource, resourceID, action)
-}
-
-// CheckPlatformResourceAccess mocks base method.
-func (m *MockPermissionService) CheckPlatformResourceAccess(ctx context.Context, resource auth.Resource, action auth.Action) error {
-	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "CheckPlatformResourceAccess", ctx, resource, action)
-	ret0, _ := ret[0].(error)
-	return ret0
-}
-
-// CheckPlatformResourceAccess indicates an expected call of CheckPlatformResourceAccess.
-func (mr *MockPermissionServiceMockRecorder) CheckPlatformResourceAccess(ctx, resource, action any) *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "CheckPlatformResourceAccess", reflect.TypeOf((*MockPermissionService)(nil).CheckPlatformResourceAccess), ctx, resource, action)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Check", reflect.TypeOf((*MockPermissionService)(nil).Check), ctx, scope, resourceID, permission)
 }
 
 // ListAccess mocks base method.
@@ -82,4 +68,18 @@ func (m *MockPermissionService) ListAccess(ctx context.Context, scope auth.Scope
 func (mr *MockPermissionServiceMockRecorder) ListAccess(ctx, scope, resource any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ListAccess", reflect.TypeOf((*MockPermissionService)(nil).ListAccess), ctx, scope, resource)
+}
+
+// RequireSystemAccess mocks base method.
+func (m *MockPermissionService) RequireSystemAccess(ctx context.Context) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "RequireSystemAccess", ctx)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// RequireSystemAccess indicates an expected call of RequireSystemAccess.
+func (mr *MockPermissionServiceMockRecorder) RequireSystemAccess(ctx any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "RequireSystemAccess", reflect.TypeOf((*MockPermissionService)(nil).RequireSystemAccess), ctx)
 }

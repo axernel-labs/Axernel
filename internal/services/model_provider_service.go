@@ -94,9 +94,8 @@ func (s *modelProviderService) CreateForOrganisation(
 	if err := s.permissions.Check(
 		ctx,
 		auth.OrganisationScope(orgID),
-		auth.ResourceModelProviders,
 		"",
-		auth.ActionCreate,
+		auth.ModelProviderCreate,
 	); err != nil {
 		return nil, err
 	}
@@ -108,11 +107,7 @@ func (s *modelProviderService) CreateForPlatform(
 	ctx context.Context,
 	params CreateModelProviderParams,
 ) (*models.ModelProvider, error) {
-	if err := s.permissions.CheckPlatformResourceAccess(
-		ctx,
-		auth.ResourceModelProviders,
-		auth.ActionCreate,
-	); err != nil {
+	if err := s.permissions.RequireSystemAccess(ctx); err != nil {
 		return nil, err
 	}
 
@@ -174,9 +169,8 @@ func (s *modelProviderService) GetForOrganisation(
 	if err := s.permissions.Check(
 		ctx,
 		auth.OrganisationScope(orgID),
-		auth.ResourceModelProviders,
 		provider.ID,
-		auth.ActionRead,
+		auth.ModelProviderRead,
 	); err != nil {
 		return nil, err
 	}
@@ -185,11 +179,7 @@ func (s *modelProviderService) GetForOrganisation(
 }
 
 func (s *modelProviderService) GetForPlatform(ctx context.Context, id string) (*models.ModelProvider, error) {
-	if err := s.permissions.CheckPlatformResourceAccess(
-		ctx,
-		auth.ResourceModelProviders,
-		auth.ActionRead,
-	); err != nil {
+	if err := s.permissions.RequireSystemAccess(ctx); err != nil {
 		return nil, err
 	}
 
@@ -224,7 +214,7 @@ func (s *modelProviderService) ListForPlatform(
 	ctx context.Context,
 	params stores.ListParams,
 ) (*stores.PaginatedResult[models.ModelProvider], error) {
-	if err := s.permissions.CheckPlatformResourceAccess(ctx, auth.ResourceModelProviders, auth.ActionList); err != nil {
+	if err := s.permissions.RequireSystemAccess(ctx); err != nil {
 		return nil, err
 	}
 	return s.providers.List(ctx, nil, auth.ResourceAccess{All: true}, params)
@@ -250,9 +240,8 @@ func (s *modelProviderService) RotateCredentialsForOrganisation(
 	if err := s.permissions.Check(
 		ctx,
 		auth.OrganisationScope(orgID),
-		auth.ResourceModelProviders,
 		providerID,
-		auth.ActionWrite,
+		auth.ModelProviderWrite,
 	); err != nil {
 		return nil, err
 	}
@@ -265,11 +254,7 @@ func (s *modelProviderService) RotateCredentialsForPlatform(
 	providerID string,
 	credentials models.SecretData,
 ) (*models.ModelProvider, error) {
-	if err := s.permissions.CheckPlatformResourceAccess(
-		ctx,
-		auth.ResourceModelProviders,
-		auth.ActionWrite,
-	); err != nil {
+	if err := s.permissions.RequireSystemAccess(ctx); err != nil {
 		return nil, err
 	}
 
@@ -382,11 +367,7 @@ func (s *modelProviderService) UpsertForPlatform(
 	ctx context.Context,
 	params CreateModelProviderParams,
 ) (*models.ModelProvider, error) {
-	if err := s.permissions.CheckPlatformResourceAccess(
-		ctx,
-		auth.ResourceModelProviders,
-		auth.ActionWrite,
-	); err != nil {
+	if err := s.permissions.RequireSystemAccess(ctx); err != nil {
 		return nil, err
 	}
 	if err := validateModelProvider(params); err != nil {

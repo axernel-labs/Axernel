@@ -105,9 +105,8 @@ func (s *fileService) UploadForOrganisation(
 	if err := s.permissions.Check(
 		ctx,
 		auth.OrganisationScope(orgID),
-		auth.ResourceFiles,
 		"",
-		auth.ActionCreate,
+		auth.FileCreate,
 	); err != nil {
 		return nil, err
 	}
@@ -127,9 +126,8 @@ func (s *fileService) UploadForProject(
 	if err := s.permissions.Check(
 		ctx,
 		auth.ProjectScope(projectID),
-		auth.ResourceFiles,
 		"",
-		auth.ActionCreate,
+		auth.FileCreate,
 	); err != nil {
 		return nil, err
 	}
@@ -162,9 +160,8 @@ func (s *fileService) GetForOrganisation(
 	if err := s.permissions.Check(
 		ctx,
 		auth.OrganisationScope(orgID),
-		auth.ResourceFiles,
 		file.ID,
-		auth.ActionRead,
+		auth.FileRead,
 	); err != nil {
 		return nil, err
 	}
@@ -192,9 +189,8 @@ func (s *fileService) GetForProject(
 	if err := s.permissions.Check(
 		ctx,
 		auth.ProjectScope(projectID),
-		auth.ResourceFiles,
 		file.ID,
-		auth.ActionRead,
+		auth.FileRead,
 	); err != nil {
 		return nil, err
 	}

@@ -86,6 +86,7 @@ type RunService interface {
 		sessionID string,
 		runID string,
 	) (*models.Run, error)
+	GetForAudit(ctx context.Context, projectID, sessionID, runID string) (*models.Run, error)
 }
 
 type selectedRunMCPCredentials struct {
@@ -177,9 +178,8 @@ func (s *runService) Create(
 		if err := s.permissions.Check(
 			txCtx,
 			auth.ProjectScope(session.ProjectID),
-			auth.ResourceRuns,
 			"",
-			auth.ActionCreate,
+			auth.RunCreate,
 		); err != nil {
 			return err
 		}
@@ -330,6 +330,18 @@ func (s *runService) Get(
 	sessionID string,
 	runID string,
 ) (*models.Run, error) {
+	return s.getAuthorized(ctx, projectID, sessionID, runID, auth.RunRead)
+}
+
+func (s *runService) GetForAudit(ctx context.Context, projectID, sessionID, runID string) (*models.Run, error) {
+	return s.getAuthorized(ctx, projectID, sessionID, runID, auth.RunReadAudit)
+}
+
+func (s *runService) getAuthorized(
+	ctx context.Context,
+	projectID, sessionID, runID string,
+	permission auth.Permission,
+) (*models.Run, error) {
 	run, err := s.runsStore.Get(ctx, runID)
 	if err != nil {
 		return nil, err
@@ -350,9 +362,8 @@ func (s *runService) Get(
 	if err := s.permissions.Check(
 		ctx,
 		auth.ProjectScope(session.ProjectID),
-		auth.ResourceRuns,
 		run.ID,
-		auth.ActionRead,
+		permission,
 	); err != nil {
 		return nil, err
 	}
@@ -427,9 +438,8 @@ func (s *runService) checkRunCancellationAccess(
 	return s.permissions.Check(
 		ctx,
 		auth.ProjectScope(projectID),
-		auth.ResourceRuns,
 		run.ID,
-		auth.ActionWrite,
+		auth.RunCancel,
 	)
 }
 
@@ -769,9 +779,8 @@ func (s *runService) checkAttachmentFileAccess(
 		return s.permissions.Check(
 			ctx,
 			auth.OrganisationScope(organisationID),
-			auth.ResourceFiles,
 			file.ID,
-			auth.ActionRead,
+			auth.FileRead,
 		)
 	}
 
@@ -782,9 +791,8 @@ func (s *runService) checkAttachmentFileAccess(
 	return s.permissions.Check(
 		ctx,
 		auth.ProjectScope(projectID),
-		auth.ResourceFiles,
 		file.ID,
-		auth.ActionRead,
+		auth.FileRead,
 	)
 }
 
@@ -875,9 +883,8 @@ func (s *runService) selectEffectiveMCPCredentials(
 			if err := s.permissions.Check(
 				ctx,
 				auth.ProjectScope(projectID),
-				auth.ResourceMCPAuthorizations,
 				*selected.Record.AuthorizationID,
-				auth.ActionExecute,
+				auth.MCPAuthorizationExecute,
 			); err != nil {
 				return nil, err
 			}

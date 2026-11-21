@@ -1,6 +1,10 @@
 package auth
 
-import "context"
+import (
+	"context"
+
+	apperrors "github.com/Stackdome/Axernel-Strands/internal/errors"
+)
 
 type AuthMethod string
 
@@ -10,21 +14,19 @@ const (
 	AuthMethodSystem   AuthMethod = "system"
 )
 
+type PrincipalKind string
+
+const PrincipalKindUser PrincipalKind = "user"
+
+type Principal struct {
+	Kind PrincipalKind
+	ID   string
+}
+
 type Identity struct {
-	UserID     string
+	Principal  Principal
 	AuthMethod AuthMethod
 	Token      *TokenIdentity
-}
-
-type TokenIdentity struct {
-	ID          string
-	OrgID       string
-	Permissions []TokenPermission
-}
-
-type TokenPermission struct {
-	ResourcePattern string
-	Actions         []Action
 }
 
 type identityContextKey struct{}
@@ -36,4 +38,29 @@ func WithIdentity(ctx context.Context, identity Identity) context.Context {
 func IdentityFromContext(ctx context.Context) (Identity, bool) {
 	identity, found := ctx.Value(identityContextKey{}).(Identity)
 	return identity, found
+}
+
+func requireIdentity(ctx context.Context) (Identity, error) {
+	identity, found := IdentityFromContext(ctx)
+	if !found {
+		return Identity{}, apperrors.Unauthenticated("Authentication is required.")
+	}
+
+	switch identity.AuthMethod {
+	case AuthMethodSystem:
+		return identity, nil
+	case AuthMethodSession:
+		if identity.Principal.isValid() {
+			return identity, nil
+		}
+	case AuthMethodAPIToken:
+		if identity.Principal.isValid() && identity.Token.isValid() {
+			return identity, nil
+		}
+	}
+	return Identity{}, apperrors.Unauthenticated("Invalid identity.")
+}
+
+func (principal Principal) isValid() bool {
+	return principal.Kind == PrincipalKindUser && principal.ID != ""
 }

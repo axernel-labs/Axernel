@@ -46,4 +46,5 @@ var MigrationList = []*gormigrate.Migration{
 	createFilesTable(),
 	createSkillBundlesTables(),
 	addRunCancellationRequestedAt(),
+	createSeededRoleDefaults(),
 }
