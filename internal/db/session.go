@@ -4,12 +4,17 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"log"
+	"os"
 	"time"
 
 	"github.com/Stackdome/Axernel-Strands/internal/config"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
+	gormlogger "gorm.io/gorm/logger"
 )
+
+const slowQueryThreshold = 200 * time.Millisecond
 
 type SessionFactory interface {
 	New(ctx context.Context) *gorm.DB
@@ -27,6 +32,12 @@ func NewSession(ctx context.Context, config config.DatabaseConfig) (*Session, er
 			TranslateError:       true,
 			NowFunc:              func() time.Time { return time.Now().UTC() },
 			DisableAutomaticPing: true,
+			Logger: gormlogger.New(log.New(os.Stdout, "\r\n", log.LstdFlags), gormlogger.Config{
+				SlowThreshold:             slowQueryThreshold,
+				LogLevel:                  gormlogger.Warn,
+				IgnoreRecordNotFoundError: true,
+				ParameterizedQueries:      true,
+			}),
 		},
 	)
 	if err != nil {
