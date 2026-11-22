@@ -38,14 +38,14 @@ func (h *runHandler) Create(w http.ResponseWriter, r *http.Request) {
 
 	var request api.CreateRunRequest
 	if err := decodeRequest(r, &request); err != nil {
-		writeError(ctx, w, h.logger, err)
+		WriteError(ctx, w, h.logger, err)
 		return
 	}
 
 	input := converters.ConvertCreateRunRequest(request, r.Header.Get(idempotencyKeyHeader))
 	run, created, err := h.runService.Create(ctx, params["projectId"], params["sessionId"], input)
 	if err != nil {
-		writeError(ctx, w, h.logger, err)
+		WriteError(ctx, w, h.logger, err)
 		return
 	}
 
@@ -71,7 +71,7 @@ func (h *runHandler) Get(w http.ResponseWriter, r *http.Request) {
 		params["runId"],
 	)
 	if err != nil {
-		writeError(ctx, w, h.logger, err)
+		WriteError(ctx, w, h.logger, err)
 		return
 	}
 
@@ -86,12 +86,12 @@ func (h *runHandler) List(w http.ResponseWriter, r *http.Request) {
 	routeParams := mux.Vars(r)
 	params, err := parseListParams(r)
 	if err != nil {
-		writeError(ctx, w, h.logger, err)
+		WriteError(ctx, w, h.logger, err)
 		return
 	}
 	runs, err := h.runService.List(ctx, routeParams["projectId"], routeParams["sessionId"], params)
 	if err != nil {
-		writeError(ctx, w, h.logger, err)
+		WriteError(ctx, w, h.logger, err)
 		return
 	}
 	response := presenters.PresentRunList(runs)
@@ -111,7 +111,7 @@ func (h *runHandler) Cancel(w http.ResponseWriter, r *http.Request) {
 		params["runId"],
 	)
 	if err != nil {
-		writeError(ctx, w, h.logger, err)
+		WriteError(ctx, w, h.logger, err)
 		return
 	}
 

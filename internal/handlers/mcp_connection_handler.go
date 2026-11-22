@@ -34,7 +34,7 @@ func (h *mcpConnectionHandler) Create(w http.ResponseWriter, r *http.Request) {
 
 	var request api.CreateMCPConnectionRequest
 	if err := decodeRequest(r, &request); err != nil {
-		writeError(ctx, w, h.logger, err)
+		WriteError(ctx, w, h.logger, err)
 		return
 	}
 
@@ -44,7 +44,7 @@ func (h *mcpConnectionHandler) Create(w http.ResponseWriter, r *http.Request) {
 		converters.ConvertCreateMCPConnectionRequest(request),
 	)
 	if err != nil {
-		writeError(ctx, w, h.logger, err)
+		WriteError(ctx, w, h.logger, err)
 		return
 	}
 
@@ -64,7 +64,7 @@ func (h *mcpConnectionHandler) Get(w http.ResponseWriter, r *http.Request) {
 		params["connectionId"],
 	)
 	if err != nil {
-		writeError(ctx, w, h.logger, err)
+		WriteError(ctx, w, h.logger, err)
 		return
 	}
 
@@ -80,13 +80,13 @@ func (h *mcpConnectionHandler) List(w http.ResponseWriter, r *http.Request) {
 
 	params, err := parseListParams(r)
 	if err != nil {
-		writeError(ctx, w, h.logger, err)
+		WriteError(ctx, w, h.logger, err)
 		return
 	}
 
 	connections, err := h.mcpConnectionService.List(ctx, orgID, params)
 	if err != nil {
-		writeError(ctx, w, h.logger, err)
+		WriteError(ctx, w, h.logger, err)
 		return
 	}
 
@@ -102,7 +102,7 @@ func (h *mcpConnectionHandler) DiscoverTools(w http.ResponseWriter, r *http.Requ
 
 	var request api.DiscoverMCPToolsRequest
 	if err := decodeRequest(r, &request); err != nil {
-		writeError(ctx, w, h.logger, err)
+		WriteError(ctx, w, h.logger, err)
 		return
 	}
 
@@ -113,13 +113,13 @@ func (h *mcpConnectionHandler) DiscoverTools(w http.ResponseWriter, r *http.Requ
 		converters.ConvertDiscoverMCPToolsRequest(request),
 	)
 	if err != nil {
-		writeError(ctx, w, h.logger, err)
+		WriteError(ctx, w, h.logger, err)
 		return
 	}
 
 	response, err := presenters.PresentMCPToolList(tools)
 	if err != nil {
-		writeError(ctx, w, h.logger, err)
+		WriteError(ctx, w, h.logger, err)
 		return
 	}
 

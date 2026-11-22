@@ -34,7 +34,7 @@ func (h *artifactHandler) Get(w http.ResponseWriter, r *http.Request) {
 
 	artifact, err := h.artifactService.Get(ctx, params["projectId"], params["artifactId"])
 	if err != nil {
-		writeError(ctx, w, h.logger, err)
+		WriteError(ctx, w, h.logger, err)
 		return
 	}
 
@@ -50,7 +50,7 @@ func (h *artifactHandler) Download(w http.ResponseWriter, r *http.Request) {
 
 	artifact, content, err := h.artifactService.OpenContent(ctx, params["projectId"], params["artifactId"])
 	if err != nil {
-		writeError(ctx, w, h.logger, err)
+		WriteError(ctx, w, h.logger, err)
 		return
 	}
 	defer func() {

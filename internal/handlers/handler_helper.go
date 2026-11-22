@@ -107,7 +107,7 @@ func writeJSON(w http.ResponseWriter, status int, value any) error {
 	return err
 }
 
-func writeError(ctx context.Context, w http.ResponseWriter, log logger.Logger, err error) {
+func WriteError(ctx context.Context, w http.ResponseWriter, log logger.Logger, err error) {
 	response := api.APIError{
 		Code:    string(apperrors.CodeInternal),
 		Message: "An internal error occurred.",

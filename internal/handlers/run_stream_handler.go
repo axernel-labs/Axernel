@@ -42,7 +42,7 @@ func (h *runStreamHandler) Events(w http.ResponseWriter, r *http.Request) {
 		r.Header.Get("Last-Event-ID"),
 	)
 	if err != nil {
-		writeError(ctx, w, h.logger, err)
+		WriteError(ctx, w, h.logger, err)
 		return
 	}
 	defer h.closeStream(ctx, stream)
@@ -50,7 +50,7 @@ func (h *runStreamHandler) Events(w http.ResponseWriter, r *http.Request) {
 	writer, err := sse.Open(w)
 	if err != nil {
 		if writer == nil {
-			writeError(ctx, w, h.logger, apperrors.StreamUnavailable(err))
+			WriteError(ctx, w, h.logger, apperrors.StreamUnavailable(err))
 		} else {
 			h.logger.Error(ctx, "open event response: %v", err)
 		}
@@ -84,7 +84,7 @@ func (h *runStreamHandler) Audit(w http.ResponseWriter, r *http.Request) {
 		r.Header.Get("Last-Event-ID"),
 	)
 	if err != nil {
-		writeError(ctx, w, h.logger, err)
+		WriteError(ctx, w, h.logger, err)
 		return
 	}
 	defer h.closeStream(ctx, stream)
@@ -92,7 +92,7 @@ func (h *runStreamHandler) Audit(w http.ResponseWriter, r *http.Request) {
 	writer, err := sse.Open(w)
 	if err != nil {
 		if writer == nil {
-			writeError(ctx, w, h.logger, apperrors.StreamUnavailable(err))
+			WriteError(ctx, w, h.logger, apperrors.StreamUnavailable(err))
 		} else {
 			h.logger.Error(ctx, "open audit response: %v", err)
 		}

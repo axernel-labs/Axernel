@@ -41,13 +41,13 @@ func (h *authenticationHandler) Login(w http.ResponseWriter, r *http.Request) {
 
 	var request api.LoginRequest
 	if err := decodeRequest(r, &request); err != nil {
-		writeError(ctx, w, h.logger, err)
+		WriteError(ctx, w, h.logger, err)
 		return
 	}
 
 	signedIn, err := h.authenticationService.Login(ctx, request.Email, request.Password)
 	if err != nil {
-		writeError(ctx, w, h.logger, err)
+		WriteError(ctx, w, h.logger, err)
 		return
 	}
 

@@ -34,7 +34,7 @@ func (h *mcpAuthorizationHandler) Create(w http.ResponseWriter, r *http.Request)
 
 	var request api.CreateMCPAuthorizationRequest
 	if err := decodeRequest(r, &request); err != nil {
-		writeError(ctx, w, h.logger, err)
+		WriteError(ctx, w, h.logger, err)
 		return
 	}
 
@@ -45,7 +45,7 @@ func (h *mcpAuthorizationHandler) Create(w http.ResponseWriter, r *http.Request)
 		converters.ConvertCreateMCPAuthorizationRequest(request),
 	)
 	if err != nil {
-		writeError(ctx, w, h.logger, err)
+		WriteError(ctx, w, h.logger, err)
 		return
 	}
 
@@ -61,7 +61,7 @@ func (h *mcpAuthorizationHandler) ReplaceHeaders(w http.ResponseWriter, r *http.
 
 	var request api.ReplaceMCPAuthorizationHeadersRequest
 	if err := decodeRequest(r, &request, "headers"); err != nil {
-		writeError(ctx, w, h.logger, err)
+		WriteError(ctx, w, h.logger, err)
 		return
 	}
 
@@ -72,7 +72,7 @@ func (h *mcpAuthorizationHandler) ReplaceHeaders(w http.ResponseWriter, r *http.
 		converters.ConvertReplaceMCPAuthorizationHeadersRequest(request),
 	)
 	if err != nil {
-		writeError(ctx, w, h.logger, err)
+		WriteError(ctx, w, h.logger, err)
 		return
 	}
 
@@ -92,7 +92,7 @@ func (h *mcpAuthorizationHandler) Get(w http.ResponseWriter, r *http.Request) {
 		params["authorizationId"],
 	)
 	if err != nil {
-		writeError(ctx, w, h.logger, err)
+		WriteError(ctx, w, h.logger, err)
 		return
 	}
 
@@ -108,7 +108,7 @@ func (h *mcpAuthorizationHandler) List(w http.ResponseWriter, r *http.Request) {
 
 	listParams, err := parseListParams(r)
 	if err != nil {
-		writeError(ctx, w, h.logger, err)
+		WriteError(ctx, w, h.logger, err)
 		return
 	}
 
@@ -119,7 +119,7 @@ func (h *mcpAuthorizationHandler) List(w http.ResponseWriter, r *http.Request) {
 		listParams,
 	)
 	if err != nil {
-		writeError(ctx, w, h.logger, err)
+		WriteError(ctx, w, h.logger, err)
 		return
 	}
 
@@ -139,7 +139,7 @@ func (h *mcpAuthorizationHandler) Verify(w http.ResponseWriter, r *http.Request)
 		params["authorizationId"],
 	)
 	if err != nil {
-		writeError(ctx, w, h.logger, err)
+		WriteError(ctx, w, h.logger, err)
 		return
 	}
 
@@ -159,7 +159,7 @@ func (h *mcpAuthorizationHandler) Connect(w http.ResponseWriter, r *http.Request
 		params["authorizationId"],
 	)
 	if err != nil {
-		writeError(ctx, w, h.logger, err)
+		WriteError(ctx, w, h.logger, err)
 		return
 	}
 
@@ -179,7 +179,7 @@ func (h *mcpAuthorizationHandler) Delete(w http.ResponseWriter, r *http.Request)
 		params["authorizationId"],
 	)
 	if err != nil {
-		writeError(ctx, w, h.logger, err)
+		WriteError(ctx, w, h.logger, err)
 		return
 	}
 	if !completed {

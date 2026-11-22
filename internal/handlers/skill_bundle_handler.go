@@ -34,7 +34,7 @@ func (h *skillBundleHandler) Create(w http.ResponseWriter, r *http.Request) {
 
 	var request api.CreateSkillBundleRequest
 	if err := decodeRequest(r, &request); err != nil {
-		writeError(ctx, w, h.logger, err)
+		WriteError(ctx, w, h.logger, err)
 		return
 	}
 
@@ -44,13 +44,13 @@ func (h *skillBundleHandler) Create(w http.ResponseWriter, r *http.Request) {
 		converters.ConvertCreateSkillBundleRequest(request),
 	)
 	if err != nil {
-		writeError(ctx, w, h.logger, err)
+		WriteError(ctx, w, h.logger, err)
 		return
 	}
 
 	response, err := presenters.PresentSkillBundle(*bundle)
 	if err != nil {
-		writeError(ctx, w, h.logger, err)
+		WriteError(ctx, w, h.logger, err)
 		return
 	}
 
@@ -69,13 +69,13 @@ func (h *skillBundleHandler) Get(w http.ResponseWriter, r *http.Request) {
 		params["bundleId"],
 	)
 	if err != nil {
-		writeError(ctx, w, h.logger, err)
+		WriteError(ctx, w, h.logger, err)
 		return
 	}
 
 	response, err := presenters.PresentSkillBundle(*bundle)
 	if err != nil {
-		writeError(ctx, w, h.logger, err)
+		WriteError(ctx, w, h.logger, err)
 		return
 	}
 
@@ -90,19 +90,19 @@ func (h *skillBundleHandler) List(w http.ResponseWriter, r *http.Request) {
 
 	params, err := parseListParams(r)
 	if err != nil {
-		writeError(ctx, w, h.logger, err)
+		WriteError(ctx, w, h.logger, err)
 		return
 	}
 
 	bundles, err := h.skillBundleService.List(ctx, orgID, params)
 	if err != nil {
-		writeError(ctx, w, h.logger, err)
+		WriteError(ctx, w, h.logger, err)
 		return
 	}
 
 	response, err := presenters.PresentSkillBundleList(bundles)
 	if err != nil {
-		writeError(ctx, w, h.logger, err)
+		WriteError(ctx, w, h.logger, err)
 		return
 	}
 
@@ -117,7 +117,7 @@ func (h *skillBundleHandler) Update(w http.ResponseWriter, r *http.Request) {
 
 	var request api.UpdateSkillBundleRequest
 	if err := decodeRequest(r, &request); err != nil {
-		writeError(ctx, w, h.logger, err)
+		WriteError(ctx, w, h.logger, err)
 		return
 	}
 
@@ -128,13 +128,13 @@ func (h *skillBundleHandler) Update(w http.ResponseWriter, r *http.Request) {
 		converters.ConvertUpdateSkillBundleRequest(request),
 	)
 	if err != nil {
-		writeError(ctx, w, h.logger, err)
+		WriteError(ctx, w, h.logger, err)
 		return
 	}
 
 	response, err := presenters.PresentSkillBundle(*bundle)
 	if err != nil {
-		writeError(ctx, w, h.logger, err)
+		WriteError(ctx, w, h.logger, err)
 		return
 	}
 

@@ -34,25 +34,25 @@ func (h *agentHandler) Create(w http.ResponseWriter, r *http.Request) {
 
 	var request api.CreateAgentRequest
 	if err := decodeRequest(r, &request); err != nil {
-		writeError(ctx, w, h.logger, err)
+		WriteError(ctx, w, h.logger, err)
 		return
 	}
 
 	input, err := converters.ConvertCreateAgentRequest(request)
 	if err != nil {
-		writeError(ctx, w, h.logger, err)
+		WriteError(ctx, w, h.logger, err)
 		return
 	}
 
 	agent, err := h.agentService.CreateForProject(ctx, projectID, input)
 	if err != nil {
-		writeError(ctx, w, h.logger, err)
+		WriteError(ctx, w, h.logger, err)
 		return
 	}
 
 	response, err := presenters.PresentAgent(*agent)
 	if err != nil {
-		writeError(ctx, w, h.logger, err)
+		WriteError(ctx, w, h.logger, err)
 		return
 	}
 
@@ -71,13 +71,13 @@ func (h *agentHandler) Get(w http.ResponseWriter, r *http.Request) {
 		params["agentId"],
 	)
 	if err != nil {
-		writeError(ctx, w, h.logger, err)
+		WriteError(ctx, w, h.logger, err)
 		return
 	}
 
 	response, err := presenters.PresentAgent(*agent)
 	if err != nil {
-		writeError(ctx, w, h.logger, err)
+		WriteError(ctx, w, h.logger, err)
 		return
 	}
 

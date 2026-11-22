@@ -34,7 +34,7 @@ func (h *configuredModelHandler) Create(w http.ResponseWriter, r *http.Request) 
 
 	var request api.CreateConfiguredModelRequest
 	if err := decodeRequest(r, &request); err != nil {
-		writeError(ctx, w, h.logger, err)
+		WriteError(ctx, w, h.logger, err)
 		return
 	}
 
@@ -44,7 +44,7 @@ func (h *configuredModelHandler) Create(w http.ResponseWriter, r *http.Request) 
 		converters.CreateConfiguredModel(request),
 	)
 	if err != nil {
-		writeError(ctx, w, h.logger, err)
+		WriteError(ctx, w, h.logger, err)
 		return
 	}
 
@@ -64,7 +64,7 @@ func (h *configuredModelHandler) Get(w http.ResponseWriter, r *http.Request) {
 		params["modelId"],
 	)
 	if err != nil {
-		writeError(ctx, w, h.logger, err)
+		WriteError(ctx, w, h.logger, err)
 		return
 	}
 
@@ -80,13 +80,13 @@ func (h *configuredModelHandler) List(w http.ResponseWriter, r *http.Request) {
 
 	params, err := parseListParams(r)
 	if err != nil {
-		writeError(ctx, w, h.logger, err)
+		WriteError(ctx, w, h.logger, err)
 		return
 	}
 
 	models, err := h.configuredModelService.ListForOrganisation(ctx, orgID, params)
 	if err != nil {
-		writeError(ctx, w, h.logger, err)
+		WriteError(ctx, w, h.logger, err)
 		return
 	}
 

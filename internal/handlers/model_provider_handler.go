@@ -34,7 +34,7 @@ func (h *modelProviderHandler) Create(w http.ResponseWriter, r *http.Request) {
 
 	var request api.CreateModelProviderRequest
 	if err := decodeRequest(r, &request); err != nil {
-		writeError(ctx, w, h.logger, err)
+		WriteError(ctx, w, h.logger, err)
 		return
 	}
 
@@ -44,7 +44,7 @@ func (h *modelProviderHandler) Create(w http.ResponseWriter, r *http.Request) {
 		converters.CreateModelProvider(request),
 	)
 	if err != nil {
-		writeError(ctx, w, h.logger, err)
+		WriteError(ctx, w, h.logger, err)
 		return
 	}
 
@@ -60,7 +60,7 @@ func (h *modelProviderHandler) RotateCredentials(w http.ResponseWriter, r *http.
 
 	var request api.RotateModelProviderCredentialsRequest
 	if err := decodeRequest(r, &request); err != nil {
-		writeError(ctx, w, h.logger, err)
+		WriteError(ctx, w, h.logger, err)
 		return
 	}
 
@@ -71,7 +71,7 @@ func (h *modelProviderHandler) RotateCredentials(w http.ResponseWriter, r *http.
 		converters.RotateModelProviderCredentials(request),
 	)
 	if err != nil {
-		writeError(ctx, w, h.logger, err)
+		WriteError(ctx, w, h.logger, err)
 		return
 	}
 
@@ -91,7 +91,7 @@ func (h *modelProviderHandler) Get(w http.ResponseWriter, r *http.Request) {
 		params["providerId"],
 	)
 	if err != nil {
-		writeError(ctx, w, h.logger, err)
+		WriteError(ctx, w, h.logger, err)
 		return
 	}
 
@@ -107,13 +107,13 @@ func (h *modelProviderHandler) List(w http.ResponseWriter, r *http.Request) {
 
 	params, err := parseListParams(r)
 	if err != nil {
-		writeError(ctx, w, h.logger, err)
+		WriteError(ctx, w, h.logger, err)
 		return
 	}
 
 	providers, err := h.modelProviderService.ListForOrganisation(ctx, orgID, params)
 	if err != nil {
-		writeError(ctx, w, h.logger, err)
+		WriteError(ctx, w, h.logger, err)
 		return
 	}
 

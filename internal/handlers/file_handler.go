@@ -44,13 +44,13 @@ func (h *fileHandler) Upload(w http.ResponseWriter, r *http.Request) {
 	defer h.removeUploadTemporaryFiles(r)
 
 	if err := h.parseUploadForm(w, r); err != nil {
-		writeError(ctx, w, h.logger, err)
+		WriteError(ctx, w, h.logger, err)
 		return
 	}
 
 	content, header, err := r.FormFile("file")
 	if err != nil {
-		writeError(ctx, w, h.logger, err)
+		WriteError(ctx, w, h.logger, err)
 		return
 	}
 	defer func() { _ = content.Close() }()
@@ -63,7 +63,7 @@ func (h *fileHandler) Upload(w http.ResponseWriter, r *http.Request) {
 
 	file, err := h.uploadForOwner(r, input)
 	if err != nil {
-		writeError(ctx, w, h.logger, err)
+		WriteError(ctx, w, h.logger, err)
 		return
 	}
 
@@ -77,7 +77,7 @@ func (h *fileHandler) Get(w http.ResponseWriter, r *http.Request) {
 
 	file, err := h.getForOwner(r)
 	if err != nil {
-		writeError(ctx, w, h.logger, err)
+		WriteError(ctx, w, h.logger, err)
 		return
 	}
 
@@ -91,13 +91,13 @@ func (h *fileHandler) List(w http.ResponseWriter, r *http.Request) {
 
 	params, err := parseListParams(r)
 	if err != nil {
-		writeError(ctx, w, h.logger, err)
+		WriteError(ctx, w, h.logger, err)
 		return
 	}
 
 	files, err := h.listForOwner(r, params)
 	if err != nil {
-		writeError(ctx, w, h.logger, err)
+		WriteError(ctx, w, h.logger, err)
 		return
 	}
 
@@ -111,7 +111,7 @@ func (h *fileHandler) Download(w http.ResponseWriter, r *http.Request) {
 
 	file, content, err := h.openContentForOwner(r)
 	if err != nil {
-		writeError(ctx, w, h.logger, err)
+		WriteError(ctx, w, h.logger, err)
 		return
 	}
 	defer func() {

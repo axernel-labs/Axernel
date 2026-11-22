@@ -39,14 +39,14 @@ func (h *computeProviderHandler) Create(
 
 	var request api.CreateComputeProviderRequest
 	if err := decodeRequest(r, &request, "maxLifetimeMinutes", "idleTimeoutMinutes"); err != nil {
-		writeError(ctx, w, h.logger, err)
+		WriteError(ctx, w, h.logger, err)
 		return
 	}
 
 	input := converters.ConvertCreateComputeProviderRequest(request)
 	provider, err := h.providerService.CreateForOrganisation(ctx, orgID, input)
 	if err != nil {
-		writeError(ctx, w, h.logger, err)
+		WriteError(ctx, w, h.logger, err)
 		return
 	}
 
@@ -69,7 +69,7 @@ func (h *computeProviderHandler) Get(
 		params["providerId"],
 	)
 	if err != nil {
-		writeError(ctx, w, h.logger, err)
+		WriteError(ctx, w, h.logger, err)
 		return
 	}
 

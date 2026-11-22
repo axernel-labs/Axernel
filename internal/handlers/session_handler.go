@@ -34,14 +34,14 @@ func (h *sessionHandler) Create(w http.ResponseWriter, r *http.Request) {
 
 	var request api.CreateSessionRequest
 	if err := decodeRequest(r, &request, "computeIdleTimeoutMinutes"); err != nil {
-		writeError(ctx, w, h.logger, err)
+		WriteError(ctx, w, h.logger, err)
 		return
 	}
 
 	input := converters.ConvertCreateSessionRequest(request)
 	session, err := h.sessionService.Create(ctx, projectID, input)
 	if err != nil {
-		writeError(ctx, w, h.logger, err)
+		WriteError(ctx, w, h.logger, err)
 		return
 	}
 
@@ -61,7 +61,7 @@ func (h *sessionHandler) Get(w http.ResponseWriter, r *http.Request) {
 		params["sessionId"],
 	)
 	if err != nil {
-		writeError(ctx, w, h.logger, err)
+		WriteError(ctx, w, h.logger, err)
 		return
 	}
 
@@ -77,19 +77,19 @@ func (h *sessionHandler) List(w http.ResponseWriter, r *http.Request) {
 
 	params, err := parseListParams(r)
 	if err != nil {
-		writeError(ctx, w, h.logger, err)
+		WriteError(ctx, w, h.logger, err)
 		return
 	}
 
 	metadataSelector, err := parseSingleQueryParameter(r, "metadataSelector")
 	if err != nil {
-		writeError(ctx, w, h.logger, err)
+		WriteError(ctx, w, h.logger, err)
 		return
 	}
 
 	sessions, err := h.sessionService.List(ctx, projectID, metadataSelector, params)
 	if err != nil {
-		writeError(ctx, w, h.logger, err)
+		WriteError(ctx, w, h.logger, err)
 		return
 	}
 
