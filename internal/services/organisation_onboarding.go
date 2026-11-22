@@ -22,6 +22,7 @@ type CreateOrganisationWithAdminInput struct {
 	OrganisationName string
 	AdminName        string
 	AdminEmail       string
+	AdminPassword    string
 	ProjectName      string
 }
 
@@ -60,7 +61,7 @@ func NewOrganisationOnboarding(spec OrganisationOnboardingSpec) OrganisationOnbo
 func (o *organisationOnboarding) CreateOrganisationWithAdmin(
 	ctx context.Context, input CreateOrganisationWithAdminInput,
 ) (*OnboardedOrganisation, error) {
-	admin, err := newUser(input.AdminName, input.AdminEmail)
+	admin, err := newUser(input.AdminName, input.AdminEmail, input.AdminPassword)
 	if err != nil {
 		return nil, err
 	}
@@ -99,7 +100,7 @@ func (o *organisationOnboarding) CreateOrganisationWithAdmin(
 	return onboarded, nil
 }
 
-func newUser(name, email string) (*models.User, error) {
+func newUser(name, email, password string) (*models.User, error) {
 	name, err := requireName("User", name)
 	if err != nil {
 		return nil, err
@@ -108,7 +109,11 @@ func newUser(name, email string) (*models.User, error) {
 	if err != nil || address.Name != "" {
 		return nil, apperrors.InvalidRequest(fmt.Sprintf("Invalid email address %q.", email))
 	}
-	return &models.User{Name: name, Email: strings.ToLower(address.Address)}, nil
+	passwordHash, err := auth.HashPassword(password)
+	if err != nil {
+		return nil, err
+	}
+	return &models.User{Name: name, Email: strings.ToLower(address.Address), PasswordHash: &passwordHash}, nil
 }
 
 func requireName(kind, name string) (string, error) {

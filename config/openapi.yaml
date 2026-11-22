@@ -11,6 +11,7 @@ servers:
 security:
   - BearerAuth: []
 tags:
+  - name: Authentication
   - name: ModelProviders
   - name: MCPConnections
   - name: MCPAuthorizations
@@ -23,6 +24,33 @@ tags:
   - name: Files
   - name: SkillBundles
 paths:
+  /api/v1/auth/login:
+    post:
+      tags: [Authentication]
+      operationId: login
+      summary: Sign in with email and password
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: >-
+            Signed in. The access and refresh tokens are also set as HTTP-only cookies
+            axernel_access_token and axernel_refresh_token.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '500':
+          $ref: '#/components/responses/InternalError'
   /api/v1/organisations/{orgId}/skill-bundles:
     parameters:
       - $ref: '#/components/parameters/OrganisationId'
@@ -1573,6 +1601,50 @@ components:
             code: internal_error
             message: An internal error occurred.
   schemas:
+    LoginRequest:
+      type: object
+      additionalProperties: false
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          format: password
+          writeOnly: true
+    LoginResponse:
+      type: object
+      additionalProperties: false
+      required: [user, accessToken, accessTokenExpiresAt, refreshToken, refreshTokenExpiresAt]
+      properties:
+        user:
+          $ref: '#/components/schemas/User'
+        accessToken:
+          type: string
+          description: Signed JWT for the Authorization header. Valid for one hour.
+        accessTokenExpiresAt:
+          type: string
+          format: date-time
+        refreshToken:
+          type: string
+          description: Single-use credential for obtaining a new access token. Valid for 30 days.
+        refreshTokenExpiresAt:
+          type: string
+          format: date-time
+    User:
+      type: object
+      additionalProperties: false
+      required: [id, name, email]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        email:
+          type: string
+          format: email
     CreateSkillBundleRequest:
       type: object
       additionalProperties: false

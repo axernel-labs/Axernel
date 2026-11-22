@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/Stackdome/Axernel-Strands/cmd/environment"
+	"github.com/Stackdome/Axernel-Strands/internal/auth"
 	"github.com/Stackdome/Axernel-Strands/internal/services"
 	"github.com/Stackdome/Axernel-Strands/internal/stores/pgstore"
 	"github.com/spf13/cobra"
@@ -58,13 +59,14 @@ func runCreate(
 	if err := env.InitPolicies(ctx); err != nil {
 		return err
 	}
+	input.AdminPassword = auth.GeneratePassword()
 	onboarded, err := newOrganisationOnboarding(env.Environment()).CreateOrganisationWithAdmin(ctx, input)
 	if err != nil {
 		return err
 	}
 
-	_, err = fmt.Fprintf(cmd.OutOrStdout(), "organisation %s\nadmin user %s\nproject %s\n",
-		onboarded.Organisation.ID, onboarded.Admin.ID, onboarded.Project.ID)
+	_, err = fmt.Fprintf(cmd.OutOrStdout(), "organisation %s\nadmin user %s\nadmin password %s\nproject %s\n",
+		onboarded.Organisation.ID, onboarded.Admin.ID, input.AdminPassword, onboarded.Project.ID)
 	return err
 }
 

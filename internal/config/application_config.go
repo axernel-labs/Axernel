@@ -5,6 +5,8 @@ import (
 	"time"
 )
 
+const minJWTSecretBytes = 32
+
 type ApplicationConfig struct {
 	MaxFileSizeBytes             int64
 	GatewayEnabled               bool
@@ -13,6 +15,7 @@ type ApplicationConfig struct {
 	Server                       *ServerConfig
 	Database                     *DatabaseConfig
 	EncryptionKey                string
+	JWTSecret                    string
 	LogLevel                     string
 	LogFormat                    string
 	PolicyRefreshInterval        time.Duration
@@ -46,6 +49,9 @@ func (c *ApplicationConfig) LoadEnvVariables() error {
 
 	if value, found := EnvEncryptionKey.Lookup(); found {
 		c.EncryptionKey = value
+	}
+	if value, found := EnvJWTSecret.Lookup(); found {
+		c.JWTSecret = value
 	}
 	if value, found := EnvLogLevel.Lookup(); found {
 		c.LogLevel = value
@@ -89,6 +95,9 @@ func (c *ApplicationConfig) Validate() error {
 	}
 	if c.EncryptionKey == "" {
 		return fmt.Errorf("encryption key is required")
+	}
+	if len(c.JWTSecret) < minJWTSecretBytes {
+		return fmt.Errorf("JWT secret must be at least %d bytes", minJWTSecretBytes)
 	}
 	if c.PolicyRefreshInterval <= 0 {
 		return fmt.Errorf("policy refresh interval must be positive")

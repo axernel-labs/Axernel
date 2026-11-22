@@ -57,6 +57,12 @@ func newRouter(env *environment.Env) *mux.Router {
 		Logger:     env.Logger,
 	})
 
+	authenticationHandler := handlers.NewAuthenticationHandler(handlers.AuthenticationHandlerSpec{
+		AuthenticationService: env.Services.AuthenticationService,
+		SecureCookies:         env.Name != environment.DevelopmentEnvironment,
+		Logger:                env.Logger,
+	})
+
 	runStreamHandler := handlers.NewRunStreamHandler(handlers.RunStreamHandlerSpec{
 		RunStreamService: env.Services.RunStreamService,
 		Logger:           env.Logger,
@@ -91,6 +97,9 @@ func newRouter(env *environment.Env) *mux.Router {
 	providers.HandleFunc("", providerHandler.List).Methods(http.MethodGet)
 	providers.HandleFunc("/{providerId}", providerHandler.Get).Methods(http.MethodGet)
 	providers.HandleFunc("/{providerId}/credentials", providerHandler.RotateCredentials).Methods(http.MethodPut)
+
+	authentication := apiRouter.PathPrefix("/auth").Subrouter()
+	authentication.HandleFunc("/login", authenticationHandler.Login).Methods(http.MethodPost)
 
 	mcpConnections := apiRouter.
 		PathPrefix("/organisations/{orgId}/mcp-connections").

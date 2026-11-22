@@ -29,3 +29,12 @@ func (s *userStore) Create(ctx context.Context, user *models.User) error {
 	}
 	return nil
 }
+
+func (s *userStore) GetByEmail(ctx context.Context, email string) (*models.User, error) {
+	database := s.sessionFactory.New(ctx)
+	var user models.User
+	if err := database.Where("email = ?", email).First(&user).Error; err != nil {
+		return nil, translateDatabaseError("get user by email", err)
+	}
+	return &user, nil
+}

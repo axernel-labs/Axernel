@@ -86,6 +86,7 @@ var (
 	)
 
 	EnvEncryptionKey = StringVar("ENCRYPTION_KEY", "64 hexadecimal characters for stored secret encryption", nil, true)
+	EnvJWTSecret     = StringVar("JWT_SECRET", "At least 32 bytes used to sign access tokens", nil, true)
 	EnvLogLevel      = StringVar("LOG_LEVEL", "Logging level (debug, info, warn, error)", ptr("info"), false)
 	EnvLogFormat     = StringVar("LOG_FORMAT", "Log output format (json or text)", ptr("json"), false)
 	EnvAxernelEnv    = StringVar("AXERNEL_ENV", "Runtime environment (DEVELOPMENT, PRODUCTION)", ptr("DEVELOPMENT"), false)
