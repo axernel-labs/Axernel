@@ -57,4 +57,5 @@ type Services struct {
 	AgentService                     services.AgentService
 	SessionService                   services.SessionService
 	ComputeProviderService           services.ComputeProviderService
+	MembershipWriter                 services.MembershipWriter
 }

@@ -25,3 +25,21 @@ func (r OrganisationRole) RoleID() RoleID {
 func (r ProjectRole) RoleID() RoleID {
 	return RoleID("project_" + string(r))
 }
+
+func (r OrganisationRole) IsValid() bool {
+	switch r {
+	case OrganisationRoleAdmin, OrganisationRoleMember:
+		return true
+	default:
+		return false
+	}
+}
+
+func (r ProjectRole) IsValid() bool {
+	switch r {
+	case ProjectRoleAdmin, ProjectRoleEditor, ProjectRoleAgentRunner, ProjectRoleViewer:
+		return true
+	default:
+		return false
+	}
+}

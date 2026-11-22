@@ -19,7 +19,10 @@ import (
 //go:embed casbin_model.conf
 var casbinModel string
 
-const permissionPolicy = "p"
+const (
+	permissionPolicy = "p"
+	groupingPolicy   = "g"
+)
 
 type ManagerSpec struct {
 	SessionFactory  db.SessionFactory
@@ -28,7 +31,8 @@ type ManagerSpec struct {
 }
 
 type Manager struct {
-	enforcer *casbinlib.SyncedEnforcer
+	enforcer       *casbinlib.SyncedEnforcer
+	sessionFactory db.SessionFactory
 }
 
 func NewManager(ctx context.Context, spec ManagerSpec) (*Manager, error) {
@@ -58,7 +62,7 @@ func NewManager(ctx context.Context, spec ManagerSpec) (*Manager, error) {
 
 	enforcer.StartAutoLoadPolicy(spec.RefreshInterval)
 
-	return &Manager{enforcer: enforcer}, nil
+	return &Manager{enforcer: enforcer, sessionFactory: spec.SessionFactory}, nil
 }
 
 type seededRoleDefaults struct {
@@ -146,6 +150,23 @@ func (m *Manager) RoleHasPermission(role auth.RoleID, permission auth.Permission
 		return false, fmt.Errorf("check Casbin role permission: %w", err)
 	}
 	return allowed, nil
+}
+
+func (m *Manager) BindRole(ctx context.Context, principal auth.Principal, role auth.RoleID, scope auth.Scope) error {
+	database := m.sessionFactory.New(ctx)
+	gormadapter.TurnOffAutoMigrate(database)
+	adapter, err := gormadapter.NewAdapterByDB(database)
+	if err != nil {
+		return fmt.Errorf("open policy adapter for role binding: %w", err)
+	}
+
+	err = adapter.AddPolicyCtx(ctx, groupingPolicy, groupingPolicy, []string{
+		subject(principal), string(role), domain(scope),
+	})
+	if err != nil {
+		return fmt.Errorf("bind role %q to %q in %q: %w", role, subject(principal), domain(scope), err)
+	}
+	return nil
 }
 
 func (m *Manager) RefreshPolicies() error {

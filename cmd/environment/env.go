@@ -171,6 +171,17 @@ func (e *environmentImpl) initializeServices(encryption services.EncryptionServi
 	atomicExecutor := pgstore.NewAtomicExecutor(pgstore.AtomicExecutorSpec{
 		SessionFactory: e.DBSession,
 	})
+	membershipWriter := services.NewMembershipWriter(services.MembershipWriterSpec{
+		OrganisationMemberships: pgstore.NewOrganisationMembershipStore(pgstore.OrganisationMembershipStoreSpec{
+			SessionFactory: e.DBSession,
+		}),
+		ProjectMemberships: pgstore.NewProjectMembershipStore(pgstore.ProjectMembershipStoreSpec{
+			SessionFactory: e.DBSession,
+		}),
+		RoleBindings:   e.PolicyManager,
+		AtomicExecutor: atomicExecutor,
+		Logger:         e.Logger,
+	})
 
 	skillBundlesStore := pgstore.NewSkillBundleStore(pgstore.SkillBundleStoreSpec{
 		SessionFactory: e.DBSession,
@@ -476,6 +487,7 @@ func (e *environmentImpl) initializeServices(encryption services.EncryptionServi
 		AgentService:                     agentService,
 		SessionService:                   sessionService,
 		ComputeProviderService:           computeProviderService,
+		MembershipWriter:                 membershipWriter,
 	}
 }
 
