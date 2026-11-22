@@ -1,0 +1,91 @@
+package organisationcmd
+
+import (
+	"errors"
+	"fmt"
+
+	"github.com/Stackdome/Axernel-Strands/cmd/environment"
+	"github.com/Stackdome/Axernel-Strands/internal/services"
+	"github.com/Stackdome/Axernel-Strands/internal/stores/pgstore"
+	"github.com/spf13/cobra"
+)
+
+const defaultProjectName = "Default"
+
+func NewOrganisationCommand() *cobra.Command {
+	command := &cobra.Command{
+		Use:   "organisation",
+		Short: "Manage organisations",
+	}
+	command.AddCommand(newCreateCommand())
+	return command
+}
+
+func newCreateCommand() *cobra.Command {
+	var input services.CreateOrganisationWithAdminInput
+	command := &cobra.Command{
+		Use:   "create",
+		Short: "Create an organisation with its admin user and first project",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			env, err := environment.LoadEnv()
+			if err != nil {
+				return err
+			}
+			return runCreate(cmd, env, input)
+		},
+	}
+
+	flags := command.Flags()
+	flags.StringVar(&input.OrganisationName, "name", "", "organisation name")
+	flags.StringVar(&input.AdminName, "admin-name", "", "admin user's name")
+	flags.StringVar(&input.AdminEmail, "admin-email", "", "admin user's email address")
+	flags.StringVar(&input.ProjectName, "project", defaultProjectName, "first project name")
+	for _, required := range []string{"name", "admin-name", "admin-email"} {
+		_ = command.MarkFlagRequired(required)
+	}
+	return command
+}
+
+func runCreate(
+	cmd *cobra.Command, env environment.EnvImpl, input services.CreateOrganisationWithAdminInput,
+) (err error) {
+	ctx := cmd.Context()
+	defer func() {
+		err = errors.Join(err, env.Shutdown(ctx))
+	}()
+
+	if err := env.InitPolicies(ctx); err != nil {
+		return err
+	}
+	onboarded, err := newOrganisationOnboarding(env.Environment()).CreateOrganisationWithAdmin(ctx, input)
+	if err != nil {
+		return err
+	}
+
+	_, err = fmt.Fprintf(cmd.OutOrStdout(), "organisation %s\nadmin user %s\nproject %s\n",
+		onboarded.Organisation.ID, onboarded.Admin.ID, onboarded.Project.ID)
+	return err
+}
+
+func newOrganisationOnboarding(env *environment.Env) services.OrganisationOnboarding {
+	atomicExecutor := pgstore.NewAtomicExecutor(pgstore.AtomicExecutorSpec{SessionFactory: env.DBSession})
+	memberships := services.NewMembershipWriter(services.MembershipWriterSpec{
+		OrganisationMemberships: pgstore.NewOrganisationMembershipStore(pgstore.OrganisationMembershipStoreSpec{
+			SessionFactory: env.DBSession,
+		}),
+		ProjectMemberships: pgstore.NewProjectMembershipStore(pgstore.ProjectMembershipStoreSpec{
+			SessionFactory: env.DBSession,
+		}),
+		RoleBindings:   env.PolicyManager,
+		AtomicExecutor: atomicExecutor,
+		Logger:         env.Logger,
+	})
+	return services.NewOrganisationOnboarding(services.OrganisationOnboardingSpec{
+		Users:          pgstore.NewUserStore(pgstore.UserStoreSpec{SessionFactory: env.DBSession}),
+		Organisations:  pgstore.NewOrganisationStore(pgstore.OrganisationStoreSpec{SessionFactory: env.DBSession}),
+		Projects:       pgstore.NewProjectStore(pgstore.ProjectStoreSpec{SessionFactory: env.DBSession}),
+		Memberships:    memberships,
+		AtomicExecutor: atomicExecutor,
+	})
+}

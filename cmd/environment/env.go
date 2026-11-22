@@ -93,6 +93,16 @@ func (e *environmentImpl) InitDatabase(ctx context.Context) error {
 	return e.initializeDatabase(ctx)
 }
 
+func (e *environmentImpl) InitPolicies(ctx context.Context) error {
+	if err := e.InitDatabase(ctx); err != nil {
+		return err
+	}
+	if value, found := config.EnvPolicyRefreshIntervalSeconds.Lookup(); found {
+		e.Config.PolicyRefreshInterval = time.Duration(value) * time.Second
+	}
+	return e.initializePolicyManager(ctx)
+}
+
 func (e *environmentImpl) initializeDatabase(ctx context.Context) error {
 	if e.DBSession != nil {
 		return nil

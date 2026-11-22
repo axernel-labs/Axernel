@@ -7,6 +7,7 @@ import (
 	"syscall"
 
 	"github.com/Stackdome/Axernel-Strands/cmd/migratecmd"
+	"github.com/Stackdome/Axernel-Strands/cmd/organisationcmd"
 	"github.com/Stackdome/Axernel-Strands/cmd/server"
 	"github.com/Stackdome/Axernel-Strands/pkg/logger"
 	"github.com/spf13/cobra"
@@ -24,6 +25,7 @@ func main() {
 	}
 	root.AddCommand(
 		migratecmd.NewMigrateCommand(),
+		organisationcmd.NewOrganisationCommand(),
 		server.NewServeCommand(),
 	)
 

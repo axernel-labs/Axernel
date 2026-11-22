@@ -17,6 +17,7 @@ import (
 type EnvImpl interface {
 	Init(ctx context.Context) error
 	InitDatabase(ctx context.Context) error
+	InitPolicies(ctx context.Context) error
 	Environment() *Env
 	Shutdown(ctx context.Context) error
 }
