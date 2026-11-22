@@ -24,8 +24,5 @@ func (c *ServerConfig) Validate() error {
 	if c.BindAddress == "" {
 		return fmt.Errorf("server bind address is required")
 	}
-	if !c.AuthDisabled {
-		return fmt.Errorf("authentication is not implemented; set AUTH_DISABLED=true for development")
-	}
 	return nil
 }

@@ -184,7 +184,7 @@ func (e *environmentImpl) initializeServices(encryption services.EncryptionServi
 	authenticationService := services.NewAuthenticationService(services.AuthenticationServiceSpec{
 		Users:              pgstore.NewUserStore(pgstore.UserStoreSpec{SessionFactory: e.DBSession}),
 		RefreshTokens:      pgstore.NewRefreshTokenStore(pgstore.RefreshTokenStoreSpec{SessionFactory: e.DBSession}),
-		AccessTokenService: auth.NewAccessTokenGenerator([]byte(e.Config.JWTSecret)),
+		AccessTokenService: auth.NewAccessTokenService([]byte(e.Config.JWTSecret)),
 	})
 
 	membershipWriter := services.NewMembershipWriter(services.MembershipWriterSpec{

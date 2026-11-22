@@ -1,9 +1,14 @@
 package server
 
 import (
+	"errors"
 	"net/http"
+	"strings"
 
 	"github.com/Stackdome/Axernel-Strands/internal/auth"
+	apperrors "github.com/Stackdome/Axernel-Strands/internal/errors"
+	"github.com/Stackdome/Axernel-Strands/internal/handlers"
+	"github.com/Stackdome/Axernel-Strands/pkg/logger"
 )
 
 func withoutAuthentication(next http.Handler) http.Handler {
@@ -14,4 +19,52 @@ func withoutAuthentication(next http.Handler) http.Handler {
 
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
+}
+
+type accessTokenAuthenticator struct {
+	accessTokens auth.AccessTokenService
+	logger       logger.Logger
+}
+
+func newJWTAuthnHandler(next http.Handler, authenticator accessTokenAuthenticator) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		token, found := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+		if !found || token == "" {
+			handlers.WriteError(r.Context(), w, authenticator.logger,
+				apperrors.Unauthenticated("Authorization header missing or invalid."))
+			return
+		}
+		authenticator.serveAuthenticated(w, r, next, token)
+	})
+}
+
+func newJWTCookieAuthnHandler(next http.Handler, authenticator accessTokenAuthenticator) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		cookie, _ := r.Cookie(handlers.AccessTokenCookieName)
+		authenticator.serveAuthenticated(w, r, next, cookie.Value)
+	})
+}
+
+func canAuthenticateWithCookie(r *http.Request) bool {
+	cookie, err := r.Cookie(handlers.AccessTokenCookieName)
+	return err == nil && cookie.Value != ""
+}
+
+func (a accessTokenAuthenticator) serveAuthenticated(w http.ResponseWriter, r *http.Request, next http.Handler, token string) {
+	ctx := r.Context()
+	userID, err := a.accessTokens.Verify(token)
+	switch {
+	case errors.Is(err, auth.ErrAccessTokenExpired):
+		handlers.WriteError(ctx, w, a.logger, apperrors.Unauthenticated("Access token expired."))
+		return
+	case err != nil:
+		handlers.WriteError(ctx, w, a.logger, apperrors.Unauthenticated("Invalid access token."))
+		return
+	}
+
+	ctx = auth.WithIdentity(ctx, auth.Identity{
+		Principal:  auth.Principal{Kind: auth.PrincipalKindUser, ID: userID},
+		AuthMethod: auth.AuthMethodSession,
+	})
+	next.ServeHTTP(w, r.WithContext(ctx))
 }

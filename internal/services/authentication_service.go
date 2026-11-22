@@ -26,13 +26,13 @@ type SignedInUser struct {
 type AuthenticationServiceSpec struct {
 	Users              stores.UserStore
 	RefreshTokens      stores.RefreshTokenStore
-	AccessTokenService auth.AccessTokenGenerator
+	AccessTokenService auth.AccessTokenService
 }
 
 type authenticationService struct {
 	users              stores.UserStore
 	refreshTokens      stores.RefreshTokenStore
-	accessTokenService auth.AccessTokenGenerator
+	accessTokenService auth.AccessTokenService
 }
 
 func NewAuthenticationService(spec AuthenticationServiceSpec) AuthenticationService {

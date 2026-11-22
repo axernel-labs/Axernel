@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/Stackdome/Axernel-Strands/cmd/environment"
+	"github.com/Stackdome/Axernel-Strands/internal/auth"
 	"github.com/Stackdome/Axernel-Strands/pkg/logger"
 )
 
@@ -17,27 +18,56 @@ const (
 	shutdownTimeout   = 10 * time.Second
 )
 
+var publicAPIPaths = []string{
+	"^/api/v1/auth/",
+}
+
 type apiServer struct {
-	httpServer *http.Server
-	logger     logger.Logger
+	httpServer   *http.Server
+	authDisabled bool
+	logger       logger.Logger
 }
 
 func newAPIServer(env *environment.Env) (*apiServer, error) {
-	if env.Name != environment.DevelopmentEnvironment {
-		return nil, fmt.Errorf("authentication bypass is only allowed in development")
-	}
-	if !env.Config.Server.AuthDisabled {
-		return nil, fmt.Errorf("authentication is not implemented")
+	handler, err := newAPIHandler(env)
+	if err != nil {
+		return nil, err
 	}
 
 	return &apiServer{
 		httpServer: &http.Server{
 			Addr:              env.Config.Server.BindAddress,
-			Handler:           withoutAuthentication(newRouter(env)),
+			Handler:           handler,
 			ReadHeaderTimeout: readHeaderTimeout,
 		},
-		logger: env.Logger,
+		authDisabled: env.Config.Server.AuthDisabled,
+		logger:       env.Logger,
 	}, nil
+}
+
+func newAPIHandler(env *environment.Env) (http.Handler, error) {
+	router := newRouter(env)
+	if env.Config.Server.AuthDisabled {
+		if env.Name != environment.DevelopmentEnvironment {
+			return nil, fmt.Errorf("authentication bypass is only allowed in development")
+		}
+		return withoutAuthentication(router), nil
+	}
+	return http.NewCrossOriginProtection().Handler(setupAuthenticationMiddleware(router, env)), nil
+}
+
+func setupAuthenticationMiddleware(router http.Handler, env *environment.Env) http.Handler {
+	authenticator := accessTokenAuthenticator{
+		accessTokens: auth.NewAccessTokenService([]byte(env.Config.JWTSecret)),
+		logger:       env.Logger,
+	}
+	authentication := newAuthSelectHandler(authSelectHandlerSpec{
+		PublicPaths:        publicAPIPaths,
+		MainHandler:        router,
+		DefaultAuthHandler: newJWTAuthnHandler(router, authenticator),
+	})
+	authentication.add(newJWTCookieAuthnHandler(router, authenticator), canAuthenticateWithCookie)
+	return authentication
 }
 
 func (s *apiServer) Run(ctx context.Context) error {
@@ -46,7 +76,11 @@ func (s *apiServer) Run(ctx context.Context) error {
 		return err
 	}
 
-	s.logger.Info(ctx, "backend listening on %s; authentication disabled", listener.Addr())
+	if s.authDisabled {
+		s.logger.Warn(ctx, "backend listening on %s; authentication disabled", listener.Addr())
+	} else {
+		s.logger.Info(ctx, "backend listening on %s", listener.Addr())
+	}
 
 	stopped := make(chan error, 1)
 	go func() {
