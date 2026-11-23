@@ -10,6 +10,7 @@ const minJWTSecretBytes = 32
 type ApplicationConfig struct {
 	MaxFileSizeBytes             int64
 	GatewayEnabled               bool
+	SignupDisabled               bool
 	Bifrost                      *BifrostConfig
 	Storage                      *StorageConfig
 	Server                       *ServerConfig
@@ -40,6 +41,9 @@ func (c *ApplicationConfig) LoadEnvVariables() error {
 
 	if value, found := EnvGatewayEnabled.Lookup(); found {
 		c.GatewayEnabled = value
+	}
+	if value, found := EnvSignupDisabled.Lookup(); found {
+		c.SignupDisabled = value
 	}
 
 	c.Bifrost.LoadEnvVariables()

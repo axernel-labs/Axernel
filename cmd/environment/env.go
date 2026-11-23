@@ -183,18 +183,6 @@ func (e *environmentImpl) initializeServices(encryption services.EncryptionServi
 	})
 	userStore := pgstore.NewUserStore(pgstore.UserStoreSpec{SessionFactory: e.DBSession})
 	refreshTokenStore := pgstore.NewRefreshTokenStore(pgstore.RefreshTokenStoreSpec{SessionFactory: e.DBSession})
-	authenticationService := services.NewAuthenticationService(services.AuthenticationServiceSpec{
-		Users:              userStore,
-		RefreshTokens:      refreshTokenStore,
-		AccessTokenService: auth.NewAccessTokenService([]byte(e.Config.JWTSecret)),
-		AtomicExecutor:     atomicExecutor,
-	})
-	userService := services.NewUserService(services.UserServiceSpec{
-		Users:          userStore,
-		RefreshTokens:  refreshTokenStore,
-		AtomicExecutor: atomicExecutor,
-	})
-
 	membershipWriter := services.NewMembershipWriter(services.MembershipWriterSpec{
 		OrganisationMemberships: pgstore.NewOrganisationMembershipStore(pgstore.OrganisationMembershipStoreSpec{
 			SessionFactory: e.DBSession,
@@ -205,6 +193,26 @@ func (e *environmentImpl) initializeServices(encryption services.EncryptionServi
 		RoleBindings:   e.PolicyManager,
 		AtomicExecutor: atomicExecutor,
 		Logger:         e.Logger,
+	})
+	organisationOnboarding := services.NewOrganisationOnboarding(services.OrganisationOnboardingSpec{
+		Users:          userStore,
+		Organisations:  pgstore.NewOrganisationStore(pgstore.OrganisationStoreSpec{SessionFactory: e.DBSession}),
+		Projects:       pgstore.NewProjectStore(pgstore.ProjectStoreSpec{SessionFactory: e.DBSession}),
+		Memberships:    membershipWriter,
+		AtomicExecutor: atomicExecutor,
+	})
+	authenticationService := services.NewAuthenticationService(services.AuthenticationServiceSpec{
+		Users:              userStore,
+		RefreshTokens:      refreshTokenStore,
+		AccessTokenService: auth.NewAccessTokenService([]byte(e.Config.JWTSecret)),
+		AtomicExecutor:     atomicExecutor,
+		Onboarding:         organisationOnboarding,
+		SignupEnabled:      !e.Config.SignupDisabled,
+	})
+	userService := services.NewUserService(services.UserServiceSpec{
+		Users:          userStore,
+		RefreshTokens:  refreshTokenStore,
+		AtomicExecutor: atomicExecutor,
 	})
 
 	skillBundlesStore := pgstore.NewSkillBundleStore(pgstore.SkillBundleStoreSpec{

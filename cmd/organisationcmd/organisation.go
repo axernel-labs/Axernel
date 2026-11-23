@@ -11,8 +11,6 @@ import (
 	"github.com/spf13/cobra"
 )
 
-const defaultProjectName = "Default"
-
 func NewOrganisationCommand() *cobra.Command {
 	command := &cobra.Command{
 		Use:   "organisation",
@@ -41,7 +39,7 @@ func newCreateCommand() *cobra.Command {
 	flags.StringVar(&input.OrganisationName, "name", "", "organisation name")
 	flags.StringVar(&input.AdminName, "admin-name", "", "admin user's name")
 	flags.StringVar(&input.AdminEmail, "admin-email", "", "admin user's email address")
-	flags.StringVar(&input.ProjectName, "project", defaultProjectName, "first project name")
+	flags.StringVar(&input.ProjectName, "project", services.DefaultProjectName, "first project name")
 	for _, required := range []string{"name", "admin-name", "admin-email"} {
 		_ = command.MarkFlagRequired(required)
 	}

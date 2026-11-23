@@ -8,6 +8,13 @@ var (
 		false,
 	)
 
+	EnvSignupDisabled = BoolVar(
+		"SIGNUP_DISABLED",
+		"Stop anyone from creating an account and organisation through the API",
+		ptr(false),
+		false,
+	)
+
 	EnvGatewayEnabled = BoolVar(
 		"GATEWAY_ENABLED",
 		"Route model and external MCP requests through the gateway",

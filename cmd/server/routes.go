@@ -105,6 +105,7 @@ func newRouter(env *environment.Env) *mux.Router {
 	providers.HandleFunc("/{providerId}/credentials", providerHandler.RotateCredentials).Methods(http.MethodPut)
 
 	authentication := apiRouter.PathPrefix("/auth").Subrouter()
+	authentication.HandleFunc("/signup", authenticationHandler.Signup).Methods(http.MethodPost)
 	authentication.HandleFunc("/login", authenticationHandler.Login).Methods(http.MethodPost)
 	authentication.HandleFunc("/refresh", authenticationHandler.Refresh).Methods(http.MethodPost)
 	authentication.HandleFunc("/logout", authenticationHandler.Logout).Methods(http.MethodPost)

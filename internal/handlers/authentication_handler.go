@@ -4,6 +4,7 @@ import (
 	"net/http"
 
 	api "github.com/Stackdome/Axernel-Strands/apis/backend"
+	"github.com/Stackdome/Axernel-Strands/internal/converters"
 	apperrors "github.com/Stackdome/Axernel-Strands/internal/errors"
 	"github.com/Stackdome/Axernel-Strands/internal/presenters"
 	"github.com/Stackdome/Axernel-Strands/internal/services"
@@ -30,6 +31,22 @@ func NewAuthenticationHandler(spec AuthenticationHandlerSpec) *authenticationHan
 	}
 }
 
+func (h *authenticationHandler) Signup(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	var request api.SignupRequest
+	if err := decodeRequest(r, &request); err != nil {
+		WriteError(ctx, w, h.logger, err)
+		return
+	}
+
+	signedIn, err := h.authenticationService.Signup(ctx, converters.ConvertSignupRequest(request))
+	if err != nil {
+		WriteError(ctx, w, h.logger, err)
+		return
+	}
+	h.writeSignedInUser(w, r, http.StatusCreated, signedIn)
+}
+
 func (h *authenticationHandler) Login(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 
@@ -45,7 +62,7 @@ func (h *authenticationHandler) Login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	h.writeSignedInUser(w, r, signedIn)
+	h.writeSignedInUser(w, r, http.StatusOK, signedIn)
 }
 
 func (h *authenticationHandler) Refresh(w http.ResponseWriter, r *http.Request) {
@@ -61,7 +78,7 @@ func (h *authenticationHandler) Refresh(w http.ResponseWriter, r *http.Request) 
 		WriteError(ctx, w, h.logger, err)
 		return
 	}
-	h.writeSignedInUser(w, r, signedIn)
+	h.writeSignedInUser(w, r, http.StatusOK, signedIn)
 }
 
 func (h *authenticationHandler) Logout(w http.ResponseWriter, r *http.Request) {
@@ -80,11 +97,13 @@ func (h *authenticationHandler) Logout(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func (h *authenticationHandler) writeSignedInUser(w http.ResponseWriter, r *http.Request, signedIn *services.SignedInUser) {
+func (h *authenticationHandler) writeSignedInUser(
+	w http.ResponseWriter, r *http.Request, status int, signedIn *services.SignedInUser,
+) {
 	h.sessionCookies.set(w, signedIn)
 
 	response := presenters.PresentSignedInUser(*signedIn)
-	if err := writeJSON(w, http.StatusOK, response); err != nil {
+	if err := writeJSON(w, status, response); err != nil {
 		h.logger.Error(r.Context(), "write signed-in user response: %v", err)
 	}
 }

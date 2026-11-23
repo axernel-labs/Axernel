@@ -12,9 +12,17 @@ import (
 )
 
 type AuthenticationService interface {
+	Signup(ctx context.Context, input SignupInput) (*SignedInUser, error)
 	Login(ctx context.Context, email, password string) (*SignedInUser, error)
 	Refresh(ctx context.Context, refreshToken string) (*SignedInUser, error)
 	Logout(ctx context.Context, refreshToken string) error
+}
+
+type SignupInput struct {
+	Name             string
+	Email            string
+	Password         string
+	OrganisationName string
 }
 
 type SignedInUser struct {
@@ -30,6 +38,8 @@ type AuthenticationServiceSpec struct {
 	RefreshTokens      stores.RefreshTokenStore
 	AccessTokenService auth.AccessTokenService
 	AtomicExecutor     stores.AtomicExecutor
+	Onboarding         OrganisationOnboarding
+	SignupEnabled      bool
 }
 
 type authenticationService struct {
@@ -37,6 +47,8 @@ type authenticationService struct {
 	refreshTokens      stores.RefreshTokenStore
 	accessTokenService auth.AccessTokenService
 	atomicExecutor     stores.AtomicExecutor
+	onboarding         OrganisationOnboarding
+	signupEnabled      bool
 }
 
 func NewAuthenticationService(spec AuthenticationServiceSpec) AuthenticationService {
@@ -45,7 +57,35 @@ func NewAuthenticationService(spec AuthenticationServiceSpec) AuthenticationServ
 		refreshTokens:      spec.RefreshTokens,
 		accessTokenService: spec.AccessTokenService,
 		atomicExecutor:     spec.AtomicExecutor,
+		onboarding:         spec.Onboarding,
+		signupEnabled:      spec.SignupEnabled,
 	}
+}
+
+func (s *authenticationService) Signup(ctx context.Context, input SignupInput) (*SignedInUser, error) {
+	if !s.signupEnabled {
+		return nil, apperrors.Forbidden("Signup is disabled.")
+	}
+
+	var signedIn *SignedInUser
+	err := s.atomicExecutor.WithTransaction(ctx, func(txCtx context.Context) error {
+		onboarded, err := s.onboarding.CreateOrganisationWithAdmin(txCtx, CreateOrganisationWithAdminInput{
+			OrganisationName: input.OrganisationName,
+			AdminName:        input.Name,
+			AdminEmail:       input.Email,
+			AdminPassword:    input.Password,
+			ProjectName:      DefaultProjectName,
+		})
+		if err != nil {
+			return err
+		}
+		signedIn, err = s.signIn(txCtx, onboarded.Admin)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return signedIn, nil
 }
 
 func (s *authenticationService) Refresh(ctx context.Context, refreshToken string) (*SignedInUser, error) {

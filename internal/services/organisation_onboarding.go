@@ -12,6 +12,8 @@ import (
 	"github.com/Stackdome/Axernel-Strands/internal/stores"
 )
 
+const DefaultProjectName = "Default"
+
 type OrganisationOnboarding interface {
 	CreateOrganisationWithAdmin(
 		ctx context.Context, input CreateOrganisationWithAdminInput,
