@@ -93,10 +93,12 @@ func (s *authenticationService) verifyPassword(ctx context.Context, email, passw
 	user, err := s.users.GetByEmail(ctx, strings.ToLower(strings.TrimSpace(email)))
 	switch {
 	case apperrors.IsNotFound(err):
+		auth.RunDecoyPasswordCheck(password)
 		return nil, invalidCredentialsErr
 	case err != nil:
 		return nil, err
 	case user.PasswordHash == nil:
+		auth.RunDecoyPasswordCheck(password)
 		return nil, invalidCredentialsErr
 	}
 
