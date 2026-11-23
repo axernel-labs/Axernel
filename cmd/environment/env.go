@@ -12,6 +12,7 @@ import (
 	"github.com/Stackdome/Axernel-Strands/internal/auth/policy"
 	"github.com/Stackdome/Axernel-Strands/internal/config"
 	"github.com/Stackdome/Axernel-Strands/internal/db"
+	"github.com/Stackdome/Axernel-Strands/internal/github"
 	"github.com/Stackdome/Axernel-Strands/internal/mcpclient"
 	"github.com/Stackdome/Axernel-Strands/internal/services"
 	"github.com/Stackdome/Axernel-Strands/internal/stores/pgstore"
@@ -201,10 +202,24 @@ func (e *environmentImpl) initializeServices(encryption services.EncryptionServi
 		Memberships:    membershipWriter,
 		AtomicExecutor: atomicExecutor,
 	})
+	var gitHubOAuth services.GitHubOAuthClient
+	if e.Config.GitHubSignIn.Requested() {
+		gitHubOAuth = github.NewOAuthClient(github.OAuthClientSpec{
+			ClientID:     e.Config.GitHubSignIn.ClientID,
+			ClientSecret: e.Config.GitHubSignIn.ClientSecret,
+			CallbackURL:  e.Config.GitHubSignIn.CallbackURL,
+			WebURL:       e.Config.GitHubSignIn.WebURL,
+			APIURL:       e.Config.GitHubSignIn.APIURL,
+			HTTPClient:   &http.Client{Timeout: 10 * time.Second},
+		})
+	}
 	authenticationService := services.NewAuthenticationService(services.AuthenticationServiceSpec{
 		Users:              userStore,
 		RefreshTokens:      refreshTokenStore,
+		LinkedAccounts:     pgstore.NewLinkedAccountStore(pgstore.LinkedAccountStoreSpec{SessionFactory: e.DBSession}),
 		AccessTokenService: auth.NewAccessTokenService([]byte(e.Config.JWTSecret)),
+		HMACSigner:         auth.NewHMACSigner([]byte(e.Config.JWTSecret), auth.OAuthSignInAttemptSigningPurpose),
+		GitHubOAuth:        gitHubOAuth,
 		AtomicExecutor:     atomicExecutor,
 		Onboarding:         organisationOnboarding,
 		SignupEnabled:      !e.Config.SignupDisabled,

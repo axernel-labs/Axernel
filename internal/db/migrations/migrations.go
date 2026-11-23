@@ -49,4 +49,5 @@ var MigrationList = []*gormigrate.Migration{
 	createSeededRoleDefaults(),
 	addUserPasswordHash(),
 	createRefreshTokensTable(),
+	createLinkedAccountsTable(),
 }

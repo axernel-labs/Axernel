@@ -15,6 +15,37 @@ var (
 		false,
 	)
 
+	EnvGitHubClientID = StringVar(
+		"GITHUB_CLIENT_ID",
+		"Client ID of the GitHub OAuth app used for GitHub sign-in",
+		nil,
+		false,
+	)
+	EnvGitHubClientSecret = StringVar(
+		"GITHUB_CLIENT_SECRET",
+		"Client secret of the GitHub OAuth app used for GitHub sign-in",
+		nil,
+		false,
+	)
+	EnvGitHubCallbackURL = StringVar(
+		"GITHUB_CALLBACK_URL",
+		"Public URL of /api/v1/auth/github/callback, as registered on the GitHub OAuth app",
+		nil,
+		false,
+	)
+	EnvGitHubURL = StringVar(
+		"GITHUB_URL",
+		"GitHub web URL for sign-in; change for GitHub Enterprise Server",
+		ptr("https://github.com"),
+		false,
+	)
+	EnvGitHubAPIURL = StringVar(
+		"GITHUB_API_URL",
+		"GitHub REST API URL for sign-in; change for GitHub Enterprise Server",
+		ptr("https://api.github.com"),
+		false,
+	)
+
 	EnvGatewayEnabled = BoolVar(
 		"GATEWAY_ENABLED",
 		"Route model and external MCP requests through the gateway",

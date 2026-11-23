@@ -136,9 +136,9 @@ func errorStatusCode(code apperrors.Code) int {
 	switch code {
 	case apperrors.CodeFileTooLarge:
 		return http.StatusRequestEntityTooLarge
-	case apperrors.CodeUnauthenticated:
+	case apperrors.CodeUnauthenticated, apperrors.CodeOAuthStateInvalid, apperrors.CodeOAuthStateExpired:
 		return http.StatusUnauthorized
-	case apperrors.CodeForbidden:
+	case apperrors.CodeForbidden, apperrors.CodeSignupDisabled, apperrors.CodeOAuthEmailUnverified:
 		return http.StatusForbidden
 	case apperrors.CodeInvalidRequest,
 		apperrors.CodeInvalidConfiguration,
@@ -148,12 +148,15 @@ func errorStatusCode(code apperrors.Code) int {
 	case apperrors.CodeNotFound:
 		return http.StatusNotFound
 	case apperrors.CodeAlreadyExists,
+		apperrors.CodeAccountExists,
 		apperrors.CodeMCPAuthorizationDeleting,
 		apperrors.CodeMCPAuthorizationInUse,
 		apperrors.CodeMCPAuthorizationAlreadyConnected,
 		apperrors.CodeMCPAuthorizationChanged,
 		apperrors.CodeMCPOAuthConsentAlreadyGranted:
 		return http.StatusConflict
+	case apperrors.CodeOAuthProviderFailed:
+		return http.StatusBadGateway
 	case apperrors.CodeStreamSourceLost:
 		return http.StatusGone
 	case apperrors.CodeStreamNotReady,

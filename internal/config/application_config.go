@@ -12,6 +12,7 @@ type ApplicationConfig struct {
 	GatewayEnabled               bool
 	SignupDisabled               bool
 	Bifrost                      *BifrostConfig
+	GitHubSignIn                 *GitHubSignInConfig
 	Storage                      *StorageConfig
 	Server                       *ServerConfig
 	Database                     *DatabaseConfig
@@ -27,10 +28,11 @@ type ApplicationConfig struct {
 
 func NewApplicationConfig() *ApplicationConfig {
 	return &ApplicationConfig{
-		Bifrost:  NewBifrostConfig(),
-		Server:   NewServerConfig(),
-		Storage:  NewStorageConfig(),
-		Database: NewDatabaseConfig(),
+		Bifrost:      NewBifrostConfig(),
+		GitHubSignIn: NewGitHubSignInConfig(),
+		Server:       NewServerConfig(),
+		Storage:      NewStorageConfig(),
+		Database:     NewDatabaseConfig(),
 	}
 }
 
@@ -47,6 +49,7 @@ func (c *ApplicationConfig) LoadEnvVariables() error {
 	}
 
 	c.Bifrost.LoadEnvVariables()
+	c.GitHubSignIn.LoadEnvVariables()
 	c.Server.LoadEnvVariables()
 	c.Database.LoadEnvVariables()
 	c.Storage.LoadEnvVariables()
@@ -85,6 +88,11 @@ func (c *ApplicationConfig) Validate() error {
 
 	if c.GatewayEnabled {
 		if err := c.Bifrost.Validate(); err != nil {
+			return err
+		}
+	}
+	if c.GitHubSignIn.Requested() {
+		if err := c.GitHubSignIn.Validate(); err != nil {
 			return err
 		}
 	}

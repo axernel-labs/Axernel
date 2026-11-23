@@ -109,6 +109,8 @@ func newRouter(env *environment.Env) *mux.Router {
 	authentication.HandleFunc("/login", authenticationHandler.Login).Methods(http.MethodPost)
 	authentication.HandleFunc("/refresh", authenticationHandler.Refresh).Methods(http.MethodPost)
 	authentication.HandleFunc("/logout", authenticationHandler.Logout).Methods(http.MethodPost)
+	authentication.HandleFunc("/github", authenticationHandler.StartGitHubSignIn).Methods(http.MethodGet)
+	authentication.HandleFunc("/github/callback", authenticationHandler.CompleteGitHubSignIn).Methods(http.MethodGet)
 
 	currentUser := apiRouter.PathPrefix("/users/current").Subrouter()
 	currentUser.HandleFunc("", userHandler.GetCurrent).Methods(http.MethodGet)

@@ -21,6 +21,121 @@ import (
 // AuthenticationApiService AuthenticationApi service
 type AuthenticationApiService service
 
+type ApiCompleteGitHubSignInRequest struct {
+	ctx        context.Context
+	ApiService *AuthenticationApiService
+	code       *string
+	state      *string
+	error_     *string
+}
+
+func (r ApiCompleteGitHubSignInRequest) Code(code string) ApiCompleteGitHubSignInRequest {
+	r.code = &code
+	return r
+}
+
+func (r ApiCompleteGitHubSignInRequest) State(state string) ApiCompleteGitHubSignInRequest {
+	r.state = &state
+	return r
+}
+
+func (r ApiCompleteGitHubSignInRequest) Error_(error_ string) ApiCompleteGitHubSignInRequest {
+	r.error_ = &error_
+	return r
+}
+
+func (r ApiCompleteGitHubSignInRequest) Execute() (*http.Response, error) {
+	return r.ApiService.CompleteGitHubSignInExecute(r)
+}
+
+/*
+CompleteGitHubSignIn Complete GitHub sign-in in the browser
+
+Browser navigation endpoint that GitHub redirects to. Always responds with a redirect: to the saved return_to path with session cookies set, or to /login?auth_error=<code>. Error codes are oauth_denied, oauth_state_invalid, oauth_state_expired, oauth_provider_failed, oauth_email_unverified, account_exists, signup_disabled and sign_in_failed.
+
+	@param ctx context.Context - for authentication, logging, cancellation, deadlines, tracing, etc. Passed from http.Request or context.Background().
+	@return ApiCompleteGitHubSignInRequest
+*/
+func (a *AuthenticationApiService) CompleteGitHubSignIn(ctx context.Context) ApiCompleteGitHubSignInRequest {
+	return ApiCompleteGitHubSignInRequest{
+		ApiService: a,
+		ctx:        ctx,
+	}
+}
+
+// Execute executes the request
+func (a *AuthenticationApiService) CompleteGitHubSignInExecute(r ApiCompleteGitHubSignInRequest) (*http.Response, error) {
+	var (
+		localVarHTTPMethod = http.MethodGet
+		localVarPostBody   interface{}
+		formFiles          []formFile
+	)
+
+	localBasePath, err := a.client.cfg.ServerURLWithContext(r.ctx, "AuthenticationApiService.CompleteGitHubSignIn")
+	if err != nil {
+		return nil, &GenericOpenAPIError{error: err.Error()}
+	}
+
+	localVarPath := localBasePath + "/api/v1/auth/github/callback"
+
+	localVarHeaderParams := make(map[string]string)
+	localVarQueryParams := url.Values{}
+	localVarFormParams := url.Values{}
+
+	if r.code != nil {
+		localVarQueryParams.Add("code", parameterToString(*r.code, ""))
+	}
+	if r.state != nil {
+		localVarQueryParams.Add("state", parameterToString(*r.state, ""))
+	}
+	if r.error_ != nil {
+		localVarQueryParams.Add("error", parameterToString(*r.error_, ""))
+	}
+	// to determine the Content-Type header
+	localVarHTTPContentTypes := []string{}
+
+	// set Content-Type header
+	localVarHTTPContentType := selectHeaderContentType(localVarHTTPContentTypes)
+	if localVarHTTPContentType != "" {
+		localVarHeaderParams["Content-Type"] = localVarHTTPContentType
+	}
+
+	// to determine the Accept header
+	localVarHTTPHeaderAccepts := []string{}
+
+	// set Accept header
+	localVarHTTPHeaderAccept := selectHeaderAccept(localVarHTTPHeaderAccepts)
+	if localVarHTTPHeaderAccept != "" {
+		localVarHeaderParams["Accept"] = localVarHTTPHeaderAccept
+	}
+	req, err := a.client.prepareRequest(r.ctx, localVarPath, localVarHTTPMethod, localVarPostBody, localVarHeaderParams, localVarQueryParams, localVarFormParams, formFiles)
+	if err != nil {
+		return nil, err
+	}
+
+	localVarHTTPResponse, err := a.client.callAPI(req)
+	if err != nil || localVarHTTPResponse == nil {
+		return localVarHTTPResponse, err
+	}
+
+	localVarBody, err := ioutil.ReadAll(localVarHTTPResponse.Body)
+	localVarHTTPResponse.Body.Close()
+	localVarHTTPResponse.Body = ioutil.NopCloser(bytes.NewBuffer(localVarBody))
+	if err != nil {
+		return localVarHTTPResponse, err
+	}
+
+	if localVarHTTPResponse.StatusCode >= 300 {
+		newErr := &GenericOpenAPIError{
+			body:  localVarBody,
+			error: localVarHTTPResponse.Status,
+		}
+		return localVarHTTPResponse, newErr
+	}
+
+	return localVarHTTPResponse, nil
+}
+
 type ApiLoginRequest struct {
 	ctx          context.Context
 	ApiService   *AuthenticationApiService
@@ -555,4 +670,121 @@ func (a *AuthenticationApiService) SignupExecute(r ApiSignupRequest) (*SignedInU
 	}
 
 	return localVarReturnValue, localVarHTTPResponse, nil
+}
+
+type ApiStartGitHubSignInRequest struct {
+	ctx        context.Context
+	ApiService *AuthenticationApiService
+	returnTo   *string
+}
+
+// Relative path to open after sign-in. Anything other than a same-site path is replaced with /.
+func (r ApiStartGitHubSignInRequest) ReturnTo(returnTo string) ApiStartGitHubSignInRequest {
+	r.returnTo = &returnTo
+	return r
+}
+
+func (r ApiStartGitHubSignInRequest) Execute() (*http.Response, error) {
+	return r.ApiService.StartGitHubSignInExecute(r)
+}
+
+/*
+StartGitHubSignIn Start GitHub sign-in in the browser
+
+Browser navigation endpoint. Sets a short-lived axernel_sign_in_attempt cookie and redirects to GitHub's authorization page.
+
+	@param ctx context.Context - for authentication, logging, cancellation, deadlines, tracing, etc. Passed from http.Request or context.Background().
+	@return ApiStartGitHubSignInRequest
+*/
+func (a *AuthenticationApiService) StartGitHubSignIn(ctx context.Context) ApiStartGitHubSignInRequest {
+	return ApiStartGitHubSignInRequest{
+		ApiService: a,
+		ctx:        ctx,
+	}
+}
+
+// Execute executes the request
+func (a *AuthenticationApiService) StartGitHubSignInExecute(r ApiStartGitHubSignInRequest) (*http.Response, error) {
+	var (
+		localVarHTTPMethod = http.MethodGet
+		localVarPostBody   interface{}
+		formFiles          []formFile
+	)
+
+	localBasePath, err := a.client.cfg.ServerURLWithContext(r.ctx, "AuthenticationApiService.StartGitHubSignIn")
+	if err != nil {
+		return nil, &GenericOpenAPIError{error: err.Error()}
+	}
+
+	localVarPath := localBasePath + "/api/v1/auth/github"
+
+	localVarHeaderParams := make(map[string]string)
+	localVarQueryParams := url.Values{}
+	localVarFormParams := url.Values{}
+
+	if r.returnTo != nil {
+		localVarQueryParams.Add("return_to", parameterToString(*r.returnTo, ""))
+	}
+	// to determine the Content-Type header
+	localVarHTTPContentTypes := []string{}
+
+	// set Content-Type header
+	localVarHTTPContentType := selectHeaderContentType(localVarHTTPContentTypes)
+	if localVarHTTPContentType != "" {
+		localVarHeaderParams["Content-Type"] = localVarHTTPContentType
+	}
+
+	// to determine the Accept header
+	localVarHTTPHeaderAccepts := []string{"application/json"}
+
+	// set Accept header
+	localVarHTTPHeaderAccept := selectHeaderAccept(localVarHTTPHeaderAccepts)
+	if localVarHTTPHeaderAccept != "" {
+		localVarHeaderParams["Accept"] = localVarHTTPHeaderAccept
+	}
+	req, err := a.client.prepareRequest(r.ctx, localVarPath, localVarHTTPMethod, localVarPostBody, localVarHeaderParams, localVarQueryParams, localVarFormParams, formFiles)
+	if err != nil {
+		return nil, err
+	}
+
+	localVarHTTPResponse, err := a.client.callAPI(req)
+	if err != nil || localVarHTTPResponse == nil {
+		return localVarHTTPResponse, err
+	}
+
+	localVarBody, err := ioutil.ReadAll(localVarHTTPResponse.Body)
+	localVarHTTPResponse.Body.Close()
+	localVarHTTPResponse.Body = ioutil.NopCloser(bytes.NewBuffer(localVarBody))
+	if err != nil {
+		return localVarHTTPResponse, err
+	}
+
+	if localVarHTTPResponse.StatusCode >= 300 {
+		newErr := &GenericOpenAPIError{
+			body:  localVarBody,
+			error: localVarHTTPResponse.Status,
+		}
+		if localVarHTTPResponse.StatusCode == 404 {
+			var v APIError
+			err = a.client.decode(&v, localVarBody, localVarHTTPResponse.Header.Get("Content-Type"))
+			if err != nil {
+				newErr.error = err.Error()
+				return localVarHTTPResponse, newErr
+			}
+			newErr.model = v
+			return localVarHTTPResponse, newErr
+		}
+		if localVarHTTPResponse.StatusCode == 500 {
+			var v APIError
+			err = a.client.decode(&v, localVarBody, localVarHTTPResponse.Header.Get("Content-Type"))
+			if err != nil {
+				newErr.error = err.Error()
+				return localVarHTTPResponse, newErr
+			}
+			newErr.model = v
+		}
+		return localVarHTTPResponse, newErr
+	}
+
+	return localVarHTTPResponse, nil
 }

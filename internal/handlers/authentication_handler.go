@@ -1,7 +1,9 @@
 package handlers
 
 import (
+	"errors"
 	"net/http"
+	"net/url"
 
 	api "github.com/Stackdome/Axernel-Strands/apis/backend"
 	"github.com/Stackdome/Axernel-Strands/internal/converters"
@@ -9,6 +11,12 @@ import (
 	"github.com/Stackdome/Axernel-Strands/internal/presenters"
 	"github.com/Stackdome/Axernel-Strands/internal/services"
 	"github.com/Stackdome/Axernel-Strands/pkg/logger"
+)
+
+const (
+	signInPagePath        = "/login"
+	authErrorOAuthDenied  = "oauth_denied"
+	authErrorSignInFailed = "sign_in_failed"
 )
 
 type AuthenticationHandlerSpec struct {
@@ -20,6 +28,7 @@ type AuthenticationHandlerSpec struct {
 type authenticationHandler struct {
 	authenticationService services.AuthenticationService
 	sessionCookies        sessionCookies
+	signInAttemptCookie   signInAttemptCookie
 	logger                logger.Logger
 }
 
@@ -27,6 +36,7 @@ func NewAuthenticationHandler(spec AuthenticationHandlerSpec) *authenticationHan
 	return &authenticationHandler{
 		authenticationService: spec.AuthenticationService,
 		sessionCookies:        sessionCookies{secure: spec.SecureCookies},
+		signInAttemptCookie:   signInAttemptCookie{secure: spec.SecureCookies},
 		logger:                spec.Logger,
 	}
 }
@@ -95,6 +105,64 @@ func (h *authenticationHandler) Logout(w http.ResponseWriter, r *http.Request) {
 	}
 	h.sessionCookies.clear(w)
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h *authenticationHandler) StartGitHubSignIn(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	start, err := h.authenticationService.StartGitHubSignIn(ctx, r.URL.Query().Get("return_to"))
+	if err != nil {
+		WriteError(ctx, w, h.logger, err)
+		return
+	}
+	h.signInAttemptCookie.set(w, start.SignedAttempt, start.AttemptExpiresAt)
+	http.Redirect(w, r, start.AuthorizationURL, http.StatusFound)
+}
+
+func (h *authenticationHandler) CompleteGitHubSignIn(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	query := r.URL.Query()
+	signedAttempt := h.signInAttemptCookie.read(r)
+	h.signInAttemptCookie.clear(w)
+
+	if query.Get("error") != "" {
+		h.redirectToSignIn(w, r, authErrorOAuthDenied)
+		return
+	}
+
+	result, err := h.authenticationService.CompleteGitHubSignIn(ctx, services.CompleteOAuthSignInInput{
+		Code:          query.Get("code"),
+		State:         query.Get("state"),
+		SignedAttempt: signedAttempt,
+	})
+	if err != nil {
+		h.logger.Warn(ctx, "GitHub sign-in failed: %v", err)
+		h.redirectToSignIn(w, r, signInErrorCode(err))
+		return
+	}
+	h.sessionCookies.set(w, result.SignedInUser)
+	http.Redirect(w, r, result.ReturnTo, http.StatusFound)
+}
+
+func (h *authenticationHandler) redirectToSignIn(w http.ResponseWriter, r *http.Request, authError string) {
+	http.Redirect(w, r, signInPagePath+"?auth_error="+url.QueryEscape(authError), http.StatusFound)
+}
+
+func signInErrorCode(err error) string {
+	var applicationError *apperrors.Error
+	if !errors.As(err, &applicationError) {
+		return authErrorSignInFailed
+	}
+	switch applicationError.Code {
+	case apperrors.CodeOAuthStateInvalid,
+		apperrors.CodeOAuthStateExpired,
+		apperrors.CodeOAuthProviderFailed,
+		apperrors.CodeOAuthEmailUnverified,
+		apperrors.CodeAccountExists,
+		apperrors.CodeSignupDisabled:
+		return string(applicationError.Code)
+	default:
+		return authErrorSignInFailed
+	}
 }
 
 func (h *authenticationHandler) writeSignedInUser(

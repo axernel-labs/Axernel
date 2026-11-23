@@ -57,14 +57,15 @@ func runCreate(
 	if err := env.InitPolicies(ctx); err != nil {
 		return err
 	}
-	input.AdminPassword = auth.GeneratePassword()
+	password := auth.GeneratePassword()
+	input.AdminPassword = &password
 	onboarded, err := newOrganisationOnboarding(env.Environment()).CreateOrganisationWithAdmin(ctx, input)
 	if err != nil {
 		return err
 	}
 
 	_, err = fmt.Fprintf(cmd.OutOrStdout(), "organisation %s\nadmin user %s\nadmin password %s\nproject %s\n",
-		onboarded.Organisation.ID, onboarded.Admin.ID, input.AdminPassword, onboarded.Project.ID)
+		onboarded.Organisation.ID, onboarded.Admin.ID, password, onboarded.Project.ID)
 	return err
 }
 

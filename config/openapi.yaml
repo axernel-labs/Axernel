@@ -128,6 +128,73 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '500':
           $ref: '#/components/responses/InternalError'
+  /api/v1/auth/github:
+    get:
+      tags: [Authentication]
+      operationId: startGitHubSignIn
+      summary: Start GitHub sign-in in the browser
+      description: >-
+        Browser navigation endpoint. Sets a short-lived axernel_sign_in_attempt cookie
+        and redirects to GitHub's authorization page.
+      security: []
+      parameters:
+        - name: return_to
+          in: query
+          required: false
+          description: >-
+            Relative path to open after sign-in. Anything other than a same-site path is replaced with /.
+          schema:
+            type: string
+      responses:
+        '302':
+          description: Redirect to GitHub's authorization page.
+          headers:
+            Location:
+              description: GitHub authorization URL.
+              schema:
+                type: string
+            Set-Cookie:
+              description: Signed sign-in attempt cookie. The attempt itself expires after 10 minutes.
+              schema:
+                type: string
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/auth/github/callback:
+    get:
+      tags: [Authentication]
+      operationId: completeGitHubSignIn
+      summary: Complete GitHub sign-in in the browser
+      description: >-
+        Browser navigation endpoint that GitHub redirects to. Always responds with a redirect:
+        to the saved return_to path with session cookies set, or to /login?auth_error=<code>.
+        Error codes are oauth_denied, oauth_state_invalid, oauth_state_expired, oauth_provider_failed,
+        oauth_email_unverified, account_exists, signup_disabled and sign_in_failed.
+      security: []
+      parameters:
+        - name: code
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: state
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: error
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        '302':
+          description: Redirect to the return_to path on success, or to /login with auth_error on failure.
+          headers:
+            Location:
+              schema:
+                type: string
   /api/v1/users/current:
     get:
       tags: [Users]
