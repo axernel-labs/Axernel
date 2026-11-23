@@ -26,14 +26,15 @@ var _ = Describe("Default role policies", func() {
 			mcp_authorizations:create mcp_authorizations:write mcp_authorizations:delete
 			secrets:list secrets:read secrets:create secrets:write secrets:delete
 			project_memberships:list project_memberships:create project_memberships:write project_memberships:delete`
-		member := `organisations:read projects:list configured_models:list configured_models:read
+		member := `organisations:read projects:list projects:read configured_models:list configured_models:read
 			compute_providers:list compute_providers:read mcp_connections:list mcp_connections:read
 			skill_bundles:list skill_bundles:read files:list files:read
 			personal_tokens:list personal_tokens:create personal_tokens:write personal_tokens:revoke`
 		orgAdmin := member + ` usage:read organisations:write projects:create
 			organisation_invitations:list organisation_invitations:create
 			organisation_invitations:resend organisation_invitations:delete
-			organisation_memberships:list organisation_memberships:write organisation_memberships:delete
+			organisation_memberships:list organisation_memberships:create
+			organisation_memberships:write organisation_memberships:delete
 			configured_models:create
 			model_providers:list model_providers:read model_providers:create model_providers:write model_providers:delete
 			compute_providers:create compute_providers:write mcp_connections:create skill_bundles:create skill_bundles:write

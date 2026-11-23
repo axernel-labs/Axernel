@@ -63,6 +63,26 @@ func newRouter(env *environment.Env) *mux.Router {
 		Logger:                env.Logger,
 	})
 
+	organisationHandler := handlers.NewOrganisationHandler(handlers.OrganisationHandlerSpec{
+		OrganisationService: env.Services.OrganisationService,
+		Logger:              env.Logger,
+	})
+
+	projectHandler := handlers.NewProjectHandler(handlers.ProjectHandlerSpec{
+		ProjectService: env.Services.ProjectService,
+		Logger:         env.Logger,
+	})
+
+	organisationMemberHandler := handlers.NewOrganisationMemberHandler(handlers.OrganisationMemberHandlerSpec{
+		OrganisationMemberService: env.Services.OrganisationMemberService,
+		Logger:                    env.Logger,
+	})
+
+	projectMemberHandler := handlers.NewProjectMemberHandler(handlers.ProjectMemberHandlerSpec{
+		ProjectMemberService: env.Services.ProjectMemberService,
+		Logger:               env.Logger,
+	})
+
 	userHandler := handlers.NewUserHandler(handlers.UserHandlerSpec{
 		UserService:   env.Services.UserService,
 		SecureCookies: env.Name != environment.DevelopmentEnvironment,
@@ -115,6 +135,28 @@ func newRouter(env *environment.Env) *mux.Router {
 	currentUser := apiRouter.PathPrefix("/users/current").Subrouter()
 	currentUser.HandleFunc("", userHandler.GetCurrent).Methods(http.MethodGet)
 	currentUser.HandleFunc("/password", userHandler.ChangePassword).Methods(http.MethodPost)
+	currentUser.HandleFunc("/organisations", organisationHandler.ListCurrentUserOrganisations).Methods(http.MethodGet)
+
+	apiRouter.HandleFunc("/organisations/{orgId}", organisationHandler.Get).Methods(http.MethodGet)
+
+	organisationProjects := apiRouter.PathPrefix("/organisations/{orgId}/projects").Subrouter()
+	organisationProjects.HandleFunc("", projectHandler.List).Methods(http.MethodGet)
+	organisationProjects.HandleFunc("", projectHandler.Create).Methods(http.MethodPost)
+
+	organisationMembers := apiRouter.PathPrefix("/organisations/{orgId}/members").Subrouter()
+	organisationMembers.HandleFunc("", organisationMemberHandler.List).Methods(http.MethodGet)
+	organisationMembers.HandleFunc("", organisationMemberHandler.Add).Methods(http.MethodPost)
+	organisationMembers.HandleFunc("/{userId}", organisationMemberHandler.ChangeRole).Methods(http.MethodPut)
+	organisationMembers.HandleFunc("/{userId}", organisationMemberHandler.Remove).Methods(http.MethodDelete)
+
+	apiRouter.HandleFunc("/projects/{projectId}", projectHandler.Get).Methods(http.MethodGet)
+	apiRouter.HandleFunc("/projects/{projectId}", projectHandler.Update).Methods(http.MethodPut)
+
+	projectMembers := apiRouter.PathPrefix("/projects/{projectId}/members").Subrouter()
+	projectMembers.HandleFunc("", projectMemberHandler.List).Methods(http.MethodGet)
+	projectMembers.HandleFunc("", projectMemberHandler.Add).Methods(http.MethodPost)
+	projectMembers.HandleFunc("/{userId}", projectMemberHandler.ChangeRole).Methods(http.MethodPut)
+	projectMembers.HandleFunc("/{userId}", projectMemberHandler.Remove).Methods(http.MethodDelete)
 
 	mcpConnections := apiRouter.
 		PathPrefix("/organisations/{orgId}/mcp-connections").

@@ -8,4 +8,6 @@ import (
 
 type OrganisationStore interface {
 	Create(ctx context.Context, organisation *models.Organisation) error
+	Get(ctx context.Context, id string) (*models.Organisation, error)
+	GetForUpdate(ctx context.Context, id string) (*models.Organisation, error)
 }

@@ -10,8 +10,10 @@ import (
 type ProjectMembershipStore interface {
 	Create(ctx context.Context, membership *models.ProjectMembership) error
 	Get(ctx context.Context, projectID, userID string) (*models.ProjectMembership, error)
+	GetForUpdate(ctx context.Context, projectID, userID string) (*models.ProjectMembership, error)
 	UpdateRole(ctx context.Context, projectID, userID string, role auth.ProjectRole) error
 	Delete(ctx context.Context, projectID, userID string) error
+	ListForUserInOrganisation(ctx context.Context, organisationID, userID string) ([]models.ProjectMembership, error)
 	List(
 		ctx context.Context,
 		projectID string,

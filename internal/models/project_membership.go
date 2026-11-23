@@ -12,6 +12,7 @@ type ProjectMembership struct {
 	ProjectID string           `gorm:"type:uuid;not null"`
 	UserID    string           `gorm:"type:uuid;not null"`
 	Role      auth.ProjectRole `gorm:"not null"`
+	User      *User            `gorm:"foreignKey:UserID"`
 	CreatedAt time.Time
 	UpdatedAt time.Time
 }

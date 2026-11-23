@@ -6,6 +6,7 @@ import (
 	"github.com/Stackdome/Axernel-Strands/internal/db"
 	"github.com/Stackdome/Axernel-Strands/internal/models"
 	"github.com/Stackdome/Axernel-Strands/internal/stores"
+	"gorm.io/gorm/clause"
 )
 
 type OrganisationStoreSpec struct {
@@ -28,4 +29,23 @@ func (s *organisationStore) Create(ctx context.Context, organisation *models.Org
 		return translateDatabaseError("create organisation", err)
 	}
 	return nil
+}
+
+func (s *organisationStore) Get(ctx context.Context, id string) (*models.Organisation, error) {
+	database := s.sessionFactory.New(ctx)
+	var organisation models.Organisation
+	if err := database.Where("id = ?", id).First(&organisation).Error; err != nil {
+		return nil, translateDatabaseError("get organisation", err)
+	}
+	return &organisation, nil
+}
+
+func (s *organisationStore) GetForUpdate(ctx context.Context, id string) (*models.Organisation, error) {
+	database := s.sessionFactory.New(ctx)
+	var organisation models.Organisation
+	err := database.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ?", id).First(&organisation).Error
+	if err != nil {
+		return nil, translateDatabaseError("lock organisation", err)
+	}
+	return &organisation, nil
 }

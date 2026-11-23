@@ -11,6 +11,8 @@ type OrganisationMembership struct {
 	OrganisationID string                `gorm:"type:uuid;not null"`
 	UserID         string                `gorm:"type:uuid;not null"`
 	Role           auth.OrganisationRole `gorm:"not null"`
+	Organisation   *Organisation         `gorm:"foreignKey:OrganisationID"`
+	User           *User                 `gorm:"foreignKey:UserID"`
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
 }

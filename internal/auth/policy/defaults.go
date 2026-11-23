@@ -9,7 +9,7 @@ import (
 	"github.com/Stackdome/Axernel-Strands/internal/auth"
 )
 
-const defaultsVersion = 1
+const defaultsVersion = 3
 
 type RolePermissions struct {
 	Role        auth.RoleID
@@ -43,7 +43,7 @@ func (defaults RoleDefaults) SHA256() string {
 func defaultOrganisationRoles() []RolePermissions {
 	member := []auth.Permission{
 		auth.OrganisationRead,
-		auth.ProjectList,
+		auth.ProjectList, auth.ProjectRead,
 		auth.ConfiguredModelList, auth.ConfiguredModelRead,
 		auth.ComputeProviderList, auth.ComputeProviderRead,
 		auth.MCPConnectionList, auth.MCPConnectionRead,
@@ -57,7 +57,8 @@ func defaultOrganisationRoles() []RolePermissions {
 		auth.ProjectCreate,
 		auth.OrganisationInvitationList, auth.OrganisationInvitationCreate,
 		auth.OrganisationInvitationResend, auth.OrganisationInvitationDelete,
-		auth.OrganisationMembershipList, auth.OrganisationMembershipWrite, auth.OrganisationMembershipDelete,
+		auth.OrganisationMembershipList, auth.OrganisationMembershipCreate,
+		auth.OrganisationMembershipWrite, auth.OrganisationMembershipDelete,
 		auth.ConfiguredModelCreate,
 		auth.ModelProviderList, auth.ModelProviderRead, auth.ModelProviderCreate,
 		auth.ModelProviderWrite, auth.ModelProviderDelete,

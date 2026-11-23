@@ -169,6 +169,22 @@ func (m *Manager) BindRole(ctx context.Context, principal auth.Principal, role a
 	return nil
 }
 
+func (m *Manager) UnbindRole(ctx context.Context, principal auth.Principal, role auth.RoleID, scope auth.Scope) error {
+	database := m.sessionFactory.New(ctx)
+	gormadapter.TurnOffAutoMigrate(database)
+	adapter, err := gormadapter.NewAdapterByDB(database)
+	if err != nil {
+		return fmt.Errorf("open policy adapter for role unbinding: %w", err)
+	}
+	err = adapter.RemovePolicyCtx(ctx, groupingPolicy, groupingPolicy, []string{
+		subject(principal), string(role), domain(scope),
+	})
+	if err != nil {
+		return fmt.Errorf("unbind role %q from %q in %q: %w", role, subject(principal), domain(scope), err)
+	}
+	return nil
+}
+
 func (m *Manager) RefreshPolicies() error {
 	if err := m.enforcer.LoadPolicy(); err != nil {
 		return fmt.Errorf("reload Casbin policies: %w", err)

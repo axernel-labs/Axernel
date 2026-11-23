@@ -72,6 +72,7 @@ func runCreate(
 func newOrganisationOnboarding(env *environment.Env) services.OrganisationOnboarding {
 	atomicExecutor := pgstore.NewAtomicExecutor(pgstore.AtomicExecutorSpec{SessionFactory: env.DBSession})
 	memberships := services.NewMembershipWriter(services.MembershipWriterSpec{
+		Organisations: pgstore.NewOrganisationStore(pgstore.OrganisationStoreSpec{SessionFactory: env.DBSession}),
 		OrganisationMemberships: pgstore.NewOrganisationMembershipStore(pgstore.OrganisationMembershipStoreSpec{
 			SessionFactory: env.DBSession,
 		}),

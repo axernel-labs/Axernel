@@ -184,23 +184,48 @@ func (e *environmentImpl) initializeServices(encryption services.EncryptionServi
 	})
 	userStore := pgstore.NewUserStore(pgstore.UserStoreSpec{SessionFactory: e.DBSession})
 	refreshTokenStore := pgstore.NewRefreshTokenStore(pgstore.RefreshTokenStoreSpec{SessionFactory: e.DBSession})
+	organisationStore := pgstore.NewOrganisationStore(pgstore.OrganisationStoreSpec{SessionFactory: e.DBSession})
+	projectStore := pgstore.NewProjectStore(pgstore.ProjectStoreSpec{SessionFactory: e.DBSession})
+	organisationMembershipStore := pgstore.NewOrganisationMembershipStore(
+		pgstore.OrganisationMembershipStoreSpec{SessionFactory: e.DBSession},
+	)
+	projectMembershipStore := pgstore.NewProjectMembershipStore(pgstore.ProjectMembershipStoreSpec{SessionFactory: e.DBSession})
 	membershipWriter := services.NewMembershipWriter(services.MembershipWriterSpec{
-		OrganisationMemberships: pgstore.NewOrganisationMembershipStore(pgstore.OrganisationMembershipStoreSpec{
-			SessionFactory: e.DBSession,
-		}),
-		ProjectMemberships: pgstore.NewProjectMembershipStore(pgstore.ProjectMembershipStoreSpec{
-			SessionFactory: e.DBSession,
-		}),
-		RoleBindings:   e.PolicyManager,
-		AtomicExecutor: atomicExecutor,
-		Logger:         e.Logger,
+		Organisations:           organisationStore,
+		OrganisationMemberships: organisationMembershipStore,
+		ProjectMemberships:      projectMembershipStore,
+		RoleBindings:            e.PolicyManager,
+		AtomicExecutor:          atomicExecutor,
+		Logger:                  e.Logger,
 	})
 	organisationOnboarding := services.NewOrganisationOnboarding(services.OrganisationOnboardingSpec{
 		Users:          userStore,
-		Organisations:  pgstore.NewOrganisationStore(pgstore.OrganisationStoreSpec{SessionFactory: e.DBSession}),
-		Projects:       pgstore.NewProjectStore(pgstore.ProjectStoreSpec{SessionFactory: e.DBSession}),
+		Organisations:  organisationStore,
+		Projects:       projectStore,
 		Memberships:    membershipWriter,
 		AtomicExecutor: atomicExecutor,
+	})
+	organisationService := services.NewOrganisationService(services.OrganisationServiceSpec{
+		Organisations:           organisationStore,
+		OrganisationMemberships: organisationMembershipStore,
+		PermissionService:       permissionService,
+	})
+	projectService := services.NewProjectService(services.ProjectServiceSpec{
+		Projects:          projectStore,
+		PermissionService: permissionService,
+	})
+	organisationMemberService := services.NewOrganisationMemberService(services.OrganisationMemberServiceSpec{
+		Users:                   userStore,
+		OrganisationMemberships: organisationMembershipStore,
+		Memberships:             membershipWriter,
+		PermissionService:       permissionService,
+	})
+	projectMemberService := services.NewProjectMemberService(services.ProjectMemberServiceSpec{
+		Users:              userStore,
+		Projects:           projectStore,
+		ProjectMemberships: projectMembershipStore,
+		Memberships:        membershipWriter,
+		PermissionService:  permissionService,
 	})
 	var gitHubOAuth services.GitHubOAuthClient
 	if e.Config.GitHubSignIn.Requested() {
@@ -536,6 +561,10 @@ func (e *environmentImpl) initializeServices(encryption services.EncryptionServi
 		ComputeProviderService:           computeProviderService,
 		MembershipWriter:                 membershipWriter,
 		AuthenticationService:            authenticationService,
+		OrganisationService:              organisationService,
+		ProjectService:                   projectService,
+		OrganisationMemberService:        organisationMemberService,
+		ProjectMemberService:             projectMemberService,
 		UserService:                      userService,
 	}
 }

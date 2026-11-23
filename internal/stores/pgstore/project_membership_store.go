@@ -8,6 +8,7 @@ import (
 	"github.com/Stackdome/Axernel-Strands/internal/models"
 	"github.com/Stackdome/Axernel-Strands/internal/stores"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 type ProjectMembershipStoreSpec struct {
@@ -77,7 +78,34 @@ func (s *projectMembershipStore) List(
 ) (*stores.PaginatedResult[models.ProjectMembership], error) {
 	database := s.sessionFactory.New(ctx)
 	query := database.Model(&models.ProjectMembership{}).
+		Preload("User").
 		Where("project_id = ?", projectID).
 		Order("created_at ASC, id ASC")
 	return paginate[models.ProjectMembership](query, params)
+}
+
+func (s *projectMembershipStore) ListForUserInOrganisation(
+	ctx context.Context, organisationID, userID string,
+) ([]models.ProjectMembership, error) {
+	database := s.sessionFactory.New(ctx)
+	memberships := make([]models.ProjectMembership, 0)
+	err := database.Where("org_id = ? AND user_id = ?", organisationID, userID).Find(&memberships).Error
+	if err != nil {
+		return nil, translateDatabaseError("list project memberships for user", err)
+	}
+	return memberships, nil
+}
+
+func (s *projectMembershipStore) GetForUpdate(
+	ctx context.Context, projectID, userID string,
+) (*models.ProjectMembership, error) {
+	database := s.sessionFactory.New(ctx)
+	var membership models.ProjectMembership
+	err := database.Clauses(clause.Locking{Strength: "UPDATE"}).
+		Where("project_id = ? AND user_id = ?", projectID, userID).
+		First(&membership).Error
+	if err != nil {
+		return nil, translateDatabaseError("lock project membership", err)
+	}
+	return &membership, nil
 }

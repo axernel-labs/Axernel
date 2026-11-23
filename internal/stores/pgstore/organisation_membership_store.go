@@ -84,7 +84,35 @@ func (s *organisationMembershipStore) List(
 ) (*stores.PaginatedResult[models.OrganisationMembership], error) {
 	database := s.sessionFactory.New(ctx)
 	query := database.Model(&models.OrganisationMembership{}).
+		Preload("User").
 		Where("organisation_id = ?", organisationID).
 		Order("created_at ASC, id ASC")
 	return paginate[models.OrganisationMembership](query, params)
+}
+
+func (s *organisationMembershipStore) ListForUser(
+	ctx context.Context,
+	userID string,
+	params stores.ListParams,
+) (*stores.PaginatedResult[models.OrganisationMembership], error) {
+	database := s.sessionFactory.New(ctx)
+	query := database.Model(&models.OrganisationMembership{}).
+		Preload("Organisation").
+		Where("user_id = ?", userID).
+		Order("created_at ASC, id ASC")
+	return paginate[models.OrganisationMembership](query, params)
+}
+
+func (s *organisationMembershipStore) CountByRole(
+	ctx context.Context, organisationID string, role auth.OrganisationRole,
+) (int64, error) {
+	database := s.sessionFactory.New(ctx)
+	var count int64
+	err := database.Model(&models.OrganisationMembership{}).
+		Where("organisation_id = ? AND role = ?", organisationID, role).
+		Count(&count).Error
+	if err != nil {
+		return 0, translateDatabaseError("count organisation memberships by role", err)
+	}
+	return count, nil
 }
