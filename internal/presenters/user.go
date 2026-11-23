@@ -14,8 +14,8 @@ func PresentUser(user models.User) api.User {
 	}
 }
 
-func PresentSignedInUser(signedIn services.SignedInUser) api.LoginResponse {
-	return api.LoginResponse{
+func PresentSignedInUser(signedIn services.SignedInUser) api.SignedInUser {
+	return api.SignedInUser{
 		User:                  PresentUser(*signedIn.User),
 		AccessToken:           signedIn.AccessToken,
 		AccessTokenExpiresAt:  signedIn.AccessTokenExpiresAt,

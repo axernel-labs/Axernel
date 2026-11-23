@@ -12,6 +12,7 @@ security:
   - BearerAuth: []
 tags:
   - name: Authentication
+  - name: Users
   - name: ModelProviders
   - name: MCPConnections
   - name: MCPAuthorizations
@@ -44,11 +45,97 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/LoginResponse'
+                $ref: '#/components/schemas/SignedInUser'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthenticated'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/auth/refresh:
+    post:
+      tags: [Authentication]
+      operationId: refreshSession
+      summary: Exchange a refresh token for a new access token and refresh token
+      security: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefreshTokenRequest'
+      responses:
+        '200':
+          description: >-
+            New tokens. The refresh token sent is revoked. Both tokens are also set as
+            HTTP-only cookies.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SignedInUser'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/auth/logout:
+    post:
+      tags: [Authentication]
+      operationId: logout
+      summary: Revoke a refresh token and clear the session cookies
+      security: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefreshTokenRequest'
+      responses:
+        '204':
+          description: Signed out. Succeeds even if the refresh token was already revoked.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/users/current:
+    get:
+      tags: [Users]
+      operationId: getCurrentUser
+      summary: Get the signed-in user
+      responses:
+        '200':
+          description: The signed-in user.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/users/current/password:
+    post:
+      tags: [Users]
+      operationId: changeCurrentUserPassword
+      summary: Change the signed-in user's password and sign out every session
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangePasswordRequest'
+      responses:
+        '204':
+          description: Password changed. All refresh tokens are revoked and the session cookies are cleared.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '500':
           $ref: '#/components/responses/InternalError'
   /api/v1/organisations/{orgId}/skill-bundles:
@@ -1613,7 +1700,7 @@ components:
           type: string
           format: password
           writeOnly: true
-    LoginResponse:
+    SignedInUser:
       type: object
       additionalProperties: false
       required: [user, accessToken, accessTokenExpiresAt, refreshToken, refreshTokenExpiresAt]
@@ -1632,6 +1719,28 @@ components:
         refreshTokenExpiresAt:
           type: string
           format: date-time
+    ChangePasswordRequest:
+      type: object
+      additionalProperties: false
+      required: [currentPassword, newPassword]
+      properties:
+        currentPassword:
+          type: string
+          format: password
+          writeOnly: true
+        newPassword:
+          type: string
+          format: password
+          writeOnly: true
+          minLength: 12
+          maxLength: 72
+    RefreshTokenRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        refreshToken:
+          type: string
+          description: Required unless the axernel_refresh_token cookie is sent.
     User:
       type: object
       additionalProperties: false

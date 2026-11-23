@@ -63,6 +63,12 @@ func newRouter(env *environment.Env) *mux.Router {
 		Logger:                env.Logger,
 	})
 
+	userHandler := handlers.NewUserHandler(handlers.UserHandlerSpec{
+		UserService:   env.Services.UserService,
+		SecureCookies: env.Name != environment.DevelopmentEnvironment,
+		Logger:        env.Logger,
+	})
+
 	runStreamHandler := handlers.NewRunStreamHandler(handlers.RunStreamHandlerSpec{
 		RunStreamService: env.Services.RunStreamService,
 		Logger:           env.Logger,
@@ -100,6 +106,12 @@ func newRouter(env *environment.Env) *mux.Router {
 
 	authentication := apiRouter.PathPrefix("/auth").Subrouter()
 	authentication.HandleFunc("/login", authenticationHandler.Login).Methods(http.MethodPost)
+	authentication.HandleFunc("/refresh", authenticationHandler.Refresh).Methods(http.MethodPost)
+	authentication.HandleFunc("/logout", authenticationHandler.Logout).Methods(http.MethodPost)
+
+	currentUser := apiRouter.PathPrefix("/users/current").Subrouter()
+	currentUser.HandleFunc("", userHandler.GetCurrent).Methods(http.MethodGet)
+	currentUser.HandleFunc("/password", userHandler.ChangePassword).Methods(http.MethodPost)
 
 	mcpConnections := apiRouter.
 		PathPrefix("/organisations/{orgId}/mcp-connections").

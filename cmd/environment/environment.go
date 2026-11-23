@@ -60,4 +60,5 @@ type Services struct {
 	ComputeProviderService           services.ComputeProviderService
 	MembershipWriter                 services.MembershipWriter
 	AuthenticationService            services.AuthenticationService
+	UserService                      services.UserService
 }

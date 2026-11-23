@@ -13,6 +13,8 @@ import (
 
 type AuthenticationService interface {
 	Login(ctx context.Context, email, password string) (*SignedInUser, error)
+	Refresh(ctx context.Context, refreshToken string) (*SignedInUser, error)
+	Logout(ctx context.Context, refreshToken string) error
 }
 
 type SignedInUser struct {
@@ -27,12 +29,14 @@ type AuthenticationServiceSpec struct {
 	Users              stores.UserStore
 	RefreshTokens      stores.RefreshTokenStore
 	AccessTokenService auth.AccessTokenService
+	AtomicExecutor     stores.AtomicExecutor
 }
 
 type authenticationService struct {
 	users              stores.UserStore
 	refreshTokens      stores.RefreshTokenStore
 	accessTokenService auth.AccessTokenService
+	atomicExecutor     stores.AtomicExecutor
 }
 
 func NewAuthenticationService(spec AuthenticationServiceSpec) AuthenticationService {
@@ -40,7 +44,39 @@ func NewAuthenticationService(spec AuthenticationServiceSpec) AuthenticationServ
 		users:              spec.Users,
 		refreshTokens:      spec.RefreshTokens,
 		accessTokenService: spec.AccessTokenService,
+		atomicExecutor:     spec.AtomicExecutor,
 	}
+}
+
+func (s *authenticationService) Refresh(ctx context.Context, refreshToken string) (*SignedInUser, error) {
+	var signedIn *SignedInUser
+	err := s.atomicExecutor.WithTransaction(ctx, func(txCtx context.Context) error {
+		revoked, err := s.refreshTokens.RevokeActive(txCtx, auth.HashRefreshCredential(refreshToken), time.Now().UTC())
+		if apperrors.IsNotFound(err) {
+			return apperrors.Unauthenticated("Invalid or expired refresh token.")
+		}
+		if err != nil {
+			return err
+		}
+		user, err := s.users.Get(txCtx, revoked.UserID)
+		if err != nil {
+			return err
+		}
+		signedIn, err = s.signIn(txCtx, user)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return signedIn, nil
+}
+
+func (s *authenticationService) Logout(ctx context.Context, refreshToken string) error {
+	_, err := s.refreshTokens.RevokeActive(ctx, auth.HashRefreshCredential(refreshToken), time.Now().UTC())
+	if apperrors.IsNotFound(err) {
+		return nil
+	}
+	return err
 }
 
 func (s *authenticationService) Login(ctx context.Context, email, password string) (*SignedInUser, error) {

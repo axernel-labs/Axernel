@@ -15,8 +15,8 @@ import (
 	"time"
 )
 
-// LoginResponse struct for LoginResponse
-type LoginResponse struct {
+// SignedInUser struct for SignedInUser
+type SignedInUser struct {
 	User User `json:"user"`
 	// Signed JWT for the Authorization header. Valid for one hour.
 	AccessToken          string    `json:"accessToken"`
@@ -26,12 +26,12 @@ type LoginResponse struct {
 	RefreshTokenExpiresAt time.Time `json:"refreshTokenExpiresAt"`
 }
 
-// NewLoginResponse instantiates a new LoginResponse object
+// NewSignedInUser instantiates a new SignedInUser object
 // This constructor will assign default values to properties that have it defined,
 // and makes sure properties required by API are set, but the set of arguments
 // will change when the set of required properties is changed
-func NewLoginResponse(user User, accessToken string, accessTokenExpiresAt time.Time, refreshToken string, refreshTokenExpiresAt time.Time) *LoginResponse {
-	this := LoginResponse{}
+func NewSignedInUser(user User, accessToken string, accessTokenExpiresAt time.Time, refreshToken string, refreshTokenExpiresAt time.Time) *SignedInUser {
+	this := SignedInUser{}
 	this.User = user
 	this.AccessToken = accessToken
 	this.AccessTokenExpiresAt = accessTokenExpiresAt
@@ -40,16 +40,16 @@ func NewLoginResponse(user User, accessToken string, accessTokenExpiresAt time.T
 	return &this
 }
 
-// NewLoginResponseWithDefaults instantiates a new LoginResponse object
+// NewSignedInUserWithDefaults instantiates a new SignedInUser object
 // This constructor will only assign default values to properties that have it defined,
 // but it doesn't guarantee that properties required by API are set
-func NewLoginResponseWithDefaults() *LoginResponse {
-	this := LoginResponse{}
+func NewSignedInUserWithDefaults() *SignedInUser {
+	this := SignedInUser{}
 	return &this
 }
 
 // GetUser returns the User field value
-func (o *LoginResponse) GetUser() User {
+func (o *SignedInUser) GetUser() User {
 	if o == nil {
 		var ret User
 		return ret
@@ -60,7 +60,7 @@ func (o *LoginResponse) GetUser() User {
 
 // GetUserOk returns a tuple with the User field value
 // and a boolean to check if the value has been set.
-func (o *LoginResponse) GetUserOk() (*User, bool) {
+func (o *SignedInUser) GetUserOk() (*User, bool) {
 	if o == nil {
 		return nil, false
 	}
@@ -68,12 +68,12 @@ func (o *LoginResponse) GetUserOk() (*User, bool) {
 }
 
 // SetUser sets field value
-func (o *LoginResponse) SetUser(v User) {
+func (o *SignedInUser) SetUser(v User) {
 	o.User = v
 }
 
 // GetAccessToken returns the AccessToken field value
-func (o *LoginResponse) GetAccessToken() string {
+func (o *SignedInUser) GetAccessToken() string {
 	if o == nil {
 		var ret string
 		return ret
@@ -84,7 +84,7 @@ func (o *LoginResponse) GetAccessToken() string {
 
 // GetAccessTokenOk returns a tuple with the AccessToken field value
 // and a boolean to check if the value has been set.
-func (o *LoginResponse) GetAccessTokenOk() (*string, bool) {
+func (o *SignedInUser) GetAccessTokenOk() (*string, bool) {
 	if o == nil {
 		return nil, false
 	}
@@ -92,12 +92,12 @@ func (o *LoginResponse) GetAccessTokenOk() (*string, bool) {
 }
 
 // SetAccessToken sets field value
-func (o *LoginResponse) SetAccessToken(v string) {
+func (o *SignedInUser) SetAccessToken(v string) {
 	o.AccessToken = v
 }
 
 // GetAccessTokenExpiresAt returns the AccessTokenExpiresAt field value
-func (o *LoginResponse) GetAccessTokenExpiresAt() time.Time {
+func (o *SignedInUser) GetAccessTokenExpiresAt() time.Time {
 	if o == nil {
 		var ret time.Time
 		return ret
@@ -108,7 +108,7 @@ func (o *LoginResponse) GetAccessTokenExpiresAt() time.Time {
 
 // GetAccessTokenExpiresAtOk returns a tuple with the AccessTokenExpiresAt field value
 // and a boolean to check if the value has been set.
-func (o *LoginResponse) GetAccessTokenExpiresAtOk() (*time.Time, bool) {
+func (o *SignedInUser) GetAccessTokenExpiresAtOk() (*time.Time, bool) {
 	if o == nil {
 		return nil, false
 	}
@@ -116,12 +116,12 @@ func (o *LoginResponse) GetAccessTokenExpiresAtOk() (*time.Time, bool) {
 }
 
 // SetAccessTokenExpiresAt sets field value
-func (o *LoginResponse) SetAccessTokenExpiresAt(v time.Time) {
+func (o *SignedInUser) SetAccessTokenExpiresAt(v time.Time) {
 	o.AccessTokenExpiresAt = v
 }
 
 // GetRefreshToken returns the RefreshToken field value
-func (o *LoginResponse) GetRefreshToken() string {
+func (o *SignedInUser) GetRefreshToken() string {
 	if o == nil {
 		var ret string
 		return ret
@@ -132,7 +132,7 @@ func (o *LoginResponse) GetRefreshToken() string {
 
 // GetRefreshTokenOk returns a tuple with the RefreshToken field value
 // and a boolean to check if the value has been set.
-func (o *LoginResponse) GetRefreshTokenOk() (*string, bool) {
+func (o *SignedInUser) GetRefreshTokenOk() (*string, bool) {
 	if o == nil {
 		return nil, false
 	}
@@ -140,12 +140,12 @@ func (o *LoginResponse) GetRefreshTokenOk() (*string, bool) {
 }
 
 // SetRefreshToken sets field value
-func (o *LoginResponse) SetRefreshToken(v string) {
+func (o *SignedInUser) SetRefreshToken(v string) {
 	o.RefreshToken = v
 }
 
 // GetRefreshTokenExpiresAt returns the RefreshTokenExpiresAt field value
-func (o *LoginResponse) GetRefreshTokenExpiresAt() time.Time {
+func (o *SignedInUser) GetRefreshTokenExpiresAt() time.Time {
 	if o == nil {
 		var ret time.Time
 		return ret
@@ -156,7 +156,7 @@ func (o *LoginResponse) GetRefreshTokenExpiresAt() time.Time {
 
 // GetRefreshTokenExpiresAtOk returns a tuple with the RefreshTokenExpiresAt field value
 // and a boolean to check if the value has been set.
-func (o *LoginResponse) GetRefreshTokenExpiresAtOk() (*time.Time, bool) {
+func (o *SignedInUser) GetRefreshTokenExpiresAtOk() (*time.Time, bool) {
 	if o == nil {
 		return nil, false
 	}
@@ -164,11 +164,11 @@ func (o *LoginResponse) GetRefreshTokenExpiresAtOk() (*time.Time, bool) {
 }
 
 // SetRefreshTokenExpiresAt sets field value
-func (o *LoginResponse) SetRefreshTokenExpiresAt(v time.Time) {
+func (o *SignedInUser) SetRefreshTokenExpiresAt(v time.Time) {
 	o.RefreshTokenExpiresAt = v
 }
 
-func (o LoginResponse) MarshalJSON() ([]byte, error) {
+func (o SignedInUser) MarshalJSON() ([]byte, error) {
 	toSerialize := map[string]interface{}{}
 	if true {
 		toSerialize["user"] = o.User
@@ -188,38 +188,38 @@ func (o LoginResponse) MarshalJSON() ([]byte, error) {
 	return json.Marshal(toSerialize)
 }
 
-type NullableLoginResponse struct {
-	value *LoginResponse
+type NullableSignedInUser struct {
+	value *SignedInUser
 	isSet bool
 }
 
-func (v NullableLoginResponse) Get() *LoginResponse {
+func (v NullableSignedInUser) Get() *SignedInUser {
 	return v.value
 }
 
-func (v *NullableLoginResponse) Set(val *LoginResponse) {
+func (v *NullableSignedInUser) Set(val *SignedInUser) {
 	v.value = val
 	v.isSet = true
 }
 
-func (v NullableLoginResponse) IsSet() bool {
+func (v NullableSignedInUser) IsSet() bool {
 	return v.isSet
 }
 
-func (v *NullableLoginResponse) Unset() {
+func (v *NullableSignedInUser) Unset() {
 	v.value = nil
 	v.isSet = false
 }
 
-func NewNullableLoginResponse(val *LoginResponse) *NullableLoginResponse {
-	return &NullableLoginResponse{value: val, isSet: true}
+func NewNullableSignedInUser(val *SignedInUser) *NullableSignedInUser {
+	return &NullableSignedInUser{value: val, isSet: true}
 }
 
-func (v NullableLoginResponse) MarshalJSON() ([]byte, error) {
+func (v NullableSignedInUser) MarshalJSON() ([]byte, error) {
 	return json.Marshal(v.value)
 }
 
-func (v *NullableLoginResponse) UnmarshalJSON(src []byte) error {
+func (v *NullableSignedInUser) UnmarshalJSON(src []byte) error {
 	v.isSet = true
 	return json.Unmarshal(src, &v.value)
 }

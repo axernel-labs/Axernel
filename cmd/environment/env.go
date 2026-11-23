@@ -181,10 +181,18 @@ func (e *environmentImpl) initializeServices(encryption services.EncryptionServi
 	atomicExecutor := pgstore.NewAtomicExecutor(pgstore.AtomicExecutorSpec{
 		SessionFactory: e.DBSession,
 	})
+	userStore := pgstore.NewUserStore(pgstore.UserStoreSpec{SessionFactory: e.DBSession})
+	refreshTokenStore := pgstore.NewRefreshTokenStore(pgstore.RefreshTokenStoreSpec{SessionFactory: e.DBSession})
 	authenticationService := services.NewAuthenticationService(services.AuthenticationServiceSpec{
-		Users:              pgstore.NewUserStore(pgstore.UserStoreSpec{SessionFactory: e.DBSession}),
-		RefreshTokens:      pgstore.NewRefreshTokenStore(pgstore.RefreshTokenStoreSpec{SessionFactory: e.DBSession}),
+		Users:              userStore,
+		RefreshTokens:      refreshTokenStore,
 		AccessTokenService: auth.NewAccessTokenService([]byte(e.Config.JWTSecret)),
+		AtomicExecutor:     atomicExecutor,
+	})
+	userService := services.NewUserService(services.UserServiceSpec{
+		Users:          userStore,
+		RefreshTokens:  refreshTokenStore,
+		AtomicExecutor: atomicExecutor,
 	})
 
 	membershipWriter := services.NewMembershipWriter(services.MembershipWriterSpec{
@@ -505,6 +513,7 @@ func (e *environmentImpl) initializeServices(encryption services.EncryptionServi
 		ComputeProviderService:           computeProviderService,
 		MembershipWriter:                 membershipWriter,
 		AuthenticationService:            authenticationService,
+		UserService:                      userService,
 	}
 }
 

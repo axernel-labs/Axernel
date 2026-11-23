@@ -2,18 +2,12 @@ package handlers
 
 import (
 	"net/http"
-	"time"
 
 	api "github.com/Stackdome/Axernel-Strands/apis/backend"
+	apperrors "github.com/Stackdome/Axernel-Strands/internal/errors"
 	"github.com/Stackdome/Axernel-Strands/internal/presenters"
 	"github.com/Stackdome/Axernel-Strands/internal/services"
 	"github.com/Stackdome/Axernel-Strands/pkg/logger"
-)
-
-const (
-	AccessTokenCookieName  = "axernel_access_token"
-	RefreshTokenCookieName = "axernel_refresh_token"
-	refreshTokenCookiePath = "/api/v1/auth"
 )
 
 type AuthenticationHandlerSpec struct {
@@ -24,14 +18,14 @@ type AuthenticationHandlerSpec struct {
 
 type authenticationHandler struct {
 	authenticationService services.AuthenticationService
-	secureCookies         bool
+	sessionCookies        sessionCookies
 	logger                logger.Logger
 }
 
 func NewAuthenticationHandler(spec AuthenticationHandlerSpec) *authenticationHandler {
 	return &authenticationHandler{
 		authenticationService: spec.AuthenticationService,
-		secureCookies:         spec.SecureCookies,
+		sessionCookies:        sessionCookies{secure: spec.SecureCookies},
 		logger:                spec.Logger,
 	}
 }
@@ -51,24 +45,60 @@ func (h *authenticationHandler) Login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	h.setCookie(w, AccessTokenCookieName, signedIn.AccessToken, "/", signedIn.AccessTokenExpiresAt)
-	h.setCookie(w, RefreshTokenCookieName, signedIn.RefreshToken, refreshTokenCookiePath, signedIn.RefreshTokenExpiresAt)
+	h.writeSignedInUser(w, r, signedIn)
+}
+
+func (h *authenticationHandler) Refresh(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	refreshToken, err := refreshTokenFromRequest(r)
+	if err != nil {
+		WriteError(ctx, w, h.logger, err)
+		return
+	}
+
+	signedIn, err := h.authenticationService.Refresh(ctx, refreshToken)
+	if err != nil {
+		WriteError(ctx, w, h.logger, err)
+		return
+	}
+	h.writeSignedInUser(w, r, signedIn)
+}
+
+func (h *authenticationHandler) Logout(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	refreshToken, err := refreshTokenFromRequest(r)
+	if err != nil {
+		WriteError(ctx, w, h.logger, err)
+		return
+	}
+
+	if err := h.authenticationService.Logout(ctx, refreshToken); err != nil {
+		WriteError(ctx, w, h.logger, err)
+		return
+	}
+	h.sessionCookies.clear(w)
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h *authenticationHandler) writeSignedInUser(w http.ResponseWriter, r *http.Request, signedIn *services.SignedInUser) {
+	h.sessionCookies.set(w, signedIn)
 
 	response := presenters.PresentSignedInUser(*signedIn)
 	if err := writeJSON(w, http.StatusOK, response); err != nil {
-		h.logger.Error(ctx, "write login response: %v", err)
+		h.logger.Error(r.Context(), "write signed-in user response: %v", err)
 	}
 }
 
-func (h *authenticationHandler) setCookie(w http.ResponseWriter, name, value, path string, expiresAt time.Time) {
-	http.SetCookie(w, &http.Cookie{
-		Name:     name,
-		Value:    value,
-		Path:     path,
-		Expires:  expiresAt,
-		MaxAge:   int(time.Until(expiresAt).Seconds()),
-		HttpOnly: true,
-		Secure:   h.secureCookies,
-		SameSite: http.SameSiteStrictMode,
-	})
+func refreshTokenFromRequest(r *http.Request) (string, error) {
+	if cookie, err := r.Cookie(RefreshTokenCookieName); err == nil && cookie.Value != "" {
+		return cookie.Value, nil
+	}
+	var request api.RefreshTokenRequest
+	if err := decodeRequest(r, &request); err != nil {
+		return "", err
+	}
+	if request.GetRefreshToken() == "" {
+		return "", apperrors.InvalidRequest("Refresh token is required.")
+	}
+	return request.GetRefreshToken(), nil
 }

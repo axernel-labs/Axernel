@@ -11,6 +11,7 @@ import (
 
 const (
 	passwordHashCost        = 12
+	minPasswordLength       = 12
 	maxPasswordBytes        = 72
 	generatedPasswordLength = 24
 	generatedPasswordChars  = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789"
@@ -18,8 +19,8 @@ const (
 )
 
 func HashPassword(password string) (string, error) {
-	if password == "" {
-		return "", apperrors.InvalidRequest("Password is required.")
+	if len(password) < minPasswordLength {
+		return "", apperrors.InvalidRequest(fmt.Sprintf("Password must be at least %d characters.", minPasswordLength))
 	}
 	if len(password) > maxPasswordBytes {
 		return "", apperrors.InvalidRequest(fmt.Sprintf("Password must be at most %d bytes.", maxPasswordBytes))
