@@ -3,6 +3,7 @@ package services
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/Stackdome/Axernel-Strands/internal/auth"
 	"github.com/Stackdome/Axernel-Strands/internal/db"
@@ -37,6 +38,7 @@ type MembershipWriterSpec struct {
 	Organisations           stores.OrganisationStore
 	OrganisationMemberships stores.OrganisationMembershipStore
 	ProjectMemberships      stores.ProjectMembershipStore
+	APITokens               stores.APITokenStore
 	RoleBindings            RoleBindings
 	AtomicExecutor          stores.AtomicExecutor
 	Logger                  logger.Logger
@@ -46,6 +48,7 @@ type membershipWriter struct {
 	organisations           stores.OrganisationStore
 	organisationMemberships stores.OrganisationMembershipStore
 	projectMemberships      stores.ProjectMembershipStore
+	apiTokens               stores.APITokenStore
 	roleBindings            RoleBindings
 	atomicExecutor          stores.AtomicExecutor
 	logger                  logger.Logger
@@ -56,6 +59,7 @@ func NewMembershipWriter(spec MembershipWriterSpec) MembershipWriter {
 		organisations:           spec.Organisations,
 		organisationMemberships: spec.OrganisationMemberships,
 		projectMemberships:      spec.ProjectMemberships,
+		apiTokens:               spec.APITokens,
 		roleBindings:            spec.RoleBindings,
 		atomicExecutor:          spec.AtomicExecutor,
 		logger:                  spec.Logger,
@@ -175,6 +179,9 @@ func (w *membershipWriter) RemoveOrganisationMember(ctx context.Context, organis
 			}
 		}
 		if err := w.organisationMemberships.Delete(txCtx, organisationID, userID); err != nil {
+			return err
+		}
+		if err := w.apiTokens.RevokeAllForOwner(txCtx, organisationID, userID, time.Now().UTC()); err != nil {
 			return err
 		}
 		organisationScope := auth.OrganisationScope(organisationID)

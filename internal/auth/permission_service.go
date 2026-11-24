@@ -11,6 +11,7 @@ import (
 type PermissionService interface {
 	Check(ctx context.Context, scope Scope, resourceID string, permission Permission) error
 	ListAccess(ctx context.Context, scope Scope, resource Resource) (ResourceAccess, error)
+	RoleAllows(ctx context.Context, scope Scope, permission Permission) (bool, error)
 	RequireSystemAccess(ctx context.Context) error
 }
 
@@ -21,6 +22,17 @@ type ResourceAccess struct {
 
 func (access ResourceAccess) includes(resourceID string) bool {
 	return access.All || (resourceID != "" && slices.Contains(access.IDs, resourceID))
+}
+
+func (access ResourceAccess) restrictedTo(resourceIDs []string) ResourceAccess {
+	allowed := make([]string, 0, len(resourceIDs))
+	for _, resourceID := range resourceIDs {
+		if access.includes(resourceID) {
+			allowed = append(allowed, resourceID)
+		}
+	}
+	slices.Sort(allowed)
+	return ResourceAccess{IDs: slices.Compact(allowed)}
 }
 
 type PolicyEvaluator interface {
@@ -65,8 +77,20 @@ func (s *permissionService) ListAccess(ctx context.Context, scope Scope, resourc
 	return s.resolveAccess(ctx, scope, Permission{Resource: resource, Action: actionList})
 }
 
+func (s *permissionService) RoleAllows(ctx context.Context, scope Scope, permission Permission) (bool, error) {
+	identity, err := RequireUser(ctx)
+	if err != nil {
+		return false, err
+	}
+	organisationID, err := s.organisationIDForScope(ctx, scope)
+	if err != nil {
+		return false, err
+	}
+	return s.roleAllows(identity.Principal, scope, organisationID, permission)
+}
+
 func (s *permissionService) RequireSystemAccess(ctx context.Context) error {
-	identity, err := requireIdentity(ctx)
+	identity, err := RequireIdentity(ctx)
 	if err != nil {
 		return err
 	}
@@ -77,7 +101,7 @@ func (s *permissionService) RequireSystemAccess(ctx context.Context) error {
 }
 
 func (s *permissionService) resolveAccess(ctx context.Context, scope Scope, permission Permission) (ResourceAccess, error) {
-	identity, err := requireIdentity(ctx)
+	identity, err := RequireIdentity(ctx)
 	if err != nil {
 		return ResourceAccess{}, err
 	}
@@ -94,7 +118,7 @@ func (s *permissionService) resolveAccess(ctx context.Context, scope Scope, perm
 	}
 
 	if identity.AuthMethod == AuthMethodAPIToken {
-		return identity.Token.accessTo(organisationID, permission)
+		return identity.Token.accessTo(scope, organisationID, permission)
 	}
 	return ResourceAccess{All: true}, nil
 }
@@ -116,15 +140,9 @@ func (s *permissionService) organisationIDForScope(ctx context.Context, scope Sc
 func (s *permissionService) requireRolePermission(
 	principal Principal, scope Scope, organisationID string, permission Permission,
 ) error {
-	granted, err := s.policies.PrincipalHasPermission(principal, scope, permission)
+	granted, err := s.roleAllows(principal, scope, organisationID, permission)
 	if err != nil {
-		return apperrors.Internal("Unable to check permissions.", err)
-	}
-	if !granted && scope.Kind == ScopeProject {
-		granted, err = s.grantedByOrganisationAdmin(principal, organisationID, permission)
-		if err != nil {
-			return err
-		}
+		return err
 	}
 	if !granted {
 		return apperrors.Forbidden(fmt.Sprintf(
@@ -133,6 +151,19 @@ func (s *permissionService) requireRolePermission(
 		))
 	}
 	return nil
+}
+
+func (s *permissionService) roleAllows(
+	principal Principal, scope Scope, organisationID string, permission Permission,
+) (bool, error) {
+	granted, err := s.policies.PrincipalHasPermission(principal, scope, permission)
+	if err != nil {
+		return false, apperrors.Internal("Unable to check permissions.", err)
+	}
+	if !granted && scope.Kind == ScopeProject {
+		return s.grantedByOrganisationAdmin(principal, organisationID, permission)
+	}
+	return granted, nil
 }
 
 func (s *permissionService) grantedByOrganisationAdmin(

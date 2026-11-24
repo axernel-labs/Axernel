@@ -91,15 +91,16 @@ func (s *organisationMembershipStore) List(
 }
 
 func (s *organisationMembershipStore) ListForUser(
-	ctx context.Context,
-	userID string,
-	params stores.ListParams,
+	ctx context.Context, filter stores.UserMembershipFilter, params stores.ListParams,
 ) (*stores.PaginatedResult[models.OrganisationMembership], error) {
 	database := s.sessionFactory.New(ctx)
 	query := database.Model(&models.OrganisationMembership{}).
 		Preload("Organisation").
-		Where("user_id = ?", userID).
+		Where("user_id = ?", filter.UserID).
 		Order("created_at ASC, id ASC")
+	if filter.OrganisationID != "" {
+		query = query.Where("organisation_id = ?", filter.OrganisationID)
+	}
 	return paginate[models.OrganisationMembership](query, params)
 }
 

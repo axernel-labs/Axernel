@@ -63,6 +63,10 @@ type MCPAuthorizationValidator interface {
 	) error
 }
 
+type APITokenValidator interface {
+	Validate(ctx context.Context, token models.APIToken) error
+}
+
 type RunValidator interface {
 	ValidateTimeoutMinutes(timeoutMinutes *int32) error
 	ValidateCreateInput(

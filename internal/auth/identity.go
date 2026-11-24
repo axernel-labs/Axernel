@@ -40,7 +40,7 @@ func IdentityFromContext(ctx context.Context) (Identity, bool) {
 	return identity, found
 }
 
-func requireIdentity(ctx context.Context) (Identity, error) {
+func RequireIdentity(ctx context.Context) (Identity, error) {
 	identity, found := IdentityFromContext(ctx)
 	if !found {
 		return Identity{}, apperrors.Unauthenticated("Authentication is required.")
@@ -59,6 +59,35 @@ func requireIdentity(ctx context.Context) (Identity, error) {
 		}
 	}
 	return Identity{}, apperrors.Unauthenticated("Invalid identity.")
+}
+
+func RequireUser(ctx context.Context) (Identity, error) {
+	identity, err := RequireIdentity(ctx)
+	if err != nil {
+		return Identity{}, err
+	}
+	if identity.Principal.Kind != PrincipalKindUser {
+		return Identity{}, apperrors.Forbidden("Requires a signed-in user.")
+	}
+	return identity, nil
+}
+
+func RequireSession(ctx context.Context) (Identity, error) {
+	identity, err := RequireUser(ctx)
+	if err != nil {
+		return Identity{}, err
+	}
+	if identity.AuthMethod != AuthMethodSession {
+		return Identity{}, apperrors.Forbidden("This action requires a browser session.")
+	}
+	return identity, nil
+}
+
+func (identity Identity) OrganisationID() string {
+	if identity.Token == nil {
+		return ""
+	}
+	return identity.Token.OrgID
 }
 
 func (principal Principal) isValid() bool {

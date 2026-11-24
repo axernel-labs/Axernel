@@ -110,6 +110,11 @@ func newRouter(env *environment.Env) *mux.Router {
 		Logger:          env.Logger,
 	})
 
+	apiTokenHandler := handlers.NewAPITokenHandler(handlers.APITokenHandlerSpec{
+		APITokenService: env.Services.APITokenService,
+		Logger:          env.Logger,
+	})
+
 	computeProviderHandler := handlers.NewComputeProviderHandler(handlers.ComputeProviderHandlerSpec{
 		ComputeProviderService: env.Services.ComputeProviderService,
 		Logger:                 env.Logger,
@@ -136,6 +141,13 @@ func newRouter(env *environment.Env) *mux.Router {
 	currentUser.HandleFunc("", userHandler.GetCurrent).Methods(http.MethodGet)
 	currentUser.HandleFunc("/password", userHandler.ChangePassword).Methods(http.MethodPost)
 	currentUser.HandleFunc("/organisations", organisationHandler.ListCurrentUserOrganisations).Methods(http.MethodGet)
+
+	apiRouter.HandleFunc("/api-token-grants", apiTokenHandler.ListGrantable).Methods(http.MethodGet)
+
+	currentUserAPITokens := currentUser.PathPrefix("/organisations/{orgId}/api-tokens").Subrouter()
+	currentUserAPITokens.HandleFunc("", apiTokenHandler.Create).Methods(http.MethodPost)
+	currentUserAPITokens.HandleFunc("", apiTokenHandler.List).Methods(http.MethodGet)
+	currentUserAPITokens.HandleFunc("/{tokenId}", apiTokenHandler.Revoke).Methods(http.MethodDelete)
 
 	apiRouter.HandleFunc("/organisations/{orgId}", organisationHandler.Get).Methods(http.MethodGet)
 

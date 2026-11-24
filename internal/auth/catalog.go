@@ -1,5 +1,12 @@
 package auth
 
+import (
+	"fmt"
+	"strings"
+
+	apperrors "github.com/Stackdome/Axernel-Strands/internal/errors"
+)
+
 type Resource string
 
 const (
@@ -52,12 +59,20 @@ const (
 )
 
 type Permission struct {
-	Resource Resource
-	Action   Action
+	Resource Resource `json:"resource"`
+	Action   Action   `json:"action"`
 }
 
 func (permission Permission) String() string {
 	return string(permission.Resource) + ":" + string(permission.Action)
+}
+
+func ParsePermission(value string) (Permission, error) {
+	resource, action, found := strings.Cut(value, ":")
+	if !found || resource == "" || action == "" {
+		return Permission{}, apperrors.InvalidRequest(fmt.Sprintf("Grant %q must look like resource:action.", value))
+	}
+	return Permission{Resource: Resource(resource), Action: Action(action)}, nil
 }
 
 var (

@@ -8,9 +8,11 @@ import (
 )
 
 type TokenIdentity struct {
-	ID     string
-	OrgID  string
-	Grants []TokenGrant
+	ID                 string
+	OrgID              string
+	ProjectIDs         []string
+	ProjectGrants      []TokenGrant
+	OrganisationGrants []TokenGrant
 }
 
 type tokenGrantTarget string
@@ -38,8 +40,8 @@ func (token *TokenIdentity) isValid() bool {
 	return token != nil && token.ID != "" && token.OrgID != ""
 }
 
-func (token *TokenIdentity) accessTo(organisationID string, permission Permission) (ResourceAccess, error) {
-	if isCredentialManagement(permission.Resource) {
+func (token *TokenIdentity) accessTo(scope Scope, organisationID string, permission Permission) (ResourceAccess, error) {
+	if IsCredentialManagement(permission.Resource) {
 		return ResourceAccess{}, apperrors.Forbidden("Credential management requires a browser session.")
 	}
 	if token.OrgID != organisationID {
@@ -49,8 +51,28 @@ func (token *TokenIdentity) accessTo(organisationID string, permission Permissio
 		))
 	}
 
+	if scope.Kind == ScopeProject {
+		if !slices.Contains(token.ProjectIDs, scope.ID) {
+			return ResourceAccess{}, apperrors.Forbidden(fmt.Sprintf(
+				"Token %q is not scoped to project %q.", token.ID, scope.ID,
+			))
+		}
+		return token.matchGrant(token.ProjectGrants, permission)
+	}
+
+	access, err := token.matchGrant(token.OrganisationGrants, permission)
+	if err != nil {
+		return ResourceAccess{}, err
+	}
+	if isProjectDiscovery(permission) {
+		return access.restrictedTo(token.ProjectIDs), nil
+	}
+	return access, nil
+}
+
+func (token *TokenIdentity) matchGrant(grants []TokenGrant, permission Permission) (ResourceAccess, error) {
 	var allowedResourceIDs []string
-	for _, grant := range token.Grants {
+	for _, grant := range grants {
 		if grant.permission != permission {
 			continue
 		}
@@ -74,7 +96,11 @@ func (token *TokenIdentity) accessTo(organisationID string, permission Permissio
 	return ResourceAccess{IDs: slices.Compact(allowedResourceIDs)}, nil
 }
 
-func isCredentialManagement(resource Resource) bool {
+func isProjectDiscovery(permission Permission) bool {
+	return permission == ProjectList || permission == ProjectRead
+}
+
+func IsCredentialManagement(resource Resource) bool {
 	switch resource {
 	case ResourcePersonalTokens, ResourceAPITokens, ResourceServiceAccounts:
 		return true

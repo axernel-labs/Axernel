@@ -7,6 +7,11 @@ import (
 	"github.com/Stackdome/Axernel-Strands/internal/models"
 )
 
+type UserMembershipFilter struct {
+	UserID         string
+	OrganisationID string
+}
+
 type OrganisationMembershipStore interface {
 	Create(ctx context.Context, membership *models.OrganisationMembership) error
 	Get(ctx context.Context, organisationID, userID string) (*models.OrganisationMembership, error)
@@ -17,6 +22,8 @@ type OrganisationMembershipStore interface {
 		organisationID string,
 		params ListParams,
 	) (*PaginatedResult[models.OrganisationMembership], error)
-	ListForUser(ctx context.Context, userID string, params ListParams) (*PaginatedResult[models.OrganisationMembership], error)
+	ListForUser(
+		ctx context.Context, filter UserMembershipFilter, params ListParams,
+	) (*PaginatedResult[models.OrganisationMembership], error)
 	CountByRole(ctx context.Context, organisationID string, role auth.OrganisationRole) (int64, error)
 }

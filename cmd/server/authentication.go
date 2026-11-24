@@ -28,8 +28,8 @@ type accessTokenAuthenticator struct {
 
 func newJWTAuthnHandler(next http.Handler, authenticator accessTokenAuthenticator) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		token, found := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-		if !found || token == "" {
+		token := bearerCredential(r)
+		if token == "" {
 			handlers.WriteError(r.Context(), w, authenticator.logger,
 				apperrors.Unauthenticated("Authorization header missing or invalid."))
 			return
@@ -67,4 +67,33 @@ func (a accessTokenAuthenticator) serveAuthenticated(w http.ResponseWriter, r *h
 		AuthMethod: auth.AuthMethodSession,
 	})
 	next.ServeHTTP(w, r.WithContext(ctx))
+}
+
+type apiTokenAuthenticator struct {
+	apiTokens auth.APITokenAuthenticator
+	logger    logger.Logger
+}
+
+func newAPITokenAuthnHandler(next http.Handler, authenticator apiTokenAuthenticator) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ctx := r.Context()
+		identity, err := authenticator.apiTokens.Authenticate(ctx, bearerCredential(r))
+		if err != nil {
+			handlers.WriteError(ctx, w, authenticator.logger, err)
+			return
+		}
+		next.ServeHTTP(w, r.WithContext(auth.WithIdentity(ctx, identity)))
+	})
+}
+
+func canAuthenticateWithAPIToken(r *http.Request) bool {
+	return auth.IsAPITokenSecret(bearerCredential(r))
+}
+
+func bearerCredential(r *http.Request) string {
+	credential, found := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	if !found {
+		return ""
+	}
+	return credential
 }

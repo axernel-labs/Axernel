@@ -36,14 +36,17 @@ func NewUserService(spec UserServiceSpec) UserService {
 }
 
 func (s *userService) GetCurrent(ctx context.Context) (*models.User, error) {
-	userID, err := currentUserID(ctx)
+	identity, err := auth.RequireUser(ctx)
 	if err != nil {
 		return nil, err
 	}
-	return s.users.Get(ctx, userID)
+	return s.users.Get(ctx, identity.Principal.ID)
 }
 
 func (s *userService) ChangePassword(ctx context.Context, currentPassword, newPassword string) error {
+	if _, err := auth.RequireSession(ctx); err != nil {
+		return err
+	}
 	user, err := s.GetCurrent(ctx)
 	if err != nil {
 		return err
@@ -62,17 +65,6 @@ func (s *userService) ChangePassword(ctx context.Context, currentPassword, newPa
 		}
 		return s.refreshTokens.RevokeAllForUser(txCtx, user.ID, time.Now().UTC())
 	})
-}
-
-func currentUserID(ctx context.Context) (string, error) {
-	identity, found := auth.IdentityFromContext(ctx)
-	if !found {
-		return "", apperrors.Unauthenticated("Authentication is required.")
-	}
-	if identity.Principal.Kind != auth.PrincipalKindUser || identity.Principal.ID == "" {
-		return "", apperrors.Forbidden("Requires a signed-in user.")
-	}
-	return identity.Principal.ID, nil
 }
 
 func requirePassword(user *models.User, password string) error {

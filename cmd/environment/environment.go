@@ -3,6 +3,7 @@ package environment
 import (
 	"context"
 
+	"github.com/Stackdome/Axernel-Strands/internal/auth"
 	"github.com/Stackdome/Axernel-Strands/internal/auth/casbin"
 	"github.com/Stackdome/Axernel-Strands/internal/config"
 	"github.com/Stackdome/Axernel-Strands/internal/db"
@@ -23,15 +24,16 @@ type EnvImpl interface {
 }
 
 type Env struct {
-	BifrostClient  *bifrost.Client
-	StorageBackend storage.StorageBackend
-	Name           string
-	Config         *config.ApplicationConfig
-	DBSession      *db.Session
-	PolicyManager  *casbin.Manager
-	Services       Services
-	Logger         logger.Logger
-	WorkerManager  *workermanager.WorkerManager
+	BifrostClient         *bifrost.Client
+	StorageBackend        storage.StorageBackend
+	Name                  string
+	Config                *config.ApplicationConfig
+	DBSession             *db.Session
+	PolicyManager         *casbin.Manager
+	Services              Services
+	APITokenAuthenticator auth.APITokenAuthenticator
+	Logger                logger.Logger
+	WorkerManager         *workermanager.WorkerManager
 }
 
 type Services struct {
@@ -65,4 +67,5 @@ type Services struct {
 	OrganisationMemberService        services.OrganisationMemberService
 	ProjectMemberService             services.ProjectMemberService
 	UserService                      services.UserService
+	APITokenService                  services.APITokenService
 }

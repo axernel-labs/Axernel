@@ -50,4 +50,5 @@ var MigrationList = []*gormigrate.Migration{
 	addUserPasswordHash(),
 	createRefreshTokensTable(),
 	createLinkedAccountsTable(),
+	createAPITokensTables(),
 }

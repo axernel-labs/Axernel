@@ -83,3 +83,18 @@ func (mr *MockPermissionServiceMockRecorder) RequireSystemAccess(ctx any) *gomoc
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "RequireSystemAccess", reflect.TypeOf((*MockPermissionService)(nil).RequireSystemAccess), ctx)
 }
+
+// RoleAllows mocks base method.
+func (m *MockPermissionService) RoleAllows(ctx context.Context, scope auth.Scope, permission auth.Permission) (bool, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "RoleAllows", ctx, scope, permission)
+	ret0, _ := ret[0].(bool)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// RoleAllows indicates an expected call of RoleAllows.
+func (mr *MockPermissionServiceMockRecorder) RoleAllows(ctx, scope, permission any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "RoleAllows", reflect.TypeOf((*MockPermissionService)(nil).RoleAllows), ctx, scope, permission)
+}

@@ -67,6 +67,10 @@ func setupAuthenticationMiddleware(router http.Handler, env *environment.Env) ht
 		DefaultAuthHandler: newJWTAuthnHandler(router, authenticator),
 	})
 	authentication.add(newJWTCookieAuthnHandler(router, authenticator), canAuthenticateWithCookie)
+	authentication.add(newAPITokenAuthnHandler(router, apiTokenAuthenticator{
+		apiTokens: env.APITokenAuthenticator,
+		logger:    env.Logger,
+	}), canAuthenticateWithAPIToken)
 	return authentication
 }
 

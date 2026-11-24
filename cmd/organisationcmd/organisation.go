@@ -79,6 +79,7 @@ func newOrganisationOnboarding(env *environment.Env) services.OrganisationOnboar
 		ProjectMemberships: pgstore.NewProjectMembershipStore(pgstore.ProjectMembershipStoreSpec{
 			SessionFactory: env.DBSession,
 		}),
+		APITokens:      pgstore.NewAPITokenStore(pgstore.APITokenStoreSpec{SessionFactory: env.DBSession}),
 		RoleBindings:   env.PolicyManager,
 		AtomicExecutor: atomicExecutor,
 		Logger:         env.Logger,

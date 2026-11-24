@@ -16,6 +16,7 @@ tags:
   - name: Organisations
   - name: Projects
   - name: Members
+  - name: APITokens
   - name: ModelProviders
   - name: MCPConnections
   - name: MCPAuthorizations
@@ -257,6 +258,91 @@ paths:
           $ref: '#/components/responses/Unauthenticated'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/api-token-grants:
+    get:
+      tags: [APITokens]
+      operationId: listAPITokenGrants
+      summary: List the grants an API token can carry, per scope
+      responses:
+        '200':
+          description: Grants a token can carry. Creating a token still requires the caller's role to allow each one.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APITokenGrants'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/users/current/organisations/{orgId}/api-tokens:
+    parameters:
+      - $ref: '#/components/parameters/OrganisationId'
+    get:
+      tags: [APITokens]
+      operationId: listCurrentUserAPITokens
+      summary: List the caller's API tokens in this organisation
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: The caller's tokens, newest first, including revoked and expired ones.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APITokenList'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    post:
+      tags: [APITokens]
+      operationId: createCurrentUserAPIToken
+      summary: Create an API token for the caller in this organisation (browser session only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateAPITokenRequest'
+      responses:
+        '201':
+          description: The new token and its secret. The secret is shown only once.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreatedAPIToken'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/users/current/organisations/{orgId}/api-tokens/{tokenId}:
+    parameters:
+      - $ref: '#/components/parameters/OrganisationId'
+      - $ref: '#/components/parameters/TokenId'
+    delete:
+      tags: [APITokens]
+      operationId: revokeCurrentUserAPIToken
+      summary: Permanently revoke one of the caller's API tokens (browser session only)
+      responses:
+        '204':
+          description: Revoked. Revoking an already revoked token also returns 204.
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
         '500':
           $ref: '#/components/responses/InternalError'
   /api/v1/organisations/{orgId}:
@@ -2038,6 +2124,13 @@ components:
       schema:
         type: string
         format: uuid
+    TokenId:
+      name: tokenId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
     UserId:
       name: userId
       in: path
@@ -2200,6 +2293,101 @@ components:
         refreshTokenExpiresAt:
           type: string
           format: date-time
+    APITokenGrant:
+      type: string
+      pattern: '^[a-z_]+:[a-z_]+$'
+      description: A permission as resource:action, for example runs:read.
+    APIToken:
+      type: object
+      additionalProperties: false
+      required: [id, name, displayPrefix, projectIds, projectGrants, organisationGrants, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        displayPrefix:
+          type: string
+          description: First characters of the secret, to recognise the token.
+        projectIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+        projectGrants:
+          type: array
+          items:
+            $ref: '#/components/schemas/APITokenGrant'
+        organisationGrants:
+          type: array
+          items:
+            $ref: '#/components/schemas/APITokenGrant'
+        createdAt:
+          type: string
+          format: date-time
+        expiresAt:
+          type: string
+          format: date-time
+        revokedAt:
+          type: string
+          format: date-time
+    APITokenList:
+      allOf:
+        - $ref: '#/components/schemas/Pagination'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/APIToken'
+    CreateAPITokenRequest:
+      type: object
+      additionalProperties: false
+      required: [name, projectIds, projectGrants, organisationGrants]
+      properties:
+        name:
+          type: string
+        expiresAt:
+          type: string
+          format: date-time
+        projectIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+        projectGrants:
+          type: array
+          items:
+            $ref: '#/components/schemas/APITokenGrant'
+        organisationGrants:
+          type: array
+          items:
+            $ref: '#/components/schemas/APITokenGrant'
+    APITokenGrants:
+      type: object
+      additionalProperties: false
+      required: [projectGrants, organisationGrants]
+      properties:
+        projectGrants:
+          type: array
+          items:
+            $ref: '#/components/schemas/APITokenGrant'
+        organisationGrants:
+          type: array
+          items:
+            $ref: '#/components/schemas/APITokenGrant'
+    CreatedAPIToken:
+      type: object
+      additionalProperties: false
+      required: [token, secret]
+      properties:
+        token:
+          $ref: '#/components/schemas/APIToken'
+        secret:
+          type: string
+          description: 'Send as "Authorization: Bearer <secret>". Shown only once.'
     ChangePasswordRequest:
       type: object
       additionalProperties: false

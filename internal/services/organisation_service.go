@@ -47,9 +47,13 @@ func (s *organisationService) Get(ctx context.Context, organisationID string) (*
 func (s *organisationService) ListCurrentUserOrganisations(
 	ctx context.Context, params stores.ListParams,
 ) (*stores.PaginatedResult[models.OrganisationMembership], error) {
-	userID, err := currentUserID(ctx)
+	identity, err := auth.RequireUser(ctx)
 	if err != nil {
 		return nil, err
 	}
-	return s.organisationMemberships.ListForUser(ctx, userID, params)
+	filter := stores.UserMembershipFilter{
+		UserID:         identity.Principal.ID,
+		OrganisationID: identity.OrganisationID(),
+	}
+	return s.organisationMemberships.ListForUser(ctx, filter, params)
 }

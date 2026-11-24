@@ -17,6 +17,7 @@ import (
 	"github.com/Stackdome/Axernel-Strands/internal/services"
 	"github.com/Stackdome/Axernel-Strands/internal/stores/pgstore"
 	agentvalidator "github.com/Stackdome/Axernel-Strands/internal/validator/agent"
+	apitokenvalidator "github.com/Stackdome/Axernel-Strands/internal/validator/apitoken"
 	mcpauthorizationvalidator "github.com/Stackdome/Axernel-Strands/internal/validator/mcpauthorization"
 	mcpconnectionvalidator "github.com/Stackdome/Axernel-Strands/internal/validator/mcpconnection"
 	mcpcredentialsvalidator "github.com/Stackdome/Axernel-Strands/internal/validator/mcpcredentials"
@@ -190,10 +191,12 @@ func (e *environmentImpl) initializeServices(encryption services.EncryptionServi
 		pgstore.OrganisationMembershipStoreSpec{SessionFactory: e.DBSession},
 	)
 	projectMembershipStore := pgstore.NewProjectMembershipStore(pgstore.ProjectMembershipStoreSpec{SessionFactory: e.DBSession})
+	apiTokenStore := pgstore.NewAPITokenStore(pgstore.APITokenStoreSpec{SessionFactory: e.DBSession})
 	membershipWriter := services.NewMembershipWriter(services.MembershipWriterSpec{
 		Organisations:           organisationStore,
 		OrganisationMemberships: organisationMembershipStore,
 		ProjectMemberships:      projectMembershipStore,
+		APITokens:               apiTokenStore,
 		RoleBindings:            e.PolicyManager,
 		AtomicExecutor:          atomicExecutor,
 		Logger:                  e.Logger,
@@ -248,6 +251,20 @@ func (e *environmentImpl) initializeServices(encryption services.EncryptionServi
 		AtomicExecutor:     atomicExecutor,
 		Onboarding:         organisationOnboarding,
 		SignupEnabled:      !e.Config.SignupDisabled,
+	})
+	e.APITokenAuthenticator = auth.NewAPITokenAuthenticator(
+		pgstore.NewAPITokenResolver(pgstore.APITokenResolverSpec{SessionFactory: e.DBSession}),
+	)
+	apiTokenService := services.NewAPITokenService(services.APITokenServiceSpec{
+		APITokens:               apiTokenStore,
+		Organisations:           organisationStore,
+		OrganisationMemberships: organisationMembershipStore,
+		AtomicExecutor:          atomicExecutor,
+		Validator: apitokenvalidator.NewAPITokenValidator(apitokenvalidator.APITokenValidatorSpec{
+			OrganisationResolver: organisationResolver,
+			PermissionService:    permissionService,
+		}),
+		PermissionService: permissionService,
 	})
 	userService := services.NewUserService(services.UserServiceSpec{
 		Users:          userStore,
@@ -566,6 +583,7 @@ func (e *environmentImpl) initializeServices(encryption services.EncryptionServi
 		OrganisationMemberService:        organisationMemberService,
 		ProjectMemberService:             projectMemberService,
 		UserService:                      userService,
+		APITokenService:                  apiTokenService,
 	}
 }
 

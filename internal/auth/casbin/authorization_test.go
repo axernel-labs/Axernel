@@ -131,7 +131,7 @@ var _ = Describe("Casbin authorization", func() {
 				Principal:  auth.Principal{Kind: auth.PrincipalKindUser, ID: "priya"},
 				AuthMethod: auth.AuthMethodAPIToken,
 				Token: &auth.TokenIdentity{
-					ID: "cli", OrgID: "acme", Grants: []auth.TokenGrant{auth.GrantAllIDs(list)},
+					ID: "cli", OrgID: "acme", OrganisationGrants: []auth.TokenGrant{auth.GrantAllIDs(list)},
 				},
 			})
 			_, err := permissions.ListAccess(ctx, auth.OrganisationScope("acme"), list.Resource)
@@ -146,7 +146,7 @@ var _ = Describe("Casbin authorization", func() {
 			Principal:  auth.Principal{Kind: auth.PrincipalKindUser, ID: "ana"},
 			AuthMethod: auth.AuthMethodAPIToken,
 			Token: &auth.TokenIdentity{
-				ID: "cli", OrgID: "acme", Grants: []auth.TokenGrant{
+				ID: "cli", OrgID: "acme", ProjectIDs: []string{"evals"}, ProjectGrants: []auth.TokenGrant{
 					auth.GrantResourceID(auth.RunList, "r3"),
 					auth.GrantResourceID(auth.RunRead, "r1"),
 					auth.GrantResourceID(auth.RunList, "r1"),
@@ -179,7 +179,9 @@ var _ = Describe("Casbin authorization", func() {
 			ctx := auth.WithIdentity(context.Background(), auth.Identity{
 				Principal:  auth.Principal{Kind: auth.PrincipalKindUser, ID: "priya"},
 				AuthMethod: auth.AuthMethodAPIToken,
-				Token:      &auth.TokenIdentity{ID: "cli", OrgID: "acme", Grants: []auth.TokenGrant{grant}},
+				Token: &auth.TokenIdentity{
+					ID: "cli", OrgID: "acme", ProjectIDs: []string{"evals"}, ProjectGrants: []auth.TokenGrant{grant},
+				},
 			})
 
 			err = permissions.Check(ctx, auth.ProjectScope("evals"), "", auth.RunCreate)
@@ -204,7 +206,8 @@ var _ = Describe("Casbin authorization", func() {
 			Principal:  auth.Principal{Kind: auth.PrincipalKindUser, ID: "priya"},
 			AuthMethod: auth.AuthMethodAPIToken,
 			Token: &auth.TokenIdentity{
-				ID: "cli", OrgID: "acme", Grants: []auth.TokenGrant{auth.GrantAllIDs(auth.RunRead)},
+				ID: "cli", OrgID: "acme", ProjectIDs: []string{"evals", "beta-evals"},
+				ProjectGrants: []auth.TokenGrant{auth.GrantAllIDs(auth.RunRead)},
 			},
 		})
 
