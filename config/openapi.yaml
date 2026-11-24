@@ -2945,6 +2945,10 @@ components:
           type: string
           format: uri
           example: unix:///var/run/docker.sock
+        network:
+          type: string
+          description: Docker network for sandboxes. When set, the backend reaches sandboxes by container name on this network instead of through ports published on 127.0.0.1.
+          example: axernel-sandboxes
     ModalProviderConfiguration:
       type: object
       additionalProperties: false

@@ -102,7 +102,8 @@ func convertComputeProviderConfiguration(
 
 	if configuration.Docker != nil {
 		result.Docker = &models.DockerProviderConfiguration{
-			Host: configuration.Docker.Host,
+			Host:    configuration.Docker.Host,
+			Network: configuration.Docker.Network,
 		}
 	}
 

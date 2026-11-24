@@ -18,7 +18,8 @@ func (p *ImagePreloaders) New(provider *models.ComputeProvider) (computeapi.Imag
 	switch provider.Type {
 	case models.ComputeProviderDocker:
 		return docker.NewProvider(docker.ProviderSpec{
-			Host: provider.Configuration.Docker.Host,
+			Host:    provider.Configuration.Docker.Host,
+			Network: provider.Configuration.Docker.Network,
 		})
 	default:
 		return nil, fmt.Errorf(

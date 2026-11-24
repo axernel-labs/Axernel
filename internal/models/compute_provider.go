@@ -43,7 +43,8 @@ type ComputeProviderConfiguration struct {
 }
 
 type DockerProviderConfiguration struct {
-	Host string `json:"host"`
+	Host    string `json:"host"`
+	Network string `json:"network,omitempty"`
 }
 
 type ModalProviderConfiguration struct {

@@ -30,6 +30,9 @@ func presentComputeProviderConfiguration(
 		result.Docker = &api.DockerProviderConfiguration{
 			Host: configuration.Docker.Host,
 		}
+		if configuration.Docker.Network != "" {
+			result.Docker.Network = &configuration.Docker.Network
+		}
 	}
 
 	if configuration.Modal != nil {

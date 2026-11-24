@@ -169,7 +169,8 @@ func (s *computeProviderOperationsService) openProvider(
 	switch provider.Type {
 	case models.ComputeProviderDocker:
 		return docker.NewProvider(docker.ProviderSpec{
-			Host: provider.Configuration.Docker.Host,
+			Host:    provider.Configuration.Docker.Host,
+			Network: provider.Configuration.Docker.Network,
 		})
 	default:
 		return nil, fmt.Errorf("compute provider type %q is not implemented", provider.Type)

@@ -56,11 +56,13 @@ mv -fT -- "$temporary" "$destination"
 `
 
 type ProviderSpec struct {
-	Host string
+	Host    string
+	Network string
 }
 
 type Provider struct {
-	client *client.Client
+	client  *client.Client
+	network string
 }
 
 var _ compute.Provider = (*Provider)(nil)
@@ -82,7 +84,8 @@ func NewProvider(spec ProviderSpec) (*Provider, error) {
 	}
 
 	return &Provider{
-		client: dockerClient,
+		client:  dockerClient,
+		network: spec.Network,
 	}, nil
 }
 
@@ -190,7 +193,18 @@ func (p *Provider) GetServiceEndpoint(
 	if err != nil {
 		return compute.Endpoint{}, err
 	}
+	if p.network != "" {
+		return networkEndpoint(reference.InstanceID, port), nil
+	}
+	return publishedEndpoint(ownedContainer, port)
+}
 
+func networkEndpoint(instanceID string, port int) compute.Endpoint {
+	address := net.JoinHostPort(containerName(instanceID), strconv.Itoa(port))
+	return compute.Endpoint{URL: "http://" + address}
+}
+
+func publishedEndpoint(ownedContainer *container.InspectResponse, port int) (compute.Endpoint, error) {
 	servicePort, err := network.ParsePort(strconv.Itoa(port) + "/tcp")
 	if err != nil {
 		return compute.Endpoint{}, fmt.Errorf("parse service port %d: %w", port, err)
@@ -296,7 +310,7 @@ func (p *Provider) findOrCreateContainer(
 	if err := p.ensureImageAvailable(ctx, request.Image); err != nil {
 		return nil, err
 	}
-	options, err := containerCreateOptions(request)
+	options, err := containerCreateOptions(request, p.network)
 	if err != nil {
 		return nil, err
 	}
@@ -366,20 +380,35 @@ func (p *Provider) ensureImageAvailable(ctx context.Context, image string) error
 	}
 }
 
-func containerCreateOptions(request compute.CreateRequest) (client.ContainerCreateOptions, error) {
-	exposedPorts, portBindings, err := containerPorts(request.Ports)
+func containerCreateOptions(
+	request compute.CreateRequest,
+	networkName string,
+) (client.ContainerCreateOptions, error) {
+	exposedPorts, err := containerExposedPorts(request.Ports)
 	if err != nil {
 		return client.ContainerCreateOptions{}, err
 	}
 
 	return client.ContainerCreateOptions{
-		Name:   containerName(request.InstanceID),
-		Config: containerConfig(request, exposedPorts),
-		HostConfig: &container.HostConfig{
-			Resources:    containerResources(request),
-			PortBindings: portBindings,
-		},
+		Name:       containerName(request.InstanceID),
+		Config:     containerConfig(request, exposedPorts),
+		HostConfig: containerHostConfig(request, exposedPorts, networkName),
 	}, nil
+}
+
+func containerHostConfig(
+	request compute.CreateRequest,
+	exposedPorts network.PortSet,
+	networkName string,
+) *container.HostConfig {
+	hostConfig := &container.HostConfig{Resources: containerResources(request)}
+	// if network name is set, use the network name, otherwise use the loopback port bindings.
+	if networkName != "" {
+		hostConfig.NetworkMode = container.NetworkMode(networkName)
+		return hostConfig
+	}
+	hostConfig.PortBindings = loopbackPortBindings(exposedPorts)
+	return hostConfig
 }
 
 func containerConfig(request compute.CreateRequest, exposedPorts network.PortSet) *container.Config {
@@ -416,18 +445,24 @@ func containerEnvironment(values map[string]string) []string {
 	return environment
 }
 
-func containerPorts(ports []int) (network.PortSet, network.PortMap, error) {
+func containerExposedPorts(ports []int) (network.PortSet, error) {
 	exposedPorts := make(network.PortSet, len(ports))
-	bindings := make(network.PortMap, len(ports))
 	for _, number := range ports {
 		port, err := network.ParsePort(strconv.Itoa(number) + "/tcp")
 		if err != nil {
-			return nil, nil, fmt.Errorf("configure container port %d: %w", number, err)
+			return nil, fmt.Errorf("configure container port %d: %w", number, err)
 		}
 		exposedPorts[port] = struct{}{}
+	}
+	return exposedPorts, nil
+}
+
+func loopbackPortBindings(exposedPorts network.PortSet) network.PortMap {
+	bindings := make(network.PortMap, len(exposedPorts))
+	for port := range exposedPorts {
 		bindings[port] = []network.PortBinding{{HostIP: netip.MustParseAddr("127.0.0.1")}}
 	}
-	return exposedPorts, bindings, nil
+	return bindings
 }
 
 func containerLookupReference(reference compute.InstanceReference) string {
