@@ -1,0 +1,8 @@
+defaultProvider: docker
+providers:
+  - name: docker
+    type: docker
+    configuration:
+      docker:
+        host: unix:///var/run/docker.sock
+        network: axernel-sandboxes
