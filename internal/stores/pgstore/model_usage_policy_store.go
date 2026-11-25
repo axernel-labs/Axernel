@@ -94,6 +94,21 @@ func (s *modelUsagePolicyStore) Create(ctx context.Context, policy *models.Model
 	return nil
 }
 
+func (s *modelUsagePolicyStore) UpdateLimitsAndStatus(ctx context.Context, policy *models.ModelUsagePolicy) error {
+	database := s.sessionFactory.New(ctx)
+
+	err := database.
+		Model(policy).
+		Select("MaxLimitUSD", "ResetDuration", "Generation", "Status").
+		Updates(policy).
+		Error
+	if err != nil {
+		return translateDatabaseError("update model usage policy limits and status", err)
+	}
+
+	return nil
+}
+
 func (s *modelUsagePolicyStore) GetForOrganisation(
 	ctx context.Context,
 	orgID string,

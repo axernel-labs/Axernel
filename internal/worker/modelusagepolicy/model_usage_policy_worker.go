@@ -12,7 +12,7 @@ import (
 
 const (
 	ModelUsagePolicyWorkerName = "model-usage-policies"
-	PeriodicReconcileInterval  = 15 * time.Minute
+	PeriodicReconcileInterval  = 30 * time.Second
 )
 
 type ModelUsagePolicyOperand struct {

@@ -21,6 +21,7 @@ import (
 	mcpauthorizationvalidator "github.com/Stackdome/Axernel-Strands/internal/validator/mcpauthorization"
 	mcpconnectionvalidator "github.com/Stackdome/Axernel-Strands/internal/validator/mcpconnection"
 	mcpcredentialsvalidator "github.com/Stackdome/Axernel-Strands/internal/validator/mcpcredentials"
+	modelusagepolicyvalidator "github.com/Stackdome/Axernel-Strands/internal/validator/modelusagepolicy"
 	runvalidator "github.com/Stackdome/Axernel-Strands/internal/validator/run"
 	skillbundlevalidator "github.com/Stackdome/Axernel-Strands/internal/validator/skillbundle"
 	"github.com/Stackdome/Axernel-Strands/pkg/logger"
@@ -349,6 +350,7 @@ func (e *environmentImpl) initializeServices(encryption services.EncryptionServi
 	modelUsagePolicyService := services.NewModelUsagePolicyService(services.ModelUsagePolicyServiceSpec{
 		GatewayEnabled: e.Config.GatewayEnabled,
 		PoliciesStore:  policyStore,
+		Validator:      modelusagepolicyvalidator.NewModelUsagePolicyValidator(),
 		AtomicExecutor: atomicExecutor,
 		Enqueuer:       e.WorkerManager,
 	})

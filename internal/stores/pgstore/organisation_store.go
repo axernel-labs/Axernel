@@ -40,6 +40,14 @@ func (s *organisationStore) Get(ctx context.Context, id string) (*models.Organis
 	return &organisation, nil
 }
 
+func (s *organisationStore) List(
+	ctx context.Context, params stores.ListParams,
+) (*stores.PaginatedResult[models.Organisation], error) {
+	database := s.sessionFactory.New(ctx)
+	query := database.Model(&models.Organisation{}).Order("created_at ASC, id ASC")
+	return paginate[models.Organisation](query, params)
+}
+
 func (s *organisationStore) GetForUpdate(ctx context.Context, id string) (*models.Organisation, error) {
 	database := s.sessionFactory.New(ctx)
 	var organisation models.Organisation

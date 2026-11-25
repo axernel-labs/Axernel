@@ -67,6 +67,10 @@ type APITokenValidator interface {
 	Validate(ctx context.Context, token models.APIToken) error
 }
 
+type ModelUsagePolicyValidator interface {
+	Validate(policy models.ModelUsagePolicy) error
+}
+
 type RunValidator interface {
 	ValidateTimeoutMinutes(timeoutMinutes *int32) error
 	ValidateCreateInput(

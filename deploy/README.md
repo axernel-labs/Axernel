@@ -50,7 +50,24 @@ docker compose -f deploy/compose.yaml exec backend \
 
 It prints the organisation, the admin user, a generated admin password and a first project. The new admin's permissions reach the running backend within 30 seconds; until then some requests return `403`.
 
-## 5. Sign in
+To see organisation IDs later:
+
+```sh
+docker compose -f deploy/compose.yaml exec backend axernel organisation list
+```
+
+## 5. Set a model spending limit (optional)
+
+Without a limit, model spend is not capped. To cap it for the organisation:
+
+```sh
+docker compose -f deploy/compose.yaml exec backend \
+  axernel organisation set-model-usage-policy --org <organisation id> --max-limit-usd 50 --reset-duration 30d
+```
+
+The gateway applies it within 30 seconds; new runs wait until then. Run it again to change the limit; spend so far is kept. Runs already in progress keep the limit they started with.
+
+## 6. Sign in
 
 ```sh
 curl -c cookies.txt -H 'Content-Type: application/json' \

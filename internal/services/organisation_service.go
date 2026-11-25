@@ -10,6 +10,7 @@ import (
 
 type OrganisationService interface {
 	Get(ctx context.Context, organisationID string) (*models.Organisation, error)
+	InternalList(ctx context.Context, params stores.ListParams) (*stores.PaginatedResult[models.Organisation], error)
 	ListCurrentUserOrganisations(
 		ctx context.Context, params stores.ListParams,
 	) (*stores.PaginatedResult[models.OrganisationMembership], error)
@@ -42,6 +43,12 @@ func (s *organisationService) Get(ctx context.Context, organisationID string) (*
 		return nil, err
 	}
 	return s.organisations.Get(ctx, organisationID)
+}
+
+func (s *organisationService) InternalList(
+	ctx context.Context, params stores.ListParams,
+) (*stores.PaginatedResult[models.Organisation], error) {
+	return s.organisations.List(ctx, params)
 }
 
 func (s *organisationService) ListCurrentUserOrganisations(

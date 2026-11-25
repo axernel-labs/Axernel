@@ -360,16 +360,16 @@ func (s *modelGatewayService) InternalEnsureRunVirtualKey(
 		return nil, err
 	}
 
-	key, err := s.ensureVirtualKey(ctx, expected)
+	current, err := s.ensureVirtualKey(ctx, expected)
 	if err != nil {
 		return nil, err
 	}
 
-	if err := verifyRunVirtualKey(key, expected); err != nil {
+	if err := verifyRunVirtualKey(current, expected); err != nil {
 		return nil, err
 	}
 
-	return key, nil
+	return current, nil
 }
 
 func (s *modelGatewayService) InternalRevokeRunVirtualKey(
@@ -406,25 +406,20 @@ func (s *modelGatewayService) buildRunVirtualKeyRequest(
 		return bifrost.CreateVirtualKeyRequest{}, err
 	}
 
-	policy, err := s.policiesStore.GetForOrganisation(ctx, input.OrganisationID)
+	if !provider.IsGatewaySynced() {
+		return bifrost.CreateVirtualKeyRequest{}, fmt.Errorf(
+			"model provider %s is awaiting gateway synchronization", provider.ID,
+		)
+	}
+
+	budgetCustomerID, err := s.organisationBudgetCustomerID(ctx, input.OrganisationID)
 	if err != nil {
 		return bifrost.CreateVirtualKeyRequest{}, err
 	}
 
-	switch {
-	case !provider.IsGatewaySynced():
-		return bifrost.CreateVirtualKeyRequest{}, fmt.Errorf(
-			"model provider %s is awaiting gateway synchronization", provider.ID,
-		)
-	case !policy.IsGatewaySynced():
-		return bifrost.CreateVirtualKeyRequest{}, fmt.Errorf(
-			"model usage policy %s is awaiting gateway synchronization", policy.ID,
-		)
-	}
-
 	return bifrost.CreateVirtualKeyRequest{
 		VirtualKeyName: bifrostRunVirtualKeyName(input.RunID),
-		CustomerID:     &policy.Status.GatewayCustomerID,
+		CustomerID:     budgetCustomerID,
 		ProviderConfigs: []bifrost.VirtualKeyProviderRequest{
 			{
 				ProviderName:   provider.Status.GatewayProviderName,
@@ -433,6 +428,23 @@ func (s *modelGatewayService) buildRunVirtualKeyRequest(
 			},
 		},
 	}, nil
+}
+
+func (s *modelGatewayService) organisationBudgetCustomerID(
+	ctx context.Context,
+	orgID string,
+) (*string, error) {
+	policy, err := s.policiesStore.GetForOrganisation(ctx, orgID)
+	switch {
+	case apperrors.IsNotFound(err):
+		return nil, nil
+	case err != nil:
+		return nil, err
+	case !policy.IsGatewaySynced():
+		return nil, fmt.Errorf("model usage policy %s is awaiting gateway synchronization", policy.ID)
+	default:
+		return &policy.Status.GatewayCustomerID, nil
+	}
 }
 
 func (s *modelGatewayService) ensureVirtualKey(
@@ -632,21 +644,21 @@ func bifrostRunVirtualKeyName(runID string) string {
 	return "axernel-run-" + runID
 }
 
-func verifyRunVirtualKey(key *bifrost.VirtualKeyResponse, expected bifrost.CreateVirtualKeyRequest) error {
+func verifyRunVirtualKey(current *bifrost.VirtualKeyResponse, expected bifrost.CreateVirtualKeyRequest) error {
 	switch {
-	case key.VirtualKeyName != expected.VirtualKeyName:
+	case current.VirtualKeyName != expected.VirtualKeyName:
 		return runVirtualKeyMismatch(expected.VirtualKeyName, "name")
-	case !key.IsActive:
+	case !current.IsActive:
 		return runVirtualKeyMismatch(expected.VirtualKeyName, "active state")
-	case key.CustomerID == nil || *key.CustomerID != *expected.CustomerID:
+	case !budgetCustomerMatches(current.CustomerID, expected.CustomerID):
 		return runVirtualKeyMismatch(expected.VirtualKeyName, "customer")
-	case key.AllowAllProviders || len(key.ProviderConfigs) != 1:
+	case current.AllowAllProviders || len(current.ProviderConfigs) != 1:
 		return runVirtualKeyMismatch(expected.VirtualKeyName, "provider access")
-	case key.Value == "":
+	case current.Value == "":
 		return runVirtualKeyMismatch(expected.VirtualKeyName, "credential")
 	}
 
-	actualAccess := key.ProviderConfigs[0]
+	actualAccess := current.ProviderConfigs[0]
 	expectedAccess := expected.ProviderConfigs[0]
 
 	switch {
@@ -661,6 +673,14 @@ func verifyRunVirtualKey(key *bifrost.VirtualKeyResponse, expected bifrost.Creat
 	default:
 		return nil
 	}
+}
+
+func budgetCustomerMatches(currentCustomerID, wantedCustomerID *string) bool {
+	if currentCustomerID == nil {
+		// Key was created before the organisation had a policy; the run stays uncapped.
+		return true
+	}
+	return wantedCustomerID != nil && *currentCustomerID == *wantedCustomerID
 }
 
 func runVirtualKeyMismatch(name string, field string) error {
