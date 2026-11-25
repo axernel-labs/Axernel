@@ -11,7 +11,7 @@ services:
       - postgres-data:/var/lib/postgresql
       - ./postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
     healthcheck:
-      test: ["CMD", "pg_isready", "-U", "axernel", "-d", "axernel"]
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "axernel", "-d", "axernel"]
       interval: 2s
       retries: 30
 
