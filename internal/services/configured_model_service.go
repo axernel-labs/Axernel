@@ -115,6 +115,7 @@ func (s *configuredModelService) UpsertForPlatform(
 		if err := s.modelsStore.Create(ctx, model); err != nil {
 			return nil, err
 		}
+		model.Provider = provider
 
 		return model, nil
 	case err != nil:
@@ -173,6 +174,7 @@ func (s *configuredModelService) create(
 	if err := s.modelsStore.Create(ctx, model); err != nil {
 		return nil, err
 	}
+	model.Provider = provider
 	return model, nil
 }
 
@@ -214,12 +216,7 @@ func (s *configuredModelService) get(ctx context.Context, orgID *string, id stri
 	if err != nil {
 		return nil, err
 	}
-
-	provider, err := s.providersStore.Get(ctx, model.ProviderID)
-	if err != nil {
-		return nil, err
-	}
-	if !providerBelongsToOwner(provider, orgID) {
+	if !model.IsPlatformManaged() && !providerBelongsToOwner(model.Provider, orgID) {
 		return nil, apperrors.NotFound("Configured model not found.")
 	}
 	return model, nil

@@ -10,7 +10,13 @@ type ConfiguredModel struct {
 	Spec       ConfiguredModelSpec `gorm:"type:jsonb;serializer:json;not null"`
 	CreatedAt  time.Time
 	UpdatedAt  time.Time
+	Provider   *ModelProvider `gorm:"foreignKey:ProviderID"`
 }
+
+func (m ConfiguredModel) IsPlatformManaged() bool {
+	return m.Provider.IsPlatformManaged()
+}
+
 type ConfiguredModelSpec struct {
 	ContextWindowLimit     int32             `json:"contextWindowLimit"`
 	MaxOutputTokens        *int32            `json:"maxOutputTokens,omitempty"`

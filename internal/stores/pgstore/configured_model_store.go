@@ -29,7 +29,7 @@ func NewConfiguredModelStore(spec ConfiguredModelStoreSpec) stores.ConfiguredMod
 func (s *configuredModelStore) Create(ctx context.Context, model *models.ConfiguredModel) error {
 	database := s.sessionFactory.New(ctx)
 
-	if err := database.Create(model).Error; err != nil {
+	if err := database.Omit(clause.Associations).Create(model).Error; err != nil {
 		return translateDatabaseError("create configured model", err)
 	}
 	return nil
@@ -39,7 +39,7 @@ func (s *configuredModelStore) Get(ctx context.Context, id string) (*models.Conf
 	database := s.sessionFactory.New(ctx)
 
 	var model models.ConfiguredModel
-	err := database.Where("id = ?", id).First(&model).Error
+	err := database.Preload("Provider").Where("id = ?", id).First(&model).Error
 
 	if err != nil {
 		return nil, translateDatabaseError("get configured model", err)
@@ -56,6 +56,7 @@ func (s *configuredModelStore) GetByProviderAndName(
 
 	var model models.ConfiguredModel
 	err := database.
+		Preload("Provider").
 		Where("provider_id = ?", providerID).
 		Where("name = ?", name).
 		First(&model).
@@ -93,6 +94,7 @@ func (s *configuredModelStore) GetAvailableForOrganisation(
 
 	var model models.ConfiguredModel
 	err := database.
+		Preload("Provider").
 		Select("configured_models.*").
 		Joins("JOIN model_providers ON model_providers.id = configured_models.provider_id").
 		Where("configured_models.id = ?", modelID).
@@ -116,13 +118,14 @@ func (s *configuredModelStore) List(
 ) (*stores.PaginatedResult[models.ConfiguredModel], error) {
 	tx := s.sessionFactory.New(ctx)
 	query := tx.Model(&models.ConfiguredModel{}).
+		Preload("Provider").
 		Select("configured_models.*").
 		Joins("JOIN model_providers ON model_providers.id = configured_models.provider_id").
 		Order("configured_models.created_at ASC, configured_models.id ASC")
 	if orgID == nil {
 		query = query.Where("model_providers.org_id IS NULL")
 	} else {
-		query = query.Where("model_providers.org_id = ?", *orgID)
+		query = query.Where("(model_providers.org_id IS NULL OR model_providers.org_id = ?)", *orgID)
 	}
 	query = applyResourceAccess(query, clause.Column{Table: configuredModelsTable, Name: resourceIDColumn}, access)
 	return paginate[models.ConfiguredModel](query, params)

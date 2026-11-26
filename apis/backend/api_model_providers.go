@@ -206,9 +206,9 @@ func (r ApiGetModelProviderRequest) Execute() (*ModelProvider, *http.Response, e
 }
 
 /*
-GetModelProvider Get an organization-owned model provider
+GetModelProvider Get a model provider available to an organisation
 
-Missing resources and resources owned by another owner return not_found.
+Missing providers and providers belonging to another organisation return not_found.
 
 	@param ctx context.Context - for authentication, logging, cancellation, deadlines, tracing, etc. Passed from http.Request or context.Background().
 	@param orgId Organization the caller is authorized to manage.
@@ -376,9 +376,9 @@ func (r ApiListModelProvidersRequest) Execute() (*ModelProviderList, *http.Respo
 }
 
 /*
-ListModelProviders List resources owned by this organization
+ListModelProviders List the model providers an organisation can use
 
-Platform-owned resources are not included.
+Returns platform providers (read-only) and this organisation's providers.
 
 	@param ctx context.Context - for authentication, logging, cancellation, deadlines, tracing, etc. Passed from http.Request or context.Background().
 	@param orgId Organization the caller is authorized to manage.

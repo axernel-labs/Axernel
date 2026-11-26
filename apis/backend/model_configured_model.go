@@ -17,7 +17,8 @@ import (
 
 // ConfiguredModel struct for ConfiguredModel
 type ConfiguredModel struct {
-	Id string `json:"id"`
+	Id    string               `json:"id"`
+	Owner ConfiguredModelOwner `json:"owner"`
 	// Ownership is inherited from this provider.
 	ProviderId string `json:"providerId"`
 	// Upstream model identifier.
@@ -32,9 +33,10 @@ type ConfiguredModel struct {
 // This constructor will assign default values to properties that have it defined,
 // and makes sure properties required by API are set, but the set of arguments
 // will change when the set of required properties is changed
-func NewConfiguredModel(id string, providerId string, modelId string, name string, spec ConfiguredModelSpec, createdAt time.Time, updatedAt time.Time) *ConfiguredModel {
+func NewConfiguredModel(id string, owner ConfiguredModelOwner, providerId string, modelId string, name string, spec ConfiguredModelSpec, createdAt time.Time, updatedAt time.Time) *ConfiguredModel {
 	this := ConfiguredModel{}
 	this.Id = id
+	this.Owner = owner
 	this.ProviderId = providerId
 	this.ModelId = modelId
 	this.Name = name
@@ -74,6 +76,30 @@ func (o *ConfiguredModel) GetIdOk() (*string, bool) {
 // SetId sets field value
 func (o *ConfiguredModel) SetId(v string) {
 	o.Id = v
+}
+
+// GetOwner returns the Owner field value
+func (o *ConfiguredModel) GetOwner() ConfiguredModelOwner {
+	if o == nil {
+		var ret ConfiguredModelOwner
+		return ret
+	}
+
+	return o.Owner
+}
+
+// GetOwnerOk returns a tuple with the Owner field value
+// and a boolean to check if the value has been set.
+func (o *ConfiguredModel) GetOwnerOk() (*ConfiguredModelOwner, bool) {
+	if o == nil {
+		return nil, false
+	}
+	return &o.Owner, true
+}
+
+// SetOwner sets field value
+func (o *ConfiguredModel) SetOwner(v ConfiguredModelOwner) {
+	o.Owner = v
 }
 
 // GetProviderId returns the ProviderId field value
@@ -224,6 +250,9 @@ func (o ConfiguredModel) MarshalJSON() ([]byte, error) {
 	toSerialize := map[string]interface{}{}
 	if true {
 		toSerialize["id"] = o.Id
+	}
+	if true {
+		toSerialize["owner"] = o.Owner
 	}
 	if true {
 		toSerialize["providerId"] = o.ProviderId

@@ -10,7 +10,8 @@ import (
 func PresentModelProvider(provider models.ModelProvider) api.ModelProvider {
 	return api.ModelProvider{
 		Id:         provider.ID,
-		OrgId:      *provider.OrgID,
+		Owner:      presentModelProviderOwner(provider),
+		OrgId:      provider.OrgID,
 		Name:       provider.Name,
 		ApiFormat:  api.ModelAPIFormat(provider.APIFormat),
 		BaseUrl:    provider.BaseURL,
@@ -36,6 +37,13 @@ func presentModelProviderConditions(conditions []metav1.Condition) []api.ModelPr
 		})
 	}
 	return presented
+}
+
+func presentModelProviderOwner(provider models.ModelProvider) api.ModelProviderOwner {
+	if provider.IsPlatformManaged() {
+		return api.MODEL_PROVIDER_OWNER_PLATFORM
+	}
+	return api.MODEL_PROVIDER_OWNER_ORGANISATION
 }
 
 func PresentModelProviderList(result *stores.PaginatedResult[models.ModelProvider]) api.ModelProviderList {

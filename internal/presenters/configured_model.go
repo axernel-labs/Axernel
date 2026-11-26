@@ -9,6 +9,7 @@ import (
 func PresentConfiguredModel(model models.ConfiguredModel) api.ConfiguredModel {
 	return api.ConfiguredModel{
 		Id:         model.ID,
+		Owner:      presentConfiguredModelOwner(model),
 		ProviderId: model.ProviderID,
 		ModelId:    model.ModelID,
 		Name:       model.Name,
@@ -16,6 +17,13 @@ func PresentConfiguredModel(model models.ConfiguredModel) api.ConfiguredModel {
 		CreatedAt:  model.CreatedAt,
 		UpdatedAt:  model.UpdatedAt,
 	}
+}
+
+func presentConfiguredModelOwner(model models.ConfiguredModel) api.ConfiguredModelOwner {
+	if model.IsPlatformManaged() {
+		return api.CONFIGURED_MODEL_OWNER_PLATFORM
+	}
+	return api.CONFIGURED_MODEL_OWNER_ORGANISATION
 }
 
 func presentConfiguredModelSpec(spec models.ConfiguredModelSpec) api.ConfiguredModelSpec {

@@ -17,8 +17,10 @@ import (
 
 // ModelProvider struct for ModelProvider
 type ModelProvider struct {
-	Id         string              `json:"id"`
-	OrgId      string              `json:"orgId"`
+	Id    string             `json:"id"`
+	Owner ModelProviderOwner `json:"owner"`
+	// Present when owner is organisation.
+	OrgId      *string             `json:"orgId,omitempty"`
 	Name       string              `json:"name"`
 	ApiFormat  ModelAPIFormat      `json:"apiFormat"`
 	BaseUrl    string              `json:"baseUrl"`
@@ -32,10 +34,10 @@ type ModelProvider struct {
 // This constructor will assign default values to properties that have it defined,
 // and makes sure properties required by API are set, but the set of arguments
 // will change when the set of required properties is changed
-func NewModelProvider(id string, orgId string, name string, apiFormat ModelAPIFormat, baseUrl string, generation int64, status ModelProviderStatus, createdAt time.Time, updatedAt time.Time) *ModelProvider {
+func NewModelProvider(id string, owner ModelProviderOwner, name string, apiFormat ModelAPIFormat, baseUrl string, generation int64, status ModelProviderStatus, createdAt time.Time, updatedAt time.Time) *ModelProvider {
 	this := ModelProvider{}
 	this.Id = id
-	this.OrgId = orgId
+	this.Owner = owner
 	this.Name = name
 	this.ApiFormat = apiFormat
 	this.BaseUrl = baseUrl
@@ -78,28 +80,60 @@ func (o *ModelProvider) SetId(v string) {
 	o.Id = v
 }
 
-// GetOrgId returns the OrgId field value
-func (o *ModelProvider) GetOrgId() string {
+// GetOwner returns the Owner field value
+func (o *ModelProvider) GetOwner() ModelProviderOwner {
 	if o == nil {
-		var ret string
+		var ret ModelProviderOwner
 		return ret
 	}
 
-	return o.OrgId
+	return o.Owner
 }
 
-// GetOrgIdOk returns a tuple with the OrgId field value
+// GetOwnerOk returns a tuple with the Owner field value
 // and a boolean to check if the value has been set.
-func (o *ModelProvider) GetOrgIdOk() (*string, bool) {
+func (o *ModelProvider) GetOwnerOk() (*ModelProviderOwner, bool) {
 	if o == nil {
 		return nil, false
 	}
-	return &o.OrgId, true
+	return &o.Owner, true
 }
 
-// SetOrgId sets field value
+// SetOwner sets field value
+func (o *ModelProvider) SetOwner(v ModelProviderOwner) {
+	o.Owner = v
+}
+
+// GetOrgId returns the OrgId field value if set, zero value otherwise.
+func (o *ModelProvider) GetOrgId() string {
+	if o == nil || o.OrgId == nil {
+		var ret string
+		return ret
+	}
+	return *o.OrgId
+}
+
+// GetOrgIdOk returns a tuple with the OrgId field value if set, nil otherwise
+// and a boolean to check if the value has been set.
+func (o *ModelProvider) GetOrgIdOk() (*string, bool) {
+	if o == nil || o.OrgId == nil {
+		return nil, false
+	}
+	return o.OrgId, true
+}
+
+// HasOrgId returns a boolean if a field has been set.
+func (o *ModelProvider) HasOrgId() bool {
+	if o != nil && o.OrgId != nil {
+		return true
+	}
+
+	return false
+}
+
+// SetOrgId gets a reference to the given string and assigns it to the OrgId field.
 func (o *ModelProvider) SetOrgId(v string) {
-	o.OrgId = v
+	o.OrgId = &v
 }
 
 // GetName returns the Name field value
@@ -276,6 +310,9 @@ func (o ModelProvider) MarshalJSON() ([]byte, error) {
 		toSerialize["id"] = o.Id
 	}
 	if true {
+		toSerialize["owner"] = o.Owner
+	}
+	if o.OrgId != nil {
 		toSerialize["orgId"] = o.OrgId
 	}
 	if true {

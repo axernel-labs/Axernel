@@ -166,7 +166,7 @@ func (s *modelProviderStore) List(
 	if orgID == nil {
 		query = query.Where("org_id IS NULL")
 	} else {
-		query = query.Where("org_id = ?", *orgID)
+		query = query.Where("(org_id IS NULL OR org_id = ?)", *orgID)
 	}
 	query = applyResourceAccess(query, clause.Column{Table: modelProvidersTable, Name: resourceIDColumn}, access)
 	return paginate[models.ModelProvider](query, params)

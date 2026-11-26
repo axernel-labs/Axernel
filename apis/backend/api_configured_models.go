@@ -206,9 +206,9 @@ func (r ApiGetConfiguredModelRequest) Execute() (*ConfiguredModel, *http.Respons
 }
 
 /*
-GetConfiguredModel Get an organization-owned configured model
+GetConfiguredModel Get a configured model available to an organisation
 
-Missing resources and resources owned by another owner return not_found.
+Missing models and models belonging to another organisation return not_found.
 
 	@param ctx context.Context - for authentication, logging, cancellation, deadlines, tracing, etc. Passed from http.Request or context.Background().
 	@param orgId Organization the caller is authorized to manage.
@@ -376,9 +376,9 @@ func (r ApiListConfiguredModelsRequest) Execute() (*ConfiguredModelList, *http.R
 }
 
 /*
-ListConfiguredModels List resources owned by this organization
+ListConfiguredModels List the configured models an organisation can use
 
-Platform-owned resources are not included.
+Returns platform models and this organisation's models.
 
 	@param ctx context.Context - for authentication, logging, cancellation, deadlines, tracing, etc. Passed from http.Request or context.Background().
 	@param orgId Organization the caller is authorized to manage.

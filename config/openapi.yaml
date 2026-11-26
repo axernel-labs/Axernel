@@ -2069,8 +2069,8 @@ paths:
     get:
       tags: [ModelProviders]
       operationId: listModelProviders
-      summary: List resources owned by this organization
-      description: Platform-owned resources are not included.
+      summary: List the model providers an organisation can use
+      description: Returns platform providers (read-only) and this organisation's providers.
       parameters:
         - $ref: '#/components/parameters/Page'
         - $ref: '#/components/parameters/PageSize'
@@ -2101,8 +2101,8 @@ paths:
     get:
       tags: [ModelProviders]
       operationId: getModelProvider
-      summary: Get an organization-owned model provider
-      description: Missing resources and resources owned by another owner return not_found.
+      summary: Get a model provider available to an organisation
+      description: Missing providers and providers belonging to another organisation return not_found.
       responses:
         '200':
           description: Requested resource.
@@ -2191,8 +2191,8 @@ paths:
     get:
       tags: [ConfiguredModels]
       operationId: listConfiguredModels
-      summary: List resources owned by this organization
-      description: Platform-owned resources are not included.
+      summary: List the configured models an organisation can use
+      description: Returns platform models and this organisation's models.
       parameters:
         - $ref: '#/components/parameters/Page'
         - $ref: '#/components/parameters/PageSize'
@@ -2223,8 +2223,8 @@ paths:
     get:
       tags: [ConfiguredModels]
       operationId: getConfiguredModel
-      summary: Get an organization-owned configured model
-      description: Missing resources and resources owned by another owner return not_found.
+      summary: Get a configured model available to an organisation
+      description: Missing models and models belonging to another organisation return not_found.
       responses:
         '200':
           description: Requested resource.
@@ -4220,17 +4220,24 @@ components:
           additionalProperties:
             type: string
           description: Replacement credentials; never returned by this API.
+    ModelProviderOwner:
+      type: string
+      enum: [platform, organisation]
+      x-enum-varnames: [MODEL_PROVIDER_OWNER_PLATFORM, MODEL_PROVIDER_OWNER_ORGANISATION]
     ModelProvider:
       type: object
       additionalProperties: false
-      required: [id, orgId, name, apiFormat, baseUrl, generation, status, createdAt, updatedAt]
+      required: [id, owner, name, apiFormat, baseUrl, generation, status, createdAt, updatedAt]
       properties:
         id:
           type: string
           format: uuid
+        owner:
+          $ref: '#/components/schemas/ModelProviderOwner'
         orgId:
           type: string
           format: uuid
+          description: Present when owner is organisation.
         name:
           type: string
         apiFormat:
@@ -4298,14 +4305,20 @@ components:
           minLength: 1
         spec:
           $ref: '#/components/schemas/ConfiguredModelSpec'
+    ConfiguredModelOwner:
+      type: string
+      enum: [platform, organisation]
+      x-enum-varnames: [CONFIGURED_MODEL_OWNER_PLATFORM, CONFIGURED_MODEL_OWNER_ORGANISATION]
     ConfiguredModel:
       type: object
       additionalProperties: false
-      required: [id, providerId, modelId, name, spec, createdAt, updatedAt]
+      required: [id, owner, providerId, modelId, name, spec, createdAt, updatedAt]
       properties:
         id:
           type: string
           format: uuid
+        owner:
+          $ref: '#/components/schemas/ConfiguredModelOwner'
         providerId:
           type: string
           format: uuid

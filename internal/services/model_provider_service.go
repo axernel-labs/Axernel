@@ -191,7 +191,7 @@ func (s *modelProviderService) get(ctx context.Context, orgID *string, id string
 	if err != nil {
 		return nil, err
 	}
-	if !providerBelongsToOwner(provider, orgID) {
+	if !provider.IsPlatformManaged() && !providerBelongsToOwner(provider, orgID) {
 		return nil, apperrors.NotFound("Model provider not found.")
 	}
 	return provider, nil
