@@ -20,11 +20,25 @@ type ModelProvider struct {
 	Name               string
 	APIFormat          ModelAPIFormat
 	BaseURL            string
-	CredentialSecretID string              `gorm:"type:uuid;not null"`
+	CredentialSecretID *string             `gorm:"type:uuid"`
 	Generation         int64               `gorm:"not null;default:1"`
 	Status             ModelProviderStatus `gorm:"type:jsonb;serializer:json;not null"`
+	DeletionTimestamp  *time.Time
+	DeletedAt          *time.Time
 	CreatedAt          time.Time
 	UpdatedAt          time.Time
+}
+
+func (p ModelProvider) IsRetired() bool {
+	return p.DeletionTimestamp != nil
+}
+
+func (p ModelProvider) IsOwnedByOrganisation(orgID string) bool {
+	return p.OrgID != nil && *p.OrgID == orgID
+}
+
+func (p ModelProvider) IsVisibleToOrganisation(orgID string) bool {
+	return p.IsPlatformManaged() || p.IsOwnedByOrganisation(orgID)
 }
 
 type ModelProviderStatus struct {

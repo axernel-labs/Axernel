@@ -2041,6 +2041,7 @@ paths:
       tags: [ModelProviders]
       operationId: createModelProvider
       summary: Create an organization-owned model provider
+      description: Names are unique within the organisation.
       requestBody:
         required: true
         content:
@@ -2118,6 +2119,64 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    put:
+      tags: [ModelProviders]
+      operationId: renameModelProvider
+      summary: Rename an organisation's model provider
+      description: >-
+        Only the name can change, and it must be unique within the organisation.
+        Base URL and API format are fixed; create a new provider to use a different
+        endpoint. Platform providers return forbidden.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RenameModelProviderRequest'
+      responses:
+        '200':
+          description: Renamed provider.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModelProvider'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/AlreadyExists'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    delete:
+      tags: [ModelProviders]
+      operationId: retireModelProvider
+      summary: Retire an organisation's model provider
+      description: >-
+        The provider and its configured models disappear from lists and can no longer
+        be used by new agents or runs. Agent versions that use its models keep them.
+        The provider's name can be reused. Platform providers return forbidden.
+      responses:
+        '202':
+          description: Retirement accepted; gateway cleanup finishes in the background.
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: An unfinished run uses this provider (model_provider_in_use).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
         '500':
           $ref: '#/components/responses/InternalError'
   /api/v1/organisations/{orgId}/model-providers/{providerId}/credentials:
@@ -2240,6 +2299,31 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    delete:
+      tags: [ConfiguredModels]
+      operationId: retireConfiguredModel
+      summary: Retire an organisation's configured model
+      description: >-
+        The model disappears from lists and can no longer be used by new agents or runs.
+        Agent versions that use it keep it. The name can be reused. Platform models
+        return forbidden.
+      responses:
+        '204':
+          description: Model retired.
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: An unfinished run uses this model (configured_model_in_use).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
         '500':
           $ref: '#/components/responses/InternalError'
 components:
@@ -3927,6 +4011,10 @@ components:
             - mcp_authorization_already_connected
             - mcp_authorization_changed
             - mcp_oauth_consent_already_granted
+            - model_provider_in_use
+            - model_provider_retired
+            - configured_model_in_use
+            - configured_model_retired
         message:
           type: string
           description: Client-safe explanation
@@ -4209,6 +4297,14 @@ components:
           additionalProperties:
             type: string
           description: Credential entries encrypted into an internal secret; never returned by this API.
+    RenameModelProviderRequest:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
     RotateModelProviderCredentialsRequest:
       type: object
       additionalProperties: false

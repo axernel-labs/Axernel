@@ -51,4 +51,6 @@ var MigrationList = []*gormigrate.Migration{
 	createRefreshTokensTable(),
 	createLinkedAccountsTable(),
 	createAPITokensTables(),
+	addModelProviderNameUniquenessAndRetirement(),
+	addConfiguredModelRetirement(),
 }

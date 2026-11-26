@@ -2,11 +2,13 @@ package pgstore
 
 import (
 	"context"
+	"time"
 
 	"github.com/Stackdome/Axernel-Strands/internal/auth"
 	"github.com/Stackdome/Axernel-Strands/internal/db"
 	"github.com/Stackdome/Axernel-Strands/internal/models"
 	"github.com/Stackdome/Axernel-Strands/internal/stores"
+	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
@@ -65,6 +67,97 @@ func (s *modelProviderStore) GetPlatformProviderByName(
 	}
 
 	return &provider, nil
+}
+
+func (s *modelProviderStore) UpdateName(ctx context.Context, providerID, name string) error {
+	database := s.sessionFactory.New(ctx)
+
+	result := database.
+		Model(&models.ModelProvider{}).
+		Where("id = ?", providerID).
+		Update("name", name)
+	if result.Error != nil {
+		return translateDatabaseError("update model provider name", result.Error)
+	}
+	if result.RowsAffected == 0 {
+		return translateDatabaseError("update model provider name", gorm.ErrRecordNotFound)
+	}
+
+	return nil
+}
+
+func (s *modelProviderStore) UpdateDeletionTimestamp(
+	ctx context.Context,
+	providerID string,
+	requestedAt time.Time,
+) error {
+	database := s.sessionFactory.New(ctx)
+
+	result := database.
+		Model(&models.ModelProvider{}).
+		Where("id = ?", providerID).
+		Update("deletion_timestamp", requestedAt)
+	if result.Error != nil {
+		return translateDatabaseError("update model provider deletion timestamp", result.Error)
+	}
+	if result.RowsAffected == 0 {
+		return translateDatabaseError("update model provider deletion timestamp", gorm.ErrRecordNotFound)
+	}
+
+	return nil
+}
+
+func (s *modelProviderStore) ListRetiringIDs(ctx context.Context) ([]string, error) {
+	database := s.sessionFactory.New(ctx)
+
+	var providerIDs []string
+	err := database.
+		Model(&models.ModelProvider{}).
+		Where("deletion_timestamp IS NOT NULL").
+		Where("deleted_at IS NULL").
+		Order("id ASC").
+		Pluck("id", &providerIDs).
+		Error
+	if err != nil {
+		return nil, translateDatabaseError("list retiring model providers", err)
+	}
+
+	return providerIDs, nil
+}
+
+func (s *modelProviderStore) ClearCredentialSecret(ctx context.Context, providerID string) error {
+	database := s.sessionFactory.New(ctx)
+
+	result := database.
+		Model(&models.ModelProvider{}).
+		Where("id = ?", providerID).
+		Update("credential_secret_id", nil)
+	if result.Error != nil {
+		return translateDatabaseError("clear model provider credential secret", result.Error)
+	}
+	if result.RowsAffected == 0 {
+		return translateDatabaseError("clear model provider credential secret", gorm.ErrRecordNotFound)
+	}
+
+	return nil
+}
+
+func (s *modelProviderStore) SoftDelete(ctx context.Context, providerID string, deletedAt time.Time) error {
+	database := s.sessionFactory.New(ctx)
+
+	result := database.
+		Model(&models.ModelProvider{}).
+		Where("id = ?", providerID).
+		Where("deleted_at IS NULL").
+		Update("deleted_at", deletedAt)
+	if result.Error != nil {
+		return translateDatabaseError("soft delete model provider", result.Error)
+	}
+	if result.RowsAffected == 0 {
+		return translateDatabaseError("soft delete model provider", gorm.ErrRecordNotFound)
+	}
+
+	return nil
 }
 
 func (s *modelProviderStore) GetForUpdate(
@@ -144,6 +237,7 @@ func (s *modelProviderStore) ListUnsynchronizedIDs(ctx context.Context) ([]strin
 	var providerIDs []string
 	err := database.
 		Model(&models.ModelProvider{}).
+		Where("deletion_timestamp IS NULL").
 		Where("NOT EXISTS (?)", synchronizedCondition).
 		Order("id ASC").
 		Pluck("id", &providerIDs).
@@ -163,6 +257,7 @@ func (s *modelProviderStore) List(
 ) (*stores.PaginatedResult[models.ModelProvider], error) {
 	tx := s.sessionFactory.New(ctx)
 	query := tx.Model(&models.ModelProvider{}).Order("created_at ASC, id ASC")
+	query = query.Where("deletion_timestamp IS NULL")
 	if orgID == nil {
 		query = query.Where("org_id IS NULL")
 	} else {

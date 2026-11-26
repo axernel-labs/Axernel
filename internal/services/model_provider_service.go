@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/url"
 	"strings"
+	"time"
 
 	"github.com/Stackdome/Axernel-Strands/internal/auth"
 	apperrors "github.com/Stackdome/Axernel-Strands/internal/errors"
@@ -51,6 +52,9 @@ type ModelProviderService interface {
 		providerID string,
 		credentials models.SecretData,
 	) (*models.ModelProvider, error)
+	RenameForOrganisation(ctx context.Context, orgID, providerID, name string) (*models.ModelProvider, error)
+	RetireForOrganisation(ctx context.Context, orgID, providerID string) error
+	InternalCompleteRetirement(ctx context.Context, providerID string) error
 }
 
 type ModelProviderServiceSpec struct {
@@ -60,6 +64,7 @@ type ModelProviderServiceSpec struct {
 	SecretService      SecretService
 	AtomicExecutor     stores.AtomicExecutor
 	Enqueuer           ModelProviderEnqueuer
+	RunStore           stores.RunStore
 }
 
 type modelProviderService struct {
@@ -69,6 +74,7 @@ type modelProviderService struct {
 	secrets        SecretService
 	atomicExecutor stores.AtomicExecutor
 	enqueuer       ModelProviderEnqueuer
+	runs           stores.RunStore
 }
 
 func NewModelProviderService(spec ModelProviderServiceSpec) ModelProviderService {
@@ -79,6 +85,7 @@ func NewModelProviderService(spec ModelProviderServiceSpec) ModelProviderService
 		secrets:        spec.SecretService,
 		atomicExecutor: spec.AtomicExecutor,
 		enqueuer:       spec.Enqueuer,
+		runs:           spec.RunStore,
 	}
 }
 
@@ -140,8 +147,12 @@ func (s *modelProviderService) create(
 			return err
 		}
 
-		provider.CredentialSecretID = secret.ID
-		if err := s.providers.Create(txCtx, provider); err != nil {
+		provider.CredentialSecretID = &secret.ID
+		err = s.providers.Create(txCtx, provider)
+		if apperrors.IsCode(err, apperrors.CodeAlreadyExists) {
+			return apperrors.AlreadyExists("Model provider", params.Name)
+		}
+		if err != nil {
 			return err
 		}
 
@@ -161,8 +172,11 @@ func (s *modelProviderService) GetForOrganisation(
 		return nil, apperrors.InvalidRequest("Organisation ID is required.")
 	}
 
-	provider, err := s.get(ctx, &orgID, id)
+	provider, err := s.providers.Get(ctx, id)
 	if err != nil {
+		return nil, err
+	}
+	if err := checkOrganisationCanReadProvider(provider, orgID); err != nil {
 		return nil, err
 	}
 
@@ -183,16 +197,12 @@ func (s *modelProviderService) GetForPlatform(ctx context.Context, id string) (*
 		return nil, err
 	}
 
-	return s.get(ctx, nil, id)
-}
-
-func (s *modelProviderService) get(ctx context.Context, orgID *string, id string) (*models.ModelProvider, error) {
 	provider, err := s.providers.Get(ctx, id)
 	if err != nil {
 		return nil, err
 	}
-	if !provider.IsPlatformManaged() && !providerBelongsToOwner(provider, orgID) {
-		return nil, apperrors.NotFound("Model provider not found.")
+	if err := checkPlatformCanManageProvider(provider); err != nil {
+		return nil, err
 	}
 	return provider, nil
 }
@@ -220,13 +230,6 @@ func (s *modelProviderService) ListForPlatform(
 	return s.providers.List(ctx, nil, auth.ResourceAccess{All: true}, params)
 }
 
-func providerBelongsToOwner(provider *models.ModelProvider, orgID *string) bool {
-	if orgID == nil {
-		return provider.IsPlatformManaged()
-	}
-	return provider.OrgID != nil && *provider.OrgID == *orgID
-}
-
 func (s *modelProviderService) RotateCredentialsForOrganisation(
 	ctx context.Context,
 	orgID string,
@@ -246,7 +249,9 @@ func (s *modelProviderService) RotateCredentialsForOrganisation(
 		return nil, err
 	}
 
-	return s.rotateCredentials(ctx, &orgID, providerID, credentials)
+	return s.rotateCredentials(ctx, providerID, credentials, func(provider *models.ModelProvider) error {
+		return checkOrganisationCanWriteProvider(provider, orgID)
+	})
 }
 
 func (s *modelProviderService) RotateCredentialsForPlatform(
@@ -258,14 +263,14 @@ func (s *modelProviderService) RotateCredentialsForPlatform(
 		return nil, err
 	}
 
-	return s.rotateCredentials(ctx, nil, providerID, credentials)
+	return s.rotateCredentials(ctx, providerID, credentials, checkPlatformCanManageProvider)
 }
 
 func (s *modelProviderService) rotateCredentials(
 	ctx context.Context,
-	orgID *string,
 	providerID string,
 	credentials models.SecretData,
+	checkAccess func(*models.ModelProvider) error,
 ) (*models.ModelProvider, error) {
 	var provider *models.ModelProvider
 
@@ -275,8 +280,8 @@ func (s *modelProviderService) rotateCredentials(
 			return err
 		}
 
-		if !providerBelongsToOwner(locked, orgID) {
-			return apperrors.NotFound("Model provider not found.")
+		if err := checkAccess(locked); err != nil {
+			return err
 		}
 
 		if err := validateModelProviderCredentials(locked.APIFormat, credentials); err != nil {
@@ -297,70 +302,154 @@ func (s *modelProviderService) rotateCredentials(
 	return provider, nil
 }
 
-func (s *modelProviderService) enqueueSynchronization(
+func (s *modelProviderService) updateProviderCredentials(
 	ctx context.Context,
-	providerID string,
+	provider *models.ModelProvider,
+	credentials models.SecretData,
 ) error {
+	if err := s.secrets.UpdateInternal(
+		ctx,
+		provider.OrgID,
+		*provider.CredentialSecretID,
+		credentials,
+	); err != nil {
+		return err
+	}
+
+	provider.Generation++
 	if s.gatewayEnabled {
-		return s.enqueuer.EnqueueAfterCommit(ctx, modelprovider.ModelProviderOperand{ID: providerID})
+		markModelProviderSyncPending(provider)
+	} else {
+		meta.RemoveStatusCondition(
+			&provider.Status.Conditions,
+			models.ModelProviderGatewaySyncedCondition,
+		)
 	}
-	return nil
+
+	if err := s.providers.UpdateGenerationAndStatus(ctx, provider); err != nil {
+		return err
+	}
+
+	return s.enqueueSynchronization(ctx, provider.ID)
 }
 
-func markModelProviderSyncPending(provider *models.ModelProvider) {
-	meta.SetStatusCondition(
-		&provider.Status.Conditions,
-		metav1.Condition{
-			Type:               models.ModelProviderGatewaySyncedCondition,
-			Status:             metav1.ConditionFalse,
-			ObservedGeneration: provider.Generation,
-			Reason:             models.ModelProviderReasonSyncPending,
-			Message:            "Provider configuration requires gateway synchronization.",
-		},
-	)
+func (s *modelProviderService) RenameForOrganisation(
+	ctx context.Context,
+	orgID string,
+	providerID string,
+	name string,
+) (*models.ModelProvider, error) {
+	if strings.TrimSpace(orgID) == "" {
+		return nil, apperrors.InvalidRequest("Organisation ID is required.")
+	}
+	if err := validateModelProviderName(name); err != nil {
+		return nil, err
+	}
+
+	if err := s.permissions.Check(
+		ctx,
+		auth.OrganisationScope(orgID),
+		providerID,
+		auth.ModelProviderWrite,
+	); err != nil {
+		return nil, err
+	}
+
+	var provider *models.ModelProvider
+	err := s.atomicExecutor.WithTransaction(ctx, func(txCtx context.Context) error {
+		locked, err := s.providers.GetForUpdate(txCtx, providerID)
+		if err != nil {
+			return err
+		}
+		if err := checkOrganisationCanWriteProvider(locked, orgID); err != nil {
+			return err
+		}
+
+		err = s.providers.UpdateName(txCtx, locked.ID, name)
+		if apperrors.IsCode(err, apperrors.CodeAlreadyExists) {
+			return apperrors.AlreadyExists("Model provider", name)
+		}
+		if err != nil {
+			return err
+		}
+
+		provider, err = s.providers.Get(txCtx, locked.ID)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	return provider, nil
 }
 
-func validateModelProvider(params CreateModelProviderParams) error {
-	if strings.TrimSpace(params.Name) == "" {
-		return &apperrors.Error{
-			Code:    apperrors.CodeInvalidConfiguration,
-			Message: "Model provider name is required.",
-		}
+func (s *modelProviderService) RetireForOrganisation(ctx context.Context, orgID, providerID string) error {
+	if strings.TrimSpace(orgID) == "" {
+		return apperrors.InvalidRequest("Organisation ID is required.")
 	}
 
-	switch params.APIFormat {
-	case models.ModelAPIFormatOpenAIChatCompletions,
-		models.ModelAPIFormatAnthropicMessages:
-	default:
-		return &apperrors.Error{
-			Code:    apperrors.CodeInvalidConfiguration,
-			Message: "Model provider API format is unsupported.",
-		}
+	if err := s.permissions.Check(
+		ctx,
+		auth.OrganisationScope(orgID),
+		providerID,
+		auth.ModelProviderDelete,
+	); err != nil {
+		return err
 	}
 
-	baseURL, err := url.Parse(params.BaseURL)
-	if err != nil || baseURL.Hostname() == "" ||
-		(baseURL.Scheme != "http" && baseURL.Scheme != "https") {
-		return &apperrors.Error{
-			Code:    apperrors.CodeInvalidConfiguration,
-			Message: "Model provider base URL must be an absolute HTTP or HTTPS URL.",
+	return s.atomicExecutor.WithTransaction(ctx, func(txCtx context.Context) error {
+		locked, err := s.providers.GetForUpdate(txCtx, providerID)
+		if err != nil {
+			return err
 		}
-	}
+		alreadyRetired := locked.IsOwnedByOrganisation(orgID) && locked.IsRetired()
+		if alreadyRetired {
+			return nil
+		}
+		if err := checkOrganisationCanWriteProvider(locked, orgID); err != nil {
+			return err
+		}
 
-	return validateModelProviderCredentials(params.APIFormat, params.Credentials)
+		inUse, err := s.runs.HasUnfinishedRunUsingModelProvider(txCtx, locked.ID)
+		if err != nil {
+			return err
+		}
+		if inUse {
+			return apperrors.ModelProviderInUse(locked.ID)
+		}
+
+		if err := s.providers.UpdateDeletionTimestamp(txCtx, locked.ID, time.Now().UTC()); err != nil {
+			return err
+		}
+		return s.enqueuer.EnqueueAfterCommit(txCtx, modelprovider.ModelProviderOperand{ID: locked.ID})
+	})
 }
 
-func validateModelProviderCredentials(format models.ModelAPIFormat, credentials models.SecretData) error {
-	switch format {
-	case models.ModelAPIFormatOpenAIChatCompletions,
-		models.ModelAPIFormatAnthropicMessages:
-		if strings.TrimSpace(credentials[modelProviderAPIKey]) == "" {
-			return apperrors.InvalidRequest("Model provider credentials must contain a nonempty apiKey.")
+func (s *modelProviderService) InternalCompleteRetirement(ctx context.Context, providerID string) error {
+	return s.atomicExecutor.WithTransaction(ctx, func(txCtx context.Context) error {
+		locked, err := s.providers.GetForUpdate(txCtx, providerID)
+		if err != nil {
+			return err
 		}
-		return nil
-	default:
-		return apperrors.InvalidRequest("Model provider API format is unsupported.")
+		if !locked.IsRetired() || locked.DeletedAt != nil {
+			return nil
+		}
+
+		return s.deleteCredentialAndSoftDelete(txCtx, locked)
+	})
+}
+
+func (s *modelProviderService) deleteCredentialAndSoftDelete(ctx context.Context, provider *models.ModelProvider) error {
+	if provider.CredentialSecretID != nil {
+		if err := s.providers.ClearCredentialSecret(ctx, provider.ID); err != nil {
+			return err
+		}
+		if err := s.secrets.DeleteInternal(ctx, provider.OrgID, *provider.CredentialSecretID); err != nil {
+			return err
+		}
 	}
+
+	return s.providers.SoftDelete(ctx, provider.ID, time.Now().UTC())
 }
 
 func (s *modelProviderService) UpsertForPlatform(
@@ -412,7 +501,7 @@ func (s *modelProviderService) updateSeededProvider(
 	currentAPIKey, err := s.secrets.ResolveInternal(
 		ctx,
 		provider.OrgID,
-		provider.CredentialSecretID,
+		*provider.CredentialSecretID,
 		modelProviderAPIKey,
 	)
 	if err != nil {
@@ -447,33 +536,102 @@ func validateSeededProviderConfiguration(
 	}
 }
 
-func (s *modelProviderService) updateProviderCredentials(
+func checkOrganisationCanReadProvider(provider *models.ModelProvider, orgID string) error {
+	if provider.IsRetired() || !provider.IsVisibleToOrganisation(orgID) {
+		return apperrors.NotFound("Model provider not found.")
+	}
+	return nil
+}
+
+func checkOrganisationCanWriteProvider(provider *models.ModelProvider, orgID string) error {
+	switch {
+	case provider.IsRetired():
+		return apperrors.NotFound("Model provider not found.")
+	case provider.IsOwnedByOrganisation(orgID):
+		return nil
+	case provider.IsPlatformManaged():
+		return apperrors.Forbidden("Platform model providers are managed by the operator.")
+	default:
+		return apperrors.NotFound("Model provider not found.")
+	}
+}
+
+func checkPlatformCanManageProvider(provider *models.ModelProvider) error {
+	if !provider.IsPlatformManaged() || provider.IsRetired() {
+		return apperrors.NotFound("Model provider not found.")
+	}
+	return nil
+}
+
+func (s *modelProviderService) enqueueSynchronization(
 	ctx context.Context,
-	provider *models.ModelProvider,
-	credentials models.SecretData,
+	providerID string,
 ) error {
-	if err := s.secrets.UpdateInternal(
-		ctx,
-		provider.OrgID,
-		provider.CredentialSecretID,
-		credentials,
-	); err != nil {
-		return err
-	}
-
-	provider.Generation++
 	if s.gatewayEnabled {
-		markModelProviderSyncPending(provider)
-	} else {
-		meta.RemoveStatusCondition(
-			&provider.Status.Conditions,
-			models.ModelProviderGatewaySyncedCondition,
-		)
+		return s.enqueuer.EnqueueAfterCommit(ctx, modelprovider.ModelProviderOperand{ID: providerID})
 	}
+	return nil
+}
 
-	if err := s.providers.UpdateGenerationAndStatus(ctx, provider); err != nil {
+func markModelProviderSyncPending(provider *models.ModelProvider) {
+	meta.SetStatusCondition(
+		&provider.Status.Conditions,
+		metav1.Condition{
+			Type:               models.ModelProviderGatewaySyncedCondition,
+			Status:             metav1.ConditionFalse,
+			ObservedGeneration: provider.Generation,
+			Reason:             models.ModelProviderReasonSyncPending,
+			Message:            "Provider configuration requires gateway synchronization.",
+		},
+	)
+}
+
+func validateModelProvider(params CreateModelProviderParams) error {
+	if err := validateModelProviderName(params.Name); err != nil {
 		return err
 	}
 
-	return s.enqueueSynchronization(ctx, provider.ID)
+	switch params.APIFormat {
+	case models.ModelAPIFormatOpenAIChatCompletions,
+		models.ModelAPIFormatAnthropicMessages:
+	default:
+		return &apperrors.Error{
+			Code:    apperrors.CodeInvalidConfiguration,
+			Message: "Model provider API format is unsupported.",
+		}
+	}
+
+	baseURL, err := url.Parse(params.BaseURL)
+	if err != nil || baseURL.Hostname() == "" ||
+		(baseURL.Scheme != "http" && baseURL.Scheme != "https") {
+		return &apperrors.Error{
+			Code:    apperrors.CodeInvalidConfiguration,
+			Message: "Model provider base URL must be an absolute HTTP or HTTPS URL.",
+		}
+	}
+
+	return validateModelProviderCredentials(params.APIFormat, params.Credentials)
+}
+
+func validateModelProviderName(name string) error {
+	if strings.TrimSpace(name) == "" {
+		return &apperrors.Error{
+			Code:    apperrors.CodeInvalidConfiguration,
+			Message: "Model provider name is required.",
+		}
+	}
+	return nil
+}
+
+func validateModelProviderCredentials(format models.ModelAPIFormat, credentials models.SecretData) error {
+	switch format {
+	case models.ModelAPIFormatOpenAIChatCompletions,
+		models.ModelAPIFormatAnthropicMessages:
+		if strings.TrimSpace(credentials[modelProviderAPIKey]) == "" {
+			return apperrors.InvalidRequest("Model provider credentials must contain a nonempty apiKey.")
+		}
+		return nil
+	default:
+		return apperrors.InvalidRequest("Model provider API format is unsupported.")
+	}
 }

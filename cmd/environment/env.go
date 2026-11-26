@@ -374,12 +374,15 @@ func (e *environmentImpl) initializeServices(encryption services.EncryptionServi
 		SecretService:      secretService,
 		AtomicExecutor:     atomicExecutor,
 		Enqueuer:           e.WorkerManager,
+		RunStore:           runStore,
 	})
 
 	configuredModelService := services.NewConfiguredModelService(services.ConfiguredModelServiceSpec{
 		PermissionService:    permissionService,
 		ConfiguredModelStore: modelStore,
 		ModelProviderStore:   providerStore,
+		AtomicExecutor:       atomicExecutor,
+		RunStore:             runStore,
 	})
 
 	agentService := services.NewAgentService(services.AgentServiceSpec{
@@ -476,6 +479,7 @@ func (e *environmentImpl) initializeServices(encryption services.EncryptionServi
 		RunStore:                   runStore,
 		SessionStore:               sessionStore,
 		AgentVersionStore:          agentVersionStore,
+		ConfiguredModelStore:       modelStore,
 		Validator:                  runvalidator.NewRunValidator(runvalidator.RunValidatorSpec{RunStore: runStore}),
 		AtomicExecutor:             atomicExecutor,
 	})

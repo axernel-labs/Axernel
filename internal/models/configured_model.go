@@ -3,18 +3,27 @@ package models
 import "time"
 
 type ConfiguredModel struct {
-	ID         string `gorm:"type:uuid;primaryKey;default:gen_random_uuid()"`
-	ProviderID string `gorm:"type:uuid;not null"`
-	ModelID    string
-	Name       string
-	Spec       ConfiguredModelSpec `gorm:"type:jsonb;serializer:json;not null"`
-	CreatedAt  time.Time
-	UpdatedAt  time.Time
-	Provider   *ModelProvider `gorm:"foreignKey:ProviderID"`
+	ID                string `gorm:"type:uuid;primaryKey;default:gen_random_uuid()"`
+	ProviderID        string `gorm:"type:uuid;not null"`
+	ModelID           string
+	Name              string
+	Spec              ConfiguredModelSpec `gorm:"type:jsonb;serializer:json;not null"`
+	CreatedAt         time.Time
+	UpdatedAt         time.Time
+	DeletionTimestamp *time.Time
+	Provider          *ModelProvider `gorm:"foreignKey:ProviderID"`
 }
 
 func (m ConfiguredModel) IsPlatformManaged() bool {
 	return m.Provider.IsPlatformManaged()
+}
+
+func (m ConfiguredModel) IsRetired() bool {
+	return m.DeletionTimestamp != nil
+}
+
+func (m ConfiguredModel) IsUsable() bool {
+	return !m.IsRetired() && !m.Provider.IsRetired()
 }
 
 type ConfiguredModelSpec struct {

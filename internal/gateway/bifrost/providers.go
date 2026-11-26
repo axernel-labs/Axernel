@@ -75,3 +75,10 @@ func (c *Client) ListProviders(ctx context.Context) ([]ProviderResponse, error) 
 
 	return response.Providers, nil
 }
+
+func (c *Client) DeleteProvider(ctx context.Context, providerName string) error {
+	path := providersPath + "/" + url.PathEscape(providerName)
+
+	var response ProviderResponse
+	return c.requestJSON(ctx, http.MethodDelete, path, nil, &response)
+}

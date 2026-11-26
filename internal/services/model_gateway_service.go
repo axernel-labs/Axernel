@@ -24,6 +24,7 @@ type RegisteredModelProvider struct {
 
 type ModelGatewayService interface {
 	InternalSynchronizeProvider(ctx context.Context, providerID string) error
+	InternalRemoveProvider(ctx context.Context, providerID string) error
 	InternalSynchronizePolicy(ctx context.Context, policyID string) error
 	InternalEnsureRunVirtualKey(ctx context.Context, input RunVirtualKeyInput) (*bifrost.VirtualKeyResponse, error)
 	InternalRevokeRunVirtualKey(ctx context.Context, runID string) error
@@ -61,6 +62,7 @@ type ModelGateway interface {
 		keyID string,
 		input bifrost.UpdateProviderKeyRequest,
 	) (*bifrost.ProviderKeyResponse, error)
+	DeleteProvider(ctx context.Context, providerName string) error
 }
 
 type ModelGatewayServiceSpec struct {
@@ -109,6 +111,17 @@ func (s *modelGatewayService) InternalSynchronizeProvider(
 	return errors.Join(syncErr, statusErr)
 }
 
+func (s *modelGatewayService) InternalRemoveProvider(ctx context.Context, providerID string) error {
+	s.syncMutex.Lock()
+	defer s.syncMutex.Unlock()
+
+	err := s.gateway.DeleteProvider(ctx, bifrostProviderName(providerID))
+	if bifrost.IsNotFound(err) {
+		return nil
+	}
+	return err
+}
+
 func (s *modelGatewayService) loadProviderCredentials(
 	ctx context.Context,
 	providerID string,
@@ -117,8 +130,11 @@ func (s *modelGatewayService) loadProviderCredentials(
 	if err != nil {
 		return nil, "", err
 	}
+	if provider.IsRetired() {
+		return nil, "", apperrors.ModelProviderRetired(provider.ID)
+	}
 
-	apiKey, err := s.secrets.ResolveInternal(ctx, provider.OrgID, provider.CredentialSecretID, modelProviderAPIKey)
+	apiKey, err := s.secrets.ResolveInternal(ctx, provider.OrgID, *provider.CredentialSecretID, modelProviderAPIKey)
 	if err != nil {
 		return nil, "", err
 	}

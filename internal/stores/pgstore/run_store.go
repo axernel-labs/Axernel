@@ -307,6 +307,55 @@ func (s *runStore) HasUnfinishedRunUsingMCPAuthorization(
 	return inUse, nil
 }
 
+var completedRunStatus = fmt.Sprintf(
+	`{"conditions":[{"type":%q,"status":%q}]}`,
+	models.RunCompletedCondition, metav1.ConditionTrue,
+)
+
+func (s *runStore) HasUnfinishedRunUsingModelProvider(
+	ctx context.Context,
+	providerID string,
+) (bool, error) {
+	database := s.sessionFactory.New(ctx)
+
+	var runIDs []string
+	err := database.
+		Model(&models.Run{}).
+		Joins("JOIN sessions ON sessions.id = runs.session_id").
+		Joins("JOIN agent_versions ON agent_versions.id = sessions.agent_version_id").
+		Joins("JOIN configured_models ON configured_models.id = agent_versions.configured_model_id").
+		Where("configured_models.provider_id = ?", providerID).
+		Where("NOT runs.status @> ?::jsonb", completedRunStatus).
+		Limit(1).
+		Pluck("runs.id", &runIDs).
+		Error
+	if err != nil {
+		return false, translateDatabaseError("check unfinished runs using model provider", err)
+	}
+
+	return len(runIDs) > 0, nil
+}
+
+func (s *runStore) HasUnfinishedRunUsingConfiguredModel(ctx context.Context, modelID string) (bool, error) {
+	database := s.sessionFactory.New(ctx)
+
+	var runIDs []string
+	err := database.
+		Model(&models.Run{}).
+		Joins("JOIN sessions ON sessions.id = runs.session_id").
+		Joins("JOIN agent_versions ON agent_versions.id = sessions.agent_version_id").
+		Where("agent_versions.configured_model_id = ?", modelID).
+		Where("NOT runs.status @> ?::jsonb", completedRunStatus).
+		Limit(1).
+		Pluck("runs.id", &runIDs).
+		Error
+	if err != nil {
+		return false, translateDatabaseError("check unfinished runs using configured model", err)
+	}
+
+	return len(runIDs) > 0, nil
+}
+
 func (s *runStore) UpdateCancellationRequestedAt(ctx context.Context, runID string, requestedAt time.Time) error {
 	result := s.sessionFactory.New(ctx).Model(&models.Run{}).
 		Where("id = ?", runID).

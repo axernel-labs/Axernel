@@ -143,7 +143,9 @@ func errorStatusCode(code apperrors.Code) int {
 	case apperrors.CodeInvalidRequest,
 		apperrors.CodeInvalidConfiguration,
 		apperrors.CodeReferencedResourceMissing,
-		apperrors.CodeArtifactNotReady:
+		apperrors.CodeArtifactNotReady,
+		apperrors.CodeModelProviderRetired,
+		apperrors.CodeConfiguredModelRetired:
 		return http.StatusBadRequest
 	case apperrors.CodeNotFound:
 		return http.StatusNotFound
@@ -155,7 +157,9 @@ func errorStatusCode(code apperrors.Code) int {
 		apperrors.CodeMCPAuthorizationInUse,
 		apperrors.CodeMCPAuthorizationAlreadyConnected,
 		apperrors.CodeMCPAuthorizationChanged,
-		apperrors.CodeMCPOAuthConsentAlreadyGranted:
+		apperrors.CodeMCPOAuthConsentAlreadyGranted,
+		apperrors.CodeModelProviderInUse,
+		apperrors.CodeConfiguredModelInUse:
 		return http.StatusConflict
 	case apperrors.CodeOAuthProviderFailed:
 		return http.StatusBadGateway

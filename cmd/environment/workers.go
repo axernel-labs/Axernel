@@ -75,16 +75,14 @@ func (e *environmentImpl) registerRunWorker() error {
 }
 
 func (e *environmentImpl) registerModelProviderWorker() error {
-	if !e.Config.GatewayEnabled {
-		return nil
-	}
-
 	providersStore := pgstore.NewModelProviderStore(pgstore.ModelProviderStoreSpec{
 		SessionFactory: e.DBSession,
 	})
 	providerWorker := modelprovider.NewModelProviderWorker(modelprovider.ModelProviderWorkerSpec{
+		GatewayEnabled: e.Config.GatewayEnabled,
 		ProvidersStore: providersStore,
 		Gateway:        e.Services.ModelGatewayService,
+		Retirements:    e.Services.ModelProviderService,
 	})
 
 	if err := e.WorkerManager.RegisterWorker(providerWorker, modelprovider.ModelProviderOperand{}); err != nil {

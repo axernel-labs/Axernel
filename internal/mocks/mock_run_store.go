@@ -134,6 +134,21 @@ func (mr *MockRunStoreMockRecorder) HasUnfinishedRun(ctx, sessionID any) *gomock
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "HasUnfinishedRun", reflect.TypeOf((*MockRunStore)(nil).HasUnfinishedRun), ctx, sessionID)
 }
 
+// HasUnfinishedRunUsingConfiguredModel mocks base method.
+func (m *MockRunStore) HasUnfinishedRunUsingConfiguredModel(ctx context.Context, modelID string) (bool, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "HasUnfinishedRunUsingConfiguredModel", ctx, modelID)
+	ret0, _ := ret[0].(bool)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// HasUnfinishedRunUsingConfiguredModel indicates an expected call of HasUnfinishedRunUsingConfiguredModel.
+func (mr *MockRunStoreMockRecorder) HasUnfinishedRunUsingConfiguredModel(ctx, modelID any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "HasUnfinishedRunUsingConfiguredModel", reflect.TypeOf((*MockRunStore)(nil).HasUnfinishedRunUsingConfiguredModel), ctx, modelID)
+}
+
 // HasUnfinishedRunUsingMCPAuthorization mocks base method.
 func (m *MockRunStore) HasUnfinishedRunUsingMCPAuthorization(ctx context.Context, authorizationID string) (bool, error) {
 	m.ctrl.T.Helper()
@@ -147,6 +162,21 @@ func (m *MockRunStore) HasUnfinishedRunUsingMCPAuthorization(ctx context.Context
 func (mr *MockRunStoreMockRecorder) HasUnfinishedRunUsingMCPAuthorization(ctx, authorizationID any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "HasUnfinishedRunUsingMCPAuthorization", reflect.TypeOf((*MockRunStore)(nil).HasUnfinishedRunUsingMCPAuthorization), ctx, authorizationID)
+}
+
+// HasUnfinishedRunUsingModelProvider mocks base method.
+func (m *MockRunStore) HasUnfinishedRunUsingModelProvider(ctx context.Context, providerID string) (bool, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "HasUnfinishedRunUsingModelProvider", ctx, providerID)
+	ret0, _ := ret[0].(bool)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// HasUnfinishedRunUsingModelProvider indicates an expected call of HasUnfinishedRunUsingModelProvider.
+func (mr *MockRunStoreMockRecorder) HasUnfinishedRunUsingModelProvider(ctx, providerID any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "HasUnfinishedRunUsingModelProvider", reflect.TypeOf((*MockRunStore)(nil).HasUnfinishedRunUsingModelProvider), ctx, providerID)
 }
 
 // List mocks base method.

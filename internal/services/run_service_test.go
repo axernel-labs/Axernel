@@ -249,6 +249,11 @@ var _ = Describe("Run creation", func() {
 		sessionsStore = mocks.NewMockSessionStore(controller)
 		runsStore = mocks.NewMockRunStore(controller)
 		versionsStore = mocks.NewMockAgentVersionStore(controller)
+		modelsStore := mocks.NewMockConfiguredModelStore(controller)
+		modelsStore.EXPECT().Get(gomock.Any(), gomock.Any()).Return(&models.ConfiguredModel{
+			ProviderID: "provider-1",
+			Provider:   &models.ModelProvider{ID: "provider-1"},
+		}, nil).AnyTimes()
 		atomic := mocks.NewMockAtomicExecutor(controller)
 		commitError = nil
 
@@ -269,14 +274,15 @@ var _ = Describe("Run creation", func() {
 			MCPCredentialsValidator: mcpcredentialsvalidator.NewMCPCredentialsValidator(
 				mcpcredentialsvalidator.MCPCredentialsValidatorSpec{},
 			),
-			Logger:            logger.NewLogger(),
-			Enqueuer:          runEnqueuerFunc(func(worker.Operand) error { return nil }),
-			PermissionService: permissions,
-			RunStore:          runsStore,
-			SessionStore:      sessionsStore,
-			AgentVersionStore: versionsStore,
-			Validator:         runvalidator.NewRunValidator(runvalidator.RunValidatorSpec{RunStore: runsStore}),
-			AtomicExecutor:    atomic,
+			Logger:               logger.NewLogger(),
+			Enqueuer:             runEnqueuerFunc(func(worker.Operand) error { return nil }),
+			PermissionService:    permissions,
+			RunStore:             runsStore,
+			SessionStore:         sessionsStore,
+			AgentVersionStore:    versionsStore,
+			ConfiguredModelStore: modelsStore,
+			Validator:            runvalidator.NewRunValidator(runvalidator.RunValidatorSpec{RunStore: runsStore}),
+			AtomicExecutor:       atomic,
 		})
 
 		session = &models.Session{ID: "session-1", ProjectID: "project-1", AgentVersionID: "version-1"}

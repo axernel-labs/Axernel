@@ -122,3 +122,39 @@ func (h *modelProviderHandler) List(w http.ResponseWriter, r *http.Request) {
 		h.logger.Error(ctx, "write model provider list response: %v", err)
 	}
 }
+
+func (h *modelProviderHandler) Rename(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	params := mux.Vars(r)
+
+	var request api.RenameModelProviderRequest
+	if err := decodeRequest(r, &request); err != nil {
+		WriteError(ctx, w, h.logger, err)
+		return
+	}
+
+	provider, err := h.modelProviderService.RenameForOrganisation(
+		ctx, params["orgId"], params["providerId"], request.Name,
+	)
+	if err != nil {
+		WriteError(ctx, w, h.logger, err)
+		return
+	}
+
+	response := presenters.PresentModelProvider(*provider)
+	if err := writeJSON(w, http.StatusOK, response); err != nil {
+		h.logger.Error(ctx, "write model provider response: %v", err)
+	}
+}
+
+func (h *modelProviderHandler) Retire(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	params := mux.Vars(r)
+
+	if err := h.modelProviderService.RetireForOrganisation(ctx, params["orgId"], params["providerId"]); err != nil {
+		WriteError(ctx, w, h.logger, err)
+		return
+	}
+
+	w.WriteHeader(http.StatusAccepted)
+}

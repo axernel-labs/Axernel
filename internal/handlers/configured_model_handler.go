@@ -95,3 +95,15 @@ func (h *configuredModelHandler) List(w http.ResponseWriter, r *http.Request) {
 		h.logger.Error(ctx, "write configured model list response: %v", err)
 	}
 }
+
+func (h *configuredModelHandler) Retire(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	params := mux.Vars(r)
+
+	if err := h.configuredModelService.RetireForOrganisation(ctx, params["orgId"], params["modelId"]); err != nil {
+		WriteError(ctx, w, h.logger, err)
+		return
+	}
+
+	w.WriteHeader(http.StatusNoContent)
+}

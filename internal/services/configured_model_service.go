@@ -3,6 +3,7 @@ package services
 import (
 	"context"
 	"strings"
+	"time"
 
 	"github.com/Stackdome/Axernel-Strands/internal/auth"
 	apperrors "github.com/Stackdome/Axernel-Strands/internal/errors"
@@ -30,18 +31,23 @@ type ConfiguredModelService interface {
 	UpsertForPlatform(ctx context.Context, params CreateConfiguredModelParams) (*models.ConfiguredModel, error)
 	GetForOrganisation(ctx context.Context, orgID, id string) (*models.ConfiguredModel, error)
 	GetForPlatform(ctx context.Context, id string) (*models.ConfiguredModel, error)
+	RetireForOrganisation(ctx context.Context, orgID, modelID string) error
 }
 
 type ConfiguredModelServiceSpec struct {
 	PermissionService    auth.PermissionService
 	ConfiguredModelStore stores.ConfiguredModelStore
 	ModelProviderStore   stores.ModelProviderStore
+	AtomicExecutor       stores.AtomicExecutor
+	RunStore             stores.RunStore
 }
 
 type configuredModelService struct {
 	permissions    auth.PermissionService
 	modelsStore    stores.ConfiguredModelStore
 	providersStore stores.ModelProviderStore
+	atomicExecutor stores.AtomicExecutor
+	runs           stores.RunStore
 }
 
 func NewConfiguredModelService(spec ConfiguredModelServiceSpec) ConfiguredModelService {
@@ -49,6 +55,8 @@ func NewConfiguredModelService(spec ConfiguredModelServiceSpec) ConfiguredModelS
 		permissions:    spec.PermissionService,
 		modelsStore:    spec.ConfiguredModelStore,
 		providersStore: spec.ModelProviderStore,
+		atomicExecutor: spec.AtomicExecutor,
+		runs:           spec.RunStore,
 	}
 }
 
@@ -70,7 +78,17 @@ func (s *configuredModelService) CreateForOrganisation(
 		return nil, err
 	}
 
-	return s.create(ctx, &orgID, params)
+	if err := validateConfiguredModel(params); err != nil {
+		return nil, err
+	}
+	provider, err := s.providersStore.Get(ctx, params.ProviderID)
+	if err != nil {
+		return nil, err
+	}
+	if err := checkOrganisationCanWriteProvider(provider, orgID); err != nil {
+		return nil, err
+	}
+	return s.create(ctx, provider, params)
 }
 
 func (s *configuredModelService) CreateForPlatform(
@@ -81,7 +99,17 @@ func (s *configuredModelService) CreateForPlatform(
 		return nil, err
 	}
 
-	return s.create(ctx, nil, params)
+	if err := validateConfiguredModel(params); err != nil {
+		return nil, err
+	}
+	provider, err := s.providersStore.Get(ctx, params.ProviderID)
+	if err != nil {
+		return nil, err
+	}
+	if err := checkPlatformCanManageProvider(provider); err != nil {
+		return nil, err
+	}
+	return s.create(ctx, provider, params)
 }
 
 func (s *configuredModelService) UpsertForPlatform(
@@ -99,8 +127,8 @@ func (s *configuredModelService) UpsertForPlatform(
 	if err != nil {
 		return nil, err
 	}
-	if !provider.IsPlatformManaged() {
-		return nil, apperrors.NotFound("Model provider not found.")
+	if err := checkPlatformCanManageProvider(provider); err != nil {
+		return nil, err
 	}
 
 	existing, err := s.modelsStore.GetByProviderAndName(ctx, provider.ID, params.Name)
@@ -149,21 +177,9 @@ func (s *configuredModelService) updateSeededModel(
 
 func (s *configuredModelService) create(
 	ctx context.Context,
-	orgID *string,
+	provider *models.ModelProvider,
 	params CreateConfiguredModelParams,
 ) (*models.ConfiguredModel, error) {
-	if err := validateConfiguredModel(params); err != nil {
-		return nil, err
-	}
-
-	provider, err := s.providersStore.Get(ctx, params.ProviderID)
-	if err != nil {
-		return nil, err
-	}
-	if !providerBelongsToOwner(provider, orgID) {
-		return nil, apperrors.NotFound("Model provider not found.")
-	}
-
 	model := &models.ConfiguredModel{
 		ProviderID: provider.ID,
 		ModelID:    params.ModelID,
@@ -186,8 +202,11 @@ func (s *configuredModelService) GetForOrganisation(
 		return nil, apperrors.InvalidRequest("Organisation ID is required.")
 	}
 
-	model, err := s.get(ctx, &orgID, id)
+	model, err := s.modelsStore.Get(ctx, id)
 	if err != nil {
+		return nil, err
+	}
+	if err := checkOrganisationCanReadModel(model, orgID); err != nil {
 		return nil, err
 	}
 
@@ -208,16 +227,12 @@ func (s *configuredModelService) GetForPlatform(ctx context.Context, id string) 
 		return nil, err
 	}
 
-	return s.get(ctx, nil, id)
-}
-
-func (s *configuredModelService) get(ctx context.Context, orgID *string, id string) (*models.ConfiguredModel, error) {
 	model, err := s.modelsStore.Get(ctx, id)
 	if err != nil {
 		return nil, err
 	}
-	if !model.IsPlatformManaged() && !providerBelongsToOwner(model.Provider, orgID) {
-		return nil, apperrors.NotFound("Configured model not found.")
+	if err := checkPlatformCanReadModel(model); err != nil {
+		return nil, err
 	}
 	return model, nil
 }
@@ -246,6 +261,46 @@ func (s *configuredModelService) ListForPlatform(
 		return nil, err
 	}
 	return s.modelsStore.List(ctx, nil, auth.ResourceAccess{All: true}, params)
+}
+
+func (s *configuredModelService) RetireForOrganisation(ctx context.Context, orgID, modelID string) error {
+	if strings.TrimSpace(orgID) == "" {
+		return apperrors.InvalidRequest("Organisation ID is required.")
+	}
+
+	if err := s.permissions.Check(
+		ctx,
+		auth.OrganisationScope(orgID),
+		modelID,
+		auth.ConfiguredModelDelete,
+	); err != nil {
+		return err
+	}
+
+	return s.atomicExecutor.WithTransaction(ctx, func(txCtx context.Context) error {
+		locked, err := s.modelsStore.GetForUpdate(txCtx, modelID)
+		if err != nil {
+			return err
+		}
+
+		alreadyRetired := locked.Provider.IsOwnedByOrganisation(orgID) && locked.IsRetired()
+		if alreadyRetired {
+			return nil
+		}
+		if err := checkOrganisationCanWriteModel(locked, orgID); err != nil {
+			return err
+		}
+
+		inUse, err := s.runs.HasUnfinishedRunUsingConfiguredModel(txCtx, locked.ID)
+		if err != nil {
+			return err
+		}
+		if inUse {
+			return apperrors.ConfiguredModelInUse(locked.ID)
+		}
+
+		return s.modelsStore.UpdateDeletionTimestamp(txCtx, locked.ID, time.Now().UTC())
+	})
 }
 
 func validateConfiguredModel(params CreateConfiguredModelParams) error {
@@ -298,4 +353,42 @@ func validateModelOutputLimits(spec models.ConfiguredModelSpec) error {
 		}
 	}
 	return nil
+}
+
+func checkOrganisationCanReadModel(model *models.ConfiguredModel, orgID string) error {
+	if !model.IsUsable() || !model.Provider.IsVisibleToOrganisation(orgID) {
+		return apperrors.NotFound("Configured model not found.")
+	}
+	return nil
+}
+
+func checkPlatformCanReadModel(model *models.ConfiguredModel) error {
+	if !model.IsUsable() || !model.IsPlatformManaged() {
+		return apperrors.NotFound("Configured model not found.")
+	}
+	return nil
+}
+
+func checkOrganisationCanWriteModel(model *models.ConfiguredModel, orgID string) error {
+	switch {
+	case !model.IsUsable():
+		return apperrors.NotFound("Configured model not found.")
+	case model.Provider.IsOwnedByOrganisation(orgID):
+		return nil
+	case model.IsPlatformManaged():
+		return apperrors.Forbidden("Platform configured models are managed by the operator.")
+	default:
+		return apperrors.NotFound("Configured model not found.")
+	}
+}
+
+func checkModelUsable(model *models.ConfiguredModel) error {
+	switch {
+	case model.Provider.IsRetired():
+		return apperrors.ModelProviderRetired(model.ProviderID)
+	case model.IsRetired():
+		return apperrors.ConfiguredModelRetired(model.ID)
+	default:
+		return nil
+	}
 }

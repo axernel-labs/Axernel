@@ -2,11 +2,13 @@ package pgstore
 
 import (
 	"context"
+	"time"
 
 	"github.com/Stackdome/Axernel-Strands/internal/auth"
 	"github.com/Stackdome/Axernel-Strands/internal/db"
 	"github.com/Stackdome/Axernel-Strands/internal/models"
 	"github.com/Stackdome/Axernel-Strands/internal/stores"
+	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
 
@@ -59,6 +61,7 @@ func (s *configuredModelStore) GetByProviderAndName(
 		Preload("Provider").
 		Where("provider_id = ?", providerID).
 		Where("name = ?", name).
+		Where("deletion_timestamp IS NULL").
 		First(&model).
 		Error
 	if err != nil {
@@ -98,6 +101,8 @@ func (s *configuredModelStore) GetAvailableForOrganisation(
 		Select("configured_models.*").
 		Joins("JOIN model_providers ON model_providers.id = configured_models.provider_id").
 		Where("configured_models.id = ?", modelID).
+		Where("model_providers.deletion_timestamp IS NULL").
+		Where("configured_models.deletion_timestamp IS NULL").
 		Where(
 			"(model_providers.org_id IS NULL OR model_providers.org_id = ?)",
 			organisationID,
@@ -121,6 +126,8 @@ func (s *configuredModelStore) List(
 		Preload("Provider").
 		Select("configured_models.*").
 		Joins("JOIN model_providers ON model_providers.id = configured_models.provider_id").
+		Where("model_providers.deletion_timestamp IS NULL").
+		Where("configured_models.deletion_timestamp IS NULL").
 		Order("configured_models.created_at ASC, configured_models.id ASC")
 	if orgID == nil {
 		query = query.Where("model_providers.org_id IS NULL")
@@ -129,4 +136,41 @@ func (s *configuredModelStore) List(
 	}
 	query = applyResourceAccess(query, clause.Column{Table: configuredModelsTable, Name: resourceIDColumn}, access)
 	return paginate[models.ConfiguredModel](query, params)
+}
+
+func (s *configuredModelStore) GetForUpdate(ctx context.Context, id string) (*models.ConfiguredModel, error) {
+	database := s.sessionFactory.New(ctx)
+
+	var model models.ConfiguredModel
+	err := database.
+		Clauses(clause.Locking{Strength: rowLockStrengthUpdate}).
+		Preload("Provider").
+		Where("id = ?", id).
+		First(&model).
+		Error
+	if err != nil {
+		return nil, translateDatabaseError("lock configured model", err)
+	}
+	return &model, nil
+}
+
+func (s *configuredModelStore) UpdateDeletionTimestamp(
+	ctx context.Context,
+	modelID string,
+	requestedAt time.Time,
+) error {
+	database := s.sessionFactory.New(ctx)
+
+	result := database.
+		Model(&models.ConfiguredModel{}).
+		Where("id = ?", modelID).
+		Update("deletion_timestamp", requestedAt)
+	if result.Error != nil {
+		return translateDatabaseError("update configured model deletion timestamp", result.Error)
+	}
+	if result.RowsAffected == 0 {
+		return translateDatabaseError("update configured model deletion timestamp", gorm.ErrRecordNotFound)
+	}
+
+	return nil
 }

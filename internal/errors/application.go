@@ -64,3 +64,10 @@ func Conflict(resource, id string) *Error {
 		),
 	}
 }
+
+func AlreadyExists(resource, name string) *Error {
+	return &Error{
+		Code:    CodeAlreadyExists,
+		Message: fmt.Sprintf("%s %q already exists.", resource, name),
+	}
+}

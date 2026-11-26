@@ -32,6 +32,8 @@ type RunStore interface {
 	Get(ctx context.Context, runID string) (*models.Run, error)
 	HasUnfinishedRun(ctx context.Context, sessionID string) (bool, error)
 	HasUnfinishedRunUsingMCPAuthorization(ctx context.Context, authorizationID string) (bool, error)
+	HasUnfinishedRunUsingModelProvider(ctx context.Context, providerID string) (bool, error)
+	HasUnfinishedRunUsingConfiguredModel(ctx context.Context, modelID string) (bool, error)
 	GetByIdempotencyKey(
 		ctx context.Context,
 		sessionID string,

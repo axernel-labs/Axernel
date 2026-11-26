@@ -269,6 +269,9 @@ func (s *supervisorRunAssigner) prepareRunModelAccess(
 	if err != nil {
 		return supervisorModelAccess{}, err
 	}
+	if err := checkModelUsable(model); err != nil {
+		return supervisorModelAccess{}, err
+	}
 
 	settings := agentVersion.Spec.ModelSettings
 	if s.gatewayEnabled {
@@ -320,7 +323,7 @@ func (s *supervisorRunAssigner) resolveDirectModelAccess(
 	}
 
 	apiKey, err := s.secrets.ResolveInternal(
-		ctx, provider.OrgID, provider.CredentialSecretID, modelProviderAPIKey,
+		ctx, provider.OrgID, *provider.CredentialSecretID, modelProviderAPIKey,
 	)
 	if err != nil {
 		return supervisorModelAccess{}, err

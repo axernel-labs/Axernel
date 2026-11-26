@@ -110,6 +110,7 @@ type RunServiceSpec struct {
 	RunStore                   stores.RunStore
 	SessionStore               stores.SessionStore
 	AgentVersionStore          stores.AgentVersionStore
+	ConfiguredModelStore       stores.ConfiguredModelStore
 	Validator                  validator.RunValidator
 	AtomicExecutor             stores.AtomicExecutor
 }
@@ -129,6 +130,7 @@ type runService struct {
 	runsStore                  stores.RunStore
 	sessionsStore              stores.SessionStore
 	agentVersionsStore         stores.AgentVersionStore
+	configuredModelsStore      stores.ConfiguredModelStore
 	validator                  validator.RunValidator
 	atomicExecutor             stores.AtomicExecutor
 }
@@ -149,6 +151,7 @@ func NewRunService(spec RunServiceSpec) RunService {
 		runsStore:                  spec.RunStore,
 		sessionsStore:              spec.SessionStore,
 		agentVersionsStore:         spec.AgentVersionStore,
+		configuredModelsStore:      spec.ConfiguredModelStore,
 		validator:                  spec.Validator,
 		atomicExecutor:             spec.AtomicExecutor,
 	}
@@ -241,6 +244,14 @@ func (s *runService) createPendingRun(
 
 	version, err := s.agentVersionsStore.Get(ctx, session.AgentVersionID)
 	if err != nil {
+		return nil, err
+	}
+
+	model, err := s.configuredModelsStore.Get(ctx, version.ConfiguredModelID)
+	if err != nil {
+		return nil, err
+	}
+	if err := checkModelUsable(model); err != nil {
 		return nil, err
 	}
 

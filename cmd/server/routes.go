@@ -131,6 +131,8 @@ func newRouter(env *environment.Env) *mux.Router {
 	providers.HandleFunc("", providerHandler.Create).Methods(http.MethodPost)
 	providers.HandleFunc("", providerHandler.List).Methods(http.MethodGet)
 	providers.HandleFunc("/{providerId}", providerHandler.Get).Methods(http.MethodGet)
+	providers.HandleFunc("/{providerId}", providerHandler.Rename).Methods(http.MethodPut)
+	providers.HandleFunc("/{providerId}", providerHandler.Retire).Methods(http.MethodDelete)
 	providers.HandleFunc("/{providerId}/credentials", providerHandler.RotateCredentials).Methods(http.MethodPut)
 
 	authentication := apiRouter.PathPrefix("/auth").Subrouter()
@@ -214,6 +216,7 @@ func newRouter(env *environment.Env) *mux.Router {
 	models.HandleFunc("", modelHandler.Create).Methods(http.MethodPost)
 	models.HandleFunc("", modelHandler.List).Methods(http.MethodGet)
 	models.HandleFunc("/{modelId}", modelHandler.Get).Methods(http.MethodGet)
+	models.HandleFunc("/{modelId}", modelHandler.Retire).Methods(http.MethodDelete)
 
 	environments := apiRouter.
 		PathPrefix("/projects/{projectId}/environments").
