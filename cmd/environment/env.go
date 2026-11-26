@@ -18,6 +18,7 @@ import (
 	"github.com/Stackdome/Axernel-Strands/internal/stores/pgstore"
 	agentvalidator "github.com/Stackdome/Axernel-Strands/internal/validator/agent"
 	apitokenvalidator "github.com/Stackdome/Axernel-Strands/internal/validator/apitoken"
+	environmentvalidator "github.com/Stackdome/Axernel-Strands/internal/validator/environment"
 	mcpauthorizationvalidator "github.com/Stackdome/Axernel-Strands/internal/validator/mcpauthorization"
 	mcpconnectionvalidator "github.com/Stackdome/Axernel-Strands/internal/validator/mcpconnection"
 	mcpcredentialsvalidator "github.com/Stackdome/Axernel-Strands/internal/validator/mcpcredentials"
@@ -340,6 +341,7 @@ func (e *environmentImpl) initializeServices(encryption services.EncryptionServi
 		PermissionService:       permissionService,
 		EnvironmentStore:        environmentStore,
 		EnvironmentVersionStore: environmentVersionStore,
+		Validator:               environmentvalidator.NewEnvironmentValidator(),
 		AtomicExecutor:          atomicExecutor,
 		ImagePreloads:           imagePreloadService,
 	})

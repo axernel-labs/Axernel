@@ -42,6 +42,10 @@ func newRouter(env *environment.Env) *mux.Router {
 		},
 	)
 
+	environmentHandler := handlers.NewEnvironmentHandler(handlers.EnvironmentHandlerSpec{
+		EnvironmentService: env.Services.EnvironmentService,
+		Logger:             env.Logger,
+	})
 	agentHandler := handlers.NewAgentHandler(handlers.AgentHandlerSpec{
 		AgentService: env.Services.AgentService,
 		Logger:       env.Logger,
@@ -210,6 +214,17 @@ func newRouter(env *environment.Env) *mux.Router {
 	models.HandleFunc("", modelHandler.Create).Methods(http.MethodPost)
 	models.HandleFunc("", modelHandler.List).Methods(http.MethodGet)
 	models.HandleFunc("/{modelId}", modelHandler.Get).Methods(http.MethodGet)
+
+	environments := apiRouter.
+		PathPrefix("/projects/{projectId}/environments").
+		Subrouter()
+
+	environments.HandleFunc("", environmentHandler.Create).Methods(http.MethodPost)
+	environments.HandleFunc("", environmentHandler.List).Methods(http.MethodGet)
+	environments.HandleFunc("/{environmentId}", environmentHandler.Get).Methods(http.MethodGet)
+	environments.HandleFunc("/{environmentId}", environmentHandler.Update).Methods(http.MethodPut)
+	environments.HandleFunc("/{environmentId}/versions", environmentHandler.ListVersions).Methods(http.MethodGet)
+	environments.HandleFunc("/{environmentId}/versions/{versionId}", environmentHandler.GetVersion).Methods(http.MethodGet)
 
 	agents := apiRouter.
 		PathPrefix("/projects/{projectId}/agents").

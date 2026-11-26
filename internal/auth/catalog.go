@@ -124,6 +124,7 @@ var (
 	EnvironmentList   = Permission{ResourceEnvironments, actionList}
 	EnvironmentRead   = Permission{ResourceEnvironments, actionRead}
 	EnvironmentCreate = Permission{ResourceEnvironments, actionCreate}
+	EnvironmentWrite  = Permission{ResourceEnvironments, actionWrite}
 )
 
 var (

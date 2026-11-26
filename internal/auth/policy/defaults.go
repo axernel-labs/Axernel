@@ -99,7 +99,7 @@ func defaultProjectRoles() []RolePermissions {
 	})
 	editor := slices.Concat(agentRunner, []auth.Permission{
 		auth.AgentCreate, auth.AgentWrite,
-		auth.EnvironmentCreate,
+		auth.EnvironmentCreate, auth.EnvironmentWrite,
 	})
 	admin := slices.Concat(editor, []auth.Permission{
 		auth.ProjectWrite,

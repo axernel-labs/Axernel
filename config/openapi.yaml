@@ -23,6 +23,7 @@ tags:
   - name: ComputeProviders
   - name: ConfiguredModels
   - name: Agents
+  - name: Environments
   - name: Sessions
   - name: Runs
   - name: Artifacts
@@ -1454,6 +1455,204 @@ paths:
           $ref: '#/components/responses/StreamSourceLost'
         '503':
           $ref: '#/components/responses/StreamUnavailable'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/projects/{projectId}/environments:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+    post:
+      tags: [Environments]
+      operationId: createEnvironment
+      summary: Create a project environment
+      description: Creates the environment with version 1 as its current version.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateEnvironmentRequest'
+      responses:
+        '201':
+          description: Environment created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Environment'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/AlreadyExists'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    get:
+      tags: [Environments]
+      operationId: listEnvironments
+      summary: List the environments a project can use
+      description: Returns platform environments and this project's environments.
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: Environments ordered by creation time, then ID, ascending.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvironmentList'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/projects/{projectId}/environments/{environmentId}:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+      - name: environmentId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [Environments]
+      operationId: getEnvironment
+      summary: Get an environment available to a project
+      description: Missing environments and environments belonging to another project return not_found.
+      responses:
+        '200':
+          description: Requested environment.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Environment'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    put:
+      tags: [Environments]
+      operationId: updateEnvironment
+      summary: Update a project environment
+      description: >-
+        Replaces name, description and spec. A changed spec publishes a new version
+        and makes it current; agents and sessions keep the version they pinned.
+        Platform environments cannot be updated.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateEnvironmentRequest'
+      responses:
+        '200':
+          description: Updated environment.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Environment'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: >-
+            The name is taken in this project (already_exists), or the environment
+            changed since baseVersion (conflict).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/projects/{projectId}/environments/{environmentId}/versions:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+      - name: environmentId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [Environments]
+      operationId: listEnvironmentVersions
+      summary: List an environment's versions
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: Versions ordered by version number, ascending.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvironmentVersionList'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/projects/{projectId}/environments/{environmentId}/versions/{versionId}:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+      - name: environmentId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: versionId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [Environments]
+      operationId: getEnvironmentVersion
+      summary: Get one version of an environment
+      description: >-
+        A version of another environment, or of an environment not available to
+        this project, returns not_found.
+      responses:
+        '200':
+          description: Requested version.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvironmentVersion'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
         '500':
           $ref: '#/components/responses/InternalError'
   /api/v1/projects/{projectId}/agents:
@@ -3365,6 +3564,125 @@ components:
         type: string
         maxLength: 1024
         pattern: '^[a-zA-Z0-9_. -]*$'
+    UpdateEnvironmentRequest:
+      type: object
+      additionalProperties: false
+      required: [baseVersion, name, description, spec]
+      properties:
+        baseVersion:
+          type: integer
+          format: int32
+          minimum: 1
+          description: The currentVersion.version this edit is based on.
+        name:
+          type: string
+          minLength: 1
+        description:
+          type: string
+        spec:
+          $ref: '#/components/schemas/EnvironmentSpec'
+    CreateEnvironmentRequest:
+      type: object
+      additionalProperties: false
+      required: [name, spec]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          description: Unique within the project.
+        description:
+          type: string
+        spec:
+          $ref: '#/components/schemas/EnvironmentSpec'
+    EnvironmentOwner:
+      type: string
+      enum: [platform, project]
+      x-enum-varnames: [ENVIRONMENT_OWNER_PLATFORM, ENVIRONMENT_OWNER_PROJECT]
+    Environment:
+      type: object
+      additionalProperties: false
+      required: [id, owner, name, description, currentVersion, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        owner:
+          $ref: '#/components/schemas/EnvironmentOwner'
+        projectId:
+          type: string
+          format: uuid
+          description: Present when owner is project.
+        name:
+          type: string
+        description:
+          type: string
+        currentVersion:
+          $ref: '#/components/schemas/EnvironmentVersion'
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    EnvironmentVersion:
+      type: object
+      additionalProperties: false
+      required: [id, version, spec, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Use as environmentVersionId when creating an agent.
+        version:
+          type: integer
+          format: int32
+          minimum: 1
+        spec:
+          $ref: '#/components/schemas/EnvironmentSpec'
+        createdAt:
+          type: string
+          format: date-time
+    EnvironmentSpec:
+      type: object
+      additionalProperties: false
+      required: [image, resources]
+      properties:
+        image:
+          type: string
+        resources:
+          $ref: '#/components/schemas/EnvironmentResources'
+        variables:
+          type: object
+          additionalProperties:
+            type: string
+          description: Plain environment variables. Not for secrets.
+        tools:
+          type: array
+          items:
+            $ref: '#/components/schemas/EnvironmentTool'
+    EnvironmentResources:
+      type: object
+      additionalProperties: false
+      required: [cpu, memoryMiB]
+      properties:
+        cpu:
+          type: integer
+          format: int32
+          minimum: 1
+        memoryMiB:
+          type: integer
+          format: int32
+          minimum: 1
+    EnvironmentTool:
+      type: object
+      additionalProperties: false
+      required: [name, description]
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+          description: Tells the agent what is installed. Does not install anything.
     CreateAgentRequest:
       type: object
       additionalProperties: false
@@ -4086,6 +4404,26 @@ components:
               type: array
               items:
                 $ref: '#/components/schemas/Run'
+    EnvironmentVersionList:
+      allOf:
+        - $ref: '#/components/schemas/Pagination'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/EnvironmentVersion'
+    EnvironmentList:
+      allOf:
+        - $ref: '#/components/schemas/Pagination'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/Environment'
     SessionList:
       allOf:
         - $ref: '#/components/schemas/Pagination'

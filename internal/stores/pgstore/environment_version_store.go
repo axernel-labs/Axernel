@@ -69,3 +69,17 @@ func (s *environmentVersionStore) GetAvailableForProject(
 
 	return &version, nil
 }
+
+func (s *environmentVersionStore) ListForEnvironment(
+	ctx context.Context,
+	environmentID string,
+	params stores.ListParams,
+) (*stores.PaginatedResult[models.EnvironmentVersion], error) {
+	database := s.sessionFactory.New(ctx)
+	query := database.
+		Model(&models.EnvironmentVersion{}).
+		Where("environment_id = ?", environmentID).
+		Order("version ASC")
+
+	return paginate[models.EnvironmentVersion](query, params)
+}

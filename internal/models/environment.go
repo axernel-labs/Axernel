@@ -13,6 +13,10 @@ type Environment struct {
 	CurrentVersion   *EnvironmentVersion `gorm:"foreignKey:CurrentVersionID"`
 }
 
+func (e Environment) IsPlatform() bool {
+	return e.ProjectID == nil
+}
+
 type EnvironmentVersion struct {
 	ID            string `gorm:"type:uuid;primaryKey;default:gen_random_uuid()"`
 	EnvironmentID string `gorm:"type:uuid;not null"`

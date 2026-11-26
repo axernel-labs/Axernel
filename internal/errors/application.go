@@ -1,11 +1,14 @@
 package errors
 
+import "fmt"
+
 const (
 	CodeUnauthenticated           Code = "unauthenticated"
 	CodeForbidden                 Code = "forbidden"
 	CodeInvalidRequest            Code = "invalid_request"
 	CodeNotFound                  Code = "not_found"
 	CodeAlreadyExists             Code = "already_exists"
+	CodeConflict                  Code = "conflict"
 	CodeReferencedResourceMissing Code = "referenced_resource_missing"
 	CodeInvalidConfiguration      Code = "invalid_configuration"
 	CodeInternal                  Code = "internal_error"
@@ -48,5 +51,16 @@ func Forbidden(message string) *Error {
 	return &Error{
 		Code:    CodeForbidden,
 		Message: message,
+	}
+}
+
+func Conflict(resource, id string) *Error {
+	return &Error{
+		Code: CodeConflict,
+		Message: fmt.Sprintf(
+			"Operation cannot be fulfilled on %s %q: it has been modified; "+
+				"apply your changes to the latest version and try again.",
+			resource, id,
+		),
 	}
 }

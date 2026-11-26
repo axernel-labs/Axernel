@@ -97,3 +97,7 @@ type SkillBundleValidator interface {
 	ValidateName(name string) error
 	ValidateSource(ctx context.Context, orgID string, source SkillBundleSourceInput) error
 }
+
+type EnvironmentValidator interface {
+	Validate(name string, spec models.EnvironmentSpec) error
+}
