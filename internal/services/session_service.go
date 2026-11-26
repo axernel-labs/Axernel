@@ -154,6 +154,7 @@ func (s *sessionService) Create(
 	session := &models.Session{
 		Metadata:                  metadata,
 		ProjectID:                 projectID,
+		AgentID:                   version.AgentID,
 		AgentVersionID:            version.ID,
 		ComputeProviderID:         provider.ID,
 		ComputeIdleTimeoutMinutes: idleTimeout,

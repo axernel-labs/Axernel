@@ -70,3 +70,17 @@ func (s *agentVersionStore) GetForProject(
 
 	return &version, nil
 }
+
+func (s *agentVersionStore) ListForAgent(
+	ctx context.Context,
+	agentID string,
+	params stores.ListParams,
+) (*stores.PaginatedResult[models.AgentVersion], error) {
+	database := s.sessionFactory.New(ctx)
+	query := database.
+		Model(&models.AgentVersion{}).
+		Where("agent_id = ?", agentID).
+		Order("version ASC")
+
+	return paginate[models.AgentVersion](query, params)
+}

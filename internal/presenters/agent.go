@@ -6,6 +6,7 @@ import (
 
 	api "github.com/Stackdome/Axernel-Strands/apis/backend"
 	"github.com/Stackdome/Axernel-Strands/internal/models"
+	"github.com/Stackdome/Axernel-Strands/internal/stores"
 )
 
 func PresentAgent(agent models.Agent) (api.Agent, error) {
@@ -13,7 +14,7 @@ func PresentAgent(agent models.Agent) (api.Agent, error) {
 		return api.Agent{}, fmt.Errorf("agent %s has no loaded current version", agent.ID)
 	}
 
-	version, err := presentAgentVersion(*agent.CurrentVersion)
+	version, err := PresentAgentVersion(*agent.CurrentVersion)
 	if err != nil {
 		return api.Agent{}, err
 	}
@@ -29,7 +30,47 @@ func PresentAgent(agent models.Agent) (api.Agent, error) {
 	}, nil
 }
 
-func presentAgentVersion(version models.AgentVersion) (api.AgentVersion, error) {
+func PresentAgentList(result *stores.PaginatedResult[models.Agent]) (api.AgentList, error) {
+	items := make([]api.Agent, 0, len(result.Items))
+	for _, agent := range result.Items {
+		item, err := PresentAgent(agent)
+		if err != nil {
+			return api.AgentList{}, err
+		}
+		items = append(items, item)
+	}
+
+	return api.AgentList{
+		Items:      items,
+		Total:      result.Total,
+		Page:       int32(result.Page),
+		PageSize:   int32(result.PageSize),
+		TotalPages: int32(result.TotalPages),
+	}, nil
+}
+
+func PresentAgentVersionList(
+	result *stores.PaginatedResult[models.AgentVersion],
+) (api.AgentVersionList, error) {
+	items := make([]api.AgentVersion, 0, len(result.Items))
+	for _, version := range result.Items {
+		item, err := PresentAgentVersion(version)
+		if err != nil {
+			return api.AgentVersionList{}, err
+		}
+		items = append(items, item)
+	}
+
+	return api.AgentVersionList{
+		Items:      items,
+		Total:      result.Total,
+		Page:       int32(result.Page),
+		PageSize:   int32(result.PageSize),
+		TotalPages: int32(result.TotalPages),
+	}, nil
+}
+
+func PresentAgentVersion(version models.AgentVersion) (api.AgentVersion, error) {
 	spec, err := presentAgentSpec(version.Spec)
 	if err != nil {
 		return api.AgentVersion{}, err

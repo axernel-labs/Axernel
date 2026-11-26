@@ -53,4 +53,5 @@ var MigrationList = []*gormigrate.Migration{
 	createAPITokensTables(),
 	addModelProviderNameUniquenessAndRetirement(),
 	addConfiguredModelRetirement(),
+	addSessionAgentID(),
 }

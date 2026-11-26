@@ -33,6 +33,13 @@ func NotFound(message string) *Error {
 	}
 }
 
+func WithNotFoundMessage(err error, message string) error {
+	if IsNotFound(err) {
+		return &Error{Code: CodeNotFound, Message: message, Cause: err}
+	}
+	return err
+}
+
 func InvalidRequest(message string) *Error {
 	return &Error{
 		Code:    CodeInvalidRequest,

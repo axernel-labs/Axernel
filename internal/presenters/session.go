@@ -16,6 +16,7 @@ func PresentSession(session models.Session) api.Session {
 		Metadata:                  metadata,
 		Id:                        session.ID,
 		ProjectId:                 session.ProjectID,
+		AgentId:                   session.AgentID,
 		AgentVersionId:            session.AgentVersionID,
 		ComputeProviderId:         session.ComputeProviderID,
 		CheckpointEnabled:         session.CheckpointEnabled,

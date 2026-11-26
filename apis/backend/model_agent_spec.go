@@ -14,7 +14,7 @@ import (
 	"encoding/json"
 )
 
-// AgentSpec struct for AgentSpec
+// AgentSpec Returned by reads and accepted by updates. An update replaces the whole spec, so every skill bundle names its version.
 type AgentSpec struct {
 	Instructions string `json:"instructions"`
 	// Optional JSON Schema document with no external references.
@@ -22,12 +22,12 @@ type AgentSpec struct {
 	// Required JSON Schema document with no external references.
 	OutputSchema  map[string]interface{} `json:"outputSchema"`
 	ModelSettings *AgentModelSettings    `json:"modelSettings,omitempty"`
-	// Pinned skill bundle versions.
-	SkillBundles []AgentSkillBundle `json:"skillBundles,omitempty"`
-	// Resolved MCP connections for this agent version.
-	McpConnections []AgentMCPConnection `json:"mcpConnections,omitempty"`
+	// Skill bundles in the project's organisation, each at a pinned version.
+	SkillBundles []AgentSkillBundle `json:"skillBundles"`
+	// MCP connections in the project's organisation, by name.
+	McpConnections []AgentMCPConnection `json:"mcpConnections"`
 	// Artifact names and destination filenames must be unique.
-	Artifacts []AgentArtifactRequirement `json:"artifacts,omitempty"`
+	Artifacts []AgentArtifactRequirement `json:"artifacts"`
 	Limits    AgentLimits                `json:"limits"`
 }
 
@@ -35,10 +35,13 @@ type AgentSpec struct {
 // This constructor will assign default values to properties that have it defined,
 // and makes sure properties required by API are set, but the set of arguments
 // will change when the set of required properties is changed
-func NewAgentSpec(instructions string, outputSchema map[string]interface{}, limits AgentLimits) *AgentSpec {
+func NewAgentSpec(instructions string, outputSchema map[string]interface{}, skillBundles []AgentSkillBundle, mcpConnections []AgentMCPConnection, artifacts []AgentArtifactRequirement, limits AgentLimits) *AgentSpec {
 	this := AgentSpec{}
 	this.Instructions = instructions
 	this.OutputSchema = outputSchema
+	this.SkillBundles = skillBundles
+	this.McpConnections = mcpConnections
+	this.Artifacts = artifacts
 	this.Limits = limits
 	return &this
 }
@@ -163,98 +166,74 @@ func (o *AgentSpec) SetModelSettings(v AgentModelSettings) {
 	o.ModelSettings = &v
 }
 
-// GetSkillBundles returns the SkillBundles field value if set, zero value otherwise.
+// GetSkillBundles returns the SkillBundles field value
 func (o *AgentSpec) GetSkillBundles() []AgentSkillBundle {
-	if o == nil || o.SkillBundles == nil {
+	if o == nil {
 		var ret []AgentSkillBundle
 		return ret
 	}
+
 	return o.SkillBundles
 }
 
-// GetSkillBundlesOk returns a tuple with the SkillBundles field value if set, nil otherwise
+// GetSkillBundlesOk returns a tuple with the SkillBundles field value
 // and a boolean to check if the value has been set.
 func (o *AgentSpec) GetSkillBundlesOk() ([]AgentSkillBundle, bool) {
-	if o == nil || o.SkillBundles == nil {
+	if o == nil {
 		return nil, false
 	}
 	return o.SkillBundles, true
 }
 
-// HasSkillBundles returns a boolean if a field has been set.
-func (o *AgentSpec) HasSkillBundles() bool {
-	if o != nil && o.SkillBundles != nil {
-		return true
-	}
-
-	return false
-}
-
-// SetSkillBundles gets a reference to the given []AgentSkillBundle and assigns it to the SkillBundles field.
+// SetSkillBundles sets field value
 func (o *AgentSpec) SetSkillBundles(v []AgentSkillBundle) {
 	o.SkillBundles = v
 }
 
-// GetMcpConnections returns the McpConnections field value if set, zero value otherwise.
+// GetMcpConnections returns the McpConnections field value
 func (o *AgentSpec) GetMcpConnections() []AgentMCPConnection {
-	if o == nil || o.McpConnections == nil {
+	if o == nil {
 		var ret []AgentMCPConnection
 		return ret
 	}
+
 	return o.McpConnections
 }
 
-// GetMcpConnectionsOk returns a tuple with the McpConnections field value if set, nil otherwise
+// GetMcpConnectionsOk returns a tuple with the McpConnections field value
 // and a boolean to check if the value has been set.
 func (o *AgentSpec) GetMcpConnectionsOk() ([]AgentMCPConnection, bool) {
-	if o == nil || o.McpConnections == nil {
+	if o == nil {
 		return nil, false
 	}
 	return o.McpConnections, true
 }
 
-// HasMcpConnections returns a boolean if a field has been set.
-func (o *AgentSpec) HasMcpConnections() bool {
-	if o != nil && o.McpConnections != nil {
-		return true
-	}
-
-	return false
-}
-
-// SetMcpConnections gets a reference to the given []AgentMCPConnection and assigns it to the McpConnections field.
+// SetMcpConnections sets field value
 func (o *AgentSpec) SetMcpConnections(v []AgentMCPConnection) {
 	o.McpConnections = v
 }
 
-// GetArtifacts returns the Artifacts field value if set, zero value otherwise.
+// GetArtifacts returns the Artifacts field value
 func (o *AgentSpec) GetArtifacts() []AgentArtifactRequirement {
-	if o == nil || o.Artifacts == nil {
+	if o == nil {
 		var ret []AgentArtifactRequirement
 		return ret
 	}
+
 	return o.Artifacts
 }
 
-// GetArtifactsOk returns a tuple with the Artifacts field value if set, nil otherwise
+// GetArtifactsOk returns a tuple with the Artifacts field value
 // and a boolean to check if the value has been set.
 func (o *AgentSpec) GetArtifactsOk() ([]AgentArtifactRequirement, bool) {
-	if o == nil || o.Artifacts == nil {
+	if o == nil {
 		return nil, false
 	}
 	return o.Artifacts, true
 }
 
-// HasArtifacts returns a boolean if a field has been set.
-func (o *AgentSpec) HasArtifacts() bool {
-	if o != nil && o.Artifacts != nil {
-		return true
-	}
-
-	return false
-}
-
-// SetArtifacts gets a reference to the given []AgentArtifactRequirement and assigns it to the Artifacts field.
+// SetArtifacts sets field value
 func (o *AgentSpec) SetArtifacts(v []AgentArtifactRequirement) {
 	o.Artifacts = v
 }
@@ -297,13 +276,13 @@ func (o AgentSpec) MarshalJSON() ([]byte, error) {
 	if o.ModelSettings != nil {
 		toSerialize["modelSettings"] = o.ModelSettings
 	}
-	if o.SkillBundles != nil {
+	if true {
 		toSerialize["skillBundles"] = o.SkillBundles
 	}
-	if o.McpConnections != nil {
+	if true {
 		toSerialize["mcpConnections"] = o.McpConnections
 	}
-	if o.Artifacts != nil {
+	if true {
 		toSerialize["artifacts"] = o.Artifacts
 	}
 	if true {

@@ -234,7 +234,11 @@ func newRouter(env *environment.Env) *mux.Router {
 		Subrouter()
 
 	agents.HandleFunc("", agentHandler.Create).Methods(http.MethodPost)
+	agents.HandleFunc("", agentHandler.List).Methods(http.MethodGet)
 	agents.HandleFunc("/{agentId}", agentHandler.Get).Methods(http.MethodGet)
+	agents.HandleFunc("/{agentId}", agentHandler.Update).Methods(http.MethodPut)
+	agents.HandleFunc("/{agentId}/versions", agentHandler.ListVersions).Methods(http.MethodGet)
+	agents.HandleFunc("/{agentId}/versions/{versionId}", agentHandler.GetVersion).Methods(http.MethodGet)
 
 	sessions := apiRouter.
 		PathPrefix("/projects/{projectId}/sessions").

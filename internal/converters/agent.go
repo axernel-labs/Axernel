@@ -11,50 +11,87 @@ import (
 )
 
 func ConvertCreateAgentRequest(request api.CreateAgentRequest) (services.CreateAgentInput, error) {
-	spec, err := agentSpec(request.Spec)
+	spec := request.Spec
+	convertedSpec, err := agentSpec(
+		spec.Instructions, spec.InputSchema, spec.OutputSchema,
+		spec.ModelSettings, spec.Artifacts, spec.Limits,
+	)
 	if err != nil {
 		return services.CreateAgentInput{}, err
 	}
 
 	return services.CreateAgentInput{
-		Name:                 request.Name,
-		Description:          request.GetDescription(),
-		ConfiguredModelID:    request.ConfiguredModelId,
-		EnvironmentVersionID: request.EnvironmentVersionId,
-		Spec:                 spec,
-		MCPConnections:       agentMCPConnectionInputs(request.McpConnections),
-		SkillBundles:         agentSkillBundleInputs(request.SkillBundles),
+		Name:        request.Name,
+		Description: request.GetDescription(),
+		Version: services.AgentVersionInput{
+			ConfiguredModelID:    request.ConfiguredModelId,
+			EnvironmentVersionID: request.EnvironmentVersionId,
+			SkillBundles:         agentSkillBundleInputs(spec.SkillBundles),
+			MCPConnections:       agentMCPConnectionInputs(spec.McpConnections),
+			Spec:                 convertedSpec,
+		},
 	}, nil
 }
 
-func agentSpec(spec api.AgentSpec) (models.AgentSpec, error) {
-	outputSchema, err := json.Marshal(spec.OutputSchema)
+func ConvertUpdateAgentRequest(request api.UpdateAgentRequest) (services.UpdateAgentInput, error) {
+	spec := request.Spec
+	convertedSpec, err := agentSpec(
+		spec.Instructions, spec.InputSchema, spec.OutputSchema,
+		spec.ModelSettings, spec.Artifacts, spec.Limits,
+	)
+	if err != nil {
+		return services.UpdateAgentInput{}, err
+	}
+
+	return services.UpdateAgentInput{
+		BaseVersion: int(request.BaseVersion),
+		Name:        request.Name,
+		Description: request.Description,
+		Version: services.AgentVersionInput{
+			ConfiguredModelID:    request.ConfiguredModelId,
+			EnvironmentVersionID: request.EnvironmentVersionId,
+			SkillBundles:         pinnedSkillBundleInputs(spec.SkillBundles),
+			MCPConnections:       agentMCPConnectionInputs(spec.McpConnections),
+			Spec:                 convertedSpec,
+		},
+	}, nil
+}
+
+func agentSpec(
+	instructions string,
+	inputSchema map[string]any,
+	outputSchema map[string]any,
+	modelSettings *api.AgentModelSettings,
+	artifacts []api.AgentArtifactRequirement,
+	limits api.AgentLimits,
+) (models.AgentSpec, error) {
+	encodedOutputSchema, err := json.Marshal(outputSchema)
 	if err != nil {
 		return models.AgentSpec{}, fmt.Errorf("encode agent output schema: %w", err)
 	}
 
-	var inputSchema json.RawMessage
-	if spec.InputSchema != nil {
-		inputSchema, err = json.Marshal(spec.InputSchema)
+	var encodedInputSchema json.RawMessage
+	if inputSchema != nil {
+		encodedInputSchema, err = json.Marshal(inputSchema)
 		if err != nil {
 			return models.AgentSpec{}, fmt.Errorf("encode agent input schema: %w", err)
 		}
 	}
 
 	settings := models.AgentModelSettings{}
-	if spec.ModelSettings != nil {
-		settings.MaxOutputTokens = spec.ModelSettings.MaxOutputTokens
+	if modelSettings != nil {
+		settings.MaxOutputTokens = modelSettings.MaxOutputTokens
 	}
 
 	return models.AgentSpec{
-		Instructions:  spec.Instructions,
-		InputSchema:   inputSchema,
-		OutputSchema:  outputSchema,
+		Instructions:  instructions,
+		InputSchema:   encodedInputSchema,
+		OutputSchema:  encodedOutputSchema,
 		ModelSettings: settings,
-		Artifacts:     agentArtifacts(spec.Artifacts),
+		Artifacts:     agentArtifacts(artifacts),
 		Limits: models.AgentLimits{
-			MaxSteps:       spec.Limits.MaxSteps,
-			TimeoutMinutes: spec.Limits.TimeoutMinutes,
+			MaxSteps:       limits.MaxSteps,
+			TimeoutMinutes: limits.TimeoutMinutes,
 		},
 	}, nil
 }
@@ -72,7 +109,7 @@ func agentArtifacts(requirements []api.AgentArtifactRequirement) []models.AgentA
 	return artifacts
 }
 
-func agentMCPConnectionInputs(selections []api.AgentMCPConnectionInput) []services.AgentMCPConnectionInput {
+func agentMCPConnectionInputs(selections []api.AgentMCPConnection) []services.AgentMCPConnectionInput {
 	connections := make([]services.AgentMCPConnectionInput, 0, len(selections))
 	for _, selection := range selections {
 		connections = append(connections, services.AgentMCPConnectionInput{
@@ -92,4 +129,15 @@ func agentSkillBundleInputs(selections []api.AgentSkillBundleInput) []services.A
 		})
 	}
 	return bundles
+}
+
+func pinnedSkillBundleInputs(bundles []api.AgentSkillBundle) []services.AgentSkillBundleInput {
+	inputs := make([]services.AgentSkillBundleInput, 0, len(bundles))
+	for _, bundle := range bundles {
+		inputs = append(inputs, services.AgentSkillBundleInput{
+			Name:    bundle.Name,
+			Version: &bundle.Version,
+		})
+	}
+	return inputs
 }

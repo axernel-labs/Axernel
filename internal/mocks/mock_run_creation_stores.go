@@ -214,6 +214,21 @@ func (mr *MockAgentVersionStoreMockRecorder) GetForProject(ctx, projectID, versi
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetForProject", reflect.TypeOf((*MockAgentVersionStore)(nil).GetForProject), ctx, projectID, versionID)
 }
 
+// ListForAgent mocks base method.
+func (m *MockAgentVersionStore) ListForAgent(ctx context.Context, agentID string, params stores.ListParams) (*stores.PaginatedResult[models.AgentVersion], error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "ListForAgent", ctx, agentID, params)
+	ret0, _ := ret[0].(*stores.PaginatedResult[models.AgentVersion])
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// ListForAgent indicates an expected call of ListForAgent.
+func (mr *MockAgentVersionStoreMockRecorder) ListForAgent(ctx, agentID, params any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ListForAgent", reflect.TypeOf((*MockAgentVersionStore)(nil).ListForAgent), ctx, agentID, params)
+}
+
 // MockAtomicExecutor is a mock of AtomicExecutor interface.
 type MockAtomicExecutor struct {
 	ctrl     *gomock.Controller

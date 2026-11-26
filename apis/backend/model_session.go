@@ -18,10 +18,13 @@ import (
 // Session struct for Session
 type Session struct {
 	// Application-defined metadata using only ASCII letters, digits, underscores, hyphens, and dots. Keys must be nonempty and at most 128 characters. Values also allow ASCII spaces, may be empty, and must not exceed 1024 characters. Spaces are preserved exactly.
-	Metadata       map[string]string `json:"metadata"`
-	Id             string            `json:"id"`
-	ProjectId      string            `json:"projectId"`
-	AgentVersionId string            `json:"agentVersionId"`
+	Metadata  map[string]string `json:"metadata"`
+	Id        string            `json:"id"`
+	ProjectId string            `json:"projectId"`
+	// The agent whose version this session runs.
+	AgentId string `json:"agentId"`
+	// The agent version pinned when the session was created.
+	AgentVersionId string `json:"agentVersionId"`
 	// Provider selected when the session was created.
 	ComputeProviderId string `json:"computeProviderId"`
 	// Resolved idle timeout for this session. Zero disables idle deletion; omitted when no timeout is configured.
@@ -37,11 +40,12 @@ type Session struct {
 // This constructor will assign default values to properties that have it defined,
 // and makes sure properties required by API are set, but the set of arguments
 // will change when the set of required properties is changed
-func NewSession(metadata map[string]string, id string, projectId string, agentVersionId string, computeProviderId string, checkpointEnabled bool, name string, createdAt time.Time, updatedAt time.Time) *Session {
+func NewSession(metadata map[string]string, id string, projectId string, agentId string, agentVersionId string, computeProviderId string, checkpointEnabled bool, name string, createdAt time.Time, updatedAt time.Time) *Session {
 	this := Session{}
 	this.Metadata = metadata
 	this.Id = id
 	this.ProjectId = projectId
+	this.AgentId = agentId
 	this.AgentVersionId = agentVersionId
 	this.ComputeProviderId = computeProviderId
 	this.CheckpointEnabled = checkpointEnabled
@@ -129,6 +133,30 @@ func (o *Session) GetProjectIdOk() (*string, bool) {
 // SetProjectId sets field value
 func (o *Session) SetProjectId(v string) {
 	o.ProjectId = v
+}
+
+// GetAgentId returns the AgentId field value
+func (o *Session) GetAgentId() string {
+	if o == nil {
+		var ret string
+		return ret
+	}
+
+	return o.AgentId
+}
+
+// GetAgentIdOk returns a tuple with the AgentId field value
+// and a boolean to check if the value has been set.
+func (o *Session) GetAgentIdOk() (*string, bool) {
+	if o == nil {
+		return nil, false
+	}
+	return &o.AgentId, true
+}
+
+// SetAgentId sets field value
+func (o *Session) SetAgentId(v string) {
+	o.AgentId = v
 }
 
 // GetAgentVersionId returns the AgentVersionId field value
@@ -317,6 +345,9 @@ func (o Session) MarshalJSON() ([]byte, error) {
 	}
 	if true {
 		toSerialize["projectId"] = o.ProjectId
+	}
+	if true {
+		toSerialize["agentId"] = o.AgentId
 	}
 	if true {
 		toSerialize["agentVersionId"] = o.AgentVersionId

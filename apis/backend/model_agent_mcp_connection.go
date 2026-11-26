@@ -16,9 +16,9 @@ import (
 
 // AgentMCPConnection struct for AgentMCPConnection
 type AgentMCPConnection struct {
-	// Connection name captured when this agent version was created.
+	// Name of an MCP connection in the project's organisation.
 	ConnectionName string `json:"connectionName"`
-	// Exact tool names, or [\"*\"] for all tools.
+	// Exact tool names, or [\"*\"] for all tools. Do not combine both.
 	AllowedTools []string `json:"allowedTools"`
 }
 
