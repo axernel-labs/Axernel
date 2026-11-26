@@ -72,7 +72,7 @@ func openRoutes(t *testing.T, path string) (http.Handler, func()) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	handler, err := NewServer(ServerSpec{
+	handler, err := NewBackendServer("127.0.0.1:0", ServerSpec{
 		SupervisorService: services.NewSupervisorService(store),
 		RunStreamService: services.NewRunStreamService(
 			services.RunStreamServiceSpec{

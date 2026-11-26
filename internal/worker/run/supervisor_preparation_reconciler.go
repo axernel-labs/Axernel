@@ -25,7 +25,8 @@ const (
 	runnerExecutablePath     = "/axernel/bin/strands-runner"
 	artifactDirectory        = "/workspace/artifacts"
 	supervisorListenAddress  = "0.0.0.0:8080"
-	supervisorLocalURL       = "http://127.0.0.1:8080"
+	supervisorRunnerAddress  = "127.0.0.1:8081"
+	supervisorRunnerURL      = "http://" + supervisorRunnerAddress
 )
 
 const startSupervisorScript = `log_path=$1
@@ -115,7 +116,8 @@ func supervisorStartCommand() compute.Command {
 			supervisorLogPath, supervisorLockPath,
 			supervisorExecutablePath, "serve",
 			"--listen-address", supervisorListenAddress,
-			"--supervisor-url", supervisorLocalURL,
+			"--runner-listen-address", supervisorRunnerAddress,
+			"--supervisor-url", supervisorRunnerURL,
 			"--database-path", supervisorDatabasePath,
 			"--runner-executable", runnerExecutablePath,
 			"--working-directory", workspaceDirectory,

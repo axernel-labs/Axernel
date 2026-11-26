@@ -64,7 +64,8 @@ func (s *sandbox) StartFromCheckpoint(ctx context.Context, checkpointRunID strin
 
 		exec /axernel/bin/supervisor serve \
 			--listen-address=0.0.0.0:8080 \
-			--supervisor-url=http://127.0.0.1:8080 \
+			--runner-listen-address=127.0.0.1:8081 \
+			--supervisor-url=http://127.0.0.1:8081 \
 			--database-path=/axernel/state/supervisor/supervisor.sqlite \
 			--runner-executable=/axernel/bin/strands-runner \
 			--working-directory=/workspace \

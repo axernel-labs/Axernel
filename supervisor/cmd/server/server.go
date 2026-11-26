@@ -11,7 +11,6 @@ import (
 )
 
 type ServerSpec struct {
-	ListenAddress     string
 	APIToken          string
 	SupervisorService services.SupervisorService
 	RunService        services.RunService
@@ -20,25 +19,35 @@ type ServerSpec struct {
 }
 
 type Server struct {
-	spec       ServerSpec
 	httpServer *http.Server
 }
 
-func NewServer(spec ServerSpec) (*Server, error) {
+func NewBackendServer(listenAddress string, spec ServerSpec) (*Server, error) {
 	if err := validateServerSpec(spec); err != nil {
 		return nil, err
 	}
-	server := &Server{spec: spec}
-	routes := server.routes()
-	validated, err := newOpenAPIMiddleware(routes)
+	validated, err := newOpenAPIMiddleware(backendRoutes(spec))
 	if err != nil {
 		return nil, err
 	}
-	server.httpServer = &http.Server{
-		Addr:    spec.ListenAddress,
-		Handler: newAuthenticationMiddleware(validated, spec.APIToken),
+	return &Server{httpServer: &http.Server{
+		Addr:    listenAddress,
+		Handler: authenticate(validated, spec.APIToken),
+	}}, nil
+}
+
+func NewRunnerServer(listenAddress string, spec ServerSpec) (*Server, error) {
+	if err := validateServerSpec(spec); err != nil {
+		return nil, err
 	}
-	return server, nil
+	validated, err := newOpenAPIMiddleware(runnerRoutes(spec))
+	if err != nil {
+		return nil, err
+	}
+	return &Server{httpServer: &http.Server{
+		Addr:    listenAddress,
+		Handler: validated,
+	}}, nil
 }
 
 func validateServerSpec(spec ServerSpec) error {

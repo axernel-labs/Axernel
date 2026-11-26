@@ -36,7 +36,7 @@ var _ = Describe("downloading a run checkpoint", func() {
 		_, _, err = store.Create(ctx, models.Run{ID: "run-1", Status: models.RunStatus{RunAttempt: 2}})
 		Expect(err).NotTo(HaveOccurred())
 		service = services.NewRunService(services.RunServiceSpec{Runs: store})
-		handler, err = NewServer(ServerSpec{
+		handler, err = NewBackendServer("127.0.0.1:0", ServerSpec{
 			SupervisorService: services.NewSupervisorService(store),
 			RunStreamService: services.NewRunStreamService(
 				services.RunStreamServiceSpec{

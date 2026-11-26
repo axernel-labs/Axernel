@@ -43,7 +43,7 @@ var _ = Describe("reading a run awaiting credentials", func() {
 		service := services.NewRunService(
 			services.RunServiceSpec{Runs: store, Submissions: sqlite.NewRunSubmissionStore(store), Queue: routeEnqueuer{}},
 		)
-		handler, err := NewServer(ServerSpec{
+		handler, err := NewBackendServer("127.0.0.1:0", ServerSpec{
 			SupervisorService: services.NewSupervisorService(store),
 			RunStreamService: services.NewRunStreamService(
 				services.RunStreamServiceSpec{

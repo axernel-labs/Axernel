@@ -27,7 +27,7 @@ var _ = Describe("supervisor status and health", func() {
 		Expect(err).NotTo(HaveOccurred())
 		DeferCleanup(store.Close)
 		runs = services.NewRunService(services.RunServiceSpec{Runs: store})
-		handler, err = NewServer(ServerSpec{
+		handler, err = NewBackendServer("127.0.0.1:0", ServerSpec{
 			APIToken:          "supervisor-token",
 			SupervisorService: services.NewSupervisorService(store),
 			RunService:        runs,

@@ -37,7 +37,7 @@ var _ = Describe("submission MCP route", func() {
 		service := services.NewSubmissionService(services.SubmissionServiceSpec{
 			Runs: store, Submissions: submissions, Artifacts: artifacts.NewFilesystemVerifier(GinkgoT().TempDir()),
 		})
-		handler, err = NewServer(ServerSpec{
+		handler, err = NewRunnerServer("127.0.0.1:0", ServerSpec{
 			SupervisorService: services.NewSupervisorService(store),
 			RunStreamService: services.NewRunStreamService(
 				services.RunStreamServiceSpec{

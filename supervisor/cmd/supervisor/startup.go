@@ -103,27 +103,37 @@ func run(ctx context.Context, cfg config.SupervisorConfig, log logger.Logger) (r
 	if err := workerMgr.RegisterWorker(worker, runworker.RunOperand{}); err != nil {
 		return errors.Join(err, store.Close())
 	}
-	apiServer, err := server.NewServer(server.ServerSpec{
+	serverSpec := server.ServerSpec{
 		SupervisorService: services.NewSupervisorService(store),
-		ListenAddress:     cfg.ListenAddress, APIToken: cfg.APIToken,
-		RunService: runService, SubmissionService: submissionService,
+		APIToken:          cfg.APIToken,
+		RunService:        runService, SubmissionService: submissionService,
 		RunStreamService: services.NewRunStreamService(services.RunStreamServiceSpec{Runs: store, Events: events, Audit: audit}),
-	})
+	}
+	backendServer, err := server.NewBackendServer(cfg.ListenAddress, serverSpec)
 	if err != nil {
 		return errors.Join(err, store.Close())
 	}
-	listener, err := apiServer.Listen()
+	runnerServer, err := server.NewRunnerServer(cfg.RunnerListenAddress, serverSpec)
+	if err != nil {
+		return errors.Join(err, store.Close())
+	}
+	backendListener, err := backendServer.Listen()
 	if err != nil {
 		return errors.Join(fmt.Errorf("listen for supervisor requests: %w", err), store.Close())
 	}
-	defer listener.Close()
+	defer backendListener.Close()
+	runnerListener, err := runnerServer.Listen()
+	if err != nil {
+		return errors.Join(fmt.Errorf("listen for runner requests: %w", err), store.Close())
+	}
+	defer runnerListener.Close()
 
 	defer func() {
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
 		defer cancel()
-		httpErr := apiServer.Shutdown(shutdownCtx)
+		httpErr := errors.Join(backendServer.Shutdown(shutdownCtx), runnerServer.Shutdown(shutdownCtx))
 		if httpErr != nil {
-			httpErr = errors.Join(httpErr, apiServer.Close())
+			httpErr = errors.Join(httpErr, backendServer.Close(), runnerServer.Close())
 		}
 		workerMgr.Stop()
 		stopRunners()
@@ -135,12 +145,14 @@ func run(ctx context.Context, cfg config.SupervisorConfig, log logger.Logger) (r
 		runErr = errors.Join(runErr, store.Close())
 	}()
 
-	httpFinished := make(chan error, 1)
-	go func() { httpFinished <- apiServer.Serve(listener) }()
+	httpFinished := make(chan error, 2)
+	go func() { httpFinished <- backendServer.Serve(backendListener) }()
+	go func() { httpFinished <- runnerServer.Serve(runnerListener) }()
 	if err := workerMgr.Start(); err != nil {
 		return fmt.Errorf("start supervisor workers: %w", err)
 	}
-	log.Info(ctx, "supervisor listening on %s", listener.Addr())
+	log.Info(ctx, "backend routes listening on %s", backendListener.Addr())
+	log.Info(ctx, "runner routes listening on %s", runnerListener.Addr())
 	select {
 	case <-ctx.Done():
 		return nil
