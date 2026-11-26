@@ -4,6 +4,7 @@ COPY go.mod go.sum ./
 RUN go mod download
 COPY apis ./apis
 COPY cmd ./cmd
+COPY config ./config
 COPY internal ./internal
 COPY pkg ./pkg
 COPY supervisor ./supervisor

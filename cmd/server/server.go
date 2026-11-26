@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/Stackdome/Axernel-Strands/cmd/environment"
+	contract "github.com/Stackdome/Axernel-Strands/config"
 	"github.com/Stackdome/Axernel-Strands/internal/auth"
 	"github.com/Stackdome/Axernel-Strands/pkg/logger"
 )
@@ -47,6 +48,12 @@ func newAPIServer(env *environment.Env) (*apiServer, error) {
 
 func newAPIHandler(env *environment.Env) (http.Handler, error) {
 	router := newRouter(env)
+	openAPI, err := NewOpenAPIMiddleware(contract.OpenAPI, env.Logger)
+	if err != nil {
+		return nil, fmt.Errorf("load OpenAPI contract: %w", err)
+	}
+	router.Use(openAPI.Middleware)
+
 	if env.Config.Server.AuthDisabled {
 		if env.Name != environment.DevelopmentEnvironment {
 			return nil, fmt.Errorf("authentication bypass is only allowed in development")

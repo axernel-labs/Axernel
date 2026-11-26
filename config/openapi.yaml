@@ -3913,6 +3913,20 @@ components:
             - stream_source_lost
             - stream_not_ready
             - stream_unavailable
+            - conflict
+            - file_too_large
+            - account_exists
+            - signup_disabled
+            - last_organisation_admin
+            - oauth_state_invalid
+            - oauth_state_expired
+            - oauth_provider_failed
+            - oauth_email_unverified
+            - mcp_authorization_in_use
+            - mcp_authorization_deleting
+            - mcp_authorization_already_connected
+            - mcp_authorization_changed
+            - mcp_oauth_consent_already_granted
         message:
           type: string
           description: Client-safe explanation
