@@ -29,14 +29,7 @@ type RunSpec struct {
 type RunInput struct {
 	Data        json.RawMessage `json:"data,omitempty"`
 	Reply       *RunReply       `json:"reply,omitempty"`
-	Attachments []RunAttachment `json:"attachments,omitempty"`
-}
-
-type RunAttachment struct {
-	Name        string `json:"name"`
-	MediaType   string `json:"mediaType"`
-	FileID      string `json:"fileId"`
-	Description string `json:"description,omitempty"`
+	Attachments []Attachment    `json:"attachments,omitempty"`
 }
 
 type RunReply struct {
@@ -163,4 +156,9 @@ func (s RunStatus) IsFailed() bool {
 
 func (s RunStatus) IsCancelled() bool {
 	return meta.IsStatusConditionTrue(s.Conditions, RunCancelledCondition)
+}
+
+func (s RunStatus) AwaitsReply() bool {
+	return s.IsCompleted() && !s.IsFailed() && !s.IsCancelled() &&
+		s.Submission != nil && s.Submission.NeedsInput != nil
 }

@@ -14,32 +14,32 @@ import (
 	"encoding/json"
 )
 
-// RunAttachmentInput struct for RunAttachmentInput
-type RunAttachmentInput struct {
+// AttachmentInput struct for AttachmentInput
+type AttachmentInput struct {
 	FileId      string  `json:"fileId"`
 	Description *string `json:"description,omitempty"`
 }
 
-// NewRunAttachmentInput instantiates a new RunAttachmentInput object
+// NewAttachmentInput instantiates a new AttachmentInput object
 // This constructor will assign default values to properties that have it defined,
 // and makes sure properties required by API are set, but the set of arguments
 // will change when the set of required properties is changed
-func NewRunAttachmentInput(fileId string) *RunAttachmentInput {
-	this := RunAttachmentInput{}
+func NewAttachmentInput(fileId string) *AttachmentInput {
+	this := AttachmentInput{}
 	this.FileId = fileId
 	return &this
 }
 
-// NewRunAttachmentInputWithDefaults instantiates a new RunAttachmentInput object
+// NewAttachmentInputWithDefaults instantiates a new AttachmentInput object
 // This constructor will only assign default values to properties that have it defined,
 // but it doesn't guarantee that properties required by API are set
-func NewRunAttachmentInputWithDefaults() *RunAttachmentInput {
-	this := RunAttachmentInput{}
+func NewAttachmentInputWithDefaults() *AttachmentInput {
+	this := AttachmentInput{}
 	return &this
 }
 
 // GetFileId returns the FileId field value
-func (o *RunAttachmentInput) GetFileId() string {
+func (o *AttachmentInput) GetFileId() string {
 	if o == nil {
 		var ret string
 		return ret
@@ -50,7 +50,7 @@ func (o *RunAttachmentInput) GetFileId() string {
 
 // GetFileIdOk returns a tuple with the FileId field value
 // and a boolean to check if the value has been set.
-func (o *RunAttachmentInput) GetFileIdOk() (*string, bool) {
+func (o *AttachmentInput) GetFileIdOk() (*string, bool) {
 	if o == nil {
 		return nil, false
 	}
@@ -58,12 +58,12 @@ func (o *RunAttachmentInput) GetFileIdOk() (*string, bool) {
 }
 
 // SetFileId sets field value
-func (o *RunAttachmentInput) SetFileId(v string) {
+func (o *AttachmentInput) SetFileId(v string) {
 	o.FileId = v
 }
 
 // GetDescription returns the Description field value if set, zero value otherwise.
-func (o *RunAttachmentInput) GetDescription() string {
+func (o *AttachmentInput) GetDescription() string {
 	if o == nil || o.Description == nil {
 		var ret string
 		return ret
@@ -73,7 +73,7 @@ func (o *RunAttachmentInput) GetDescription() string {
 
 // GetDescriptionOk returns a tuple with the Description field value if set, nil otherwise
 // and a boolean to check if the value has been set.
-func (o *RunAttachmentInput) GetDescriptionOk() (*string, bool) {
+func (o *AttachmentInput) GetDescriptionOk() (*string, bool) {
 	if o == nil || o.Description == nil {
 		return nil, false
 	}
@@ -81,7 +81,7 @@ func (o *RunAttachmentInput) GetDescriptionOk() (*string, bool) {
 }
 
 // HasDescription returns a boolean if a field has been set.
-func (o *RunAttachmentInput) HasDescription() bool {
+func (o *AttachmentInput) HasDescription() bool {
 	if o != nil && o.Description != nil {
 		return true
 	}
@@ -90,11 +90,11 @@ func (o *RunAttachmentInput) HasDescription() bool {
 }
 
 // SetDescription gets a reference to the given string and assigns it to the Description field.
-func (o *RunAttachmentInput) SetDescription(v string) {
+func (o *AttachmentInput) SetDescription(v string) {
 	o.Description = &v
 }
 
-func (o RunAttachmentInput) MarshalJSON() ([]byte, error) {
+func (o AttachmentInput) MarshalJSON() ([]byte, error) {
 	toSerialize := map[string]interface{}{}
 	if true {
 		toSerialize["fileId"] = o.FileId
@@ -105,38 +105,38 @@ func (o RunAttachmentInput) MarshalJSON() ([]byte, error) {
 	return json.Marshal(toSerialize)
 }
 
-type NullableRunAttachmentInput struct {
-	value *RunAttachmentInput
+type NullableAttachmentInput struct {
+	value *AttachmentInput
 	isSet bool
 }
 
-func (v NullableRunAttachmentInput) Get() *RunAttachmentInput {
+func (v NullableAttachmentInput) Get() *AttachmentInput {
 	return v.value
 }
 
-func (v *NullableRunAttachmentInput) Set(val *RunAttachmentInput) {
+func (v *NullableAttachmentInput) Set(val *AttachmentInput) {
 	v.value = val
 	v.isSet = true
 }
 
-func (v NullableRunAttachmentInput) IsSet() bool {
+func (v NullableAttachmentInput) IsSet() bool {
 	return v.isSet
 }
 
-func (v *NullableRunAttachmentInput) Unset() {
+func (v *NullableAttachmentInput) Unset() {
 	v.value = nil
 	v.isSet = false
 }
 
-func NewNullableRunAttachmentInput(val *RunAttachmentInput) *NullableRunAttachmentInput {
-	return &NullableRunAttachmentInput{value: val, isSet: true}
+func NewNullableAttachmentInput(val *AttachmentInput) *NullableAttachmentInput {
+	return &NullableAttachmentInput{value: val, isSet: true}
 }
 
-func (v NullableRunAttachmentInput) MarshalJSON() ([]byte, error) {
+func (v NullableAttachmentInput) MarshalJSON() ([]byte, error) {
 	return json.Marshal(v.value)
 }
 
-func (v *NullableRunAttachmentInput) UnmarshalJSON(src []byte) error {
+func (v *NullableAttachmentInput) UnmarshalJSON(src []byte) error {
 	v.isSet = true
 	return json.Unmarshal(src, &v.value)
 }

@@ -2,17 +2,23 @@ package stores
 
 import (
 	"context"
+	"time"
 
 	"github.com/Stackdome/Axernel-Strands/internal/auth"
 
 	"github.com/Stackdome/Axernel-Strands/internal/models"
 )
 
+type SessionListFilter struct {
+	Metadata map[string]string
+	States   []models.SessionState
+}
+
 type SessionStore interface {
 	List(
 		ctx context.Context,
 		projectID string,
-		metadata map[string]string,
+		filter SessionListFilter,
 		access auth.ResourceAccess,
 		params ListParams,
 	) (*PaginatedResult[models.Session], error)
@@ -23,4 +29,5 @@ type SessionStore interface {
 	Get(ctx context.Context, sessionID string) (*models.Session, error)
 	GetForUpdate(ctx context.Context, sessionID string) (*models.Session, error)
 	SetCurrentComputeInstance(ctx context.Context, sessionID string, instanceID string) error
+	SetClosedAt(ctx context.Context, sessionID string, closedAt time.Time) error
 }

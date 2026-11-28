@@ -17,6 +17,8 @@ import (
 // ReplyInput struct for ReplyInput
 type ReplyInput struct {
 	Reply Reply `json:"reply"`
+	// Files shared by every run of the session, already staged under the sandbox workspace root.
+	SessionAttachments []PreparedAttachment `json:"sessionAttachments,omitempty"`
 	// Files already staged under the sandbox workspace root.
 	Attachments []PreparedAttachment `json:"attachments,omitempty"`
 }
@@ -63,6 +65,38 @@ func (o *ReplyInput) SetReply(v Reply) {
 	o.Reply = v
 }
 
+// GetSessionAttachments returns the SessionAttachments field value if set, zero value otherwise.
+func (o *ReplyInput) GetSessionAttachments() []PreparedAttachment {
+	if o == nil || o.SessionAttachments == nil {
+		var ret []PreparedAttachment
+		return ret
+	}
+	return o.SessionAttachments
+}
+
+// GetSessionAttachmentsOk returns a tuple with the SessionAttachments field value if set, nil otherwise
+// and a boolean to check if the value has been set.
+func (o *ReplyInput) GetSessionAttachmentsOk() ([]PreparedAttachment, bool) {
+	if o == nil || o.SessionAttachments == nil {
+		return nil, false
+	}
+	return o.SessionAttachments, true
+}
+
+// HasSessionAttachments returns a boolean if a field has been set.
+func (o *ReplyInput) HasSessionAttachments() bool {
+	if o != nil && o.SessionAttachments != nil {
+		return true
+	}
+
+	return false
+}
+
+// SetSessionAttachments gets a reference to the given []PreparedAttachment and assigns it to the SessionAttachments field.
+func (o *ReplyInput) SetSessionAttachments(v []PreparedAttachment) {
+	o.SessionAttachments = v
+}
+
 // GetAttachments returns the Attachments field value if set, zero value otherwise.
 func (o *ReplyInput) GetAttachments() []PreparedAttachment {
 	if o == nil || o.Attachments == nil {
@@ -99,6 +133,9 @@ func (o ReplyInput) MarshalJSON() ([]byte, error) {
 	toSerialize := map[string]interface{}{}
 	if true {
 		toSerialize["reply"] = o.Reply
+	}
+	if o.SessionAttachments != nil {
+		toSerialize["sessionAttachments"] = o.SessionAttachments
 	}
 	if o.Attachments != nil {
 		toSerialize["attachments"] = o.Attachments

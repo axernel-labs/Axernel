@@ -159,7 +159,11 @@ func errorStatusCode(code apperrors.Code) int {
 		apperrors.CodeMCPAuthorizationChanged,
 		apperrors.CodeMCPOAuthConsentAlreadyGranted,
 		apperrors.CodeModelProviderInUse,
-		apperrors.CodeConfiguredModelInUse:
+		apperrors.CodeConfiguredModelInUse,
+		apperrors.CodeInputRequired,
+		apperrors.CodeInputRequestSuperseded,
+		apperrors.CodeSessionClosed,
+		apperrors.CodeSessionHasUnfinishedRun:
 		return http.StatusConflict
 	case apperrors.CodeOAuthProviderFailed:
 		return http.StatusBadGateway

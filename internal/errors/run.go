@@ -18,6 +18,28 @@ const (
 	RunFailureProviderLifetimeExceeded        = "provider_lifetime_exceeded"
 )
 
+const (
+	CodeInputRequired          Code = "input_required"
+	CodeInputRequestSuperseded Code = "input_request_superseded"
+)
+
+func InputRequired(runID string) *Error {
+	return &Error{
+		Code: CodeInputRequired,
+		Message: fmt.Sprintf(
+			"Run %q is waiting for a reply. Reply to it, or set replacePendingInput to start a new task.",
+			runID,
+		),
+	}
+}
+
+func InputRequestSuperseded(runID string) *Error {
+	return &Error{
+		Code:    CodeInputRequestSuperseded,
+		Message: fmt.Sprintf("Run %q is no longer waiting for a reply. Start a new task.", runID),
+	}
+}
+
 func DirectModelAPIFormatUnsupported(format string) *TerminalRunError {
 	return &TerminalRunError{
 		Code: RunFailureDirectModelAPIFormatUnsupported,

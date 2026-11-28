@@ -137,23 +137,36 @@ func presentSpec(source models.RunSpec) (api.RunSpec, error) {
 }
 
 func presentInput(source models.RunInput) (api.RunInput, error) {
-	attachments := make([]api.PreparedAttachment, 0, len(source.Attachments))
-	for _, item := range source.Attachments {
-		attachments = append(attachments, api.PreparedAttachment{
-			Name: item.Name, Path: item.Path, MediaType: item.MediaType,
-			SizeBytes: item.SizeBytes, Sha256: item.SHA256, Description: item.Description,
-		})
-	}
+	sessionAttachments := presentAttachments(source.SessionAttachments)
+	attachments := presentAttachments(source.Attachments)
 	if source.Reply != nil {
 		reply := api.Reply{ToRunId: source.Reply.ToRunID}
 		for _, answer := range source.Reply.Answers {
 			reply.Answers = append(reply.Answers, api.ReplyAnswer{QuestionId: answer.QuestionID, Value: answer.Value})
 		}
-		return api.ReplyInputAsRunInput(&api.ReplyInput{Reply: reply, Attachments: attachments}), nil
+		return api.ReplyInputAsRunInput(&api.ReplyInput{
+			Reply: reply, SessionAttachments: sessionAttachments, Attachments: attachments,
+		}), nil
 	}
 	var data any
 	if err := json.Unmarshal(source.Data, &data); err != nil {
 		return api.RunInput{}, err
 	}
-	return api.DataInputAsRunInput(&api.DataInput{Data: data, Attachments: attachments}), nil
+	return api.DataInputAsRunInput(&api.DataInput{
+		Data: data, SessionAttachments: sessionAttachments, Attachments: attachments,
+	}), nil
+}
+
+func presentAttachments(items []models.PreparedAttachment) []api.PreparedAttachment {
+	if len(items) == 0 {
+		return nil
+	}
+	presented := make([]api.PreparedAttachment, 0, len(items))
+	for _, item := range items {
+		presented = append(presented, api.PreparedAttachment{
+			Name: item.Name, Path: item.Path, MediaType: item.MediaType,
+			SizeBytes: item.SizeBytes, Sha256: item.SHA256, Description: item.Description,
+		})
+	}
+	return presented
 }

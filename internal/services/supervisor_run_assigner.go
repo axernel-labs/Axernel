@@ -25,6 +25,7 @@ const (
 type SupervisorRunAssignerSpec struct {
 	FileService              FileService
 	SkillBundleService       SkillBundleService
+	ComputeInstanceService   ComputeInstanceService
 	RunsStore                stores.RunStore
 	SessionsStore            stores.SessionStore
 	AgentVersionsStore       stores.AgentVersionStore
@@ -43,6 +44,7 @@ type SupervisorRunAssignerSpec struct {
 type supervisorRunAssigner struct {
 	files                    FileService
 	skillBundles             SkillBundleService
+	computeInstances         ComputeInstanceService
 	sessionsStore            stores.SessionStore
 	agentVersionsStore       stores.AgentVersionStore
 	environmentVersionsStore stores.EnvironmentVersionStore
@@ -65,22 +67,24 @@ type supervisorModelAccess struct {
 }
 
 type supervisorAssignmentInput struct {
-	Attachments     []supervisor.PreparedAttachment
-	Skills          []supervisor.SkillSource
-	Run             *models.Run
-	Session         *models.Session
-	AgentVersion    *models.AgentVersion
-	Environment     *models.EnvironmentVersion
-	ModelAccess     supervisorModelAccess
-	MCPAccess       *RunMCPAccess
-	RunnerSessionID *string
-	Deadline        time.Time
+	SessionAttachments []supervisor.PreparedAttachment
+	RunAttachments     []supervisor.PreparedAttachment
+	Skills             []supervisor.SkillSource
+	Run                *models.Run
+	Session            *models.Session
+	AgentVersion       *models.AgentVersion
+	Environment        *models.EnvironmentVersion
+	ModelAccess        supervisorModelAccess
+	MCPAccess          *RunMCPAccess
+	RunnerSessionID    *string
+	Deadline           time.Time
 }
 
 func NewSupervisorRunAssigner(spec SupervisorRunAssignerSpec) runworker.SupervisorRunAssigner {
 	return &supervisorRunAssigner{
 		files:                    spec.FileService,
 		skillBundles:             spec.SkillBundleService,
+		computeInstances:         spec.ComputeInstanceService,
 		runsStore:                spec.RunsStore,
 		sessionsStore:            spec.SessionsStore,
 		agentVersionsStore:       spec.AgentVersionsStore,
@@ -137,22 +141,28 @@ func (s *supervisorRunAssigner) Assign(
 		return err
 	}
 
-	attachments, err := s.files.InternalPrepareRunAttachments(ctx, run, instance)
+	sessionAttachments, err := s.prepareSessionAttachments(ctx, session, instance)
+	if err != nil {
+		return err
+	}
+
+	runAttachments, err := s.files.InternalPrepareRunAttachments(ctx, run, instance)
 	if err != nil {
 		return err
 	}
 
 	assignment, err := buildSupervisorAssignment(supervisorAssignmentInput{
-		Attachments:     attachments,
-		Skills:          skills,
-		Run:             run,
-		Session:         session,
-		AgentVersion:    agentVersion,
-		Environment:     environment,
-		ModelAccess:     modelAccess,
-		MCPAccess:       mcpAccess,
-		RunnerSessionID: runnerSessionID,
-		Deadline:        supervisorAssignmentDeadline(run),
+		SessionAttachments: sessionAttachments,
+		RunAttachments:     runAttachments,
+		Skills:             skills,
+		Run:                run,
+		Session:            session,
+		AgentVersion:       agentVersion,
+		Environment:        environment,
+		ModelAccess:        modelAccess,
+		MCPAccess:          mcpAccess,
+		RunnerSessionID:    runnerSessionID,
+		Deadline:           supervisorAssignmentDeadline(run),
 	})
 	if err != nil {
 		return err
@@ -383,6 +393,32 @@ func gatewayModelID(providerName string, modelID string) string {
 	return providerName + "/" + modelID
 }
 
+func (s *supervisorRunAssigner) prepareSessionAttachments(
+	ctx context.Context,
+	session *models.Session,
+	instance *models.ComputeInstance,
+) ([]supervisor.PreparedAttachment, error) {
+	if len(session.Attachments) == 0 {
+		return nil, nil
+	}
+	if !needsSessionAttachmentUpload(instance) {
+		return s.files.InternalDescribeSessionAttachments(ctx, session)
+	}
+
+	uploaded, err := s.files.InternalUploadSessionAttachments(ctx, session, instance)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.computeInstances.InternalRecordSessionAttachmentsStaged(ctx, instance.ID); err != nil {
+		return nil, err
+	}
+	return uploaded, nil
+}
+
+func needsSessionAttachmentUpload(instance *models.ComputeInstance) bool {
+	return instance.Spec.CheckpointRestore == nil && !instance.Status.SessionAttachmentsStaged()
+}
+
 func buildSupervisorAssignment(input supervisorAssignmentInput) (supervisor.AssignRunRequest, error) {
 	outputSchema, err := decodeOutputSchema(input.AgentVersion.Spec.OutputSchema)
 	if err != nil {
@@ -393,7 +429,7 @@ func buildSupervisorAssignment(input supervisorAssignmentInput) (supervisor.Assi
 		Spec: supervisor.RunSpec{
 			CheckpointEnabled: &input.Session.CheckpointEnabled,
 			SessionId:         input.RunnerSessionID,
-			Input:             buildSupervisorInput(input.Run.Spec.Input, input.Attachments),
+			Input:             buildSupervisorInput(input.Run.Spec.Input, input.SessionAttachments, input.RunAttachments),
 			Agent: supervisor.AgentSpec{
 				Instructions:     input.AgentVersion.Spec.Instructions,
 				OutputSchema:     outputSchema,
@@ -425,13 +461,15 @@ func buildSupervisorAssignment(input supervisorAssignmentInput) (supervisor.Assi
 
 func buildSupervisorInput(
 	input models.RunInput,
-	attachments []supervisor.PreparedAttachment,
+	sessionAttachments []supervisor.PreparedAttachment,
+	runAttachments []supervisor.PreparedAttachment,
 ) supervisor.RunInput {
 	if input.Reply == nil {
 		return supervisor.RunInput{
 			DataInput: &supervisor.DataInput{
-				Data:        input.Data,
-				Attachments: attachments,
+				Data:               input.Data,
+				SessionAttachments: sessionAttachments,
+				Attachments:        runAttachments,
 			},
 		}
 	}
@@ -445,7 +483,8 @@ func buildSupervisorInput(
 
 	return supervisor.RunInput{
 		ReplyInput: &supervisor.ReplyInput{
-			Attachments: attachments,
+			SessionAttachments: sessionAttachments,
+			Attachments:        runAttachments,
 			Reply: supervisor.Reply{
 				ToRunId: input.Reply.ToRunID,
 				Answers: answers,

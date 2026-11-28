@@ -1198,6 +1198,16 @@ paths:
           schema:
             type: string
           example: userId=alice,conversationId=conversation-123
+        - name: state
+          in: query
+          description: Comma-separated session states. Returns sessions in any of them.
+          style: form
+          explode: false
+          schema:
+            type: array
+            items:
+              $ref: '#/components/schemas/SessionState'
+          example: [idle, requires_action]
       responses:
         '200':
           description: Sessions ordered by creation time, then ID, ascending.
@@ -1244,6 +1254,40 @@ paths:
           $ref: '#/components/responses/NotFound'
         '500':
           $ref: '#/components/responses/InternalError'
+  /api/v1/projects/{projectId}/sessions/{sessionId}/close:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+      - $ref: '#/components/parameters/SessionId'
+    post:
+      tags: [Sessions]
+      operationId: closeSession
+      summary: Close a session
+      description: >-
+        Stops further runs and deletes the session's sandbox. The session, its runs and artifacts stay readable.
+        Closing a closed session returns it unchanged. A closed session cannot be reopened.
+      responses:
+        '200':
+          description: The closed session.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Session'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: The session has an unfinished run (session_has_unfinished_run); cancel it or wait for it to finish.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+        '500':
+          $ref: '#/components/responses/InternalError'
   /api/v1/projects/{projectId}/sessions/{sessionId}/runs:
     parameters:
       - $ref: '#/components/parameters/ProjectId'
@@ -1288,7 +1332,10 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          description: Idempotency key has different input or the session has an unfinished run.
+          description: >-
+            Idempotency key has different input, the session has an unfinished run, the session is waiting for a
+            reply (input_required), the reply answers a run that is no longer waiting for a reply (input_request_superseded),
+            or the session is closed (session_closed).
           content:
             application/json:
               schema:
@@ -3398,6 +3445,11 @@ components:
           description: Overrides session credentials for the named MCP connections.
           items:
             $ref: '#/components/schemas/MCPCredentialsInput'
+        replacePendingInput:
+          type: boolean
+          description: >-
+            Start a new task while the session is waiting for a reply (state requires_action); the pending
+            question is dropped. Not allowed with a reply.
     RunInputRequest:
       oneOf:
         - $ref: '#/components/schemas/RunDataInputRequest'
@@ -3414,7 +3466,7 @@ components:
           type: array
           maxItems: 20
           items:
-            $ref: '#/components/schemas/RunAttachmentInput'
+            $ref: '#/components/schemas/AttachmentInput'
     RunReplyInputRequest:
       type: object
       additionalProperties: false
@@ -3426,8 +3478,8 @@ components:
           type: array
           maxItems: 20
           items:
-            $ref: '#/components/schemas/RunAttachmentInput'
-    RunAttachmentInput:
+            $ref: '#/components/schemas/AttachmentInput'
+    AttachmentInput:
       type: object
       additionalProperties: false
       required: [fileId]
@@ -3453,7 +3505,7 @@ components:
           type: array
           maxItems: 20
           items:
-            $ref: '#/components/schemas/RunAttachment'
+            $ref: '#/components/schemas/Attachment'
     RunReplyInput:
       type: object
       additionalProperties: false
@@ -3465,8 +3517,8 @@ components:
           type: array
           maxItems: 20
           items:
-            $ref: '#/components/schemas/RunAttachment'
-    RunAttachment:
+            $ref: '#/components/schemas/Attachment'
+    Attachment:
       type: object
       additionalProperties: false
       required: [fileId, name, mediaType]
@@ -3713,6 +3765,12 @@ components:
           description: Optional credential defaults for the agent's MCP connections.
           items:
             $ref: '#/components/schemas/MCPCredentialsInput'
+        attachments:
+          type: array
+          maxItems: 20
+          description: Files every run of the session can read. Fixed when the session is created.
+          items:
+            $ref: '#/components/schemas/AttachmentInput'
     MCPCredentialsInput:
       type: object
       additionalProperties: false
@@ -3735,7 +3793,7 @@ components:
     Session:
       type: object
       additionalProperties: false
-      required: [id, projectId, agentId, agentVersionId, computeProviderId, checkpointEnabled, name, metadata, createdAt, updatedAt]
+      required: [id, projectId, agentId, agentVersionId, computeProviderId, checkpointEnabled, name, metadata, state, requiredActions, attachments, createdAt, updatedAt]
       properties:
         metadata:
           $ref: '#/components/schemas/SessionMetadata'
@@ -3767,12 +3825,71 @@ components:
         name:
           type: string
           description: Caller-supplied or generated display name.
+        state:
+          type: string
+          description: >-
+            Computed from the latest run. Known values are listed in SessionState; more may be added.
+            idle: no runs yet, or the latest run finished, including failed and cancelled runs.
+            running: the latest run has not finished. requires_action: see requiredActions. closed: the session was closed.
+        latestRunId:
+          type: string
+          format: uuid
+          description: The session's most recent run. Omitted before the first run.
+        closedAt:
+          type: string
+          format: date-time
+          description: When the session was closed. New runs are rejected with 409 session_closed. Omitted while open.
+        attachments:
+          type: array
+          description: Files every run of the session can read.
+          items:
+            $ref: '#/components/schemas/Attachment'
+        requiredActions:
+          type: array
+          description: What the client must do before the session can continue. Empty unless state is requires_action.
+          items:
+            $ref: '#/components/schemas/SessionRequiredAction'
         createdAt:
           type: string
           format: date-time
         updatedAt:
           type: string
           format: date-time
+    SessionState:
+      type: string
+      enum: [idle, running, requires_action, closed]
+      x-enum-varnames: [SESSION_STATE_IDLE, SESSION_STATE_RUNNING, SESSION_STATE_REQUIRES_ACTION, SESSION_STATE_CLOSED]
+      description: Known values of Session.state. Session.state is a plain string so that new values do not break older clients.
+    SessionRequiredActionType:
+      type: string
+      enum: [input_request]
+      x-enum-varnames: [SESSION_REQUIRED_ACTION_TYPE_INPUT_REQUEST]
+      description: Known values of SessionRequiredAction.type. The field is a plain string so that new types do not break older clients.
+    SessionRequiredAction:
+      type: object
+      additionalProperties: false
+      required: [type]
+      properties:
+        type:
+          type: string
+          description: >-
+            Which action is needed; its details are in the field of the same name. Known values are listed in
+            SessionRequiredActionType; more may be added, so skip types you do not know.
+        inputRequest:
+          $ref: '#/components/schemas/SessionInputRequest'
+    SessionInputRequest:
+      type: object
+      additionalProperties: false
+      required: [runId, questions]
+      properties:
+        runId:
+          type: string
+          format: uuid
+          description: The run that asked. Answer with a new run whose input.reply.toRunId is this ID.
+        questions:
+          type: array
+          items:
+            $ref: '#/components/schemas/RunQuestion'
     SessionMetadata:
       type: object
       maxProperties: 32

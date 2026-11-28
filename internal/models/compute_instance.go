@@ -3,12 +3,14 @@ package models
 import (
 	"time"
 
+	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
 const (
-	ComputeInstanceSkillBundlesDirectory = "/axernel/skill-bundles"
-	ComputeInstanceAttachmentsDirectory  = "/workspace/attachments"
+	ComputeInstanceSkillBundlesDirectory       = "/axernel/skill-bundles"
+	ComputeInstanceAttachmentsDirectory        = "/workspace/attachments"
+	ComputeInstanceSessionAttachmentsDirectory = "/workspace/attachments/session"
 )
 
 type ComputeInstance struct {
@@ -59,6 +61,10 @@ type ComputeInstanceStatus struct {
 	IdleSince               *time.Time           `json:"idleSince,omitempty"`
 }
 
+func (s ComputeInstanceStatus) SessionAttachmentsStaged() bool {
+	return meta.IsStatusConditionTrue(s.Conditions, ComputeInstanceSessionAttachmentsStagedCondition)
+}
+
 type ComputeInstancePhase string
 
 const (
@@ -71,8 +77,9 @@ const (
 )
 
 const (
-	ComputeInstanceReadyCondition              = "Ready"
-	ComputeInstanceCheckpointRestoredCondition = "CheckpointRestored"
+	ComputeInstanceReadyCondition                    = "Ready"
+	ComputeInstanceCheckpointRestoredCondition       = "CheckpointRestored"
+	ComputeInstanceSessionAttachmentsStagedCondition = "SessionAttachmentsStaged"
 )
 
 const (
@@ -89,4 +96,5 @@ const (
 	ComputeInstanceReasonComputeExpired   = "ComputeExpired"
 	ComputeInstanceReasonRestoreFailed    = "RestoreFailed"
 	ComputeInstanceReasonRestoreCompleted = "RestoreCompleted"
+	ComputeInstanceReasonUploadCompleted  = "UploadCompleted"
 )

@@ -30,6 +30,8 @@ type CreateSessionRequest struct {
 	Name *string `json:"name,omitempty"`
 	// Optional credential defaults for the agent's MCP connections.
 	McpCredentials []MCPCredentialsInput `json:"mcpCredentials,omitempty"`
+	// Files every run of the session can read. Fixed when the session is created.
+	Attachments []AttachmentInput `json:"attachments,omitempty"`
 }
 
 // NewCreateSessionRequest instantiates a new CreateSessionRequest object
@@ -266,6 +268,38 @@ func (o *CreateSessionRequest) SetMcpCredentials(v []MCPCredentialsInput) {
 	o.McpCredentials = v
 }
 
+// GetAttachments returns the Attachments field value if set, zero value otherwise.
+func (o *CreateSessionRequest) GetAttachments() []AttachmentInput {
+	if o == nil || o.Attachments == nil {
+		var ret []AttachmentInput
+		return ret
+	}
+	return o.Attachments
+}
+
+// GetAttachmentsOk returns a tuple with the Attachments field value if set, nil otherwise
+// and a boolean to check if the value has been set.
+func (o *CreateSessionRequest) GetAttachmentsOk() ([]AttachmentInput, bool) {
+	if o == nil || o.Attachments == nil {
+		return nil, false
+	}
+	return o.Attachments, true
+}
+
+// HasAttachments returns a boolean if a field has been set.
+func (o *CreateSessionRequest) HasAttachments() bool {
+	if o != nil && o.Attachments != nil {
+		return true
+	}
+
+	return false
+}
+
+// SetAttachments gets a reference to the given []AttachmentInput and assigns it to the Attachments field.
+func (o *CreateSessionRequest) SetAttachments(v []AttachmentInput) {
+	o.Attachments = v
+}
+
 func (o CreateSessionRequest) MarshalJSON() ([]byte, error) {
 	toSerialize := map[string]interface{}{}
 	if o.Metadata != nil {
@@ -288,6 +322,9 @@ func (o CreateSessionRequest) MarshalJSON() ([]byte, error) {
 	}
 	if o.McpCredentials != nil {
 		toSerialize["mcpCredentials"] = o.McpCredentials
+	}
+	if o.Attachments != nil {
+		toSerialize["attachments"] = o.Attachments
 	}
 	return json.Marshal(toSerialize)
 }

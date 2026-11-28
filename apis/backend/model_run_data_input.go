@@ -17,7 +17,7 @@ import (
 // RunDataInput struct for RunDataInput
 type RunDataInput struct {
 	Data        json.RawMessage `json:"data"`
-	Attachments []RunAttachment `json:"attachments,omitempty"`
+	Attachments []Attachment    `json:"attachments,omitempty"`
 }
 
 // NewRunDataInput instantiates a new RunDataInput object
@@ -65,9 +65,9 @@ func (o *RunDataInput) SetData(v json.RawMessage) {
 }
 
 // GetAttachments returns the Attachments field value if set, zero value otherwise.
-func (o *RunDataInput) GetAttachments() []RunAttachment {
+func (o *RunDataInput) GetAttachments() []Attachment {
 	if o == nil || o.Attachments == nil {
-		var ret []RunAttachment
+		var ret []Attachment
 		return ret
 	}
 	return o.Attachments
@@ -75,7 +75,7 @@ func (o *RunDataInput) GetAttachments() []RunAttachment {
 
 // GetAttachmentsOk returns a tuple with the Attachments field value if set, nil otherwise
 // and a boolean to check if the value has been set.
-func (o *RunDataInput) GetAttachmentsOk() ([]RunAttachment, bool) {
+func (o *RunDataInput) GetAttachmentsOk() ([]Attachment, bool) {
 	if o == nil || o.Attachments == nil {
 		return nil, false
 	}
@@ -91,8 +91,8 @@ func (o *RunDataInput) HasAttachments() bool {
 	return false
 }
 
-// SetAttachments gets a reference to the given []RunAttachment and assigns it to the Attachments field.
-func (o *RunDataInput) SetAttachments(v []RunAttachment) {
+// SetAttachments gets a reference to the given []Attachment and assigns it to the Attachments field.
+func (o *RunDataInput) SetAttachments(v []Attachment) {
 	o.Attachments = v
 }
 

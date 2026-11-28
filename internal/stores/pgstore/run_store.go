@@ -103,6 +103,23 @@ func (s *runStore) HasUnfinishedRun(ctx context.Context, sessionID string) (bool
 	return exists, nil
 }
 
+func (s *runStore) ListLatestForSessions(ctx context.Context, sessionIDs []string) ([]models.Run, error) {
+	database := s.sessionFactory.New(ctx)
+
+	var runs []models.Run
+	err := database.
+		Select("DISTINCT ON (session_id) *").
+		Where("session_id IN ?", sessionIDs).
+		Order("session_id, created_at DESC, id DESC").
+		Find(&runs).
+		Error
+	if err != nil {
+		return nil, translateDatabaseError("list latest session runs", err)
+	}
+
+	return runs, nil
+}
+
 func (s *runStore) GetByIdempotencyKey(
 	ctx context.Context,
 	sessionID string,

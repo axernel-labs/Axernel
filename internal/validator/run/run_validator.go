@@ -12,13 +12,11 @@ import (
 	"github.com/Stackdome/Axernel-Strands/internal/stores"
 	"github.com/Stackdome/Axernel-Strands/internal/validator"
 	"github.com/santhosh-tekuri/jsonschema/v6"
-	"k8s.io/apimachinery/pkg/api/meta"
 )
 
 const (
-	inputSchemaID     = "urn:axernel:run-input-schema"
-	maxReplyAnswers   = 128
-	maxRunAttachments = 20
+	inputSchemaID   = "urn:axernel:run-input-schema"
+	maxReplyAnswers = 128
 )
 
 type RunValidatorSpec struct {
@@ -53,7 +51,7 @@ func (v *runValidator) ValidateCreateInput(
 		return apperrors.InvalidRequest("Idempotency key is required.")
 	}
 
-	if err := validateAttachments(input.Attachments); err != nil {
+	if err := validator.ValidateAttachments(input.Attachments); err != nil {
 		return err
 	}
 
@@ -70,30 +68,6 @@ func (v *runValidator) ValidateCreateInput(
 	default:
 		return apperrors.InvalidRequest("Task data or a reply is required.")
 	}
-}
-
-func validateAttachments(attachments []validator.RunAttachmentInput) error {
-	if len(attachments) > maxRunAttachments {
-		return apperrors.InvalidRequest("A run can contain at most 20 attachments.")
-	}
-
-	fileIDs := make(map[string]struct{}, len(attachments))
-
-	for _, attachment := range attachments {
-		if strings.TrimSpace(attachment.FileID) == "" {
-			return apperrors.InvalidRequest("Attachment file ID is required.")
-		}
-
-		if _, exists := fileIDs[attachment.FileID]; exists {
-			return apperrors.InvalidRequest(
-				fmt.Sprintf("Attachment file %q is included more than once.", attachment.FileID),
-			)
-		}
-
-		fileIDs[attachment.FileID] = struct{}{}
-	}
-
-	return nil
 }
 
 func validateTaskData(data json.RawMessage, inputSchema json.RawMessage) error {
@@ -196,11 +170,8 @@ func validateReplyFields(reply models.RunReply) error {
 }
 
 func validateReplyTarget(run *models.Run) error {
-	completed := meta.IsStatusConditionTrue(run.Status.Conditions, models.RunCompletedCondition)
-	failed := meta.IsStatusConditionTrue(run.Status.Conditions, models.RunFailedCondition)
-
 	switch {
-	case !completed || failed:
+	case !run.Status.IsCompleted() || run.Status.IsFailed() || run.Status.IsCancelled():
 		return apperrors.InvalidRequest("Reply target must be a successfully completed run.")
 	case run.Status.Submission == nil || run.Status.Submission.NeedsInput == nil:
 		return apperrors.InvalidRequest("Reply target did not request input.")

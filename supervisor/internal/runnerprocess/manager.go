@@ -7,6 +7,7 @@ import (
 	"io"
 	"maps"
 	"os"
+	"slices"
 	"sync"
 
 	"github.com/Stackdome/Axernel-Strands/pkg/logger"
@@ -93,7 +94,8 @@ func (m *Manager) Start(
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if err := m.attachments.Validate(ctx, run.Spec.Input.Attachments); err != nil {
+	attachments := slices.Concat(run.Spec.Input.SessionAttachments, run.Spec.Input.Attachments)
+	if err := m.attachments.Validate(ctx, attachments); err != nil {
 		return fmt.Errorf("validate attachments for run %s: %w", run.ID, err)
 	}
 	skillDirectories, err := m.skills.Resolve(ctx, run.Spec.Agent.Skills, session.ID != nil)

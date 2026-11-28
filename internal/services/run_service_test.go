@@ -274,6 +274,7 @@ var _ = Describe("Run creation", func() {
 			MCPCredentialsValidator: mcpcredentialsvalidator.NewMCPCredentialsValidator(
 				mcpcredentialsvalidator.MCPCredentialsValidatorSpec{},
 			),
+			FileService:          NewFileService(FileServiceSpec{}),
 			Logger:               logger.NewLogger(),
 			Enqueuer:             runEnqueuerFunc(func(worker.Operand) error { return nil }),
 			PermissionService:    permissions,
@@ -324,10 +325,16 @@ var _ = Describe("Run creation", func() {
 		versionsStore.EXPECT().Get(txCtx, session.AgentVersionID).Return(version, nil)
 	}
 
+	expectNoPendingInputRequest := func() {
+		GinkgoHelper()
+		runsStore.EXPECT().ListLatestForSessions(txCtx, []string{session.ID}).Return(nil, nil)
+	}
+
 	DescribeTable("persists a pending run with the resolved timeout", func(override *int32, expected int32) {
 		input.TimeoutMinutes = override
 		expectNewAdmission()
 		expectVersion()
+		expectNoPendingInputRequest()
 
 		requestHash, err := hashRunRequest(input)
 		Expect(err).NotTo(HaveOccurred())
@@ -341,8 +348,9 @@ var _ = Describe("Run creation", func() {
 					Expect(run.IdempotencyKey).To(Equal(input.IdempotencyKey))
 					Expect(run.RequestHash).To(Equal(requestHash))
 					Expect(run.Spec.Input).To(Equal(models.RunInput{
-						Data:  input.Input.Data,
-						Reply: input.Input.Reply,
+						Data:        input.Input.Data,
+						Reply:       input.Input.Reply,
+						Attachments: []models.Attachment{},
 					}))
 					Expect(run.Spec.TimeoutMinutes).To(Equal(expected))
 					Expect(run.Status.Phase).To(Equal(models.RunPending))
@@ -507,6 +515,7 @@ var _ = Describe("Run creation", func() {
 	It("propagates persistence failure", func() {
 		expectNewAdmission()
 		expectVersion()
+		expectNoPendingInputRequest()
 		unavailable := errors.New("run insert failed")
 		runsStore.EXPECT().Create(txCtx, gomock.Any()).Return(nil, unavailable)
 
@@ -519,6 +528,7 @@ var _ = Describe("Run creation", func() {
 	It("does not return a created run when committing fails", func() {
 		expectNewAdmission()
 		expectVersion()
+		expectNoPendingInputRequest()
 		commitError = errors.New("commit failed")
 		runsStore.EXPECT().Create(txCtx, gomock.Any()).Return(&models.Run{ID: "new-run"}, nil)
 

@@ -8,6 +8,7 @@ import (
 )
 
 type ComputeInstanceStore interface {
+	MarkForDeletionIfUnclaimed(ctx context.Context, instanceID string, requestedAt time.Time) (bool, error)
 	MarkForDeletionIfUnclaimedOrOwnedByRun(
 		ctx context.Context,
 		instanceID string,

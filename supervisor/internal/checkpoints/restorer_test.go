@@ -195,6 +195,7 @@ func writeRestoreArchive(path string, headers []tar.Header) {
 	compressed := gzip.NewWriter(file)
 	archive := tar.NewWriter(compressed)
 	for _, header := range headers {
+		header.Uid, header.Gid = os.Getuid(), os.Getgid()
 		Expect(archive.WriteHeader(&header)).To(Succeed())
 	}
 	Expect(archive.Close()).To(Succeed())

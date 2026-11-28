@@ -15,6 +15,7 @@ import (
 	apperrors "github.com/Stackdome/Axernel-Strands/internal/errors"
 	"github.com/Stackdome/Axernel-Strands/internal/models"
 	"github.com/Stackdome/Axernel-Strands/internal/stores"
+	"github.com/Stackdome/Axernel-Strands/internal/validator"
 	filevalidator "github.com/Stackdome/Axernel-Strands/internal/validator/file"
 	"github.com/Stackdome/Axernel-Strands/pkg/compute"
 	"github.com/Stackdome/Axernel-Strands/pkg/storage"
@@ -30,11 +31,27 @@ type UploadFileInput struct {
 	Content   io.Reader
 }
 
+type AttachmentInput = validator.AttachmentInput
+
 type FileService interface {
+	ResolveAttachmentsForProject(
+		ctx context.Context,
+		projectID string,
+		attachments []AttachmentInput,
+	) ([]models.Attachment, error)
 	InternalPrepareRunAttachments(
 		ctx context.Context,
 		run *models.Run,
 		instance *models.ComputeInstance,
+	) ([]supervisor.PreparedAttachment, error)
+	InternalUploadSessionAttachments(
+		ctx context.Context,
+		session *models.Session,
+		instance *models.ComputeInstance,
+	) ([]supervisor.PreparedAttachment, error)
+	InternalDescribeSessionAttachments(
+		ctx context.Context,
+		session *models.Session,
 	) ([]supervisor.PreparedAttachment, error)
 
 	OpenContentForOrganisation(
@@ -263,20 +280,115 @@ func (s *fileService) OpenContentForProject(
 	return s.openFileContent(ctx, file)
 }
 
+func (s *fileService) ResolveAttachmentsForProject(
+	ctx context.Context,
+	projectID string,
+	attachments []AttachmentInput,
+) ([]models.Attachment, error) {
+	if len(attachments) == 0 {
+		return []models.Attachment{}, nil
+	}
+	organisationID, err := s.organisationResolver.OrganisationID(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+	resolved := make([]models.Attachment, 0, len(attachments))
+	for _, attachment := range attachments {
+		file, err := s.filesStore.Get(ctx, attachment.FileID)
+		if err != nil {
+			return nil, err
+		}
+		if err := s.checkAttachmentFileAccess(ctx, projectID, organisationID, file); err != nil {
+			return nil, err
+		}
+		resolved = append(resolved, models.Attachment{
+			FileID:      file.ID,
+			Name:        file.Name,
+			MediaType:   file.MediaType,
+			Description: attachment.Description,
+		})
+	}
+	return resolved, nil
+}
+
+func (s *fileService) checkAttachmentFileAccess(
+	ctx context.Context,
+	projectID string,
+	organisationID string,
+	file *models.File,
+) error {
+	if file.OrgID != organisationID {
+		return apperrors.NotFound("Attachment file not found.")
+	}
+
+	if file.ProjectID == nil {
+		return s.permissions.Check(
+			ctx,
+			auth.OrganisationScope(organisationID),
+			file.ID,
+			auth.FileRead,
+		)
+	}
+
+	if *file.ProjectID != projectID {
+		return apperrors.NotFound("Attachment file not found.")
+	}
+
+	return s.permissions.Check(
+		ctx,
+		auth.ProjectScope(projectID),
+		file.ID,
+		auth.FileRead,
+	)
+}
+
 func (s *fileService) InternalPrepareRunAttachments(
 	ctx context.Context,
 	run *models.Run,
 	instance *models.ComputeInstance,
 ) ([]supervisor.PreparedAttachment, error) {
-	prepared := make([]supervisor.PreparedAttachment, len(run.Spec.Input.Attachments))
+	directory := path.Join(models.ComputeInstanceAttachmentsDirectory, run.ID)
+	return s.uploadAttachments(ctx, instance, directory, run.Spec.Input.Attachments)
+}
+
+func (s *fileService) InternalUploadSessionAttachments(
+	ctx context.Context,
+	session *models.Session,
+	instance *models.ComputeInstance,
+) ([]supervisor.PreparedAttachment, error) {
+	return s.uploadAttachments(ctx, instance, models.ComputeInstanceSessionAttachmentsDirectory, session.Attachments)
+}
+
+func (s *fileService) InternalDescribeSessionAttachments(
+	ctx context.Context,
+	session *models.Session,
+) ([]supervisor.PreparedAttachment, error) {
+	described := make([]supervisor.PreparedAttachment, 0, len(session.Attachments))
+	for _, attachment := range session.Attachments {
+		file, err := s.filesStore.Get(ctx, attachment.FileID)
+		if err != nil {
+			return nil, err
+		}
+		described = append(described, preparedAttachment(file, attachment, models.ComputeInstanceSessionAttachmentsDirectory))
+	}
+	return described, nil
+}
+
+func (s *fileService) uploadAttachments(
+	ctx context.Context,
+	instance *models.ComputeInstance,
+	directory string,
+	attachments []models.Attachment,
+) ([]supervisor.PreparedAttachment, error) {
+	prepared := make([]supervisor.PreparedAttachment, len(attachments))
 	group, uploadCtx := errgroup.WithContext(ctx)
 	group.SetLimit(maxConcurrentAttachmentUploads)
 
-	for index, attachment := range run.Spec.Input.Attachments {
+	for index, attachment := range attachments {
 		group.Go(func() error {
-			result, err := s.prepareRunAttachment(uploadCtx, run.ID, instance, attachment)
+			result, err := s.uploadAttachment(uploadCtx, instance, directory, attachment)
 			if err != nil {
-				return fmt.Errorf("prepare attachment %q for run %s: %w", attachment.Name, run.ID, err)
+				return fmt.Errorf("upload attachment %q to %s: %w", attachment.Name, directory, err)
 			}
 			prepared[index] = result
 			return nil
@@ -288,30 +400,28 @@ func (s *fileService) InternalPrepareRunAttachments(
 	return prepared, nil
 }
 
-func (s *fileService) prepareRunAttachment(
+func (s *fileService) uploadAttachment(
 	ctx context.Context,
-	runID string,
 	instance *models.ComputeInstance,
-	attachment models.RunAttachment,
+	directory string,
+	attachment models.Attachment,
 ) (supervisor.PreparedAttachment, error) {
 	file, err := s.filesStore.Get(ctx, attachment.FileID)
 	if err != nil {
 		return supervisor.PreparedAttachment{}, err
 	}
 
-	destination := path.Join(
-		models.ComputeInstanceAttachmentsDirectory,
-		runID,
-		file.ID,
-		attachment.Name,
-	)
-	if err := s.uploadAttachmentFile(ctx, instance, file.StorageKey, destination); err != nil {
+	prepared := preparedAttachment(file, attachment, directory)
+	if err := s.uploadAttachmentFile(ctx, instance, file.StorageKey, prepared.Path); err != nil {
 		return supervisor.PreparedAttachment{}, err
 	}
+	return prepared, nil
+}
 
+func preparedAttachment(file *models.File, attachment models.Attachment, directory string) supervisor.PreparedAttachment {
 	prepared := supervisor.PreparedAttachment{
 		Name:      attachment.Name,
-		Path:      destination,
+		Path:      path.Join(directory, file.ID, attachment.Name),
 		MediaType: attachment.MediaType,
 		SizeBytes: &file.SizeBytes,
 		Sha256:    &file.SHA256,
@@ -319,7 +429,7 @@ func (s *fileService) prepareRunAttachment(
 	if attachment.Description != "" {
 		prepared.Description = &attachment.Description
 	}
-	return prepared, nil
+	return prepared
 }
 
 func (s *fileService) uploadAttachmentFile(

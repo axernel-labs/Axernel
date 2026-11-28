@@ -12,6 +12,7 @@ package mocks
 import (
 	context "context"
 	reflect "reflect"
+	time "time"
 
 	auth "github.com/Stackdome/Axernel-Strands/internal/auth"
 	models "github.com/Stackdome/Axernel-Strands/internal/models"
@@ -89,18 +90,32 @@ func (mr *MockSessionStoreMockRecorder) GetForUpdate(ctx, sessionID any) *gomock
 }
 
 // List mocks base method.
-func (m *MockSessionStore) List(ctx context.Context, projectID string, metadata map[string]string, access auth.ResourceAccess, params stores.ListParams) (*stores.PaginatedResult[models.Session], error) {
+func (m *MockSessionStore) List(ctx context.Context, projectID string, filter stores.SessionListFilter, access auth.ResourceAccess, params stores.ListParams) (*stores.PaginatedResult[models.Session], error) {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "List", ctx, projectID, metadata, access, params)
+	ret := m.ctrl.Call(m, "List", ctx, projectID, filter, access, params)
 	ret0, _ := ret[0].(*stores.PaginatedResult[models.Session])
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
 
 // List indicates an expected call of List.
-func (mr *MockSessionStoreMockRecorder) List(ctx, projectID, metadata, access, params any) *gomock.Call {
+func (mr *MockSessionStoreMockRecorder) List(ctx, projectID, filter, access, params any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "List", reflect.TypeOf((*MockSessionStore)(nil).List), ctx, projectID, metadata, access, params)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "List", reflect.TypeOf((*MockSessionStore)(nil).List), ctx, projectID, filter, access, params)
+}
+
+// SetClosedAt mocks base method.
+func (m *MockSessionStore) SetClosedAt(ctx context.Context, sessionID string, closedAt time.Time) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "SetClosedAt", ctx, sessionID, closedAt)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// SetClosedAt indicates an expected call of SetClosedAt.
+func (mr *MockSessionStoreMockRecorder) SetClosedAt(ctx, sessionID, closedAt any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SetClosedAt", reflect.TypeOf((*MockSessionStore)(nil).SetClosedAt), ctx, sessionID, closedAt)
 }
 
 // SetCurrentComputeInstance mocks base method.

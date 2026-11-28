@@ -21,6 +21,8 @@ type CreateRunRequest struct {
 	TimeoutMinutes *int32 `json:"timeoutMinutes,omitempty"`
 	// Overrides session credentials for the named MCP connections.
 	McpCredentials []MCPCredentialsInput `json:"mcpCredentials,omitempty"`
+	// Start a new task while the session is waiting for a reply (state requires_action); the pending question is dropped. Not allowed with a reply.
+	ReplacePendingInput *bool `json:"replacePendingInput,omitempty"`
 }
 
 // NewCreateRunRequest instantiates a new CreateRunRequest object
@@ -129,6 +131,38 @@ func (o *CreateRunRequest) SetMcpCredentials(v []MCPCredentialsInput) {
 	o.McpCredentials = v
 }
 
+// GetReplacePendingInput returns the ReplacePendingInput field value if set, zero value otherwise.
+func (o *CreateRunRequest) GetReplacePendingInput() bool {
+	if o == nil || o.ReplacePendingInput == nil {
+		var ret bool
+		return ret
+	}
+	return *o.ReplacePendingInput
+}
+
+// GetReplacePendingInputOk returns a tuple with the ReplacePendingInput field value if set, nil otherwise
+// and a boolean to check if the value has been set.
+func (o *CreateRunRequest) GetReplacePendingInputOk() (*bool, bool) {
+	if o == nil || o.ReplacePendingInput == nil {
+		return nil, false
+	}
+	return o.ReplacePendingInput, true
+}
+
+// HasReplacePendingInput returns a boolean if a field has been set.
+func (o *CreateRunRequest) HasReplacePendingInput() bool {
+	if o != nil && o.ReplacePendingInput != nil {
+		return true
+	}
+
+	return false
+}
+
+// SetReplacePendingInput gets a reference to the given bool and assigns it to the ReplacePendingInput field.
+func (o *CreateRunRequest) SetReplacePendingInput(v bool) {
+	o.ReplacePendingInput = &v
+}
+
 func (o CreateRunRequest) MarshalJSON() ([]byte, error) {
 	toSerialize := map[string]interface{}{}
 	if true {
@@ -139,6 +173,9 @@ func (o CreateRunRequest) MarshalJSON() ([]byte, error) {
 	}
 	if o.McpCredentials != nil {
 		toSerialize["mcpCredentials"] = o.McpCredentials
+	}
+	if o.ReplacePendingInput != nil {
+		toSerialize["replacePendingInput"] = o.ReplacePendingInput
 	}
 	return json.Marshal(toSerialize)
 }

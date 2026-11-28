@@ -15,6 +15,8 @@ Agent runs use this image. From the repository root:
 docker build -f supervisor/Dockerfile -t axernel-sandbox:local .
 ```
 
+Rebuild it whenever you update the repository. `docker compose up --build` rebuilds only the backend, and a backend newer than the sandbox image can send run fields the old supervisor rejects. Existing sandboxes keep their image until they are replaced.
+
 ## 2. Set secrets
 
 ```sh

@@ -21,6 +21,7 @@ import (
 	runworker "github.com/Stackdome/Axernel-Strands/internal/worker/run"
 	"github.com/Stackdome/Axernel-Strands/pkg/logger"
 	"github.com/Stackdome/Axernel-Strands/pkg/worker"
+	"github.com/samber/lo"
 	"k8s.io/apimachinery/pkg/api/equality"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -28,13 +29,12 @@ import (
 
 type RunInput = validator.RunInput
 
-type RunAttachmentInput = validator.RunAttachmentInput
-
 type CreateRunInput struct {
-	MCPCredentials []MCPCredentialsInput `json:"mcpCredentials,omitempty"`
-	IdempotencyKey string                `json:"-"`
-	Input          RunInput              `json:"input"`
-	TimeoutMinutes *int32                `json:"timeoutMinutes,omitempty"`
+	MCPCredentials      []MCPCredentialsInput `json:"mcpCredentials,omitempty"`
+	IdempotencyKey      string                `json:"-"`
+	Input               RunInput              `json:"input"`
+	TimeoutMinutes      *int32                `json:"timeoutMinutes,omitempty"`
+	ReplacePendingInput bool                  `json:"replacePendingInput,omitempty"`
 }
 
 type RunEnqueuer interface {
@@ -96,7 +96,7 @@ type selectedRunMCPCredentials struct {
 }
 
 type RunServiceSpec struct {
-	FilesStore                 stores.FileStore
+	FileService                FileService
 	MCPAuthorizationsStore     stores.MCPAuthorizationStore
 	MCPCredentialsValidator    validator.MCPCredentialsValidator
 	MCPConnectionsStore        stores.MCPConnectionStore
@@ -116,7 +116,7 @@ type RunServiceSpec struct {
 }
 
 type runService struct {
-	filesStore                 stores.FileStore
+	files                      FileService
 	mcpAuthorizationsStore     stores.MCPAuthorizationStore
 	mcpCredentialsValidator    validator.MCPCredentialsValidator
 	mcpConnectionsStore        stores.MCPConnectionStore
@@ -137,7 +137,7 @@ type runService struct {
 
 func NewRunService(spec RunServiceSpec) RunService {
 	return &runService{
-		filesStore:                 spec.FilesStore,
+		files:                      spec.FileService,
 		mcpAuthorizationsStore:     spec.MCPAuthorizationsStore,
 		mcpCredentialsValidator:    spec.MCPCredentialsValidator,
 		mcpConnectionsStore:        spec.MCPConnectionsStore,
@@ -227,6 +227,10 @@ func (s *runService) createPendingRun(
 	input CreateRunInput,
 	requestHash string,
 ) (*models.Run, error) {
+	if session.ClosedAt != nil {
+		return nil, apperrors.SessionClosed(session.ID)
+	}
+
 	unfinished, err := s.runsStore.HasUnfinishedRun(ctx, session.ID)
 	if err != nil {
 		return nil, err
@@ -265,7 +269,11 @@ func (s *runService) createPendingRun(
 		return nil, err
 	}
 
-	attachments, err := s.resolveRunAttachments(ctx, session.ProjectID, input.Input.Attachments)
+	if err := s.checkPendingInputRequest(ctx, session.ID, input); err != nil {
+		return nil, err
+	}
+
+	attachments, err := s.files.ResolveAttachmentsForProject(ctx, session.ProjectID, input.Input.Attachments)
 	if err != nil {
 		return nil, err
 	}
@@ -313,6 +321,26 @@ func (s *runService) createPendingRun(
 	}
 
 	return run, nil
+}
+
+func (s *runService) checkPendingInputRequest(ctx context.Context, sessionID string, input CreateRunInput) error {
+	latestRuns, err := s.runsStore.ListLatestForSessions(ctx, []string{sessionID})
+	if err != nil {
+		return err
+	}
+	pendingRun, hasPendingInput := lo.Find(latestRuns, func(run models.Run) bool { return run.Status.AwaitsReply() })
+	reply := input.Input.Reply
+
+	switch {
+	case reply != nil && input.ReplacePendingInput:
+		return apperrors.InvalidRequest("replacePendingInput applies only to task runs, not replies.")
+	case reply != nil && (!hasPendingInput || reply.ToRunID != pendingRun.ID):
+		return apperrors.InputRequestSuperseded(reply.ToRunID)
+	case reply == nil && hasPendingInput && !input.ReplacePendingInput:
+		return apperrors.InputRequired(pendingRun.ID)
+	default:
+		return nil
+	}
 }
 
 func (s *runService) List(
@@ -743,68 +771,6 @@ func (s *runService) InternalRecordCompleted(ctx context.Context, run *models.Ru
 		completed = true
 	})
 	return completed, err
-}
-
-func (s *runService) resolveRunAttachments(
-	ctx context.Context,
-	projectID string,
-	attachments []RunAttachmentInput,
-) ([]models.RunAttachment, error) {
-	if len(attachments) == 0 {
-		return nil, nil
-	}
-	organisationID, err := s.organisationResolver.OrganisationID(ctx, projectID)
-	if err != nil {
-		return nil, err
-	}
-	resolved := make([]models.RunAttachment, 0, len(attachments))
-	for _, attachment := range attachments {
-		file, err := s.filesStore.Get(ctx, attachment.FileID)
-		if err != nil {
-			return nil, err
-		}
-		if err := s.checkAttachmentFileAccess(ctx, projectID, organisationID, file); err != nil {
-			return nil, err
-		}
-		resolved = append(resolved, models.RunAttachment{
-			FileID:      file.ID,
-			Name:        file.Name,
-			MediaType:   file.MediaType,
-			Description: attachment.Description,
-		})
-	}
-	return resolved, nil
-}
-
-func (s *runService) checkAttachmentFileAccess(
-	ctx context.Context,
-	projectID string,
-	organisationID string,
-	file *models.File,
-) error {
-	if file.OrgID != organisationID {
-		return apperrors.NotFound("Attachment file not found.")
-	}
-
-	if file.ProjectID == nil {
-		return s.permissions.Check(
-			ctx,
-			auth.OrganisationScope(organisationID),
-			file.ID,
-			auth.FileRead,
-		)
-	}
-
-	if *file.ProjectID != projectID {
-		return apperrors.NotFound("Attachment file not found.")
-	}
-
-	return s.permissions.Check(
-		ctx,
-		auth.ProjectScope(projectID),
-		file.ID,
-		auth.FileRead,
-	)
 }
 
 func (s *runService) prepareRunMCPCredentials(

@@ -8,10 +8,11 @@ import (
 
 func ConvertCreateRunRequest(request api.CreateRunRequest, idempotencyKey string) services.CreateRunInput {
 	return services.CreateRunInput{
-		IdempotencyKey: idempotencyKey,
-		Input:          convertRunInput(request.Input),
-		TimeoutMinutes: request.TimeoutMinutes,
-		MCPCredentials: convertMCPCredentials(request.McpCredentials),
+		IdempotencyKey:      idempotencyKey,
+		Input:               convertRunInput(request.Input),
+		TimeoutMinutes:      request.TimeoutMinutes,
+		MCPCredentials:      convertMCPCredentials(request.McpCredentials),
+		ReplacePendingInput: request.GetReplacePendingInput(),
 	}
 }
 
@@ -20,20 +21,20 @@ func convertRunInput(input api.RunInputRequest) services.RunInput {
 
 	if input.RunDataInputRequest != nil {
 		converted.Data = input.RunDataInputRequest.Data
-		converted.Attachments = convertRunAttachments(input.RunDataInputRequest.Attachments)
+		converted.Attachments = convertAttachments(input.RunDataInputRequest.Attachments)
 	}
 	if input.RunReplyInputRequest != nil {
 		converted.Reply = convertRunReply(input.RunReplyInputRequest.Reply)
-		converted.Attachments = convertRunAttachments(input.RunReplyInputRequest.Attachments)
+		converted.Attachments = convertAttachments(input.RunReplyInputRequest.Attachments)
 	}
 
 	return converted
 }
 
-func convertRunAttachments(attachments []api.RunAttachmentInput) []services.RunAttachmentInput {
-	var converted []services.RunAttachmentInput
+func convertAttachments(attachments []api.AttachmentInput) []services.AttachmentInput {
+	var converted []services.AttachmentInput
 	for _, attachment := range attachments {
-		converted = append(converted, services.RunAttachmentInput{
+		converted = append(converted, services.AttachmentInput{
 			FileID:      attachment.FileId,
 			Description: attachment.GetDescription(),
 		})

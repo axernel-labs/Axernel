@@ -81,6 +81,7 @@ func inputParameters(source api.RunInput) (models.RunInput, error) {
 			return models.RunInput{}, err
 		}
 		input.Data = data
+		input.SessionAttachments = attachmentParameters(source.DataInput.SessionAttachments)
 		input.Attachments = attachmentParameters(source.DataInput.Attachments)
 	}
 	if source.ReplyInput != nil {
@@ -92,6 +93,7 @@ func inputParameters(source api.RunInput) (models.RunInput, error) {
 				models.ReplyAnswer{QuestionID: answer.QuestionId, Value: answer.Value},
 			)
 		}
+		input.SessionAttachments = attachmentParameters(source.ReplyInput.SessionAttachments)
 		input.Attachments = attachmentParameters(source.ReplyInput.Attachments)
 	}
 	return input, nil

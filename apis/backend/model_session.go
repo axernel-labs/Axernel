@@ -31,16 +31,26 @@ type Session struct {
 	ComputeIdleTimeoutMinutes *int32 `json:"computeIdleTimeoutMinutes,omitempty"`
 	CheckpointEnabled         bool   `json:"checkpointEnabled"`
 	// Caller-supplied or generated display name.
-	Name      string    `json:"name"`
-	CreatedAt time.Time `json:"createdAt"`
-	UpdatedAt time.Time `json:"updatedAt"`
+	Name string `json:"name"`
+	// Computed from the latest run. Known values are listed in SessionState; more may be added. idle: no runs yet, or the latest run finished, including failed and cancelled runs. running: the latest run has not finished. requires_action: see requiredActions. closed: the session was closed.
+	State string `json:"state"`
+	// The session's most recent run. Omitted before the first run.
+	LatestRunId *string `json:"latestRunId,omitempty"`
+	// When the session was closed. New runs are rejected with 409 session_closed. Omitted while open.
+	ClosedAt *time.Time `json:"closedAt,omitempty"`
+	// Files every run of the session can read.
+	Attachments []Attachment `json:"attachments"`
+	// What the client must do before the session can continue. Empty unless state is requires_action.
+	RequiredActions []SessionRequiredAction `json:"requiredActions"`
+	CreatedAt       time.Time               `json:"createdAt"`
+	UpdatedAt       time.Time               `json:"updatedAt"`
 }
 
 // NewSession instantiates a new Session object
 // This constructor will assign default values to properties that have it defined,
 // and makes sure properties required by API are set, but the set of arguments
 // will change when the set of required properties is changed
-func NewSession(metadata map[string]string, id string, projectId string, agentId string, agentVersionId string, computeProviderId string, checkpointEnabled bool, name string, createdAt time.Time, updatedAt time.Time) *Session {
+func NewSession(metadata map[string]string, id string, projectId string, agentId string, agentVersionId string, computeProviderId string, checkpointEnabled bool, name string, state string, attachments []Attachment, requiredActions []SessionRequiredAction, createdAt time.Time, updatedAt time.Time) *Session {
 	this := Session{}
 	this.Metadata = metadata
 	this.Id = id
@@ -50,6 +60,9 @@ func NewSession(metadata map[string]string, id string, projectId string, agentId
 	this.ComputeProviderId = computeProviderId
 	this.CheckpointEnabled = checkpointEnabled
 	this.Name = name
+	this.State = state
+	this.Attachments = attachments
+	this.RequiredActions = requiredActions
 	this.CreatedAt = createdAt
 	this.UpdatedAt = updatedAt
 	return &this
@@ -287,6 +300,142 @@ func (o *Session) SetName(v string) {
 	o.Name = v
 }
 
+// GetState returns the State field value
+func (o *Session) GetState() string {
+	if o == nil {
+		var ret string
+		return ret
+	}
+
+	return o.State
+}
+
+// GetStateOk returns a tuple with the State field value
+// and a boolean to check if the value has been set.
+func (o *Session) GetStateOk() (*string, bool) {
+	if o == nil {
+		return nil, false
+	}
+	return &o.State, true
+}
+
+// SetState sets field value
+func (o *Session) SetState(v string) {
+	o.State = v
+}
+
+// GetLatestRunId returns the LatestRunId field value if set, zero value otherwise.
+func (o *Session) GetLatestRunId() string {
+	if o == nil || o.LatestRunId == nil {
+		var ret string
+		return ret
+	}
+	return *o.LatestRunId
+}
+
+// GetLatestRunIdOk returns a tuple with the LatestRunId field value if set, nil otherwise
+// and a boolean to check if the value has been set.
+func (o *Session) GetLatestRunIdOk() (*string, bool) {
+	if o == nil || o.LatestRunId == nil {
+		return nil, false
+	}
+	return o.LatestRunId, true
+}
+
+// HasLatestRunId returns a boolean if a field has been set.
+func (o *Session) HasLatestRunId() bool {
+	if o != nil && o.LatestRunId != nil {
+		return true
+	}
+
+	return false
+}
+
+// SetLatestRunId gets a reference to the given string and assigns it to the LatestRunId field.
+func (o *Session) SetLatestRunId(v string) {
+	o.LatestRunId = &v
+}
+
+// GetClosedAt returns the ClosedAt field value if set, zero value otherwise.
+func (o *Session) GetClosedAt() time.Time {
+	if o == nil || o.ClosedAt == nil {
+		var ret time.Time
+		return ret
+	}
+	return *o.ClosedAt
+}
+
+// GetClosedAtOk returns a tuple with the ClosedAt field value if set, nil otherwise
+// and a boolean to check if the value has been set.
+func (o *Session) GetClosedAtOk() (*time.Time, bool) {
+	if o == nil || o.ClosedAt == nil {
+		return nil, false
+	}
+	return o.ClosedAt, true
+}
+
+// HasClosedAt returns a boolean if a field has been set.
+func (o *Session) HasClosedAt() bool {
+	if o != nil && o.ClosedAt != nil {
+		return true
+	}
+
+	return false
+}
+
+// SetClosedAt gets a reference to the given time.Time and assigns it to the ClosedAt field.
+func (o *Session) SetClosedAt(v time.Time) {
+	o.ClosedAt = &v
+}
+
+// GetAttachments returns the Attachments field value
+func (o *Session) GetAttachments() []Attachment {
+	if o == nil {
+		var ret []Attachment
+		return ret
+	}
+
+	return o.Attachments
+}
+
+// GetAttachmentsOk returns a tuple with the Attachments field value
+// and a boolean to check if the value has been set.
+func (o *Session) GetAttachmentsOk() ([]Attachment, bool) {
+	if o == nil {
+		return nil, false
+	}
+	return o.Attachments, true
+}
+
+// SetAttachments sets field value
+func (o *Session) SetAttachments(v []Attachment) {
+	o.Attachments = v
+}
+
+// GetRequiredActions returns the RequiredActions field value
+func (o *Session) GetRequiredActions() []SessionRequiredAction {
+	if o == nil {
+		var ret []SessionRequiredAction
+		return ret
+	}
+
+	return o.RequiredActions
+}
+
+// GetRequiredActionsOk returns a tuple with the RequiredActions field value
+// and a boolean to check if the value has been set.
+func (o *Session) GetRequiredActionsOk() ([]SessionRequiredAction, bool) {
+	if o == nil {
+		return nil, false
+	}
+	return o.RequiredActions, true
+}
+
+// SetRequiredActions sets field value
+func (o *Session) SetRequiredActions(v []SessionRequiredAction) {
+	o.RequiredActions = v
+}
+
 // GetCreatedAt returns the CreatedAt field value
 func (o *Session) GetCreatedAt() time.Time {
 	if o == nil {
@@ -363,6 +512,21 @@ func (o Session) MarshalJSON() ([]byte, error) {
 	}
 	if true {
 		toSerialize["name"] = o.Name
+	}
+	if true {
+		toSerialize["state"] = o.State
+	}
+	if o.LatestRunId != nil {
+		toSerialize["latestRunId"] = o.LatestRunId
+	}
+	if o.ClosedAt != nil {
+		toSerialize["closedAt"] = o.ClosedAt
+	}
+	if true {
+		toSerialize["attachments"] = o.Attachments
+	}
+	if true {
+		toSerialize["requiredActions"] = o.RequiredActions
 	}
 	if true {
 		toSerialize["createdAt"] = o.CreatedAt

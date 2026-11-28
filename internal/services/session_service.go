@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/Stackdome/Axernel-Strands/internal/auth"
 	apperrors "github.com/Stackdome/Axernel-Strands/internal/errors"
@@ -11,6 +12,7 @@ import (
 	"github.com/Stackdome/Axernel-Strands/internal/stores"
 	"github.com/Stackdome/Axernel-Strands/internal/validator"
 	petname "github.com/dustinkirkland/golang-petname"
+	"github.com/samber/lo"
 	"k8s.io/apimachinery/pkg/api/meta"
 )
 
@@ -19,6 +21,7 @@ type MCPCredentialsInput = validator.MCPCredentialsInput
 type CreateSessionInput struct {
 	Metadata                  map[string]string
 	MCPCredentials            []MCPCredentialsInput
+	Attachments               []AttachmentInput
 	AgentVersionID            string
 	ComputeProviderID         *string
 	ComputeIdleTimeoutMinutes *int32
@@ -26,18 +29,40 @@ type CreateSessionInput struct {
 	Name                      string
 }
 
+type SessionActivity struct {
+	State           models.SessionState
+	LatestRunID     *string
+	RequiredActions []SessionRequiredAction
+}
+
+type SessionRequiredAction struct {
+	InputRequest *SessionInputRequest
+}
+
+type SessionInputRequest struct {
+	RunID     string
+	Questions []models.RunQuestion
+}
+
+type SessionWithActivity struct {
+	Session  models.Session
+	Activity SessionActivity
+}
+
 type SessionService interface {
 	List(
 		ctx context.Context,
 		projectID string,
 		metadataSelector string,
+		stateSelector string,
 		params stores.ListParams,
-	) (*stores.PaginatedResult[models.Session], error)
+	) (*stores.PaginatedResult[SessionWithActivity], error)
 
 	InternalRecordRunnerSessionID(ctx context.Context, sessionID string, runnerSessionID string) error
 	InternalRecordLatestCheckpoint(ctx context.Context, sessionID string, checkpointRunID string) error
-	Create(ctx context.Context, projectID string, input CreateSessionInput) (*models.Session, error)
-	Get(ctx context.Context, projectID string, sessionID string) (*models.Session, error)
+	Create(ctx context.Context, projectID string, input CreateSessionInput) (*SessionWithActivity, error)
+	Get(ctx context.Context, projectID string, sessionID string) (*SessionWithActivity, error)
+	Close(ctx context.Context, projectID string, sessionID string) (*SessionWithActivity, error)
 }
 
 type SessionServiceSpec struct {
@@ -51,6 +76,8 @@ type SessionServiceSpec struct {
 	AgentVersionStore          stores.AgentVersionStore
 	OrganisationResolver       auth.OrganisationResolver
 	ComputeProviderService     ComputeProviderService
+	ComputeInstanceService     ComputeInstanceService
+	FileService                FileService
 }
 
 type sessionService struct {
@@ -64,6 +91,8 @@ type sessionService struct {
 	agentVersionsStore      stores.AgentVersionStore
 	organisationResolver    auth.OrganisationResolver
 	computeProviders        ComputeProviderService
+	computeInstances        ComputeInstanceService
+	files                   FileService
 }
 
 func NewSessionService(spec SessionServiceSpec) SessionService {
@@ -78,6 +107,8 @@ func NewSessionService(spec SessionServiceSpec) SessionService {
 		agentVersionsStore:      spec.AgentVersionStore,
 		organisationResolver:    spec.OrganisationResolver,
 		computeProviders:        spec.ComputeProviderService,
+		computeInstances:        spec.ComputeInstanceService,
+		files:                   spec.FileService,
 	}
 
 }
@@ -86,7 +117,7 @@ func (s *sessionService) Create(
 	ctx context.Context,
 	projectID string,
 	input CreateSessionInput,
-) (*models.Session, error) {
+) (*SessionWithActivity, error) {
 	if err := s.permissions.Check(
 		ctx,
 		auth.ProjectScope(projectID),
@@ -118,6 +149,14 @@ func (s *sessionService) Create(
 		return nil, err
 	}
 	if err := s.checkMCPCredentialPermissions(ctx, projectID, input.MCPCredentials); err != nil {
+		return nil, err
+	}
+
+	if err := validator.ValidateAttachments(input.Attachments); err != nil {
+		return nil, err
+	}
+	attachments, err := s.files.ResolveAttachmentsForProject(ctx, projectID, input.Attachments)
+	if err != nil {
 		return nil, err
 	}
 
@@ -153,6 +192,7 @@ func (s *sessionService) Create(
 
 	session := &models.Session{
 		Metadata:                  metadata,
+		Attachments:               attachments,
 		ProjectID:                 projectID,
 		AgentID:                   version.AgentID,
 		AgentVersionID:            version.ID,
@@ -162,21 +202,27 @@ func (s *sessionService) Create(
 		Name:                      name,
 	}
 
-	return s.createSessionWithMCPCredentials(
+	created, err := s.createSessionWithMCPCredentials(
 		ctx,
 		organisationID,
 		session,
 		version.Spec.MCPConnections,
 		input.MCPCredentials,
 	)
+	if err != nil {
+		return nil, err
+	}
+
+	return &SessionWithActivity{Session: *created, Activity: sessionActivity(*created, nil)}, nil
 }
 
 func (s *sessionService) List(
 	ctx context.Context,
 	projectID string,
 	metadataSelector string,
+	stateSelector string,
 	params stores.ListParams,
-) (*stores.PaginatedResult[models.Session], error) {
+) (*stores.PaginatedResult[SessionWithActivity], error) {
 	if strings.TrimSpace(projectID) == "" {
 		return nil, apperrors.InvalidRequest("Project ID is required.")
 	}
@@ -191,14 +237,41 @@ func (s *sessionService) List(
 		return nil, err
 	}
 
-	return s.sessionsStore.List(ctx, projectID, metadata, access, params)
+	states, err := validator.ParseSessionStateSelector(stateSelector)
+	if err != nil {
+		return nil, err
+	}
+
+	sessions, err := s.sessionsStore.List(
+		ctx,
+		projectID,
+		stores.SessionListFilter{Metadata: metadata, States: states},
+		access,
+		params,
+	)
+	if err != nil {
+		return nil, err
+	}
+
+	items, err := s.loadActivities(ctx, sessions.Items)
+	if err != nil {
+		return nil, err
+	}
+
+	return &stores.PaginatedResult[SessionWithActivity]{
+		Items:      items,
+		Total:      sessions.Total,
+		Page:       sessions.Page,
+		PageSize:   sessions.PageSize,
+		TotalPages: sessions.TotalPages,
+	}, nil
 }
 
 func (s *sessionService) Get(
 	ctx context.Context,
 	projectID string,
 	sessionID string,
-) (*models.Session, error) {
+) (*SessionWithActivity, error) {
 	session, err := s.sessionsStore.Get(ctx, sessionID)
 	if err != nil {
 		return nil, err
@@ -217,7 +290,121 @@ func (s *sessionService) Get(
 		return nil, err
 	}
 
-	return session, nil
+	items, err := s.loadActivities(ctx, []models.Session{*session})
+	if err != nil {
+		return nil, err
+	}
+
+	return &items[0], nil
+}
+
+func (s *sessionService) Close(ctx context.Context, projectID string, sessionID string) (*SessionWithActivity, error) {
+	err := s.atomicExecutor.WithTransaction(ctx, func(txCtx context.Context) error {
+		session, err := s.sessionsStore.GetForUpdate(txCtx, sessionID)
+		if err != nil {
+			return err
+		}
+		if session.ProjectID != projectID {
+			return apperrors.NotFound("Session not found.")
+		}
+		if err := s.permissions.Check(
+			txCtx,
+			auth.ProjectScope(session.ProjectID),
+			session.ID,
+			auth.SessionClose,
+		); err != nil {
+			return err
+		}
+		if session.ClosedAt != nil {
+			return nil
+		}
+
+		unfinished, err := s.runsStore.HasUnfinishedRun(txCtx, session.ID)
+		if err != nil {
+			return err
+		}
+		if unfinished {
+			return apperrors.SessionHasUnfinishedRun(session.ID)
+		}
+
+		if err := s.sessionsStore.SetClosedAt(txCtx, session.ID, time.Now().UTC()); err != nil {
+			return err
+		}
+		if session.Status.CurrentComputeInstanceID == nil {
+			return nil
+		}
+		return s.computeInstances.InternalRequestDeletionIfUnclaimed(txCtx, *session.Status.CurrentComputeInstanceID)
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	session, err := s.sessionsStore.Get(ctx, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	items, err := s.loadActivities(ctx, []models.Session{*session})
+	if err != nil {
+		return nil, err
+	}
+	return &items[0], nil
+}
+
+func (s *sessionService) loadActivities(
+	ctx context.Context,
+	sessions []models.Session,
+) ([]SessionWithActivity, error) {
+	if len(sessions) == 0 {
+		return []SessionWithActivity{}, nil
+	}
+
+	sessionIDs := lo.Map(sessions, func(session models.Session, _ int) string { return session.ID })
+
+	latestRuns, err := s.runsStore.ListLatestForSessions(ctx, sessionIDs)
+	if err != nil {
+		return nil, err
+	}
+
+	latestRunBySession := lo.KeyBy(lo.ToSlicePtr(latestRuns), func(run *models.Run) string { return run.SessionID })
+
+	return lo.Map(sessions, func(session models.Session, _ int) SessionWithActivity {
+		return SessionWithActivity{
+			Session:  session,
+			Activity: sessionActivity(session, latestRunBySession[session.ID]),
+		}
+	}), nil
+}
+
+// Keep in sync with sessionStateIsOneOf in pgstore/session_store.go, which filters lists by the same rules.
+func sessionActivity(session models.Session, latestRun *models.Run) SessionActivity {
+	switch {
+	case session.ClosedAt != nil:
+		return SessionActivity{State: models.SessionStateClosed, LatestRunID: latestRunID(latestRun)}
+	case latestRun == nil:
+		return SessionActivity{State: models.SessionStateIdle}
+	case !latestRun.Status.IsCompleted():
+		return SessionActivity{State: models.SessionStateRunning, LatestRunID: &latestRun.ID}
+	case latestRun.Status.AwaitsReply():
+		return SessionActivity{
+			State:       models.SessionStateRequiresAction,
+			LatestRunID: &latestRun.ID,
+			RequiredActions: []SessionRequiredAction{{
+				InputRequest: &SessionInputRequest{
+					RunID:     latestRun.ID,
+					Questions: latestRun.Status.Submission.NeedsInput.Questions,
+				},
+			}},
+		}
+	default:
+		return SessionActivity{State: models.SessionStateIdle, LatestRunID: &latestRun.ID}
+	}
+}
+
+func latestRunID(latestRun *models.Run) *string {
+	if latestRun == nil {
+		return nil
+	}
+	return &latestRun.ID
 }
 
 func (s *sessionService) InternalRecordLatestCheckpoint(

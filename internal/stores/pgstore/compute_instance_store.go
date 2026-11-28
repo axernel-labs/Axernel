@@ -210,6 +210,24 @@ func (s *computeInstanceStore) MarkForDeletionIfStillIdle(
 	return result.RowsAffected > 0, nil
 }
 
+func (s *computeInstanceStore) MarkForDeletionIfUnclaimed(
+	ctx context.Context,
+	instanceID string,
+	requestedAt time.Time,
+) (bool, error) {
+	database := s.sessionFactory.New(ctx)
+
+	result := database.Model(&models.ComputeInstance{}).
+		Where("id = ?", instanceID).
+		Where("active_run_id IS NULL").
+		Update("deletion_timestamp", gorm.Expr("COALESCE(deletion_timestamp, ?)", requestedAt))
+	if result.Error != nil {
+		return false, translateDatabaseError("mark unclaimed compute instance for deletion", result.Error)
+	}
+
+	return result.RowsAffected > 0, nil
+}
+
 func (s *computeInstanceStore) MarkForDeletionIfUnclaimedOrOwnedByRun(
 	ctx context.Context,
 	instanceID string,

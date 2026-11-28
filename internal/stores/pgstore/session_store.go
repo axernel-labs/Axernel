@@ -2,8 +2,10 @@ package pgstore
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"fmt"
+	"time"
 
 	"github.com/Stackdome/Axernel-Strands/internal/auth"
 
@@ -12,6 +14,7 @@ import (
 	"github.com/Stackdome/Axernel-Strands/internal/stores"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
 const (
@@ -49,7 +52,7 @@ func (s *sessionStore) Create(
 func (s *sessionStore) List(
 	ctx context.Context,
 	projectID string,
-	metadata map[string]string,
+	filter stores.SessionListFilter,
 	access auth.ResourceAccess,
 	params stores.ListParams,
 ) (*stores.PaginatedResult[models.Session], error) {
@@ -65,15 +68,62 @@ func (s *sessionStore) List(
 		access,
 	)
 
-	if len(metadata) > 0 {
-		encodedMetadata, err := json.Marshal(metadata)
+	if len(filter.Metadata) > 0 {
+		encodedMetadata, err := json.Marshal(filter.Metadata)
 		if err != nil {
 			return nil, fmt.Errorf("encode session metadata filter: %w", err)
 		}
 		query = query.Where("metadata @> ?::jsonb", string(encodedMetadata))
 	}
 
+	if len(filter.States) > 0 {
+		query = query.
+			Joins(latestRunJoin).
+			Where(sessionStateIsOneOf,
+				sql.Named("closed", models.SessionStateClosed),
+				sql.Named("idle", models.SessionStateIdle),
+				sql.Named("running", models.SessionStateRunning),
+				sql.Named("requires_action", models.SessionStateRequiresAction),
+				sql.Named("states", filter.States),
+			)
+	}
+
 	return paginate[models.Session](query, params)
+}
+
+// Keep in sync with sessionActivity in services/session_service.go, which computes the state shown to clients.
+const sessionStateIsOneOf = `CASE
+	WHEN sessions.closed_at IS NOT NULL THEN @closed
+	WHEN latest_run.run_id IS NULL THEN @idle
+	WHEN NOT latest_run.is_completed THEN @running
+	WHEN latest_run.awaits_reply THEN @requires_action
+	ELSE @idle
+END IN @states`
+
+var latestRunJoin = `LEFT JOIN LATERAL (
+	SELECT
+		runs.id AS run_id,
+		` + runIsCompleted + ` AS is_completed,
+		` + runAwaitsReply + ` AS awaits_reply
+	FROM runs
+	WHERE runs.session_id = sessions.id
+	ORDER BY runs.created_at DESC, runs.id DESC
+	LIMIT 1
+) AS latest_run ON TRUE`
+
+var (
+	runIsCompleted = runConditionIsTrue(models.RunCompletedCondition)
+	runAwaitsReply = runIsCompleted +
+		" AND NOT " + runConditionIsTrue(models.RunFailedCondition) +
+		" AND NOT " + runConditionIsTrue(models.RunCancelledCondition) +
+		" AND runs.status->'submission'->'needsInput' IS NOT NULL"
+)
+
+func runConditionIsTrue(conditionType string) string {
+	return fmt.Sprintf(
+		`runs.status @> '{"conditions":[{"type":%q,"status":%q}]}'`,
+		conditionType, metav1.ConditionTrue,
+	)
 }
 
 func (s *sessionStore) Get(
@@ -128,6 +178,22 @@ func (s *sessionStore) SetCurrentComputeInstance(
 	}
 	if result.RowsAffected == 0 {
 		return translateDatabaseError("set session current compute instance", gorm.ErrRecordNotFound)
+	}
+
+	return nil
+}
+
+func (s *sessionStore) SetClosedAt(ctx context.Context, sessionID string, closedAt time.Time) error {
+	database := s.sessionFactory.New(ctx)
+
+	result := database.Model(&models.Session{}).
+		Where("id = ?", sessionID).
+		Update("closed_at", closedAt)
+	if result.Error != nil {
+		return translateDatabaseError("set session closed at", result.Error)
+	}
+	if result.RowsAffected == 0 {
+		return translateDatabaseError("set session closed at", gorm.ErrRecordNotFound)
 	}
 
 	return nil

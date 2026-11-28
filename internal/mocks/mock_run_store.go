@@ -194,6 +194,21 @@ func (mr *MockRunStoreMockRecorder) List(ctx, sessionID, access, params any) *go
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "List", reflect.TypeOf((*MockRunStore)(nil).List), ctx, sessionID, access, params)
 }
 
+// ListLatestForSessions mocks base method.
+func (m *MockRunStore) ListLatestForSessions(ctx context.Context, sessionIDs []string) ([]models.Run, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "ListLatestForSessions", ctx, sessionIDs)
+	ret0, _ := ret[0].([]models.Run)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// ListLatestForSessions indicates an expected call of ListLatestForSessions.
+func (mr *MockRunStoreMockRecorder) ListLatestForSessions(ctx, sessionIDs any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ListLatestForSessions", reflect.TypeOf((*MockRunStore)(nil).ListLatestForSessions), ctx, sessionIDs)
+}
+
 // ListUnfinishedIDs mocks base method.
 func (m *MockRunStore) ListUnfinishedIDs(ctx context.Context) ([]string, error) {
 	m.ctrl.T.Helper()

@@ -448,24 +448,11 @@ func (e *environmentImpl) initializeServices(encryption services.EncryptionServi
 		},
 	)
 
-	sessionService := services.NewSessionService(services.SessionServiceSpec{
-		MCPCredentialsValidator:    mcpCredentialsValidator,
-		SessionMCPCredentialsStore: sessionMCPCredentialsStore,
-		SecretService:              secretService,
-		AtomicExecutor:             atomicExecutor,
-		RunStore:                   runStore,
-		PermissionService:          permissionService,
-		SessionStore:               sessionStore,
-		AgentVersionStore:          agentVersionStore,
-		OrganisationResolver:       organisationResolver,
-		ComputeProviderService:     computeProviderService,
-	})
-
 	runMCPCredentialsStore := pgstore.NewRunMCPCredentialsStore(pgstore.RunMCPCredentialsStoreSpec{
 		SessionFactory: e.DBSession,
 	})
 	runService := services.NewRunService(services.RunServiceSpec{
-		FilesStore:                 filesStore,
+		FileService:                fileService,
 		MCPAuthorizationsStore:     mcpAuthorizationsStore,
 		MCPCredentialsValidator:    mcpCredentialsValidator,
 		MCPConnectionsStore:        mcpConnectionsStore,
@@ -495,6 +482,21 @@ func (e *environmentImpl) initializeServices(encryption services.EncryptionServi
 		AgentVersionStore:    agentVersionStore,
 		AtomicExecutor:       atomicExecutor,
 		Enqueuer:             e.WorkerManager,
+	})
+
+	sessionService := services.NewSessionService(services.SessionServiceSpec{
+		MCPCredentialsValidator:    mcpCredentialsValidator,
+		SessionMCPCredentialsStore: sessionMCPCredentialsStore,
+		SecretService:              secretService,
+		AtomicExecutor:             atomicExecutor,
+		RunStore:                   runStore,
+		PermissionService:          permissionService,
+		SessionStore:               sessionStore,
+		AgentVersionStore:          agentVersionStore,
+		OrganisationResolver:       organisationResolver,
+		ComputeProviderService:     computeProviderService,
+		ComputeInstanceService:     computeInstanceService,
+		FileService:                fileService,
 	})
 
 	artifactStore := pgstore.NewArtifactStore(pgstore.ArtifactStoreSpec{SessionFactory: e.DBSession})
@@ -543,6 +545,7 @@ func (e *environmentImpl) initializeServices(encryption services.EncryptionServi
 	})
 
 	supervisorRunAssigner := services.NewSupervisorRunAssigner(services.SupervisorRunAssignerSpec{
+		ComputeInstanceService:   computeInstanceService,
 		FileService:              fileService,
 		SkillBundleService:       skillBundleService,
 		RunsStore:                runStore,

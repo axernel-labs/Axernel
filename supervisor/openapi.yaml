@@ -466,6 +466,11 @@ components:
       properties:
         data:
           description: Application task data; any JSON value is accepted.
+        sessionAttachments:
+          type: array
+          description: Files shared by every run of the session, already staged under the sandbox workspace root.
+          items:
+            $ref: '#/components/schemas/PreparedAttachment'
         attachments:
           type: array
           description: Files already staged under the sandbox workspace root.
@@ -478,6 +483,11 @@ components:
       properties:
         reply:
           $ref: '#/components/schemas/Reply'
+        sessionAttachments:
+          type: array
+          description: Files shared by every run of the session, already staged under the sandbox workspace root.
+          items:
+            $ref: '#/components/schemas/PreparedAttachment'
         attachments:
           type: array
           description: Files already staged under the sandbox workspace root.

@@ -54,4 +54,7 @@ var MigrationList = []*gormigrate.Migration{
 	addModelProviderNameUniquenessAndRetirement(),
 	addConfiguredModelRetirement(),
 	addSessionAgentID(),
+	addSessionClosedAt(),
+	addSessionAttachments(),
+	addRunSessionLatestIndex(),
 }

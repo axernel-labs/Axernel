@@ -112,9 +112,10 @@ type attachment struct {
 }
 
 type runnerInput struct {
-	Data           json.RawMessage `json:"data,omitempty"`
-	Reply          *models.Reply   `json:"reply,omitempty"`
-	RunAttachments []attachment    `json:"runAttachments,omitempty"`
+	Data               json.RawMessage `json:"data,omitempty"`
+	Reply              *models.Reply   `json:"reply,omitempty"`
+	SessionAttachments []attachment    `json:"sessionAttachments,omitempty"`
+	RunAttachments     []attachment    `json:"runAttachments,omitempty"`
 }
 
 type preparedCredentials struct {
@@ -234,9 +235,10 @@ func buildInput(input models.RunInput) (runnerInput, error) {
 		return runnerInput{}, ErrInvalidInput
 	}
 	return runnerInput{
-		Data:           input.Data,
-		Reply:          input.Reply,
-		RunAttachments: buildAttachments(input.Attachments),
+		Data:               input.Data,
+		Reply:              input.Reply,
+		SessionAttachments: buildAttachments(input.SessionAttachments),
+		RunAttachments:     buildAttachments(input.Attachments),
 	}, nil
 }
 

@@ -8,12 +8,12 @@ import (
 )
 
 type RunInput struct {
-	Data        json.RawMessage      `json:"data,omitempty"`
-	Reply       *models.RunReply     `json:"reply,omitempty"`
-	Attachments []RunAttachmentInput `json:"attachments,omitempty"`
+	Data        json.RawMessage   `json:"data,omitempty"`
+	Reply       *models.RunReply  `json:"reply,omitempty"`
+	Attachments []AttachmentInput `json:"attachments,omitempty"`
 }
 
-type RunAttachmentInput struct {
+type AttachmentInput struct {
 	FileID      string `json:"fileId"`
 	Description string `json:"description,omitempty"`
 }

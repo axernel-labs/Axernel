@@ -2,11 +2,13 @@ package presenters
 
 import (
 	api "github.com/Stackdome/Axernel-Strands/apis/backend"
-	"github.com/Stackdome/Axernel-Strands/internal/models"
+	"github.com/Stackdome/Axernel-Strands/internal/services"
 	"github.com/Stackdome/Axernel-Strands/internal/stores"
 )
 
-func PresentSession(session models.Session) api.Session {
+func PresentSession(sessionWithActivity services.SessionWithActivity) api.Session {
+	session := sessionWithActivity.Session
+	activity := sessionWithActivity.Activity
 	metadata := session.Metadata
 	if metadata == nil {
 		metadata = map[string]string{}
@@ -22,12 +24,17 @@ func PresentSession(session models.Session) api.Session {
 		CheckpointEnabled:         session.CheckpointEnabled,
 		Name:                      session.Name,
 		ComputeIdleTimeoutMinutes: session.ComputeIdleTimeoutMinutes,
+		State:                     string(activity.State),
+		LatestRunId:               activity.LatestRunID,
+		RequiredActions:           presentSessionRequiredActions(activity.RequiredActions),
+		Attachments:               presentAttachments(session.Attachments),
+		ClosedAt:                  session.ClosedAt,
 		CreatedAt:                 session.CreatedAt,
 		UpdatedAt:                 session.UpdatedAt,
 	}
 }
 
-func PresentSessionList(result *stores.PaginatedResult[models.Session]) api.SessionList {
+func PresentSessionList(result *stores.PaginatedResult[services.SessionWithActivity]) api.SessionList {
 	items := make([]api.Session, 0, len(result.Items))
 	for _, session := range result.Items {
 		items = append(items, PresentSession(session))
@@ -40,4 +47,20 @@ func PresentSessionList(result *stores.PaginatedResult[models.Session]) api.Sess
 		PageSize:   int32(result.PageSize),
 		TotalPages: int32(result.TotalPages),
 	}
+}
+
+func presentSessionRequiredActions(actions []services.SessionRequiredAction) []api.SessionRequiredAction {
+	presented := make([]api.SessionRequiredAction, 0, len(actions))
+	for _, action := range actions {
+		if action.InputRequest != nil {
+			presented = append(presented, api.SessionRequiredAction{
+				Type: string(api.SESSION_REQUIRED_ACTION_TYPE_INPUT_REQUEST),
+				InputRequest: &api.SessionInputRequest{
+					RunId:     action.InputRequest.RunID,
+					Questions: presentRunQuestions(action.InputRequest.Questions),
+				},
+			})
+		}
+	}
+	return presented
 }

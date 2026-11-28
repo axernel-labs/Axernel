@@ -31,6 +31,7 @@ type RunStore interface {
 	Create(ctx context.Context, run *models.Run) (*models.Run, error)
 	Get(ctx context.Context, runID string) (*models.Run, error)
 	HasUnfinishedRun(ctx context.Context, sessionID string) (bool, error)
+	ListLatestForSessions(ctx context.Context, sessionIDs []string) ([]models.Run, error)
 	HasUnfinishedRunUsingMCPAuthorization(ctx context.Context, authorizationID string) (bool, error)
 	HasUnfinishedRunUsingModelProvider(ctx context.Context, providerID string) (bool, error)
 	HasUnfinishedRunUsingConfiguredModel(ctx context.Context, modelID string) (bool, error)

@@ -146,9 +146,10 @@ type RunSpec struct {
 
 // Data and OutputSchema are the two deliberately open JSON values in the run API.
 type RunInput struct {
-	Data        json.RawMessage      `json:"data,omitempty"`
-	Reply       *Reply               `json:"reply,omitempty"`
-	Attachments []PreparedAttachment `json:"attachments,omitempty"`
+	Data               json.RawMessage      `json:"data,omitempty"`
+	Reply              *Reply               `json:"reply,omitempty"`
+	SessionAttachments []PreparedAttachment `json:"sessionAttachments,omitempty"`
+	Attachments        []PreparedAttachment `json:"attachments,omitempty"`
 }
 
 type Reply struct {

@@ -71,6 +71,26 @@ func (h *sessionHandler) Get(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+func (h *sessionHandler) Close(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	params := mux.Vars(r)
+
+	session, err := h.sessionService.Close(
+		ctx,
+		params["projectId"],
+		params["sessionId"],
+	)
+	if err != nil {
+		WriteError(ctx, w, h.logger, err)
+		return
+	}
+
+	response := presenters.PresentSession(*session)
+	if err := writeJSON(w, http.StatusOK, response); err != nil {
+		h.logger.Error(ctx, "write session response: %v", err)
+	}
+}
+
 func (h *sessionHandler) List(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	projectID := mux.Vars(r)["projectId"]
@@ -87,7 +107,13 @@ func (h *sessionHandler) List(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	sessions, err := h.sessionService.List(ctx, projectID, metadataSelector, params)
+	stateSelector, err := parseSingleQueryParameter(r, "state")
+	if err != nil {
+		WriteError(ctx, w, h.logger, err)
+		return
+	}
+
+	sessions, err := h.sessionService.List(ctx, projectID, metadataSelector, stateSelector, params)
 	if err != nil {
 		WriteError(ctx, w, h.logger, err)
 		return

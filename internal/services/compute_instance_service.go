@@ -33,8 +33,10 @@ type ComputeInstanceEnqueuer interface {
 
 type ComputeInstanceService interface {
 	InternalRecordCheckpointRestored(ctx context.Context, instanceID string, checkpointRunID string) error
+	InternalRecordSessionAttachmentsStaged(ctx context.Context, instanceID string) error
 	InternalClearRunClaim(ctx context.Context, instanceID string) error
 	InternalRequestDeletion(ctx context.Context, instanceID string, runID string) error
+	InternalRequestDeletionIfUnclaimed(ctx context.Context, instanceID string) error
 	InternalRecordProviderInspectionFailure(ctx context.Context, instanceID string) error
 	InternalRecordProviderObservation(
 		ctx context.Context,
@@ -364,6 +366,22 @@ func (s *computeInstanceService) InternalRequestDeletion(
 	})
 }
 
+func (s *computeInstanceService) InternalRequestDeletionIfUnclaimed(ctx context.Context, instanceID string) error {
+	return s.atomicExecutor.WithTransaction(ctx, func(txCtx context.Context) error {
+		accepted, err := s.instancesStore.MarkForDeletionIfUnclaimed(txCtx, instanceID, time.Now().UTC())
+		if err != nil {
+			return err
+		}
+		if !accepted {
+			if _, err := s.instancesStore.Get(txCtx, instanceID); err != nil {
+				return err
+			}
+			return fmt.Errorf("compute instance %s is claimed by a run", instanceID)
+		}
+		return s.enqueuer.EnqueueAfterCommit(txCtx, computeinstance.ComputeInstanceOperand{ID: instanceID})
+	})
+}
+
 func (s *computeInstanceService) InternalMarkForDeletionIfStillIdle(
 	ctx context.Context,
 	instanceID string,
@@ -582,6 +600,27 @@ func (s *computeInstanceService) InternalRecordCheckpointRestored(
 			Status:  metav1.ConditionTrue,
 			Reason:  models.ComputeInstanceReasonRestoreCompleted,
 			Message: "The pinned checkpoint was restored.",
+		})
+		return s.instancesStore.UpdateStatus(txCtx, instance.ID, status)
+	})
+}
+
+func (s *computeInstanceService) InternalRecordSessionAttachmentsStaged(ctx context.Context, instanceID string) error {
+	return s.atomicExecutor.WithTransaction(ctx, func(txCtx context.Context) error {
+		instance, err := s.instancesStore.GetForUpdate(txCtx, instanceID)
+		if err != nil {
+			return err
+		}
+		status := instance.Status
+		if status.SessionAttachmentsStaged() {
+			return nil
+		}
+		status.Conditions = slices.Clone(status.Conditions)
+		meta.SetStatusCondition(&status.Conditions, metav1.Condition{
+			Type:    models.ComputeInstanceSessionAttachmentsStagedCondition,
+			Status:  metav1.ConditionTrue,
+			Reason:  models.ComputeInstanceReasonUploadCompleted,
+			Message: "The session attachments were uploaded.",
 		})
 		return s.instancesStore.UpdateStatus(txCtx, instance.ID, status)
 	})

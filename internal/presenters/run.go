@@ -42,28 +42,16 @@ func presentRunInput(input models.RunInput) api.RunInput {
 	if input.Data != nil {
 		presented.RunDataInput = &api.RunDataInput{
 			Data:        input.Data,
-			Attachments: presentRunAttachments(input.Attachments),
+			Attachments: presentAttachments(input.Attachments),
 		}
 	}
 	if input.Reply != nil {
 		presented.RunReplyInput = &api.RunReplyInput{
 			Reply:       presentRunReply(*input.Reply),
-			Attachments: presentRunAttachments(input.Attachments),
+			Attachments: presentAttachments(input.Attachments),
 		}
 	}
 
-	return presented
-}
-
-func presentRunAttachments(attachments []models.RunAttachment) []api.RunAttachment {
-	var presented []api.RunAttachment
-	for _, attachment := range attachments {
-		item := api.RunAttachment{FileId: attachment.FileID, Name: attachment.Name, MediaType: attachment.MediaType}
-		if attachment.Description != "" {
-			item.SetDescription(attachment.Description)
-		}
-		presented = append(presented, item)
-	}
 	return presented
 }
 

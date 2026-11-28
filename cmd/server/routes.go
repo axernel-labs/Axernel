@@ -247,6 +247,7 @@ func newRouter(env *environment.Env) *mux.Router {
 	sessions.HandleFunc("", sessionHandler.Create).Methods(http.MethodPost)
 	sessions.HandleFunc("", sessionHandler.List).Methods(http.MethodGet)
 	sessions.HandleFunc("/{sessionId}", sessionHandler.Get).Methods(http.MethodGet)
+	sessions.HandleFunc("/{sessionId}/close", sessionHandler.Close).Methods(http.MethodPost)
 
 	runs := sessions.PathPrefix("/{sessionId}/runs").Subrouter()
 	runs.HandleFunc("", runHandler.Create).Methods(http.MethodPost)
