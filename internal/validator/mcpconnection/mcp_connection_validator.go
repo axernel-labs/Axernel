@@ -15,15 +15,15 @@ import (
 )
 
 type MCPConnectionValidatorSpec struct {
-	SecretsStore stores.SecretStore
+	OrganisationSecretsStore stores.OrganisationSecretStore
 }
 
 type mcpConnectionValidator struct {
-	secretsStore stores.SecretStore
+	organisationSecretsStore stores.OrganisationSecretStore
 }
 
 func NewMCPConnectionValidator(spec MCPConnectionValidatorSpec) validator.MCPConnectionValidator {
-	return &mcpConnectionValidator{secretsStore: spec.SecretsStore}
+	return &mcpConnectionValidator{organisationSecretsStore: spec.OrganisationSecretsStore}
 }
 
 func (v *mcpConnectionValidator) Validate(ctx context.Context, connection models.MCPConnection) error {
@@ -48,14 +48,14 @@ func (v *mcpConnectionValidator) validateOAuthClientSecret(ctx context.Context, 
 		return nil
 	}
 
-	secret, err := v.secretsStore.Get(ctx, *oauth.ClientSecretID)
+	secret, err := v.organisationSecretsStore.Get(ctx, *oauth.ClientSecretID)
 	if err != nil {
 		if apperrors.IsNotFound(err) {
 			return apperrors.NotFound("OAuth client secret was not found.")
 		}
 		return fmt.Errorf("load OAuth client secret: %w", err)
 	}
-	if !secret.Internal || secret.OrgID == nil || *secret.OrgID != connection.OrgID || secret.ProjectID != nil {
+	if !secret.Internal || secret.OrgID == nil || *secret.OrgID != connection.OrgID {
 		return apperrors.NotFound("OAuth client secret was not found.")
 	}
 	if !slices.Contains(secret.Keys, models.MCPOAuthClientSecretKey) {

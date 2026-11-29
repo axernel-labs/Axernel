@@ -28,6 +28,7 @@ func ConvertCreateAgentRequest(request api.CreateAgentRequest) (services.CreateA
 			EnvironmentVersionID: request.EnvironmentVersionId,
 			SkillBundles:         agentSkillBundleInputs(spec.SkillBundles),
 			MCPConnections:       agentMCPConnectionInputs(spec.McpConnections),
+			EnvironmentSecrets:   environmentSecretInputs(spec.EnvironmentSecrets),
 			Spec:                 convertedSpec,
 		},
 	}, nil
@@ -52,6 +53,7 @@ func ConvertUpdateAgentRequest(request api.UpdateAgentRequest) (services.UpdateA
 			EnvironmentVersionID: request.EnvironmentVersionId,
 			SkillBundles:         pinnedSkillBundleInputs(spec.SkillBundles),
 			MCPConnections:       agentMCPConnectionInputs(spec.McpConnections),
+			EnvironmentSecrets:   pinnedEnvironmentSecretInputs(spec.EnvironmentSecrets),
 			Spec:                 convertedSpec,
 		},
 	}, nil
@@ -137,6 +139,32 @@ func pinnedSkillBundleInputs(bundles []api.AgentSkillBundle) []services.AgentSki
 		inputs = append(inputs, services.AgentSkillBundleInput{
 			Name:    bundle.Name,
 			Version: &bundle.Version,
+		})
+	}
+	return inputs
+}
+
+func environmentSecretInputs(secrets []api.EnvironmentSecretInput) []services.EnvironmentSecretInput {
+	inputs := make([]services.EnvironmentSecretInput, 0, len(secrets))
+	for _, secret := range secrets {
+		inputs = append(inputs, services.EnvironmentSecretInput{
+			Variable: secret.Variable,
+			SecretID: secret.SecretId,
+			Version:  secret.Version,
+			Key:      secret.Key,
+		})
+	}
+	return inputs
+}
+
+func pinnedEnvironmentSecretInputs(secrets []api.EnvironmentSecret) []services.EnvironmentSecretInput {
+	inputs := make([]services.EnvironmentSecretInput, 0, len(secrets))
+	for _, secret := range secrets {
+		inputs = append(inputs, services.EnvironmentSecretInput{
+			Variable: secret.Variable,
+			SecretID: secret.SecretId,
+			Version:  &secret.Version,
+			Key:      secret.Key,
 		})
 	}
 	return inputs

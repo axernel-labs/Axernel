@@ -24,6 +24,7 @@ type AgentVersionInput struct {
 	EnvironmentVersionID string
 	SkillBundles         []AgentSkillBundleInput
 	MCPConnections       []AgentMCPConnectionInput
+	EnvironmentSecrets   []EnvironmentSecretInput
 	Spec                 models.AgentSpec
 }
 
@@ -74,6 +75,7 @@ type AgentServiceSpec struct {
 	AgentVersionStore        stores.AgentVersionStore
 	ConfiguredModelStore     stores.ConfiguredModelStore
 	EnvironmentVersionStore  stores.EnvironmentVersionStore
+	SecretService            SecretService
 	AtomicExecutor           stores.AtomicExecutor
 }
 
@@ -88,6 +90,7 @@ type agentService struct {
 	versionsStore            stores.AgentVersionStore
 	modelsStore              stores.ConfiguredModelStore
 	environmentVersionsStore stores.EnvironmentVersionStore
+	secrets                  SecretService
 	atomicExecutor           stores.AtomicExecutor
 }
 
@@ -103,6 +106,7 @@ func NewAgentService(spec AgentServiceSpec) AgentService {
 		versionsStore:            spec.AgentVersionStore,
 		modelsStore:              spec.ConfiguredModelStore,
 		environmentVersionsStore: spec.EnvironmentVersionStore,
+		secrets:                  spec.SecretService,
 		atomicExecutor:           spec.AtomicExecutor,
 	}
 }
@@ -309,10 +313,14 @@ func (s *agentService) resolveAgentVersion(
 		return models.AgentVersion{}, err
 	}
 
-	if _, err := s.environmentVersionsStore.GetAvailableForProject(ctx, projectID, input.EnvironmentVersionID); err != nil {
+	environment, err := s.environmentVersionsStore.GetAvailableForProject(ctx, projectID, input.EnvironmentVersionID)
+	if err != nil {
 		return models.AgentVersion{}, apperrors.WithNotFoundMessage(
 			err, fmt.Sprintf("Environment version %q not found.", input.EnvironmentVersionID),
 		)
+	}
+	if err := s.validator.ValidateEnvironmentSecrets(input.EnvironmentSecrets, environment.Spec.Variables); err != nil {
+		return models.AgentVersion{}, err
 	}
 
 	spec := input.Spec
@@ -321,6 +329,10 @@ func (s *agentService) resolveAgentVersion(
 		return models.AgentVersion{}, err
 	}
 	spec.SkillBundles, err = s.resolveSkillBundles(ctx, organisationID, input.SkillBundles)
+	if err != nil {
+		return models.AgentVersion{}, err
+	}
+	spec.EnvironmentSecrets, err = s.secrets.PinEnvironmentSecretsForProject(ctx, projectID, input.EnvironmentSecrets)
 	if err != nil {
 		return models.AgentVersion{}, err
 	}

@@ -9,7 +9,7 @@ import (
 	"github.com/Stackdome/Axernel-Strands/internal/auth"
 )
 
-const defaultsVersion = 4
+const defaultsVersion = 5
 
 type RolePermissions struct {
 	Role        auth.RoleID
@@ -100,12 +100,13 @@ func defaultProjectRoles() []RolePermissions {
 	editor := slices.Concat(agentRunner, []auth.Permission{
 		auth.AgentCreate, auth.AgentWrite,
 		auth.EnvironmentCreate, auth.EnvironmentWrite,
+		auth.SecretList, auth.SecretRead, auth.SecretExecute,
 	})
 	admin := slices.Concat(editor, []auth.Permission{
 		auth.ProjectWrite,
 		auth.RunReadAudit,
 		auth.MCPAuthorizationCreate, auth.MCPAuthorizationWrite, auth.MCPAuthorizationDelete,
-		auth.SecretList, auth.SecretRead, auth.SecretCreate, auth.SecretWrite, auth.SecretDelete,
+		auth.SecretCreate, auth.SecretWrite, auth.SecretDelete,
 		auth.ProjectMembershipList, auth.ProjectMembershipCreate, auth.ProjectMembershipWrite, auth.ProjectMembershipDelete,
 	})
 

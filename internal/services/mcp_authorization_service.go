@@ -909,7 +909,7 @@ func (s *mcpAuthorizationService) createHeaderSecret(
 	ctx context.Context,
 	authorization *models.MCPAuthorization,
 	headers map[string]string,
-) (*models.Secret, error) {
+) (*models.OrganisationSecret, error) {
 	organisationID, err := s.organisationResolver.OrganisationID(
 		ctx,
 		authorization.ProjectID,

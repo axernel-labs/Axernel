@@ -27,14 +27,15 @@ type AgentVersion struct {
 }
 
 type AgentSpec struct {
-	SkillBundles   []AgentSkillBundle         `json:"skillBundles,omitempty"`
-	MCPConnections []AgentMCPConnection       `json:"mcpConnections,omitempty"`
-	Instructions   string                     `json:"instructions"`
-	InputSchema    json.RawMessage            `json:"inputSchema,omitempty"`
-	OutputSchema   json.RawMessage            `json:"outputSchema"`
-	ModelSettings  AgentModelSettings         `json:"modelSettings"`
-	Artifacts      []AgentArtifactRequirement `json:"artifacts,omitempty"`
-	Limits         AgentLimits                `json:"limits"`
+	SkillBundles       []AgentSkillBundle         `json:"skillBundles,omitempty"`
+	MCPConnections     []AgentMCPConnection       `json:"mcpConnections,omitempty"`
+	EnvironmentSecrets []EnvironmentSecret        `json:"environmentSecrets,omitempty"`
+	Instructions       string                     `json:"instructions"`
+	InputSchema        json.RawMessage            `json:"inputSchema,omitempty"`
+	OutputSchema       json.RawMessage            `json:"outputSchema"`
+	ModelSettings      AgentModelSettings         `json:"modelSettings"`
+	Artifacts          []AgentArtifactRequirement `json:"artifacts,omitempty"`
+	Limits             AgentLimits                `json:"limits"`
 }
 
 type AgentModelSettings struct {

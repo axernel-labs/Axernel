@@ -409,7 +409,7 @@ func (s *computeInstanceService) InternalMarkForDeletionIfStillIdle(
 func (s *computeInstanceService) createSupervisorTokenSecret(
 	ctx context.Context,
 	session *models.Session,
-) (*models.Secret, error) {
+) (*models.OrganisationSecret, error) {
 	organisationID, err := s.organisationResolver.OrganisationID(
 		ctx,
 		session.ProjectID,

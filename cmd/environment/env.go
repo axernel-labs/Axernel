@@ -23,6 +23,7 @@ import (
 	mcpconnectionvalidator "github.com/Stackdome/Axernel-Strands/internal/validator/mcpconnection"
 	mcpcredentialsvalidator "github.com/Stackdome/Axernel-Strands/internal/validator/mcpcredentials"
 	modelusagepolicyvalidator "github.com/Stackdome/Axernel-Strands/internal/validator/modelusagepolicy"
+	projectsecretvalidator "github.com/Stackdome/Axernel-Strands/internal/validator/projectsecret"
 	runvalidator "github.com/Stackdome/Axernel-Strands/internal/validator/run"
 	skillbundlevalidator "github.com/Stackdome/Axernel-Strands/internal/validator/skillbundle"
 	"github.com/Stackdome/Axernel-Strands/pkg/logger"
@@ -146,7 +147,7 @@ func (e *environmentImpl) initializeServices(encryption services.EncryptionServi
 		SessionFactory: e.DBSession,
 	})
 
-	secretStore := pgstore.NewSecretStore(pgstore.SecretStoreSpec{
+	organisationSecretStore := pgstore.NewOrganisationSecretStore(pgstore.OrganisationSecretStoreSpec{
 		SessionFactory: e.DBSession,
 	})
 	mcpConnectionsStore := pgstore.NewMCPConnectionStore(pgstore.MCPConnectionStoreSpec{
@@ -286,13 +287,22 @@ func (e *environmentImpl) initializeServices(encryption services.EncryptionServi
 		},
 	)
 	secretService := services.NewSecretService(services.SecretServiceSpec{
-		SecretStore:       secretStore,
+		PermissionService:       permissionService,
+		OrganisationSecretStore: organisationSecretStore,
+		ProjectSecretStore: pgstore.NewProjectSecretStore(pgstore.ProjectSecretStoreSpec{
+			SessionFactory: e.DBSession,
+		}),
+		ProjectSecretVersionStore: pgstore.NewProjectSecretVersionStore(pgstore.ProjectSecretVersionStoreSpec{
+			SessionFactory: e.DBSession,
+		}),
 		EncryptionService: encryption,
+		Validator:         projectsecretvalidator.NewProjectSecretValidator(),
+		AtomicExecutor:    atomicExecutor,
 	})
 
 	mcpConnectionValidator := mcpconnectionvalidator.NewMCPConnectionValidator(
 		mcpconnectionvalidator.MCPConnectionValidatorSpec{
-			SecretsStore: secretStore,
+			OrganisationSecretsStore: organisationSecretStore,
 		},
 	)
 	mcpConnectionService := services.NewMCPConnectionService(services.MCPConnectionServiceSpec{
@@ -396,6 +406,7 @@ func (e *environmentImpl) initializeServices(encryption services.EncryptionServi
 		AgentVersionStore:        agentVersionStore,
 		ConfiguredModelStore:     modelStore,
 		EnvironmentVersionStore:  environmentVersionStore,
+		SecretService:            secretService,
 		AtomicExecutor:           atomicExecutor,
 	})
 
@@ -493,6 +504,7 @@ func (e *environmentImpl) initializeServices(encryption services.EncryptionServi
 		PermissionService:          permissionService,
 		SessionStore:               sessionStore,
 		AgentVersionStore:          agentVersionStore,
+		EnvironmentVersionStore:    environmentVersionStore,
 		OrganisationResolver:       organisationResolver,
 		ComputeProviderService:     computeProviderService,
 		ComputeInstanceService:     computeInstanceService,

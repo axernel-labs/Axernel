@@ -13,6 +13,7 @@ type Session struct {
 	Status                    SessionStatus     `gorm:"type:jsonb;serializer:json;not null"`
 	Metadata                  map[string]string `gorm:"type:jsonb;serializer:json;not null"`
 	Attachments               []Attachment      `gorm:"type:jsonb;serializer:json;not null"`
+	SecretID                  *string           `gorm:"type:uuid"`
 	Name                      string
 	ClosedAt                  *time.Time
 	CreatedAt                 time.Time

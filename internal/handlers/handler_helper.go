@@ -163,7 +163,8 @@ func errorStatusCode(code apperrors.Code) int {
 		apperrors.CodeInputRequired,
 		apperrors.CodeInputRequestSuperseded,
 		apperrors.CodeSessionClosed,
-		apperrors.CodeSessionHasUnfinishedRun:
+		apperrors.CodeSessionHasUnfinishedRun,
+		apperrors.CodeSecretInUse:
 		return http.StatusConflict
 	case apperrors.CodeOAuthProviderFailed:
 		return http.StatusBadGateway

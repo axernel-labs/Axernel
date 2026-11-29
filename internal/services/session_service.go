@@ -22,6 +22,7 @@ type CreateSessionInput struct {
 	Metadata                  map[string]string
 	MCPCredentials            []MCPCredentialsInput
 	Attachments               []AttachmentInput
+	Secrets                   map[string]string
 	AgentVersionID            string
 	ComputeProviderID         *string
 	ComputeIdleTimeoutMinutes *int32
@@ -74,6 +75,7 @@ type SessionServiceSpec struct {
 	PermissionService          auth.PermissionService
 	SessionStore               stores.SessionStore
 	AgentVersionStore          stores.AgentVersionStore
+	EnvironmentVersionStore    stores.EnvironmentVersionStore
 	OrganisationResolver       auth.OrganisationResolver
 	ComputeProviderService     ComputeProviderService
 	ComputeInstanceService     ComputeInstanceService
@@ -81,34 +83,36 @@ type SessionServiceSpec struct {
 }
 
 type sessionService struct {
-	mcpCredentialsValidator validator.MCPCredentialsValidator
-	mcpCredentialsStore     stores.SessionMCPCredentialsStore
-	secrets                 SecretService
-	atomicExecutor          stores.AtomicExecutor
-	runsStore               stores.RunStore
-	permissions             auth.PermissionService
-	sessionsStore           stores.SessionStore
-	agentVersionsStore      stores.AgentVersionStore
-	organisationResolver    auth.OrganisationResolver
-	computeProviders        ComputeProviderService
-	computeInstances        ComputeInstanceService
-	files                   FileService
+	mcpCredentialsValidator  validator.MCPCredentialsValidator
+	mcpCredentialsStore      stores.SessionMCPCredentialsStore
+	secrets                  SecretService
+	atomicExecutor           stores.AtomicExecutor
+	runsStore                stores.RunStore
+	permissions              auth.PermissionService
+	sessionsStore            stores.SessionStore
+	agentVersionsStore       stores.AgentVersionStore
+	environmentVersionsStore stores.EnvironmentVersionStore
+	organisationResolver     auth.OrganisationResolver
+	computeProviders         ComputeProviderService
+	computeInstances         ComputeInstanceService
+	files                    FileService
 }
 
 func NewSessionService(spec SessionServiceSpec) SessionService {
 	return &sessionService{
-		mcpCredentialsValidator: spec.MCPCredentialsValidator,
-		mcpCredentialsStore:     spec.SessionMCPCredentialsStore,
-		secrets:                 spec.SecretService,
-		atomicExecutor:          spec.AtomicExecutor,
-		runsStore:               spec.RunStore,
-		permissions:             spec.PermissionService,
-		sessionsStore:           spec.SessionStore,
-		agentVersionsStore:      spec.AgentVersionStore,
-		organisationResolver:    spec.OrganisationResolver,
-		computeProviders:        spec.ComputeProviderService,
-		computeInstances:        spec.ComputeInstanceService,
-		files:                   spec.FileService,
+		mcpCredentialsValidator:  spec.MCPCredentialsValidator,
+		mcpCredentialsStore:      spec.SessionMCPCredentialsStore,
+		secrets:                  spec.SecretService,
+		atomicExecutor:           spec.AtomicExecutor,
+		runsStore:                spec.RunStore,
+		permissions:              spec.PermissionService,
+		sessionsStore:            spec.SessionStore,
+		agentVersionsStore:       spec.AgentVersionStore,
+		environmentVersionsStore: spec.EnvironmentVersionStore,
+		organisationResolver:     spec.OrganisationResolver,
+		computeProviders:         spec.ComputeProviderService,
+		computeInstances:         spec.ComputeInstanceService,
+		files:                    spec.FileService,
 	}
 
 }
@@ -160,6 +164,14 @@ func (s *sessionService) Create(
 		return nil, err
 	}
 
+	environment, err := s.environmentVersionsStore.Get(ctx, version.EnvironmentVersionID)
+	if err != nil {
+		return nil, err
+	}
+	if err := validator.ValidateSessionSecrets(input.Secrets, environment.Spec.Variables); err != nil {
+		return nil, err
+	}
+
 	organisationID, err := s.organisationResolver.OrganisationID(ctx, projectID)
 	if err != nil {
 		return nil, err
@@ -202,12 +214,13 @@ func (s *sessionService) Create(
 		Name:                      name,
 	}
 
-	created, err := s.createSessionWithMCPCredentials(
+	created, err := s.createSessionWithCredentials(
 		ctx,
 		organisationID,
 		session,
 		version.Spec.MCPConnections,
 		input.MCPCredentials,
+		input.Secrets,
 	)
 	if err != nil {
 		return nil, err
@@ -328,6 +341,9 @@ func (s *sessionService) Close(ctx context.Context, projectID string, sessionID 
 		}
 
 		if err := s.sessionsStore.SetClosedAt(txCtx, session.ID, time.Now().UTC()); err != nil {
+			return err
+		}
+		if err := s.deleteSessionSecrets(txCtx, session); err != nil {
 			return err
 		}
 		if session.Status.CurrentComputeInstanceID == nil {
@@ -485,6 +501,37 @@ func resolveSessionIdleTimeout(
 	}
 }
 
+func (s *sessionService) deleteSessionSecrets(ctx context.Context, session *models.Session) error {
+	credentials, err := s.mcpCredentialsStore.ListForSession(ctx, session.ID)
+	if err != nil {
+		return err
+	}
+
+	var secretIDs []string
+	for _, credential := range credentials {
+		if credential.HeadersSecretID != nil {
+			secretIDs = append(secretIDs, *credential.HeadersSecretID)
+		}
+	}
+	if session.SecretID != nil {
+		secretIDs = append(secretIDs, *session.SecretID)
+	}
+	if len(secretIDs) == 0 {
+		return nil
+	}
+
+	organisationID, err := s.organisationResolver.OrganisationID(ctx, session.ProjectID)
+	if err != nil {
+		return err
+	}
+	for _, secretID := range secretIDs {
+		if err := s.secrets.DeleteInternal(ctx, &organisationID, secretID); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func (s *sessionService) checkMCPCredentialPermissions(
 	ctx context.Context,
 	projectID string,
@@ -508,16 +555,30 @@ func (s *sessionService) checkMCPCredentialPermissions(
 	return nil
 }
 
-func (s *sessionService) createSessionWithMCPCredentials(
+func (s *sessionService) createSessionWithCredentials(
 	ctx context.Context,
 	organisationID string,
 	session *models.Session,
 	agentMCPConnections []models.AgentMCPConnection,
 	suppliedCredentials []MCPCredentialsInput,
+	secrets map[string]string,
 ) (*models.Session, error) {
 	var createdSession *models.Session
 
 	err := s.atomicExecutor.WithTransaction(ctx, func(txCtx context.Context) error {
+		if len(secrets) > 0 {
+			secret, err := s.secrets.CreateInternal(
+				txCtx,
+				&organisationID,
+				"session-secrets",
+				models.SecretData(secrets),
+			)
+			if err != nil {
+				return err
+			}
+			session.SecretID = &secret.ID
+		}
+
 		var err error
 		createdSession, err = s.sessionsStore.Create(txCtx, session)
 		if err != nil {

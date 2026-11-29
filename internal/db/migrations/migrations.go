@@ -57,4 +57,8 @@ var MigrationList = []*gormigrate.Migration{
 	addSessionClosedAt(),
 	addSessionAttachments(),
 	addRunSessionLatestIndex(),
+	renameSecretsToOrganisationSecrets(),
+	createProjectSecretsTables(),
+	addSessionSecret(),
+	cascadeMCPHeaderSecrets(),
 }

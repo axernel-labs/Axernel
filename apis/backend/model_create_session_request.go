@@ -32,6 +32,8 @@ type CreateSessionRequest struct {
 	McpCredentials []MCPCredentialsInput `json:"mcpCredentials,omitempty"`
 	// Files every run of the session can read. Fixed when the session is created.
 	Attachments []AttachmentInput `json:"attachments,omitempty"`
+	// Secret environment variables for this session, for example one end user's token. Each replaces the agent's secret for the same variable, or adds a new one. Agent code can read them. Stored encrypted, never returned, and deleted when the session closes.
+	Secrets *map[string]string `json:"secrets,omitempty"`
 }
 
 // NewCreateSessionRequest instantiates a new CreateSessionRequest object
@@ -300,6 +302,38 @@ func (o *CreateSessionRequest) SetAttachments(v []AttachmentInput) {
 	o.Attachments = v
 }
 
+// GetSecrets returns the Secrets field value if set, zero value otherwise.
+func (o *CreateSessionRequest) GetSecrets() map[string]string {
+	if o == nil || o.Secrets == nil {
+		var ret map[string]string
+		return ret
+	}
+	return *o.Secrets
+}
+
+// GetSecretsOk returns a tuple with the Secrets field value if set, nil otherwise
+// and a boolean to check if the value has been set.
+func (o *CreateSessionRequest) GetSecretsOk() (*map[string]string, bool) {
+	if o == nil || o.Secrets == nil {
+		return nil, false
+	}
+	return o.Secrets, true
+}
+
+// HasSecrets returns a boolean if a field has been set.
+func (o *CreateSessionRequest) HasSecrets() bool {
+	if o != nil && o.Secrets != nil {
+		return true
+	}
+
+	return false
+}
+
+// SetSecrets gets a reference to the given map[string]string and assigns it to the Secrets field.
+func (o *CreateSessionRequest) SetSecrets(v map[string]string) {
+	o.Secrets = &v
+}
+
 func (o CreateSessionRequest) MarshalJSON() ([]byte, error) {
 	toSerialize := map[string]interface{}{}
 	if o.Metadata != nil {
@@ -325,6 +359,9 @@ func (o CreateSessionRequest) MarshalJSON() ([]byte, error) {
 	}
 	if o.Attachments != nil {
 		toSerialize["attachments"] = o.Attachments
+	}
+	if o.Secrets != nil {
+		toSerialize["secrets"] = o.Secrets
 	}
 	return json.Marshal(toSerialize)
 }

@@ -18,6 +18,7 @@ func ConvertCreateSessionRequest(
 		ComputeIdleTimeoutMinutes: request.ComputeIdleTimeoutMinutes,
 		MCPCredentials:            convertMCPCredentials(request.McpCredentials),
 		Attachments:               convertAttachments(request.Attachments),
+		Secrets:                   maps.Clone(request.GetSecrets()),
 	}
 }
 

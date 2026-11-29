@@ -28,6 +28,13 @@ type AgentSkillBundleInput struct {
 	Version *int32
 }
 
+type EnvironmentSecretInput struct {
+	Variable string
+	SecretID string
+	Version  *int32
+	Key      string
+}
+
 type MCPCredentialsInput struct {
 	ConnectionName  string
 	AuthorizationID *string
@@ -46,6 +53,7 @@ type MCPCredentialsValidator interface {
 type AgentValidator interface {
 	ValidateSkillBundles(selections []AgentSkillBundleInput) error
 	ValidateMCPConnections(selections []AgentMCPConnectionInput) error
+	ValidateEnvironmentSecrets(secrets []EnvironmentSecretInput, environmentVariables map[string]string) error
 	ValidateSpec(ctx context.Context, spec models.AgentSpec) error
 	ValidateModelSettings(settings models.AgentModelSettings, model models.ConfiguredModel) error
 }
@@ -100,4 +108,9 @@ type SkillBundleValidator interface {
 
 type EnvironmentValidator interface {
 	Validate(name string, spec models.EnvironmentSpec) error
+}
+
+type ProjectSecretValidator interface {
+	ValidateCreate(name string, data models.SecretData) error
+	ValidateUpdate(name string, data models.SecretData) error
 }

@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/url"
 	"time"
 
@@ -18,8 +19,9 @@ import (
 )
 
 const (
-	supervisorModelCredentialRef = "model-api-key"
-	supervisorMCPCredentialRef   = "mcp-gateway-key"
+	supervisorModelCredentialRef                   = "model-api-key"
+	supervisorMCPCredentialRef                     = "mcp-gateway-key"
+	supervisorEnvironmentSecretCredentialRefPrefix = "environment-secret-"
 )
 
 type SupervisorRunAssignerSpec struct {
@@ -76,6 +78,7 @@ type supervisorAssignmentInput struct {
 	Environment        *models.EnvironmentVersion
 	ModelAccess        supervisorModelAccess
 	MCPAccess          *RunMCPAccess
+	EnvironmentSecrets map[string]string
 	RunnerSessionID    *string
 	Deadline           time.Time
 }
@@ -127,6 +130,11 @@ func (s *supervisorRunAssigner) Assign(
 		return err
 	}
 
+	environmentSecrets, err := s.resolveEnvironmentSecretValues(ctx, session, agentVersion)
+	if err != nil {
+		return err
+	}
+
 	runnerSessionID, err := s.runnerSessionIDForAssignment(ctx, session, instance)
 	if err != nil {
 		return err
@@ -161,6 +169,7 @@ func (s *supervisorRunAssigner) Assign(
 		Environment:        environment,
 		ModelAccess:        modelAccess,
 		MCPAccess:          mcpAccess,
+		EnvironmentSecrets: environmentSecrets,
 		RunnerSessionID:    runnerSessionID,
 		Deadline:           supervisorAssignmentDeadline(run),
 	})
@@ -211,11 +220,51 @@ func (s *supervisorRunAssigner) ResupplyCredentials(
 		credentials[savedGateway.CredentialRef] = credential
 	}
 
+	if savedEnvironmentCredentials := savedSpec.GetEnvironmentCredentials(); len(savedEnvironmentCredentials) > 0 {
+		values, err := s.resolveEnvironmentSecretValues(ctx, session, agentVersion)
+		if err != nil {
+			return err
+		}
+		for variable, reference := range savedEnvironmentCredentials {
+			value, exists := values[variable]
+			if !exists {
+				return fmt.Errorf("session %s has no secret for saved environment variable %s", session.ID, variable)
+			}
+			credentials[reference.CredentialRef] = value
+		}
+	}
+
 	_, err = s.supervisor.AssignRun(ctx, instance, run.ID, supervisor.AssignRunRequest{
 		Spec:        savedSpec,
 		Credentials: credentials,
 	})
 	return err
+}
+
+func (s *supervisorRunAssigner) resolveEnvironmentSecretValues(
+	ctx context.Context,
+	session *models.Session,
+	agentVersion *models.AgentVersion,
+) (map[string]string, error) {
+	values, err := s.secrets.InternalDecryptEnvironmentSecrets(ctx, agentVersion.Spec.EnvironmentSecrets)
+	if err != nil {
+		return nil, err
+	}
+	if session.SecretID == nil {
+		return values, nil
+	}
+
+	organisationID, err := s.organisationResolver.OrganisationID(ctx, session.ProjectID)
+	if err != nil {
+		return nil, err
+	}
+	sessionValues, err := s.secrets.ResolveInternalData(ctx, &organisationID, *session.SecretID)
+	if err != nil {
+		return nil, err
+	}
+
+	maps.Copy(values, sessionValues)
+	return values, nil
 }
 
 func (s *supervisorRunAssigner) prepareRunMCPAccess(
@@ -456,7 +505,21 @@ func buildSupervisorAssignment(input supervisorAssignmentInput) (supervisor.Assi
 		assignment.Credentials[supervisorMCPCredentialRef] = input.MCPAccess.Credential.Value
 	}
 
+	if len(input.EnvironmentSecrets) > 0 {
+		environmentCredentials := make(map[string]supervisor.CredentialReference, len(input.EnvironmentSecrets))
+		for variable, value := range input.EnvironmentSecrets {
+			credentialRef := environmentSecretCredentialRef(variable)
+			environmentCredentials[variable] = supervisor.CredentialReference{CredentialRef: credentialRef}
+			assignment.Credentials[credentialRef] = value
+		}
+		assignment.Spec.EnvironmentCredentials = &environmentCredentials
+	}
+
 	return assignment, nil
+}
+
+func environmentSecretCredentialRef(variable string) string {
+	return supervisorEnvironmentSecretCredentialRefPrefix + variable
 }
 
 func buildSupervisorInput(

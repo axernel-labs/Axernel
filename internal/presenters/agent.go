@@ -100,13 +100,14 @@ func presentAgentSpec(spec models.AgentSpec) (api.AgentSpec, error) {
 	}
 
 	return api.AgentSpec{
-		Instructions:   spec.Instructions,
-		InputSchema:    inputSchema,
-		OutputSchema:   outputSchema,
-		ModelSettings:  presentAgentModelSettings(spec.ModelSettings),
-		Artifacts:      presentAgentArtifacts(spec.Artifacts),
-		McpConnections: presentAgentMCPConnections(spec.MCPConnections),
-		SkillBundles:   presentAgentSkillBundles(spec.SkillBundles),
+		Instructions:       spec.Instructions,
+		InputSchema:        inputSchema,
+		OutputSchema:       outputSchema,
+		ModelSettings:      presentAgentModelSettings(spec.ModelSettings),
+		Artifacts:          presentAgentArtifacts(spec.Artifacts),
+		McpConnections:     presentAgentMCPConnections(spec.MCPConnections),
+		SkillBundles:       presentAgentSkillBundles(spec.SkillBundles),
+		EnvironmentSecrets: presentEnvironmentSecrets(spec.EnvironmentSecrets),
 		Limits: api.AgentLimits{
 			MaxSteps:       spec.Limits.MaxSteps,
 			TimeoutMinutes: spec.Limits.TimeoutMinutes,
@@ -157,4 +158,17 @@ func presentAgentSkillBundles(selections []models.AgentSkillBundle) []api.AgentS
 		})
 	}
 	return bundles
+}
+
+func presentEnvironmentSecrets(secrets []models.EnvironmentSecret) []api.EnvironmentSecret {
+	presented := make([]api.EnvironmentSecret, 0, len(secrets))
+	for _, secret := range secrets {
+		presented = append(presented, api.EnvironmentSecret{
+			Variable: secret.Variable,
+			SecretId: secret.SecretID,
+			Version:  secret.Version,
+			Key:      secret.Key,
+		})
+	}
+	return presented
 }

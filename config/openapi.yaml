@@ -29,6 +29,7 @@ tags:
   - name: Artifacts
   - name: Files
   - name: SkillBundles
+  - name: Secrets
 paths:
   /api/v1/auth/signup:
     post:
@@ -1692,6 +1693,227 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/EnvironmentVersion'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/projects/{projectId}/secrets:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+    post:
+      tags: [Secrets]
+      operationId: createSecret
+      summary: Create a project secret
+      description: Creates the secret with version 1 as its current version. Values are never returned.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateSecretRequest'
+      responses:
+        '201':
+          description: Secret created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Secret'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/AlreadyExists'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    get:
+      tags: [Secrets]
+      operationId: listSecrets
+      summary: List a project's secrets
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: Secrets ordered by creation time, then ID, ascending.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SecretList'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/projects/{projectId}/secrets/{secretId}:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+      - name: secretId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [Secrets]
+      operationId: getSecret
+      summary: Get a project secret
+      description: Missing secrets and secrets of another project return not_found.
+      responses:
+        '200':
+          description: Requested secret.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Secret'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    put:
+      tags: [Secrets]
+      operationId: updateSecret
+      summary: Update a project secret
+      description: >-
+        Replaces name and description. Data that differs from the current version
+        publishes a new version and makes it current; without data, or with the same
+        data, the current version stays.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateSecretRequest'
+      responses:
+        '200':
+          description: Updated secret.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Secret'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: >-
+            The name is taken in this project (already_exists), or the secret
+            changed since baseVersion (conflict).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    delete:
+      tags: [Secrets]
+      operationId: deleteSecret
+      summary: Delete a project secret
+      description: >-
+        Deletes the secret and all its versions. A secret bound by an agent's current
+        version, or by the agent version of an open session, cannot be deleted.
+      responses:
+        '204':
+          description: Secret deleted.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: An agent or open session binds this secret (secret_in_use).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/projects/{projectId}/secrets/{secretId}/versions:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+      - name: secretId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [Secrets]
+      operationId: listSecretVersions
+      summary: List a secret's versions
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: Versions ordered by version number, ascending.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SecretVersionList'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/projects/{projectId}/secrets/{secretId}/versions/{versionId}:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+      - name: secretId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: versionId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [Secrets]
+      operationId: getSecretVersion
+      summary: Get one version of a secret
+      description: A version of another secret returns not_found.
+      responses:
+        '200':
+          description: Requested version.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SecretVersion'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -3771,6 +3993,17 @@ components:
           description: Files every run of the session can read. Fixed when the session is created.
           items:
             $ref: '#/components/schemas/AttachmentInput'
+        secrets:
+          type: object
+          maxProperties: 50
+          description: >-
+            Secret environment variables for this session, for example one end user's token.
+            Each replaces the agent's secret for the same variable, or adds a new one. Agent code
+            can read them. Stored encrypted, never returned, and deleted when the session closes.
+          additionalProperties:
+            type: string
+            minLength: 1
+            maxLength: 32768
     MCPCredentialsInput:
       type: object
       additionalProperties: false
@@ -4115,8 +4348,8 @@ components:
       additionalProperties: false
       description: >-
         Returned by reads and accepted by updates. An update replaces the whole spec,
-        so every skill bundle names its version.
-      required: [instructions, outputSchema, limits, artifacts, skillBundles, mcpConnections]
+        so every skill bundle and environment secret names its version.
+      required: [instructions, outputSchema, limits, artifacts, skillBundles, mcpConnections, environmentSecrets]
       properties:
         instructions:
           type: string
@@ -4141,6 +4374,16 @@ components:
           description: MCP connections in the project's organisation, by name.
           items:
             $ref: '#/components/schemas/AgentMCPConnection'
+        environmentSecrets:
+          type: array
+          maxItems: 50
+          description: >-
+            Project secrets set as environment variables for the agent's tools, each at a pinned
+            version. Agent code can read these values, so prefer short-lived, narrowly scoped
+            tokens. Values are redacted from run output. Saving needs secrets:execute on every
+            bound secret, including unchanged ones.
+          items:
+            $ref: '#/components/schemas/EnvironmentSecret'
         artifacts:
           type: array
           maxItems: 20
@@ -4152,7 +4395,7 @@ components:
     CreateAgentSpec:
       type: object
       additionalProperties: false
-      description: Like AgentSpec, but a skill bundle's version may be omitted.
+      description: Like AgentSpec, but a skill bundle's or environment secret's version may be omitted.
       required: [instructions, outputSchema, limits]
       properties:
         instructions:
@@ -4178,6 +4421,12 @@ components:
           description: MCP connections in the project's organisation, by name.
           items:
             $ref: '#/components/schemas/AgentMCPConnection'
+        environmentSecrets:
+          type: array
+          maxItems: 50
+          description: Project secrets set as environment variables for the agent's tools. Needs secrets:execute on each secret.
+          items:
+            $ref: '#/components/schemas/EnvironmentSecretInput'
         artifacts:
           type: array
           maxItems: 20
@@ -4210,6 +4459,49 @@ components:
           type: integer
           format: int32
           minimum: 1
+    EnvironmentSecretInput:
+      type: object
+      additionalProperties: false
+      required: [variable, secretId, key]
+      properties:
+        variable:
+          type: string
+          minLength: 1
+          description: >-
+            Environment variable name: letters, digits and '_', not starting with a digit or
+            the reserved prefix AXERNEL_. Unique within the agent, and not set by the environment.
+        secretId:
+          type: string
+          format: uuid
+          description: A secret in this project.
+        version:
+          type: integer
+          format: int32
+          minimum: 1
+          description: Defaults to the secret's current version.
+        key:
+          type: string
+          minLength: 1
+          description: A key in that version.
+    EnvironmentSecret:
+      type: object
+      additionalProperties: false
+      required: [variable, secretId, version, key]
+      properties:
+        variable:
+          type: string
+        secretId:
+          type: string
+          format: uuid
+        version:
+          type: integer
+          format: int32
+          minimum: 1
+          description: >-
+            The secret version this agent uses. After rotating the secret, update the agent
+            to use the new version.
+        key:
+          type: string
     AgentMCPConnection:
       type: object
       additionalProperties: false
@@ -4305,6 +4597,7 @@ components:
             - model_provider_retired
             - configured_model_in_use
             - configured_model_retired
+            - secret_in_use
         message:
           type: string
           description: Client-safe explanation
@@ -4857,6 +5150,111 @@ components:
               type: array
               items:
                 $ref: '#/components/schemas/Environment'
+    SecretData:
+      type: object
+      writeOnly: true
+      minProperties: 1
+      maxProperties: 50
+      additionalProperties:
+        type: string
+        minLength: 1
+        maxLength: 32768
+      description: >-
+        Key names mapped to values. A key has 1 to 128 letters, digits, '_', '-' or '.'.
+        Values are never returned.
+    CreateSecretRequest:
+      type: object
+      additionalProperties: false
+      required: [name, data]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          description: Unique within the project.
+        description:
+          type: string
+        data:
+          $ref: '#/components/schemas/SecretData'
+    UpdateSecretRequest:
+      type: object
+      additionalProperties: false
+      required: [baseVersion, name, description]
+      properties:
+        baseVersion:
+          type: integer
+          format: int32
+          minimum: 1
+          description: The currentVersion.version this edit is based on.
+        name:
+          type: string
+          minLength: 1
+        description:
+          type: string
+        data:
+          $ref: '#/components/schemas/SecretData'
+    Secret:
+      type: object
+      additionalProperties: false
+      required: [id, projectId, name, description, currentVersion, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        projectId:
+          type: string
+          format: uuid
+        name:
+          type: string
+        description:
+          type: string
+        currentVersion:
+          $ref: '#/components/schemas/SecretVersion'
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    SecretVersion:
+      type: object
+      additionalProperties: false
+      required: [id, version, keys, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        version:
+          type: integer
+          format: int32
+          minimum: 1
+        keys:
+          type: array
+          items:
+            type: string
+          description: Key names in this version, sorted.
+        createdAt:
+          type: string
+          format: date-time
+    SecretList:
+      allOf:
+        - $ref: '#/components/schemas/Pagination'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/Secret'
+    SecretVersionList:
+      allOf:
+        - $ref: '#/components/schemas/Pagination'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/SecretVersion'
     SessionList:
       allOf:
         - $ref: '#/components/schemas/Pagination'

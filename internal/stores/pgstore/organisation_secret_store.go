@@ -9,41 +9,41 @@ import (
 	"gorm.io/gorm"
 )
 
-type SecretStoreSpec struct {
+type OrganisationSecretStoreSpec struct {
 	SessionFactory db.SessionFactory
 }
 
-type secretStore struct {
+type organisationSecretStore struct {
 	sessionFactory db.SessionFactory
 }
 
-func NewSecretStore(spec SecretStoreSpec) stores.SecretStore {
-	return &secretStore{
+func NewOrganisationSecretStore(spec OrganisationSecretStoreSpec) stores.OrganisationSecretStore {
+	return &organisationSecretStore{
 		sessionFactory: spec.SessionFactory,
 	}
 }
 
-func (s *secretStore) Create(ctx context.Context, secret *models.Secret) error {
+func (s *organisationSecretStore) Create(ctx context.Context, secret *models.OrganisationSecret) error {
 	database := s.sessionFactory.New(ctx)
 
 	if err := database.Create(secret).Error; err != nil {
-		return translateDatabaseError("create secret", err)
+		return translateDatabaseError("create organisation secret", err)
 	}
 	return nil
 }
 
-func (s *secretStore) Get(ctx context.Context, id string) (*models.Secret, error) {
+func (s *organisationSecretStore) Get(ctx context.Context, id string) (*models.OrganisationSecret, error) {
 	database := s.sessionFactory.New(ctx)
 
-	var secret models.Secret
+	var secret models.OrganisationSecret
 	err := database.Where("id = ?", id).First(&secret).Error
 	if err != nil {
-		return nil, translateDatabaseError("get secret", err)
+		return nil, translateDatabaseError("get organisation secret", err)
 	}
 	return &secret, nil
 }
 
-func (s *secretStore) UpdateData(
+func (s *organisationSecretStore) UpdateData(
 	ctx context.Context,
 	secretID string,
 	encryptedData []byte,
@@ -52,24 +52,24 @@ func (s *secretStore) UpdateData(
 	database := s.sessionFactory.New(ctx)
 
 	result := database.
-		Model(&models.Secret{}).
+		Model(&models.OrganisationSecret{}).
 		Where("id = ?", secretID).
 		Select("EncryptedData", "Keys").
-		Updates(&models.Secret{
+		Updates(&models.OrganisationSecret{
 			EncryptedData: encryptedData,
 			Keys:          keys,
 		})
 	if result.Error != nil {
-		return translateDatabaseError("update secret data", result.Error)
+		return translateDatabaseError("update organisation secret data", result.Error)
 	}
 	if result.RowsAffected == 0 {
-		return translateDatabaseError("update secret data", gorm.ErrRecordNotFound)
+		return translateDatabaseError("update organisation secret data", gorm.ErrRecordNotFound)
 	}
 
 	return nil
 }
 
-func (s *secretStore) Delete(
+func (s *organisationSecretStore) Delete(
 	ctx context.Context,
 	secretID string,
 ) error {
@@ -77,10 +77,10 @@ func (s *secretStore) Delete(
 
 	err := database.
 		Where("id = ?", secretID).
-		Delete(&models.Secret{}).
+		Delete(&models.OrganisationSecret{}).
 		Error
 	if err != nil {
-		return translateDatabaseError("delete secret", err)
+		return translateDatabaseError("delete organisation secret", err)
 	}
 
 	return nil

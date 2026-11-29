@@ -144,11 +144,12 @@ var (
 )
 
 var (
-	SecretList   = Permission{ResourceSecrets, actionList}
-	SecretRead   = Permission{ResourceSecrets, actionRead}
-	SecretCreate = Permission{ResourceSecrets, actionCreate}
-	SecretWrite  = Permission{ResourceSecrets, actionWrite}
-	SecretDelete = Permission{ResourceSecrets, actionDelete}
+	SecretList    = Permission{ResourceSecrets, actionList}
+	SecretRead    = Permission{ResourceSecrets, actionRead}
+	SecretCreate  = Permission{ResourceSecrets, actionCreate}
+	SecretWrite   = Permission{ResourceSecrets, actionWrite}
+	SecretDelete  = Permission{ResourceSecrets, actionDelete}
+	SecretExecute = Permission{ResourceSecrets, actionExecute}
 )
 
 var (

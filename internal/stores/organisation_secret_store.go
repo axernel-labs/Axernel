@@ -6,9 +6,9 @@ import (
 	"github.com/Stackdome/Axernel-Strands/internal/models"
 )
 
-type SecretStore interface {
-	Create(ctx context.Context, secret *models.Secret) error
-	Get(ctx context.Context, id string) (*models.Secret, error)
+type OrganisationSecretStore interface {
+	Create(ctx context.Context, secret *models.OrganisationSecret) error
+	Get(ctx context.Context, id string) (*models.OrganisationSecret, error)
 	UpdateData(ctx context.Context, secretID string, encryptedData []byte, keys models.SecretKeys) error
 	Delete(ctx context.Context, secretID string) error
 }

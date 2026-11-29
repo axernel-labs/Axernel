@@ -1,18 +1,12 @@
 package environment
 
 import (
-	"fmt"
-	"regexp"
 	"strings"
 
 	apperrors "github.com/Stackdome/Axernel-Strands/internal/errors"
 	"github.com/Stackdome/Axernel-Strands/internal/models"
 	"github.com/Stackdome/Axernel-Strands/internal/validator"
 )
-
-const reservedVariablePrefix = "AXERNEL_"
-
-var variableNamePattern = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 
 type environmentValidator struct{}
 
@@ -33,7 +27,7 @@ func (environmentValidator) Validate(name string, spec models.EnvironmentSpec) e
 	}
 
 	for variableName := range spec.Variables {
-		if err := validateVariableName(variableName); err != nil {
+		if err := validator.ValidateEnvironmentVariableName(variableName); err != nil {
 			return err
 		}
 	}
@@ -45,20 +39,4 @@ func (environmentValidator) Validate(name string, spec models.EnvironmentSpec) e
 	}
 
 	return nil
-}
-
-func validateVariableName(name string) error {
-	switch {
-	case !variableNamePattern.MatchString(name):
-		return apperrors.InvalidRequest(fmt.Sprintf(
-			"Environment variable %q must start with a letter or underscore and contain only letters, digits and underscores.",
-			name,
-		))
-	case strings.HasPrefix(strings.ToUpper(name), reservedVariablePrefix):
-		return apperrors.InvalidRequest(fmt.Sprintf(
-			"Environment variable %q uses the reserved prefix %s.", name, reservedVariablePrefix,
-		))
-	default:
-		return nil
-	}
 }

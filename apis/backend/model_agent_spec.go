@@ -14,7 +14,7 @@ import (
 	"encoding/json"
 )
 
-// AgentSpec Returned by reads and accepted by updates. An update replaces the whole spec, so every skill bundle names its version.
+// AgentSpec Returned by reads and accepted by updates. An update replaces the whole spec, so every skill bundle and environment secret names its version.
 type AgentSpec struct {
 	Instructions string `json:"instructions"`
 	// Optional JSON Schema document with no external references.
@@ -26,6 +26,8 @@ type AgentSpec struct {
 	SkillBundles []AgentSkillBundle `json:"skillBundles"`
 	// MCP connections in the project's organisation, by name.
 	McpConnections []AgentMCPConnection `json:"mcpConnections"`
+	// Project secrets set as environment variables for the agent's tools, each at a pinned version. Agent code can read these values, so prefer short-lived, narrowly scoped tokens. Values are redacted from run output. Saving needs secrets:execute on every bound secret, including unchanged ones.
+	EnvironmentSecrets []EnvironmentSecret `json:"environmentSecrets"`
 	// Artifact names and destination filenames must be unique.
 	Artifacts []AgentArtifactRequirement `json:"artifacts"`
 	Limits    AgentLimits                `json:"limits"`
@@ -35,12 +37,13 @@ type AgentSpec struct {
 // This constructor will assign default values to properties that have it defined,
 // and makes sure properties required by API are set, but the set of arguments
 // will change when the set of required properties is changed
-func NewAgentSpec(instructions string, outputSchema map[string]interface{}, skillBundles []AgentSkillBundle, mcpConnections []AgentMCPConnection, artifacts []AgentArtifactRequirement, limits AgentLimits) *AgentSpec {
+func NewAgentSpec(instructions string, outputSchema map[string]interface{}, skillBundles []AgentSkillBundle, mcpConnections []AgentMCPConnection, environmentSecrets []EnvironmentSecret, artifacts []AgentArtifactRequirement, limits AgentLimits) *AgentSpec {
 	this := AgentSpec{}
 	this.Instructions = instructions
 	this.OutputSchema = outputSchema
 	this.SkillBundles = skillBundles
 	this.McpConnections = mcpConnections
+	this.EnvironmentSecrets = environmentSecrets
 	this.Artifacts = artifacts
 	this.Limits = limits
 	return &this
@@ -214,6 +217,30 @@ func (o *AgentSpec) SetMcpConnections(v []AgentMCPConnection) {
 	o.McpConnections = v
 }
 
+// GetEnvironmentSecrets returns the EnvironmentSecrets field value
+func (o *AgentSpec) GetEnvironmentSecrets() []EnvironmentSecret {
+	if o == nil {
+		var ret []EnvironmentSecret
+		return ret
+	}
+
+	return o.EnvironmentSecrets
+}
+
+// GetEnvironmentSecretsOk returns a tuple with the EnvironmentSecrets field value
+// and a boolean to check if the value has been set.
+func (o *AgentSpec) GetEnvironmentSecretsOk() ([]EnvironmentSecret, bool) {
+	if o == nil {
+		return nil, false
+	}
+	return o.EnvironmentSecrets, true
+}
+
+// SetEnvironmentSecrets sets field value
+func (o *AgentSpec) SetEnvironmentSecrets(v []EnvironmentSecret) {
+	o.EnvironmentSecrets = v
+}
+
 // GetArtifacts returns the Artifacts field value
 func (o *AgentSpec) GetArtifacts() []AgentArtifactRequirement {
 	if o == nil {
@@ -281,6 +308,9 @@ func (o AgentSpec) MarshalJSON() ([]byte, error) {
 	}
 	if true {
 		toSerialize["mcpConnections"] = o.McpConnections
+	}
+	if true {
+		toSerialize["environmentSecrets"] = o.EnvironmentSecrets
 	}
 	if true {
 		toSerialize["artifacts"] = o.Artifacts

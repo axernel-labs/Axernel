@@ -46,6 +46,10 @@ func newRouter(env *environment.Env) *mux.Router {
 		EnvironmentService: env.Services.EnvironmentService,
 		Logger:             env.Logger,
 	})
+	secretHandler := handlers.NewSecretHandler(handlers.SecretHandlerSpec{
+		SecretService: env.Services.SecretService,
+		Logger:        env.Logger,
+	})
 	agentHandler := handlers.NewAgentHandler(handlers.AgentHandlerSpec{
 		AgentService: env.Services.AgentService,
 		Logger:       env.Logger,
@@ -228,6 +232,18 @@ func newRouter(env *environment.Env) *mux.Router {
 	environments.HandleFunc("/{environmentId}", environmentHandler.Update).Methods(http.MethodPut)
 	environments.HandleFunc("/{environmentId}/versions", environmentHandler.ListVersions).Methods(http.MethodGet)
 	environments.HandleFunc("/{environmentId}/versions/{versionId}", environmentHandler.GetVersion).Methods(http.MethodGet)
+
+	secrets := apiRouter.
+		PathPrefix("/projects/{projectId}/secrets").
+		Subrouter()
+
+	secrets.HandleFunc("", secretHandler.Create).Methods(http.MethodPost)
+	secrets.HandleFunc("", secretHandler.List).Methods(http.MethodGet)
+	secrets.HandleFunc("/{secretId}", secretHandler.Get).Methods(http.MethodGet)
+	secrets.HandleFunc("/{secretId}", secretHandler.Update).Methods(http.MethodPut)
+	secrets.HandleFunc("/{secretId}", secretHandler.Delete).Methods(http.MethodDelete)
+	secrets.HandleFunc("/{secretId}/versions", secretHandler.ListVersions).Methods(http.MethodGet)
+	secrets.HandleFunc("/{secretId}/versions/{versionId}", secretHandler.GetVersion).Methods(http.MethodGet)
 
 	agents := apiRouter.
 		PathPrefix("/projects/{projectId}/agents").

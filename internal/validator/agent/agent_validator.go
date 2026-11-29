@@ -69,6 +69,32 @@ func (v *agentValidator) ValidateSkillBundles(selections []validator.AgentSkillB
 	return nil
 }
 
+func (v *agentValidator) ValidateEnvironmentSecrets(
+	secrets []validator.EnvironmentSecretInput,
+	environmentVariables map[string]string,
+) error {
+	seenVariables := make(map[string]struct{}, len(secrets))
+
+	for _, secret := range secrets {
+		if err := validator.ValidateEnvironmentVariableName(secret.Variable); err != nil {
+			return err
+		}
+		if secret.Version != nil && *secret.Version <= 0 {
+			return apperrors.InvalidRequest("Secret version must be positive.")
+		}
+		if _, exists := seenVariables[secret.Variable]; exists {
+			return apperrors.InvalidRequest(fmt.Sprintf("Duplicate secret variable %q.", secret.Variable))
+		}
+		if err := validator.ValidateNotSetByEnvironment(secret.Variable, environmentVariables); err != nil {
+			return err
+		}
+
+		seenVariables[secret.Variable] = struct{}{}
+	}
+
+	return nil
+}
+
 func validateRequiredFields(spec models.AgentSpec) error {
 	if strings.TrimSpace(spec.Instructions) == "" {
 		return apperrors.InvalidRequest("Agent instructions are required.")

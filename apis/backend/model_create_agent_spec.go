@@ -14,7 +14,7 @@ import (
 	"encoding/json"
 )
 
-// CreateAgentSpec Like AgentSpec, but a skill bundle's version may be omitted.
+// CreateAgentSpec Like AgentSpec, but a skill bundle's or environment secret's version may be omitted.
 type CreateAgentSpec struct {
 	Instructions string `json:"instructions"`
 	// Optional JSON Schema document with no external references.
@@ -26,6 +26,8 @@ type CreateAgentSpec struct {
 	SkillBundles []AgentSkillBundleInput `json:"skillBundles,omitempty"`
 	// MCP connections in the project's organisation, by name.
 	McpConnections []AgentMCPConnection `json:"mcpConnections,omitempty"`
+	// Project secrets set as environment variables for the agent's tools. Needs secrets:execute on each secret.
+	EnvironmentSecrets []EnvironmentSecretInput `json:"environmentSecrets,omitempty"`
 	// Artifact names and destination filenames must be unique.
 	Artifacts []AgentArtifactRequirement `json:"artifacts,omitempty"`
 	Limits    AgentLimits                `json:"limits"`
@@ -227,6 +229,38 @@ func (o *CreateAgentSpec) SetMcpConnections(v []AgentMCPConnection) {
 	o.McpConnections = v
 }
 
+// GetEnvironmentSecrets returns the EnvironmentSecrets field value if set, zero value otherwise.
+func (o *CreateAgentSpec) GetEnvironmentSecrets() []EnvironmentSecretInput {
+	if o == nil || o.EnvironmentSecrets == nil {
+		var ret []EnvironmentSecretInput
+		return ret
+	}
+	return o.EnvironmentSecrets
+}
+
+// GetEnvironmentSecretsOk returns a tuple with the EnvironmentSecrets field value if set, nil otherwise
+// and a boolean to check if the value has been set.
+func (o *CreateAgentSpec) GetEnvironmentSecretsOk() ([]EnvironmentSecretInput, bool) {
+	if o == nil || o.EnvironmentSecrets == nil {
+		return nil, false
+	}
+	return o.EnvironmentSecrets, true
+}
+
+// HasEnvironmentSecrets returns a boolean if a field has been set.
+func (o *CreateAgentSpec) HasEnvironmentSecrets() bool {
+	if o != nil && o.EnvironmentSecrets != nil {
+		return true
+	}
+
+	return false
+}
+
+// SetEnvironmentSecrets gets a reference to the given []EnvironmentSecretInput and assigns it to the EnvironmentSecrets field.
+func (o *CreateAgentSpec) SetEnvironmentSecrets(v []EnvironmentSecretInput) {
+	o.EnvironmentSecrets = v
+}
+
 // GetArtifacts returns the Artifacts field value if set, zero value otherwise.
 func (o *CreateAgentSpec) GetArtifacts() []AgentArtifactRequirement {
 	if o == nil || o.Artifacts == nil {
@@ -302,6 +336,9 @@ func (o CreateAgentSpec) MarshalJSON() ([]byte, error) {
 	}
 	if o.McpConnections != nil {
 		toSerialize["mcpConnections"] = o.McpConnections
+	}
+	if o.EnvironmentSecrets != nil {
+		toSerialize["environmentSecrets"] = o.EnvironmentSecrets
 	}
 	if o.Artifacts != nil {
 		toSerialize["artifacts"] = o.Artifacts

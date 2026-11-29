@@ -4,13 +4,14 @@ import (
 	"database/sql/driver"
 	"encoding/json"
 	"fmt"
+	"maps"
+	"slices"
 	"time"
 )
 
-type Secret struct {
+type OrganisationSecret struct {
 	ID            string  `gorm:"type:uuid;primaryKey;default:gen_random_uuid()"`
 	OrgID         *string `gorm:"type:uuid"`
-	ProjectID     *string `gorm:"type:uuid"`
 	Name          string
 	Description   string
 	EncryptedData []byte
@@ -21,6 +22,10 @@ type Secret struct {
 }
 
 type SecretData map[string]string
+
+func (data SecretData) Keys() SecretKeys {
+	return slices.Sorted(maps.Keys(data))
+}
 
 type SecretKeys []string
 

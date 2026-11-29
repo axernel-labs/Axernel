@@ -79,6 +79,8 @@ type APIClient struct {
 
 	RunsApi *RunsApiService
 
+	SecretsApi *SecretsApiService
+
 	SessionsApi *SessionsApiService
 
 	SkillBundlesApi *SkillBundlesApiService
@@ -117,6 +119,7 @@ func NewAPIClient(cfg *Configuration) *APIClient {
 	c.OrganisationsApi = (*OrganisationsApiService)(&c.common)
 	c.ProjectsApi = (*ProjectsApiService)(&c.common)
 	c.RunsApi = (*RunsApiService)(&c.common)
+	c.SecretsApi = (*SecretsApiService)(&c.common)
 	c.SessionsApi = (*SessionsApiService)(&c.common)
 	c.SkillBundlesApi = (*SkillBundlesApiService)(&c.common)
 	c.UsersApi = (*UsersApiService)(&c.common)

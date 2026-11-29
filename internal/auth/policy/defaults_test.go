@@ -21,10 +21,11 @@ var _ = Describe("Default role policies", func() {
 			agent_environments:list agent_environments:read mcp_authorizations:list mcp_authorizations:read`
 		runner := viewer + ` sessions:create sessions:close runs:create runs:write
 			files:create files:download files:attach usage:read mcp_connections:execute mcp_authorizations:execute`
-		editor := runner + ` agents:create agents:write agent_environments:create agent_environments:write`
+		editor := runner + ` agents:create agents:write agent_environments:create agent_environments:write
+			secrets:list secrets:read secrets:execute`
 		projectAdmin := editor + ` projects:write runs:read_audit
 			mcp_authorizations:create mcp_authorizations:write mcp_authorizations:delete
-			secrets:list secrets:read secrets:create secrets:write secrets:delete
+			secrets:create secrets:write secrets:delete
 			project_memberships:list project_memberships:create project_memberships:write project_memberships:delete`
 		member := `organisations:read projects:list projects:read configured_models:list configured_models:read
 			compute_providers:list compute_providers:read mcp_connections:list mcp_connections:read
