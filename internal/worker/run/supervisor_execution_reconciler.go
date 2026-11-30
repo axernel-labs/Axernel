@@ -100,13 +100,19 @@ func (r *supervisorExecutionReconciler) reconcileObservedExecution(
 }
 
 func supervisorConditionTrue(run *supervisor.Run, conditionType supervisor.RunConditionType) bool {
-	for _, condition := range run.Status.Conditions {
-		if condition.Type == conditionType {
-			return condition.Status == supervisor.TRUE &&
-				condition.ObservedRunAttempt == run.Status.RunAttempt
+	condition := supervisorCondition(run, conditionType)
+	return condition != nil &&
+		condition.Status == supervisor.TRUE &&
+		condition.ObservedRunAttempt == run.Status.RunAttempt
+}
+
+func supervisorCondition(run *supervisor.Run, conditionType supervisor.RunConditionType) *supervisor.RunCondition {
+	for i := range run.Status.Conditions {
+		if run.Status.Conditions[i].Type == conditionType {
+			return &run.Status.Conditions[i]
 		}
 	}
-	return false
+	return nil
 }
 
 func (r *supervisorExecutionReconciler) recordObservedExecution(
@@ -139,7 +145,8 @@ func (r *supervisorExecutionReconciler) recordObservedExecution(
 		}
 	}
 	if supervisorConditionTrue(supervisorRun, supervisor.EXECUTION_COMPLETED) {
-		return r.recordExecutionCompleted(ctx, run, supervisorRun)
+		executionCompleted := supervisorCondition(supervisorRun, supervisor.EXECUTION_COMPLETED)
+		return r.recordExecutionCompleted(ctx, run, supervisorRun, executionCompleted.LastTransitionTime)
 	}
 	return nil
 }
@@ -174,6 +181,7 @@ func (r *supervisorExecutionReconciler) recordExecutionCompleted(
 	ctx context.Context,
 	run *models.Run,
 	supervisorRun *supervisor.Run,
+	executionCompletedAt time.Time,
 ) error {
 	if meta.IsStatusConditionTrue(run.Status.Conditions, models.RunExecutionCompletedCondition) {
 		return nil
@@ -187,7 +195,7 @@ func (r *supervisorExecutionReconciler) recordExecutionCompleted(
 	if err != nil {
 		return err
 	}
-	return r.statusRecorder.InternalRecordExecutionCompleted(ctx, run.ID, submission)
+	return r.statusRecorder.InternalRecordExecutionCompleted(ctx, run.ID, submission, executionCompletedAt)
 }
 
 func convertSupervisorSubmission(submission supervisor.AcceptedSubmission) (models.RunSubmission, error) {

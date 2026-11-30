@@ -115,8 +115,13 @@ type RunStatusRecorder interface {
 	InternalRecordCompleted(ctx context.Context, run *models.Run) (bool, error)
 	InternalRecordCheckpointPublished(ctx context.Context, runID string, checkpoint models.RunCheckpoint) error
 	InternalRecordArtifactsPublished(ctx context.Context, runID string, artifacts []models.RunArtifact) error
-	InternalRecordExecutionStarted(ctx context.Context, runID string, startedAt time.Time) error
-	InternalRecordExecutionCompleted(ctx context.Context, runID string, submission models.RunSubmission) error
+	InternalRecordExecutionStarted(ctx context.Context, runID string, executionStartedAt time.Time) error
+	InternalRecordExecutionCompleted(
+		ctx context.Context,
+		runID string,
+		submission models.RunSubmission,
+		executionCompletedAt time.Time,
+	) error
 	InternalRecordComputeInstance(ctx context.Context, runID string, computeInstanceID string) error
 	InternalRecordComputeCondition(
 		ctx context.Context,

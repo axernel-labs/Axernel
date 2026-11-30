@@ -71,6 +71,26 @@ func (s *configuredModelStore) GetByProviderAndName(
 	return &model, nil
 }
 
+func (s *configuredModelStore) ListActiveForProvider(
+	ctx context.Context,
+	providerID string,
+) ([]models.ConfiguredModel, error) {
+	database := s.sessionFactory.New(ctx)
+
+	var configuredModels []models.ConfiguredModel
+	err := database.
+		Where("provider_id = ?", providerID).
+		Where("deletion_timestamp IS NULL").
+		Order("created_at").
+		Find(&configuredModels).
+		Error
+	if err != nil {
+		return nil, translateDatabaseError("list active configured models for provider", err)
+	}
+
+	return configuredModels, nil
+}
+
 func (s *configuredModelStore) UpdateSpec(
 	ctx context.Context,
 	model *models.ConfiguredModel,

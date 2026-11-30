@@ -65,8 +65,13 @@ type RunService interface {
 		runID string,
 		condition metav1.Condition,
 	) (changed bool, err error)
-	InternalRecordExecutionStarted(ctx context.Context, runID string, startedAt time.Time) error
-	InternalRecordExecutionCompleted(ctx context.Context, runID string, submission models.RunSubmission) error
+	InternalRecordExecutionStarted(ctx context.Context, runID string, executionStartedAt time.Time) error
+	InternalRecordExecutionCompleted(
+		ctx context.Context,
+		runID string,
+		submission models.RunSubmission,
+		executionCompletedAt time.Time,
+	) error
 	InternalRecordFailure(ctx context.Context, runID string, failure models.RunFailure) (bool, error)
 	InternalEnqueueUnfinishedForSession(ctx context.Context, sessionID string) error
 	InternalRecordComputeInstance(
@@ -584,12 +589,12 @@ func (s *runService) InternalRecordComputeCondition(
 func (s *runService) InternalRecordExecutionStarted(
 	ctx context.Context,
 	runID string,
-	startedAt time.Time,
+	executionStartedAt time.Time,
 ) error {
 	_, err := s.updateRunStatus(ctx, runID, func(status *models.RunStatus) {
-		if status.StartedAt == nil {
-			utcStartedAt := startedAt.UTC()
-			status.StartedAt = &utcStartedAt
+		if status.ExecutionStartedAt == nil {
+			utcExecutionStartedAt := executionStartedAt.UTC()
+			status.ExecutionStartedAt = &utcExecutionStartedAt
 		}
 
 		meta.SetStatusCondition(&status.Conditions, metav1.Condition{
@@ -606,9 +611,14 @@ func (s *runService) InternalRecordExecutionCompleted(
 	ctx context.Context,
 	runID string,
 	submission models.RunSubmission,
+	executionCompletedAt time.Time,
 ) error {
 	_, err := s.updateRunStatus(ctx, runID, func(status *models.RunStatus) {
 		status.Submission = &submission
+		if status.ExecutionCompletedAt == nil && !executionCompletedAt.IsZero() {
+			utcExecutionCompletedAt := executionCompletedAt.UTC()
+			status.ExecutionCompletedAt = &utcExecutionCompletedAt
+		}
 
 		meta.SetStatusCondition(&status.Conditions, metav1.Condition{
 			Type:    models.RunExecutionCompletedCondition,

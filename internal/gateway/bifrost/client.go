@@ -58,7 +58,7 @@ func (c *Client) requestJSON(
 		_ = response.Body.Close()
 	}()
 
-	if response.StatusCode != http.StatusOK {
+	if response.StatusCode < http.StatusOK || response.StatusCode >= http.StatusMultipleChoices {
 		return decodeAPIError(request.Method, path, response)
 	}
 

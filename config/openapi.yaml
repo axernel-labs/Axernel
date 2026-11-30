@@ -2726,6 +2726,46 @@ paths:
                 $ref: '#/components/schemas/APIError'
         '500':
           $ref: '#/components/responses/InternalError'
+  /api/v1/organisations/{orgId}/configured-models/{modelId}/pricing:
+    parameters:
+      - $ref: '#/components/parameters/OrganisationId'
+      - name: modelId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    put:
+      tags: [ConfiguredModels]
+      operationId: updateConfiguredModelPricing
+      summary: Replace an organisation's configured model pricing
+      description: >-
+        Runs, including runs already in progress, are charged at the new prices once the gateway
+        has them, usually within seconds. New runs on the model's provider wait until then.
+        Platform models return forbidden.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ModelPricing'
+      responses:
+        '200':
+          description: Pricing saved. Gateway synchronization runs in the background when enabled.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConfiguredModel'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
 components:
   securitySchemes:
     BearerAuth:
@@ -3837,9 +3877,14 @@ components:
           $ref: '#/components/schemas/RunCheckpoint'
         failure:
           $ref: '#/components/schemas/RunFailure'
-        startedAt:
+        executionStartedAt:
           type: string
           format: date-time
+          description: When the agent started.
+        executionCompletedAt:
+          type: string
+          format: date-time
+          description: When the agent stopped with an accepted submission. Not set for failed, interrupted or cancelled runs. completedAt is later, after artifacts and the checkpoint are published.
         completedAt:
           type: string
           format: date-time
@@ -5018,7 +5063,7 @@ components:
     ConfiguredModelSpec:
       type: object
       additionalProperties: false
-      required: [contextWindowLimit, capabilities]
+      required: [contextWindowLimit, capabilities, pricing]
       properties:
         contextWindowLimit:
           type: integer
@@ -5036,8 +5081,8 @@ components:
           description: Default request limit. Must not exceed contextWindowLimit or maxOutputTokens when supplied.
         capabilities:
           $ref: '#/components/schemas/ModelCapabilities'
-        displayPricing:
-          $ref: '#/components/schemas/DisplayPricing'
+        pricing:
+          $ref: '#/components/schemas/ModelPricing'
     ModelCapabilities:
       type: object
       additionalProperties: false
@@ -5047,30 +5092,34 @@ components:
           type: boolean
         streaming:
           type: boolean
-    DisplayPricing:
+    PricingCurrency:
+      type: string
+      enum: [USD]
+      x-enum-varnames: [PRICING_CURRENCY_USD]
+    ModelPricing:
       type: object
       additionalProperties: false
-      description: Informational prices for display; not billing records. Omitted prices are unknown, not zero.
-      required: [kind, currency]
+      description: Prices per token this organisation's usage is metered at; used for run cost and budgets. Zero is allowed. Without a cache-read price, cached input tokens are charged at the input price.
+      required: [currency, inputPerMillionTokens, outputPerMillionTokens]
       properties:
-        kind:
-          type: string
-          enum: [customer, provider]
         currency:
-          type: string
-          example: USD
+          $ref: '#/components/schemas/PricingCurrency'
         inputPerMillionTokens:
           type: string
+          pattern: '^[0-9]+(\.[0-9]+)?$'
           description: Decimal price per million input tokens.
           example: '0.30'
         outputPerMillionTokens:
           type: string
-          description: Decimal price per million output tokens.
+          pattern: '^[0-9]+(\.[0-9]+)?$'
+          description: Decimal price per million output tokens, including reasoning tokens.
         cacheReadPerMillionTokens:
           type: string
+          pattern: '^[0-9]+(\.[0-9]+)?$'
           description: Decimal price per million cache-read tokens.
         cacheWritePerMillionTokens:
           type: string
+          pattern: '^[0-9]+(\.[0-9]+)?$'
           description: Decimal price per million cache-write tokens.
     Pagination:
       type: object

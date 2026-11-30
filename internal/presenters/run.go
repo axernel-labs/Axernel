@@ -72,14 +72,15 @@ func presentRunReply(reply models.RunReply) api.RunReply {
 
 func presentRunStatus(status models.RunStatus) api.RunStatus {
 	return api.RunStatus{
-		Phase:       string(status.Phase),
-		Conditions:  presentRunConditions(status.Conditions),
-		Submission:  presentRunSubmission(status.Submission),
-		Artifacts:   presentRunArtifacts(status.Artifacts),
-		Checkpoint:  presentRunCheckpoint(status.Checkpoint),
-		Failure:     presentRunFailure(status.Failure),
-		StartedAt:   status.StartedAt,
-		CompletedAt: status.CompletedAt,
+		Phase:                string(status.Phase),
+		Conditions:           presentRunConditions(status.Conditions),
+		Submission:           presentRunSubmission(status.Submission),
+		Artifacts:            presentRunArtifacts(status.Artifacts),
+		Checkpoint:           presentRunCheckpoint(status.Checkpoint),
+		Failure:              presentRunFailure(status.Failure),
+		ExecutionStartedAt:   status.ExecutionStartedAt,
+		ExecutionCompletedAt: status.ExecutionCompletedAt,
+		CompletedAt:          status.CompletedAt,
 	}
 }
 

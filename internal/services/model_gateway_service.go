@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -13,6 +14,7 @@ import (
 	"github.com/Stackdome/Axernel-Strands/internal/gateway/bifrost"
 	"github.com/Stackdome/Axernel-Strands/internal/models"
 	"github.com/Stackdome/Axernel-Strands/internal/stores"
+	apiequality "k8s.io/apimachinery/pkg/api/equality"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
@@ -63,10 +65,22 @@ type ModelGateway interface {
 		input bifrost.UpdateProviderKeyRequest,
 	) (*bifrost.ProviderKeyResponse, error)
 	DeleteProvider(ctx context.Context, providerName string) error
+	ListPricingOverrides(ctx context.Context, providerName string) ([]bifrost.PricingOverrideResponse, error)
+	CreatePricingOverride(
+		ctx context.Context,
+		input bifrost.PricingOverrideRequest,
+	) (*bifrost.PricingOverrideResponse, error)
+	UpdatePricingOverride(
+		ctx context.Context,
+		overrideID string,
+		input bifrost.PricingOverrideRequest,
+	) (*bifrost.PricingOverrideResponse, error)
+	DeletePricingOverride(ctx context.Context, overrideID string) error
 }
 
 type ModelGatewayServiceSpec struct {
 	ProvidersStore stores.ModelProviderStore
+	ModelsStore    stores.ConfiguredModelStore
 	PoliciesStore  stores.ModelUsagePolicyStore
 	SecretService  SecretService
 	Gateway        ModelGateway
@@ -75,6 +89,7 @@ type ModelGatewayServiceSpec struct {
 type modelGatewayService struct {
 	syncMutex      sync.Mutex
 	providersStore stores.ModelProviderStore
+	modelsStore    stores.ConfiguredModelStore
 	policiesStore  stores.ModelUsagePolicyStore
 	secrets        SecretService
 	gateway        ModelGateway
@@ -88,6 +103,7 @@ type providerRegistration struct {
 func NewModelGatewayService(spec ModelGatewayServiceSpec) ModelGatewayService {
 	return &modelGatewayService{
 		providersStore: spec.ProvidersStore,
+		modelsStore:    spec.ModelsStore,
 		policiesStore:  spec.PoliciesStore,
 		secrets:        spec.SecretService,
 		gateway:        spec.Gateway,
@@ -115,7 +131,12 @@ func (s *modelGatewayService) InternalRemoveProvider(ctx context.Context, provid
 	s.syncMutex.Lock()
 	defer s.syncMutex.Unlock()
 
-	err := s.gateway.DeleteProvider(ctx, bifrostProviderName(providerID))
+	providerName := bifrostProviderName(providerID)
+	if err := s.removePricingOverrides(ctx, providerName); err != nil {
+		return err
+	}
+
+	err := s.gateway.DeleteProvider(ctx, providerName)
 	if bifrost.IsNotFound(err) {
 		return nil
 	}
@@ -169,10 +190,123 @@ func (s *modelGatewayService) synchronizeProvider(
 		return nil, err
 	}
 
+	if err := s.synchronizeModelPrices(ctx, provider.ID, registered.ProviderName); err != nil {
+		return nil, err
+	}
+
 	return &RegisteredModelProvider{
 		Provider: *registered,
 		Key:      *key,
 	}, nil
+}
+
+func (s *modelGatewayService) synchronizeModelPrices(ctx context.Context, providerID, providerName string) error {
+	configuredModels, err := s.modelsStore.ListActiveForProvider(ctx, providerID)
+	if err != nil {
+		return err
+	}
+
+	wanted := make([]bifrost.PricingOverrideRequest, 0, len(configuredModels))
+	for _, model := range configuredModels {
+		override, err := buildPricingOverride(providerName, model)
+		if err != nil {
+			return err
+		}
+		wanted = append(wanted, override)
+	}
+
+	return s.synchronizePricingOverrides(ctx, providerName, wanted)
+}
+
+type pricingOverrideChanges struct {
+	toCreate []bifrost.PricingOverrideRequest
+	toUpdate []pricingOverrideUpdate
+	toDelete []string
+}
+
+type pricingOverrideUpdate struct {
+	OverrideID string
+	Override   bifrost.PricingOverrideRequest
+}
+
+func (s *modelGatewayService) removePricingOverrides(ctx context.Context, providerName string) error {
+	return s.synchronizePricingOverrides(ctx, providerName, nil)
+}
+
+func (s *modelGatewayService) synchronizePricingOverrides(
+	ctx context.Context,
+	providerName string,
+	wanted []bifrost.PricingOverrideRequest,
+) error {
+	current, err := s.gateway.ListPricingOverrides(ctx, providerName)
+	if err != nil {
+		return err
+	}
+
+	changes := planPricingOverrideChanges(current, wanted)
+
+	for _, overrideID := range changes.toDelete {
+		if err := s.deletePricingOverride(ctx, overrideID); err != nil {
+			return err
+		}
+	}
+	for _, update := range changes.toUpdate {
+		if _, err := s.gateway.UpdatePricingOverride(ctx, update.OverrideID, update.Override); err != nil {
+			return err
+		}
+	}
+	for _, override := range changes.toCreate {
+		if _, err := s.gateway.CreatePricingOverride(ctx, override); err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
+func planPricingOverrideChanges(
+	current []bifrost.PricingOverrideResponse,
+	wanted []bifrost.PricingOverrideRequest,
+) pricingOverrideChanges {
+	var changes pricingOverrideChanges
+
+	currentByPattern := make(map[string]bifrost.PricingOverrideResponse, len(current))
+	for _, existing := range current {
+		if _, duplicate := currentByPattern[existing.Pattern]; duplicate {
+			changes.toDelete = append(changes.toDelete, existing.ID)
+			continue
+		}
+		currentByPattern[existing.Pattern] = existing
+	}
+
+	for _, override := range wanted {
+		existing, found := currentByPattern[override.Pattern]
+		delete(currentByPattern, override.Pattern)
+
+		switch {
+		case !found:
+			changes.toCreate = append(changes.toCreate, override)
+		case !pricingOverrideMatches(existing, override):
+			changes.toUpdate = append(changes.toUpdate, pricingOverrideUpdate{
+				OverrideID: existing.ID,
+				Override:   override,
+			})
+		}
+	}
+
+	for _, unwanted := range currentByPattern {
+		changes.toDelete = append(changes.toDelete, unwanted.ID)
+	}
+
+	return changes
+}
+
+func (s *modelGatewayService) deletePricingOverride(ctx context.Context, overrideID string) error {
+	err := s.gateway.DeletePricingOverride(ctx, overrideID)
+	if bifrost.IsNotFound(err) {
+		return nil
+	}
+	return err
 }
 
 func (s *modelGatewayService) synchronizeProviderKey(
@@ -576,6 +710,8 @@ func verifyProviderRegistration(actual bifrost.ProviderResponse, expected bifros
 		return providerRegistrationMismatch(expected.ProviderName, "API format")
 	case actual.CustomProviderConfig.BaseProviderType != expected.CustomProviderConfig.BaseProviderType:
 		return providerRegistrationMismatch(expected.ProviderName, "API format")
+	case actual.IgnoreProviderCost != expected.IgnoreProviderCost:
+		return providerRegistrationMismatch(expected.ProviderName, "provider-cost setting")
 	default:
 		return nil
 	}
@@ -610,9 +746,80 @@ func buildProviderRegistration(provider models.ModelProvider) (providerRegistrat
 			CustomProviderConfig: bifrost.CustomProviderConfig{
 				BaseProviderType: baseProvider,
 			},
+			IgnoreProviderCost: true,
 		},
 		KeyName: bifrostProviderKeyName(providerName),
 	}, nil
+}
+
+func buildPricingOverride(providerName string, model models.ConfiguredModel) (bifrost.PricingOverrideRequest, error) {
+	pricing := model.Spec.Pricing
+
+	input, err := perTokenPrice(pricing.InputPerMillionTokens)
+	if err != nil {
+		return bifrost.PricingOverrideRequest{}, err
+	}
+	output, err := perTokenPrice(pricing.OutputPerMillionTokens)
+	if err != nil {
+		return bifrost.PricingOverrideRequest{}, err
+	}
+	cacheRead, err := optionalPerTokenPrice(pricing.CacheReadPerMillionTokens)
+	if err != nil {
+		return bifrost.PricingOverrideRequest{}, err
+	}
+	cacheWrite, err := optionalPerTokenPrice(pricing.CacheWritePerMillionTokens)
+	if err != nil {
+		return bifrost.PricingOverrideRequest{}, err
+	}
+
+	return bifrost.PricingOverrideRequest{
+		Name:         bifrostPricingOverrideName(model.ID),
+		ScopeKind:    bifrost.PricingScopeProvider,
+		ProviderName: providerName,
+		MatchType:    bifrost.PricingMatchExact,
+		Pattern:      model.ModelID,
+		RequestTypes: []bifrost.RequestType{bifrost.RequestTypeChatCompletion, bifrost.RequestTypeResponses},
+		Patch: bifrost.PricingPatch{
+			InputCostPerToken:           input,
+			OutputCostPerToken:          output,
+			CacheReadInputTokenCost:     cacheRead,
+			CacheCreationInputTokenCost: cacheWrite,
+		},
+	}, nil
+}
+
+func perTokenPrice(perMillionTokens string) (float64, error) {
+	price, err := strconv.ParseFloat(perMillionTokens, 64)
+	if err != nil {
+		return 0, fmt.Errorf("parse model price %q: %w", perMillionTokens, err)
+	}
+	return price / 1_000_000, nil
+}
+
+func optionalPerTokenPrice(perMillionTokens *string) (*float64, error) {
+	if perMillionTokens == nil {
+		return nil, nil
+	}
+
+	price, err := perTokenPrice(*perMillionTokens)
+	if err != nil {
+		return nil, err
+	}
+	return &price, nil
+}
+
+func pricingOverrideMatches(current bifrost.PricingOverrideResponse, wanted bifrost.PricingOverrideRequest) bool {
+	patch, err := current.Patch()
+	return err == nil &&
+		current.Name == wanted.Name &&
+		current.ScopeKind == wanted.ScopeKind &&
+		current.MatchType == wanted.MatchType &&
+		slices.Equal(current.RequestTypes, wanted.RequestTypes) &&
+		apiequality.Semantic.DeepEqual(patch, wanted.Patch)
+}
+
+func bifrostPricingOverrideName(configuredModelID string) string {
+	return "axernel-model-" + configuredModelID
 }
 
 func bifrostBaseProvider(format models.ModelAPIFormat) (bifrost.BaseProvider, error) {

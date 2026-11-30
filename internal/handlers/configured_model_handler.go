@@ -107,3 +107,30 @@ func (h *configuredModelHandler) Retire(w http.ResponseWriter, r *http.Request) 
 
 	w.WriteHeader(http.StatusNoContent)
 }
+
+func (h *configuredModelHandler) UpdatePricing(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	params := mux.Vars(r)
+
+	var request api.ModelPricing
+	if err := decodeRequest(r, &request); err != nil {
+		WriteError(ctx, w, h.logger, err)
+		return
+	}
+
+	model, err := h.configuredModelService.UpdatePricingForOrganisation(
+		ctx,
+		params["orgId"],
+		params["modelId"],
+		converters.ConfiguredModelPricing(request),
+	)
+	if err != nil {
+		WriteError(ctx, w, h.logger, err)
+		return
+	}
+
+	response := presenters.PresentConfiguredModel(*model)
+	if err := writeJSON(w, http.StatusOK, response); err != nil {
+		h.logger.Error(ctx, "write configured model response: %v", err)
+	}
+}

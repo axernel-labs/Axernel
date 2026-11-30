@@ -26,11 +26,11 @@ type PlatformModelConfig struct {
 }
 
 type PlatformModelSpec struct {
-	ContextWindowLimit     int32                      `json:"contextWindowLimit"`
-	MaxOutputTokens        *int32                     `json:"maxOutputTokens,omitempty"`
-	DefaultMaxOutputTokens *int32                     `json:"defaultMaxOutputTokens,omitempty"`
-	Capabilities           ModelCapabilitiesConfig    `json:"capabilities"`
-	DisplayPricing         *ModelDisplayPricingConfig `json:"displayPricing,omitempty"`
+	ContextWindowLimit     int32                   `json:"contextWindowLimit"`
+	MaxOutputTokens        *int32                  `json:"maxOutputTokens,omitempty"`
+	DefaultMaxOutputTokens *int32                  `json:"defaultMaxOutputTokens,omitempty"`
+	Capabilities           ModelCapabilitiesConfig `json:"capabilities"`
+	Pricing                ModelPricingConfig      `json:"pricing"`
 }
 
 type ModelCapabilitiesConfig struct {
@@ -38,11 +38,10 @@ type ModelCapabilitiesConfig struct {
 	Streaming   bool `json:"streaming"`
 }
 
-type ModelDisplayPricingConfig struct {
-	Kind                       string  `json:"kind"`
+type ModelPricingConfig struct {
 	Currency                   string  `json:"currency"`
-	InputPerMillionTokens      *string `json:"inputPerMillionTokens,omitempty"`
-	OutputPerMillionTokens     *string `json:"outputPerMillionTokens,omitempty"`
+	InputPerMillionTokens      string  `json:"inputPerMillionTokens"`
+	OutputPerMillionTokens     string  `json:"outputPerMillionTokens"`
 	CacheReadPerMillionTokens  *string `json:"cacheReadPerMillionTokens,omitempty"`
 	CacheWritePerMillionTokens *string `json:"cacheWritePerMillionTokens,omitempty"`
 }

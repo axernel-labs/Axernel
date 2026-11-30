@@ -221,6 +221,7 @@ func newRouter(env *environment.Env) *mux.Router {
 	models.HandleFunc("", modelHandler.List).Methods(http.MethodGet)
 	models.HandleFunc("/{modelId}", modelHandler.Get).Methods(http.MethodGet)
 	models.HandleFunc("/{modelId}", modelHandler.Retire).Methods(http.MethodDelete)
+	models.HandleFunc("/{modelId}/pricing", modelHandler.UpdatePricing).Methods(http.MethodPut)
 
 	environments := apiRouter.
 		PathPrefix("/projects/{projectId}/environments").

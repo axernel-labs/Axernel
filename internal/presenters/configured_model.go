@@ -35,18 +35,13 @@ func presentConfiguredModelSpec(spec models.ConfiguredModelSpec) api.ConfiguredM
 			ToolCalling: spec.Capabilities.ToolCalling,
 			Streaming:   spec.Capabilities.Streaming,
 		},
-		DisplayPricing: presentDisplayPricing(spec.DisplayPricing),
+		Pricing: presentModelPricing(spec.Pricing),
 	}
 }
 
-func presentDisplayPricing(pricing *models.DisplayPricing) *api.DisplayPricing {
-	if pricing == nil {
-		return nil
-	}
-
-	return &api.DisplayPricing{
-		Kind:                       string(pricing.Kind),
-		Currency:                   pricing.Currency,
+func presentModelPricing(pricing models.ModelPricing) api.ModelPricing {
+	return api.ModelPricing{
+		Currency:                   api.PricingCurrency(pricing.Currency),
 		InputPerMillionTokens:      pricing.InputPerMillionTokens,
 		OutputPerMillionTokens:     pricing.OutputPerMillionTokens,
 		CacheReadPerMillionTokens:  pricing.CacheReadPerMillionTokens,

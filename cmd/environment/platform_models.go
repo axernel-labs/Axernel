@@ -106,7 +106,7 @@ func validateModelSeedNames(configuration config.PlatformModelsConfig) error {
 		}
 		providerNames[provider.Name] = struct{}{}
 
-		if err := validateConfiguredModelSeedNames(provider.Models); err != nil {
+		if err := validateConfiguredModelSeeds(provider.Models); err != nil {
 			return fmt.Errorf("model provider %q: %w", provider.Name, err)
 		}
 	}
@@ -114,8 +114,9 @@ func validateModelSeedNames(configuration config.PlatformModelsConfig) error {
 	return nil
 }
 
-func validateConfiguredModelSeedNames(configuredModels []config.PlatformModelConfig) error {
+func validateConfiguredModelSeeds(configuredModels []config.PlatformModelConfig) error {
 	names := make(map[string]struct{}, len(configuredModels))
+	modelIDs := make(map[string]struct{}, len(configuredModels))
 
 	for _, model := range configuredModels {
 		if strings.TrimSpace(model.Name) == "" {
@@ -125,6 +126,11 @@ func validateConfiguredModelSeedNames(configuredModels []config.PlatformModelCon
 			return fmt.Errorf("duplicate configured-model name %q", model.Name)
 		}
 		names[model.Name] = struct{}{}
+
+		if _, exists := modelIDs[model.ModelID]; exists {
+			return fmt.Errorf("duplicate configured-model modelId %q", model.ModelID)
+		}
+		modelIDs[model.ModelID] = struct{}{}
 	}
 
 	return nil
@@ -139,18 +145,13 @@ func convertModelSpec(spec config.PlatformModelSpec) models.ConfiguredModelSpec 
 			ToolCalling: spec.Capabilities.ToolCalling,
 			Streaming:   spec.Capabilities.Streaming,
 		},
-		DisplayPricing: convertModelDisplayPricing(spec.DisplayPricing),
+		Pricing: convertModelPricing(spec.Pricing),
 	}
 }
 
-func convertModelDisplayPricing(pricing *config.ModelDisplayPricingConfig) *models.DisplayPricing {
-	if pricing == nil {
-		return nil
-	}
-
-	return &models.DisplayPricing{
-		Kind:                       models.DisplayPricingKind(pricing.Kind),
-		Currency:                   pricing.Currency,
+func convertModelPricing(pricing config.ModelPricingConfig) models.ModelPricing {
+	return models.ModelPricing{
+		Currency:                   models.PricingCurrency(pricing.Currency),
 		InputPerMillionTokens:      pricing.InputPerMillionTokens,
 		OutputPerMillionTokens:     pricing.OutputPerMillionTokens,
 		CacheReadPerMillionTokens:  pricing.CacheReadPerMillionTokens,

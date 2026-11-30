@@ -22,17 +22,18 @@ type ConfiguredModelSpec struct {
 	// Default request limit. Must not exceed contextWindowLimit or maxOutputTokens when supplied.
 	DefaultMaxOutputTokens *int32            `json:"defaultMaxOutputTokens,omitempty"`
 	Capabilities           ModelCapabilities `json:"capabilities"`
-	DisplayPricing         *DisplayPricing   `json:"displayPricing,omitempty"`
+	Pricing                ModelPricing      `json:"pricing"`
 }
 
 // NewConfiguredModelSpec instantiates a new ConfiguredModelSpec object
 // This constructor will assign default values to properties that have it defined,
 // and makes sure properties required by API are set, but the set of arguments
 // will change when the set of required properties is changed
-func NewConfiguredModelSpec(contextWindowLimit int32, capabilities ModelCapabilities) *ConfiguredModelSpec {
+func NewConfiguredModelSpec(contextWindowLimit int32, capabilities ModelCapabilities, pricing ModelPricing) *ConfiguredModelSpec {
 	this := ConfiguredModelSpec{}
 	this.ContextWindowLimit = contextWindowLimit
 	this.Capabilities = capabilities
+	this.Pricing = pricing
 	return &this
 }
 
@@ -156,36 +157,28 @@ func (o *ConfiguredModelSpec) SetCapabilities(v ModelCapabilities) {
 	o.Capabilities = v
 }
 
-// GetDisplayPricing returns the DisplayPricing field value if set, zero value otherwise.
-func (o *ConfiguredModelSpec) GetDisplayPricing() DisplayPricing {
-	if o == nil || o.DisplayPricing == nil {
-		var ret DisplayPricing
+// GetPricing returns the Pricing field value
+func (o *ConfiguredModelSpec) GetPricing() ModelPricing {
+	if o == nil {
+		var ret ModelPricing
 		return ret
 	}
-	return *o.DisplayPricing
+
+	return o.Pricing
 }
 
-// GetDisplayPricingOk returns a tuple with the DisplayPricing field value if set, nil otherwise
+// GetPricingOk returns a tuple with the Pricing field value
 // and a boolean to check if the value has been set.
-func (o *ConfiguredModelSpec) GetDisplayPricingOk() (*DisplayPricing, bool) {
-	if o == nil || o.DisplayPricing == nil {
+func (o *ConfiguredModelSpec) GetPricingOk() (*ModelPricing, bool) {
+	if o == nil {
 		return nil, false
 	}
-	return o.DisplayPricing, true
+	return &o.Pricing, true
 }
 
-// HasDisplayPricing returns a boolean if a field has been set.
-func (o *ConfiguredModelSpec) HasDisplayPricing() bool {
-	if o != nil && o.DisplayPricing != nil {
-		return true
-	}
-
-	return false
-}
-
-// SetDisplayPricing gets a reference to the given DisplayPricing and assigns it to the DisplayPricing field.
-func (o *ConfiguredModelSpec) SetDisplayPricing(v DisplayPricing) {
-	o.DisplayPricing = &v
+// SetPricing sets field value
+func (o *ConfiguredModelSpec) SetPricing(v ModelPricing) {
+	o.Pricing = v
 }
 
 func (o ConfiguredModelSpec) MarshalJSON() ([]byte, error) {
@@ -202,8 +195,8 @@ func (o ConfiguredModelSpec) MarshalJSON() ([]byte, error) {
 	if true {
 		toSerialize["capabilities"] = o.Capabilities
 	}
-	if o.DisplayPricing != nil {
-		toSerialize["displayPricing"] = o.DisplayPricing
+	if true {
+		toSerialize["pricing"] = o.Pricing
 	}
 	return json.Marshal(toSerialize)
 }

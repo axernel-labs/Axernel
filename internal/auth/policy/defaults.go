@@ -9,7 +9,7 @@ import (
 	"github.com/Stackdome/Axernel-Strands/internal/auth"
 )
 
-const defaultsVersion = 5
+const defaultsVersion = 6
 
 type RolePermissions struct {
 	Role        auth.RoleID
@@ -59,7 +59,7 @@ func defaultOrganisationRoles() []RolePermissions {
 		auth.OrganisationInvitationResend, auth.OrganisationInvitationDelete,
 		auth.OrganisationMembershipList, auth.OrganisationMembershipCreate,
 		auth.OrganisationMembershipWrite, auth.OrganisationMembershipDelete,
-		auth.ConfiguredModelCreate, auth.ConfiguredModelDelete,
+		auth.ConfiguredModelCreate, auth.ConfiguredModelWrite, auth.ConfiguredModelDelete,
 		auth.ModelProviderList, auth.ModelProviderRead, auth.ModelProviderCreate,
 		auth.ModelProviderWrite, auth.ModelProviderDelete,
 		auth.ComputeProviderCreate, auth.ComputeProviderWrite,

@@ -22,6 +22,7 @@ type CreateProviderRequest struct {
 	ProviderName         string                `json:"provider"`
 	NetworkConfig        ProviderNetworkConfig `json:"network_config"`
 	CustomProviderConfig CustomProviderConfig  `json:"custom_provider_config"`
+	IgnoreProviderCost   bool                  `json:"ignore_provider_cost"`
 }
 
 type ProviderNetworkConfig struct {
@@ -36,6 +37,7 @@ type ProviderResponse struct {
 	ProviderName         string                `json:"name"`
 	NetworkConfig        ProviderNetworkConfig `json:"network_config"`
 	CustomProviderConfig *CustomProviderConfig `json:"custom_provider_config,omitempty"`
+	IgnoreProviderCost   bool                  `json:"ignore_provider_cost"`
 }
 
 type listProvidersEnvelope struct {

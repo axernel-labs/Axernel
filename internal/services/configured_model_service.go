@@ -2,6 +2,7 @@ package services
 
 import (
 	"context"
+	"regexp"
 	"strings"
 	"time"
 
@@ -11,6 +12,8 @@ import (
 	"github.com/Stackdome/Axernel-Strands/internal/stores"
 	apiequality "k8s.io/apimachinery/pkg/api/equality"
 )
+
+var decimalPrice = regexp.MustCompile(`^[0-9]+(\.[0-9]+)?$`)
 
 type CreateConfiguredModelParams struct {
 	ProviderID string
@@ -32,6 +35,16 @@ type ConfiguredModelService interface {
 	GetForOrganisation(ctx context.Context, orgID, id string) (*models.ConfiguredModel, error)
 	GetForPlatform(ctx context.Context, id string) (*models.ConfiguredModel, error)
 	RetireForOrganisation(ctx context.Context, orgID, modelID string) error
+	UpdatePricingForOrganisation(
+		ctx context.Context,
+		orgID string,
+		modelID string,
+		pricing models.ModelPricing,
+	) (*models.ConfiguredModel, error)
+}
+
+type ModelProviderSynchronizer interface {
+	InternalRequestGatewaySynchronization(ctx context.Context, providerID string) error
 }
 
 type ConfiguredModelServiceSpec struct {
@@ -40,23 +53,26 @@ type ConfiguredModelServiceSpec struct {
 	ModelProviderStore   stores.ModelProviderStore
 	AtomicExecutor       stores.AtomicExecutor
 	RunStore             stores.RunStore
+	ProviderSynchronizer ModelProviderSynchronizer
 }
 
 type configuredModelService struct {
-	permissions    auth.PermissionService
-	modelsStore    stores.ConfiguredModelStore
-	providersStore stores.ModelProviderStore
-	atomicExecutor stores.AtomicExecutor
-	runs           stores.RunStore
+	permissions          auth.PermissionService
+	modelsStore          stores.ConfiguredModelStore
+	providersStore       stores.ModelProviderStore
+	atomicExecutor       stores.AtomicExecutor
+	runs                 stores.RunStore
+	providerSynchronizer ModelProviderSynchronizer
 }
 
 func NewConfiguredModelService(spec ConfiguredModelServiceSpec) ConfiguredModelService {
 	return &configuredModelService{
-		permissions:    spec.PermissionService,
-		modelsStore:    spec.ConfiguredModelStore,
-		providersStore: spec.ModelProviderStore,
-		atomicExecutor: spec.AtomicExecutor,
-		runs:           spec.RunStore,
+		permissions:          spec.PermissionService,
+		modelsStore:          spec.ConfiguredModelStore,
+		providersStore:       spec.ModelProviderStore,
+		atomicExecutor:       spec.AtomicExecutor,
+		runs:                 spec.RunStore,
+		providerSynchronizer: spec.ProviderSynchronizer,
 	}
 }
 
@@ -134,18 +150,7 @@ func (s *configuredModelService) UpsertForPlatform(
 	existing, err := s.modelsStore.GetByProviderAndName(ctx, provider.ID, params.Name)
 	switch {
 	case apperrors.IsNotFound(err):
-		model := &models.ConfiguredModel{
-			ProviderID: provider.ID,
-			ModelID:    params.ModelID,
-			Name:       params.Name,
-			Spec:       params.Spec,
-		}
-		if err := s.modelsStore.Create(ctx, model); err != nil {
-			return nil, err
-		}
-		model.Provider = provider
-
-		return model, nil
+		return s.create(ctx, provider, params)
 	case err != nil:
 		return nil, err
 	default:
@@ -167,7 +172,13 @@ func (s *configuredModelService) updateSeededModel(
 		return model, nil
 	default:
 		model.Spec = params.Spec
-		if err := s.modelsStore.UpdateSpec(ctx, model); err != nil {
+		err := s.atomicExecutor.WithTransaction(ctx, func(txCtx context.Context) error {
+			if err := s.modelsStore.UpdateSpec(txCtx, model); err != nil {
+				return err
+			}
+			return s.providerSynchronizer.InternalRequestGatewaySynchronization(txCtx, model.ProviderID)
+		})
+		if err != nil {
 			return nil, err
 		}
 
@@ -187,7 +198,13 @@ func (s *configuredModelService) create(
 		Spec:       params.Spec,
 	}
 
-	if err := s.modelsStore.Create(ctx, model); err != nil {
+	err := s.atomicExecutor.WithTransaction(ctx, func(txCtx context.Context) error {
+		if err := s.providerSynchronizer.InternalRequestGatewaySynchronization(txCtx, provider.ID); err != nil {
+			return err
+		}
+		return s.modelsStore.Create(txCtx, model)
+	})
+	if err != nil {
 		return nil, err
 	}
 	model.Provider = provider
@@ -299,8 +316,62 @@ func (s *configuredModelService) RetireForOrganisation(ctx context.Context, orgI
 			return apperrors.ConfiguredModelInUse(locked.ID)
 		}
 
-		return s.modelsStore.UpdateDeletionTimestamp(txCtx, locked.ID, time.Now().UTC())
+		if err := s.modelsStore.UpdateDeletionTimestamp(txCtx, locked.ID, time.Now().UTC()); err != nil {
+			return err
+		}
+		return s.providerSynchronizer.InternalRequestGatewaySynchronization(txCtx, locked.ProviderID)
 	})
+}
+
+func (s *configuredModelService) UpdatePricingForOrganisation(
+	ctx context.Context,
+	orgID string,
+	modelID string,
+	pricing models.ModelPricing,
+) (*models.ConfiguredModel, error) {
+	if strings.TrimSpace(orgID) == "" {
+		return nil, apperrors.InvalidRequest("Organisation ID is required.")
+	}
+
+	if err := s.permissions.Check(
+		ctx,
+		auth.OrganisationScope(orgID),
+		modelID,
+		auth.ConfiguredModelWrite,
+	); err != nil {
+		return nil, err
+	}
+
+	if err := validateModelPricing(pricing); err != nil {
+		return nil, err
+	}
+
+	var model *models.ConfiguredModel
+	err := s.atomicExecutor.WithTransaction(ctx, func(txCtx context.Context) error {
+		locked, err := s.modelsStore.GetForUpdate(txCtx, modelID)
+		if err != nil {
+			return err
+		}
+		if err := checkOrganisationCanWriteModel(locked, orgID); err != nil {
+			return err
+		}
+
+		model = locked
+		if apiequality.Semantic.DeepEqual(locked.Spec.Pricing, pricing) {
+			return nil
+		}
+
+		locked.Spec.Pricing = pricing
+		if err := s.modelsStore.UpdateSpec(txCtx, locked); err != nil {
+			return err
+		}
+		return s.providerSynchronizer.InternalRequestGatewaySynchronization(txCtx, locked.ProviderID)
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	return model, nil
 }
 
 func validateConfiguredModel(params CreateConfiguredModelParams) error {
@@ -311,6 +382,10 @@ func validateConfiguredModel(params CreateConfiguredModelParams) error {
 		message = "Model provider ID is required."
 	case strings.TrimSpace(params.ModelID) == "":
 		message = "Upstream model ID is required."
+	case strings.TrimSpace(params.ModelID) != params.ModelID:
+		message = "Upstream model ID must not start or end with spaces."
+	case strings.Contains(params.ModelID, "*"):
+		message = "Upstream model ID must not contain *."
 	case strings.TrimSpace(params.Name) == "":
 		message = "Configured model name is required."
 	case params.Spec.ContextWindowLimit <= 0:
@@ -324,7 +399,10 @@ func validateConfiguredModel(params CreateConfiguredModelParams) error {
 		}
 	}
 
-	return validateModelOutputLimits(params.Spec)
+	if err := validateModelOutputLimits(params.Spec); err != nil {
+		return err
+	}
+	return validateModelPricing(params.Spec.Pricing)
 }
 
 func validateModelOutputLimits(spec models.ConfiguredModelSpec) error {
@@ -344,6 +422,35 @@ func validateModelOutputLimits(spec models.ConfiguredModelSpec) error {
 	case spec.DefaultMaxOutputTokens != nil && spec.MaxOutputTokens != nil &&
 		*spec.DefaultMaxOutputTokens > *spec.MaxOutputTokens:
 		message = "Default maximum output tokens cannot exceed the model maximum."
+	}
+
+	if message != "" {
+		return &apperrors.Error{
+			Code:    apperrors.CodeInvalidConfiguration,
+			Message: message,
+		}
+	}
+	return nil
+}
+
+func validateModelPricing(pricing models.ModelPricing) error {
+	var message string
+
+	switch {
+	case pricing.Currency == "":
+		message = "Pricing is required."
+	case pricing.Currency != models.PricingCurrencyUSD:
+		message = "Pricing currency must be USD."
+	case !decimalPrice.MatchString(pricing.InputPerMillionTokens):
+		message = "Input price must be a non-negative decimal, such as 0.30."
+	case !decimalPrice.MatchString(pricing.OutputPerMillionTokens):
+		message = "Output price must be a non-negative decimal, such as 0.30."
+	case pricing.CacheReadPerMillionTokens != nil &&
+		!decimalPrice.MatchString(*pricing.CacheReadPerMillionTokens):
+		message = "Cache-read price must be a non-negative decimal, such as 0.30."
+	case pricing.CacheWritePerMillionTokens != nil &&
+		!decimalPrice.MatchString(*pricing.CacheWritePerMillionTokens):
+		message = "Cache-write price must be a non-negative decimal, such as 0.30."
 	}
 
 	if message != "" {

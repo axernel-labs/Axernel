@@ -55,6 +55,7 @@ type ModelProviderService interface {
 	RenameForOrganisation(ctx context.Context, orgID, providerID, name string) (*models.ModelProvider, error)
 	RetireForOrganisation(ctx context.Context, orgID, providerID string) error
 	InternalCompleteRetirement(ctx context.Context, providerID string) error
+	InternalRequestGatewaySynchronization(ctx context.Context, providerID string) error
 }
 
 type ModelProviderServiceSpec struct {
@@ -316,6 +317,21 @@ func (s *modelProviderService) updateProviderCredentials(
 		return err
 	}
 
+	return s.requestGatewaySynchronization(ctx, provider)
+}
+
+func (s *modelProviderService) InternalRequestGatewaySynchronization(ctx context.Context, providerID string) error {
+	provider, err := s.providers.GetForUpdate(ctx, providerID)
+	if err != nil {
+		return err
+	}
+	return s.requestGatewaySynchronization(ctx, provider)
+}
+
+func (s *modelProviderService) requestGatewaySynchronization(
+	ctx context.Context,
+	provider *models.ModelProvider,
+) error {
 	provider.Generation++
 	if s.gatewayEnabled {
 		markModelProviderSyncPending(provider)

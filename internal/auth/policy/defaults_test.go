@@ -36,7 +36,7 @@ var _ = Describe("Default role policies", func() {
 			organisation_invitations:resend organisation_invitations:delete
 			organisation_memberships:list organisation_memberships:create
 			organisation_memberships:write organisation_memberships:delete
-			configured_models:create configured_models:delete
+			configured_models:create configured_models:write configured_models:delete
 			model_providers:list model_providers:read model_providers:create model_providers:write model_providers:delete
 			compute_providers:create compute_providers:write mcp_connections:create skill_bundles:create skill_bundles:write
 			files:create files:download api_tokens:list api_tokens:revoke

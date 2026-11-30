@@ -354,7 +354,7 @@ var _ = Describe("Run creation", func() {
 					}))
 					Expect(run.Spec.TimeoutMinutes).To(Equal(expected))
 					Expect(run.Status.Phase).To(Equal(models.RunPending))
-					Expect(run.Status.StartedAt).To(BeNil())
+					Expect(run.Status.ExecutionStartedAt).To(BeNil())
 					run.ID = "new-run"
 					persistedRun = run
 					return run, nil

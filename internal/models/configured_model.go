@@ -31,25 +31,21 @@ type ConfiguredModelSpec struct {
 	MaxOutputTokens        *int32            `json:"maxOutputTokens,omitempty"`
 	DefaultMaxOutputTokens *int32            `json:"defaultMaxOutputTokens,omitempty"`
 	Capabilities           ModelCapabilities `json:"capabilities"`
-	DisplayPricing         *DisplayPricing   `json:"displayPricing,omitempty"`
+	Pricing                ModelPricing      `json:"pricing"`
 }
 
 type ModelCapabilities struct {
 	ToolCalling bool `json:"toolCalling"`
 	Streaming   bool `json:"streaming"`
 }
-type DisplayPricing struct {
-	Kind                       DisplayPricingKind `json:"kind"`
-	Currency                   string             `json:"currency"`
-	InputPerMillionTokens      *string            `json:"inputPerMillionTokens,omitempty"`
-	OutputPerMillionTokens     *string            `json:"outputPerMillionTokens,omitempty"`
-	CacheReadPerMillionTokens  *string            `json:"cacheReadPerMillionTokens,omitempty"`
-	CacheWritePerMillionTokens *string            `json:"cacheWritePerMillionTokens,omitempty"`
+type ModelPricing struct {
+	Currency                   PricingCurrency `json:"currency"`
+	InputPerMillionTokens      string          `json:"inputPerMillionTokens"`
+	OutputPerMillionTokens     string          `json:"outputPerMillionTokens"`
+	CacheReadPerMillionTokens  *string         `json:"cacheReadPerMillionTokens,omitempty"`
+	CacheWritePerMillionTokens *string         `json:"cacheWritePerMillionTokens,omitempty"`
 }
 
-type DisplayPricingKind string
+type PricingCurrency string
 
-const (
-	DisplayPricingCustomer DisplayPricingKind = "customer"
-	DisplayPricingProvider DisplayPricingKind = "provider"
-)
+const PricingCurrencyUSD PricingCurrency = "USD"

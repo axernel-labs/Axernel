@@ -17,14 +17,17 @@ import (
 
 // RunStatus struct for RunStatus
 type RunStatus struct {
-	Phase       string         `json:"phase"`
-	Conditions  []RunCondition `json:"conditions,omitempty"`
-	Submission  *RunSubmission `json:"submission,omitempty"`
-	Artifacts   []RunArtifact  `json:"artifacts,omitempty"`
-	Checkpoint  *RunCheckpoint `json:"checkpoint,omitempty"`
-	Failure     *RunFailure    `json:"failure,omitempty"`
-	StartedAt   *time.Time     `json:"startedAt,omitempty"`
-	CompletedAt *time.Time     `json:"completedAt,omitempty"`
+	Phase      string         `json:"phase"`
+	Conditions []RunCondition `json:"conditions,omitempty"`
+	Submission *RunSubmission `json:"submission,omitempty"`
+	Artifacts  []RunArtifact  `json:"artifacts,omitempty"`
+	Checkpoint *RunCheckpoint `json:"checkpoint,omitempty"`
+	Failure    *RunFailure    `json:"failure,omitempty"`
+	// When the agent started.
+	ExecutionStartedAt *time.Time `json:"executionStartedAt,omitempty"`
+	// When the agent stopped with an accepted submission. Not set for failed, interrupted or cancelled runs. completedAt is later, after artifacts and the checkpoint are published.
+	ExecutionCompletedAt *time.Time `json:"executionCompletedAt,omitempty"`
+	CompletedAt          *time.Time `json:"completedAt,omitempty"`
 }
 
 // NewRunStatus instantiates a new RunStatus object
@@ -229,36 +232,68 @@ func (o *RunStatus) SetFailure(v RunFailure) {
 	o.Failure = &v
 }
 
-// GetStartedAt returns the StartedAt field value if set, zero value otherwise.
-func (o *RunStatus) GetStartedAt() time.Time {
-	if o == nil || o.StartedAt == nil {
+// GetExecutionStartedAt returns the ExecutionStartedAt field value if set, zero value otherwise.
+func (o *RunStatus) GetExecutionStartedAt() time.Time {
+	if o == nil || o.ExecutionStartedAt == nil {
 		var ret time.Time
 		return ret
 	}
-	return *o.StartedAt
+	return *o.ExecutionStartedAt
 }
 
-// GetStartedAtOk returns a tuple with the StartedAt field value if set, nil otherwise
+// GetExecutionStartedAtOk returns a tuple with the ExecutionStartedAt field value if set, nil otherwise
 // and a boolean to check if the value has been set.
-func (o *RunStatus) GetStartedAtOk() (*time.Time, bool) {
-	if o == nil || o.StartedAt == nil {
+func (o *RunStatus) GetExecutionStartedAtOk() (*time.Time, bool) {
+	if o == nil || o.ExecutionStartedAt == nil {
 		return nil, false
 	}
-	return o.StartedAt, true
+	return o.ExecutionStartedAt, true
 }
 
-// HasStartedAt returns a boolean if a field has been set.
-func (o *RunStatus) HasStartedAt() bool {
-	if o != nil && o.StartedAt != nil {
+// HasExecutionStartedAt returns a boolean if a field has been set.
+func (o *RunStatus) HasExecutionStartedAt() bool {
+	if o != nil && o.ExecutionStartedAt != nil {
 		return true
 	}
 
 	return false
 }
 
-// SetStartedAt gets a reference to the given time.Time and assigns it to the StartedAt field.
-func (o *RunStatus) SetStartedAt(v time.Time) {
-	o.StartedAt = &v
+// SetExecutionStartedAt gets a reference to the given time.Time and assigns it to the ExecutionStartedAt field.
+func (o *RunStatus) SetExecutionStartedAt(v time.Time) {
+	o.ExecutionStartedAt = &v
+}
+
+// GetExecutionCompletedAt returns the ExecutionCompletedAt field value if set, zero value otherwise.
+func (o *RunStatus) GetExecutionCompletedAt() time.Time {
+	if o == nil || o.ExecutionCompletedAt == nil {
+		var ret time.Time
+		return ret
+	}
+	return *o.ExecutionCompletedAt
+}
+
+// GetExecutionCompletedAtOk returns a tuple with the ExecutionCompletedAt field value if set, nil otherwise
+// and a boolean to check if the value has been set.
+func (o *RunStatus) GetExecutionCompletedAtOk() (*time.Time, bool) {
+	if o == nil || o.ExecutionCompletedAt == nil {
+		return nil, false
+	}
+	return o.ExecutionCompletedAt, true
+}
+
+// HasExecutionCompletedAt returns a boolean if a field has been set.
+func (o *RunStatus) HasExecutionCompletedAt() bool {
+	if o != nil && o.ExecutionCompletedAt != nil {
+		return true
+	}
+
+	return false
+}
+
+// SetExecutionCompletedAt gets a reference to the given time.Time and assigns it to the ExecutionCompletedAt field.
+func (o *RunStatus) SetExecutionCompletedAt(v time.Time) {
+	o.ExecutionCompletedAt = &v
 }
 
 // GetCompletedAt returns the CompletedAt field value if set, zero value otherwise.
@@ -313,8 +348,11 @@ func (o RunStatus) MarshalJSON() ([]byte, error) {
 	if o.Failure != nil {
 		toSerialize["failure"] = o.Failure
 	}
-	if o.StartedAt != nil {
-		toSerialize["startedAt"] = o.StartedAt
+	if o.ExecutionStartedAt != nil {
+		toSerialize["executionStartedAt"] = o.ExecutionStartedAt
+	}
+	if o.ExecutionCompletedAt != nil {
+		toSerialize["executionCompletedAt"] = o.ExecutionCompletedAt
 	}
 	if o.CompletedAt != nil {
 		toSerialize["completedAt"] = o.CompletedAt

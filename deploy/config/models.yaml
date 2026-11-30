@@ -13,3 +13,8 @@ providers:
           capabilities:
             toolCalling: true
             streaming: true
+          pricing:
+            currency: USD
+            inputPerMillionTokens: "0.051"
+            outputPerMillionTokens: "0.567"
+            cacheReadPerMillionTokens: "0.018"

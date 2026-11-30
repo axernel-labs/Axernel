@@ -182,6 +182,7 @@ var (
 	ConfiguredModelList   = Permission{ResourceConfiguredModels, actionList}
 	ConfiguredModelRead   = Permission{ResourceConfiguredModels, actionRead}
 	ConfiguredModelCreate = Permission{ResourceConfiguredModels, actionCreate}
+	ConfiguredModelWrite  = Permission{ResourceConfiguredModels, actionWrite}
 	ConfiguredModelDelete = Permission{ResourceConfiguredModels, actionDelete}
 )
 

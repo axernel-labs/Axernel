@@ -24,18 +24,17 @@ func configuredModelSpec(spec api.ConfiguredModelSpec) models.ConfiguredModelSpe
 			ToolCalling: spec.Capabilities.ToolCalling,
 			Streaming:   spec.Capabilities.Streaming,
 		},
-		DisplayPricing: displayPricing(spec.DisplayPricing),
+		Pricing: modelPricing(spec.Pricing),
 	}
 }
 
-func displayPricing(pricing *api.DisplayPricing) *models.DisplayPricing {
-	if pricing == nil {
-		return nil
-	}
+func ConfiguredModelPricing(request api.ModelPricing) models.ModelPricing {
+	return modelPricing(request)
+}
 
-	return &models.DisplayPricing{
-		Kind:                       models.DisplayPricingKind(pricing.Kind),
-		Currency:                   pricing.Currency,
+func modelPricing(pricing api.ModelPricing) models.ModelPricing {
+	return models.ModelPricing{
+		Currency:                   models.PricingCurrency(pricing.Currency),
 		InputPerMillionTokens:      pricing.InputPerMillionTokens,
 		OutputPerMillionTokens:     pricing.OutputPerMillionTokens,
 		CacheReadPerMillionTokens:  pricing.CacheReadPerMillionTokens,

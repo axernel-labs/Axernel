@@ -371,6 +371,7 @@ func (e *environmentImpl) initializeServices(encryption services.EncryptionServi
 	if e.Config.GatewayEnabled {
 		modelGatewayService = services.NewModelGatewayService(services.ModelGatewayServiceSpec{
 			ProvidersStore: providerStore,
+			ModelsStore:    modelStore,
 			PoliciesStore:  policyStore,
 			SecretService:  secretService,
 			Gateway:        e.BifrostClient,
@@ -393,6 +394,7 @@ func (e *environmentImpl) initializeServices(encryption services.EncryptionServi
 		ModelProviderStore:   providerStore,
 		AtomicExecutor:       atomicExecutor,
 		RunStore:             runStore,
+		ProviderSynchronizer: modelProviderService,
 	})
 
 	agentService := services.NewAgentService(services.AgentServiceSpec{

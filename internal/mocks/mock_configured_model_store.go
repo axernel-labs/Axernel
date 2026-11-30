@@ -133,6 +133,21 @@ func (mr *MockConfiguredModelStoreMockRecorder) List(ctx, orgID, access, params 
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "List", reflect.TypeOf((*MockConfiguredModelStore)(nil).List), ctx, orgID, access, params)
 }
 
+// ListActiveForProvider mocks base method.
+func (m *MockConfiguredModelStore) ListActiveForProvider(ctx context.Context, providerID string) ([]models.ConfiguredModel, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "ListActiveForProvider", ctx, providerID)
+	ret0, _ := ret[0].([]models.ConfiguredModel)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// ListActiveForProvider indicates an expected call of ListActiveForProvider.
+func (mr *MockConfiguredModelStoreMockRecorder) ListActiveForProvider(ctx, providerID any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ListActiveForProvider", reflect.TypeOf((*MockConfiguredModelStore)(nil).ListActiveForProvider), ctx, providerID)
+}
+
 // UpdateDeletionTimestamp mocks base method.
 func (m *MockConfiguredModelStore) UpdateDeletionTimestamp(ctx context.Context, modelID string, requestedAt time.Time) error {
 	m.ctrl.T.Helper()
