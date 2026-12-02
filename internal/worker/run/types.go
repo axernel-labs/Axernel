@@ -21,6 +21,10 @@ type ModelGateway interface {
 	InternalRevokeRunVirtualKey(ctx context.Context, runID string) error
 }
 
+type RunUsage interface {
+	InternalRequestRunUsageRecording(ctx context.Context, runID string) error
+}
+
 type MCPAccess interface {
 	InternalDeleteRunHeaderCredentials(ctx context.Context, runID string) error
 	InternalRevokeRunAccess(ctx context.Context, runID string) error

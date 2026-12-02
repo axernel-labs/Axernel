@@ -63,6 +63,7 @@ type SessionService interface {
 	InternalRecordLatestCheckpoint(ctx context.Context, sessionID string, checkpointRunID string) error
 	Create(ctx context.Context, projectID string, input CreateSessionInput) (*SessionWithActivity, error)
 	Get(ctx context.Context, projectID string, sessionID string) (*SessionWithActivity, error)
+	GetUsage(ctx context.Context, projectID string, sessionID string) (*models.SessionUsage, error)
 	Close(ctx context.Context, projectID string, sessionID string) (*SessionWithActivity, error)
 }
 
@@ -72,6 +73,7 @@ type SessionServiceSpec struct {
 	SecretService              SecretService
 	AtomicExecutor             stores.AtomicExecutor
 	RunStore                   stores.RunStore
+	RunUsageStore              stores.RunUsageStore
 	PermissionService          auth.PermissionService
 	SessionStore               stores.SessionStore
 	AgentVersionStore          stores.AgentVersionStore
@@ -88,6 +90,7 @@ type sessionService struct {
 	secrets                  SecretService
 	atomicExecutor           stores.AtomicExecutor
 	runsStore                stores.RunStore
+	runUsageStore            stores.RunUsageStore
 	permissions              auth.PermissionService
 	sessionsStore            stores.SessionStore
 	agentVersionsStore       stores.AgentVersionStore
@@ -105,6 +108,7 @@ func NewSessionService(spec SessionServiceSpec) SessionService {
 		secrets:                  spec.SecretService,
 		atomicExecutor:           spec.AtomicExecutor,
 		runsStore:                spec.RunStore,
+		runUsageStore:            spec.RunUsageStore,
 		permissions:              spec.PermissionService,
 		sessionsStore:            spec.SessionStore,
 		agentVersionsStore:       spec.AgentVersionStore,
@@ -285,21 +289,8 @@ func (s *sessionService) Get(
 	projectID string,
 	sessionID string,
 ) (*SessionWithActivity, error) {
-	session, err := s.sessionsStore.Get(ctx, sessionID)
+	session, err := s.getAuthorized(ctx, projectID, sessionID, auth.SessionRead)
 	if err != nil {
-		return nil, err
-	}
-
-	if session.ProjectID != projectID {
-		return nil, apperrors.NotFound("Session not found.")
-	}
-
-	if err := s.permissions.Check(
-		ctx,
-		auth.ProjectScope(session.ProjectID),
-		session.ID,
-		auth.SessionRead,
-	); err != nil {
 		return nil, err
 	}
 
@@ -309,6 +300,35 @@ func (s *sessionService) Get(
 	}
 
 	return &items[0], nil
+}
+
+func (s *sessionService) GetUsage(
+	ctx context.Context,
+	projectID string,
+	sessionID string,
+) (*models.SessionUsage, error) {
+	if _, err := s.getAuthorized(ctx, projectID, sessionID, auth.SessionRead); err != nil {
+		return nil, err
+	}
+	return s.runUsageStore.SummarizeForSession(ctx, sessionID)
+}
+
+func (s *sessionService) getAuthorized(
+	ctx context.Context,
+	projectID, sessionID string,
+	permission auth.Permission,
+) (*models.Session, error) {
+	session, err := s.sessionsStore.Get(ctx, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	if session.ProjectID != projectID {
+		return nil, apperrors.NotFound("Session not found.")
+	}
+	if err := s.permissions.Check(ctx, auth.ProjectScope(session.ProjectID), session.ID, permission); err != nil {
+		return nil, err
+	}
+	return session, nil
 }
 
 func (s *sessionService) Close(ctx context.Context, projectID string, sessionID string) (*SessionWithActivity, error) {

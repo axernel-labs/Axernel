@@ -325,6 +325,7 @@ func (e *environmentImpl) initializeServices(encryption services.EncryptionServi
 		},
 	)
 	runStore := pgstore.NewRunStore(pgstore.RunStoreSpec{SessionFactory: e.DBSession})
+	runUsageStore := pgstore.NewRunUsageStore(pgstore.RunUsageStoreSpec{SessionFactory: e.DBSession})
 	mcpAuthorizationService := services.NewMCPAuthorizationService(services.MCPAuthorizationServiceSpec{
 		PermissionService:    permissionService,
 		AuthorizationsStore:  mcpAuthorizationsStore,
@@ -375,6 +376,15 @@ func (e *environmentImpl) initializeServices(encryption services.EncryptionServi
 			PoliciesStore:  policyStore,
 			SecretService:  secretService,
 			Gateway:        e.BifrostClient,
+		})
+	}
+
+	var runUsageService services.RunUsageService
+	if e.Config.GatewayEnabled {
+		runUsageService = services.NewRunUsageService(services.RunUsageServiceSpec{
+			RunUsageStore: runUsageStore,
+			Gateway:       e.BifrostClient,
+			Enqueuer:      e.WorkerManager,
 		})
 	}
 
@@ -477,6 +487,7 @@ func (e *environmentImpl) initializeServices(encryption services.EncryptionServi
 		Enqueuer:                   e.WorkerManager,
 		PermissionService:          permissionService,
 		RunStore:                   runStore,
+		RunUsageStore:              runUsageStore,
 		SessionStore:               sessionStore,
 		AgentVersionStore:          agentVersionStore,
 		ConfiguredModelStore:       modelStore,
@@ -503,6 +514,7 @@ func (e *environmentImpl) initializeServices(encryption services.EncryptionServi
 		SecretService:              secretService,
 		AtomicExecutor:             atomicExecutor,
 		RunStore:                   runStore,
+		RunUsageStore:              runUsageStore,
 		PermissionService:          permissionService,
 		SessionStore:               sessionStore,
 		AgentVersionStore:          agentVersionStore,
@@ -568,6 +580,7 @@ func (e *environmentImpl) initializeServices(encryption services.EncryptionServi
 		EnvironmentVersionsStore: environmentVersionStore,
 		ModelsStore:              modelStore,
 		ProvidersStore:           providerStore,
+		RunUsageStore:            runUsageStore,
 		OrganisationResolver:     organisationResolver,
 		SecretService:            secretService,
 		ModelGateway:             modelGatewayService,
@@ -585,6 +598,7 @@ func (e *environmentImpl) initializeServices(encryption services.EncryptionServi
 		SupervisorRunAssigner:            supervisorRunAssigner,
 		ModelUsagePolicyService:          modelUsagePolicyService,
 		ModelGatewayService:              modelGatewayService,
+		RunUsageService:                  runUsageService,
 		SkillBundleService:               skillBundleService,
 		FileService:                      fileService,
 		ArtifactService:                  artifactService,

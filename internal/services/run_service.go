@@ -41,6 +41,11 @@ type RunEnqueuer interface {
 	Enqueue(operand worker.Operand) error
 }
 
+type RunWithUsage struct {
+	Run   models.Run
+	Usage *models.RunUsage
+}
+
 type RunService interface {
 	InternalRecordCancelled(ctx context.Context, runID string) (*models.Run, error)
 	RequestCancellation(
@@ -91,6 +96,18 @@ type RunService interface {
 		sessionID string,
 		runID string,
 	) (*models.Run, error)
+	GetWithUsage(
+		ctx context.Context,
+		projectID string,
+		sessionID string,
+		runID string,
+	) (*RunWithUsage, error)
+	ListWithUsage(
+		ctx context.Context,
+		projectID string,
+		sessionID string,
+		params stores.ListParams,
+	) (*stores.PaginatedResult[RunWithUsage], error)
 	GetForAudit(ctx context.Context, projectID, sessionID, runID string) (*models.Run, error)
 }
 
@@ -113,6 +130,7 @@ type RunServiceSpec struct {
 	Enqueuer                   RunEnqueuer
 	PermissionService          auth.PermissionService
 	RunStore                   stores.RunStore
+	RunUsageStore              stores.RunUsageStore
 	SessionStore               stores.SessionStore
 	AgentVersionStore          stores.AgentVersionStore
 	ConfiguredModelStore       stores.ConfiguredModelStore
@@ -133,6 +151,7 @@ type runService struct {
 	enqueuer                   RunEnqueuer
 	permissions                auth.PermissionService
 	runsStore                  stores.RunStore
+	runUsageStore              stores.RunUsageStore
 	sessionsStore              stores.SessionStore
 	agentVersionsStore         stores.AgentVersionStore
 	configuredModelsStore      stores.ConfiguredModelStore
@@ -154,6 +173,7 @@ func NewRunService(spec RunServiceSpec) RunService {
 		enqueuer:                   spec.Enqueuer,
 		permissions:                spec.PermissionService,
 		runsStore:                  spec.RunStore,
+		runUsageStore:              spec.RunUsageStore,
 		sessionsStore:              spec.SessionStore,
 		agentVersionsStore:         spec.AgentVersionStore,
 		configuredModelsStore:      spec.ConfiguredModelStore,
@@ -368,6 +388,31 @@ func (s *runService) List(
 	return s.runsStore.List(ctx, session.ID, access, params)
 }
 
+func (s *runService) ListWithUsage(
+	ctx context.Context,
+	projectID string,
+	sessionID string,
+	params stores.ListParams,
+) (*stores.PaginatedResult[RunWithUsage], error) {
+	runs, err := s.List(ctx, projectID, sessionID, params)
+	if err != nil {
+		return nil, err
+	}
+
+	items, err := s.loadUsages(ctx, runs.Items)
+	if err != nil {
+		return nil, err
+	}
+
+	return &stores.PaginatedResult[RunWithUsage]{
+		Items:      items,
+		Total:      runs.Total,
+		Page:       runs.Page,
+		PageSize:   runs.PageSize,
+		TotalPages: runs.TotalPages,
+	}, nil
+}
+
 func (s *runService) Get(
 	ctx context.Context,
 	projectID string,
@@ -375,6 +420,24 @@ func (s *runService) Get(
 	runID string,
 ) (*models.Run, error) {
 	return s.getAuthorized(ctx, projectID, sessionID, runID, auth.RunRead)
+}
+
+func (s *runService) GetWithUsage(
+	ctx context.Context,
+	projectID string,
+	sessionID string,
+	runID string,
+) (*RunWithUsage, error) {
+	run, err := s.Get(ctx, projectID, sessionID, runID)
+	if err != nil {
+		return nil, err
+	}
+
+	items, err := s.loadUsages(ctx, []models.Run{*run})
+	if err != nil {
+		return nil, err
+	}
+	return &items[0], nil
 }
 
 func (s *runService) GetForAudit(ctx context.Context, projectID, sessionID, runID string) (*models.Run, error) {
@@ -413,6 +476,25 @@ func (s *runService) getAuthorized(
 	}
 
 	return run, nil
+}
+
+func (s *runService) loadUsages(ctx context.Context, runs []models.Run) ([]RunWithUsage, error) {
+	if len(runs) == 0 {
+		return []RunWithUsage{}, nil
+	}
+
+	runIDs := lo.Map(runs, func(run models.Run, _ int) string { return run.ID })
+
+	usages, err := s.runUsageStore.List(ctx, runIDs)
+	if err != nil {
+		return nil, err
+	}
+
+	usageByRun := lo.KeyBy(lo.ToSlicePtr(usages), func(usage *models.RunUsage) string { return usage.RunID })
+
+	return lo.Map(runs, func(run models.Run, _ int) RunWithUsage {
+		return RunWithUsage{Run: run, Usage: usageByRun[run.ID]}
+	}), nil
 }
 
 func (s *runService) RequestCancellation(

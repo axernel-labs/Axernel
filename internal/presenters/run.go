@@ -3,11 +3,12 @@ package presenters
 import (
 	api "github.com/Stackdome/Axernel-Strands/apis/backend"
 	"github.com/Stackdome/Axernel-Strands/internal/models"
+	"github.com/Stackdome/Axernel-Strands/internal/services"
 	"github.com/Stackdome/Axernel-Strands/internal/stores"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
-func PresentRun(run models.Run) api.Run {
+func PresentRun(run models.Run, usage *models.RunUsage) api.Run {
 	return api.Run{
 		Id:                      run.ID,
 		CancellationRequestedAt: run.CancellationRequestedAt,
@@ -17,15 +18,16 @@ func PresentRun(run models.Run) api.Run {
 			TimeoutMinutes: run.Spec.TimeoutMinutes,
 		},
 		Status:    presentRunStatus(run.Status),
+		Usage:     presentRunUsage(usage),
 		CreatedAt: run.CreatedAt,
 		UpdatedAt: run.UpdatedAt,
 	}
 }
 
-func PresentRunList(result *stores.PaginatedResult[models.Run]) api.RunList {
+func PresentRunList(result *stores.PaginatedResult[services.RunWithUsage]) api.RunList {
 	items := make([]api.Run, 0, len(result.Items))
-	for _, run := range result.Items {
-		items = append(items, PresentRun(run))
+	for _, item := range result.Items {
+		items = append(items, PresentRun(item.Run, item.Usage))
 	}
 	return api.RunList{
 		Items:      items,

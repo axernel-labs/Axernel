@@ -66,7 +66,6 @@ var _ = Describe("Casbin authorization", func() {
 				allowed    bool
 			}{
 				{auth.RunRead, "r1", true},
-				{auth.RunReadCost, "r1", true},
 				{auth.RunCreate, "", operate},
 				{auth.RunCancel, "r1", operate},
 				{auth.RunReadAudit, "r1", audit},

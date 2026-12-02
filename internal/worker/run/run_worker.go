@@ -39,6 +39,7 @@ type RunWorkerSpec struct {
 	GatewayEnabled           bool
 	ModelGateway             ModelGateway
 	MCPAccess                MCPAccess
+	RunUsage                 RunUsage
 }
 
 type RunWorker struct {

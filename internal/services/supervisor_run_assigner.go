@@ -34,6 +34,7 @@ type SupervisorRunAssignerSpec struct {
 	EnvironmentVersionsStore stores.EnvironmentVersionStore
 	ModelsStore              stores.ConfiguredModelStore
 	ProvidersStore           stores.ModelProviderStore
+	RunUsageStore            stores.RunUsageStore
 	OrganisationResolver     auth.OrganisationResolver
 	SecretService            SecretService
 	ModelGateway             ModelGatewayService
@@ -55,6 +56,7 @@ type supervisorRunAssigner struct {
 	runsStore                stores.RunStore
 	modelsStore              stores.ConfiguredModelStore
 	providersStore           stores.ModelProviderStore
+	runUsageStore            stores.RunUsageStore
 	secrets                  SecretService
 	modelGateway             ModelGatewayService
 	mcpAccess                MCPAccessService
@@ -64,8 +66,9 @@ type supervisorRunAssigner struct {
 }
 
 type supervisorModelAccess struct {
-	Model      supervisor.ModelSpec
-	Credential string
+	Model               supervisor.ModelSpec
+	Credential          string
+	GatewayVirtualKeyID *string
 }
 
 type supervisorAssignmentInput struct {
@@ -94,6 +97,7 @@ func NewSupervisorRunAssigner(spec SupervisorRunAssignerSpec) runworker.Supervis
 		environmentVersionsStore: spec.EnvironmentVersionsStore,
 		modelsStore:              spec.ModelsStore,
 		providersStore:           spec.ProvidersStore,
+		runUsageStore:            spec.RunUsageStore,
 		organisationResolver:     spec.OrganisationResolver,
 		secrets:                  spec.SecretService,
 		modelGateway:             spec.ModelGateway,
@@ -122,6 +126,10 @@ func (s *supervisorRunAssigner) Assign(
 
 	modelAccess, err := s.prepareRunModelAccess(ctx, run.ID, session, agentVersion)
 	if err != nil {
+		return err
+	}
+
+	if err := s.ensureRunUsage(ctx, run, session, agentVersion, modelAccess); err != nil {
 		return err
 	}
 
@@ -313,6 +321,29 @@ func (s *supervisorRunAssigner) resolveSavedMCPCredential(
 	return access.Credential.Value, nil
 }
 
+func (s *supervisorRunAssigner) ensureRunUsage(
+	ctx context.Context,
+	run *models.Run,
+	session *models.Session,
+	agentVersion *models.AgentVersion,
+	modelAccess supervisorModelAccess,
+) error {
+	usage := &models.RunUsage{
+		RunID:               run.ID,
+		SessionID:           session.ID,
+		ProjectID:           session.ProjectID,
+		ConfiguredModelID:   agentVersion.ConfiguredModelID,
+		GatewayVirtualKeyID: modelAccess.GatewayVirtualKeyID,
+	}
+	if s.gatewayEnabled {
+		usage.State = models.RunUsageStatePending
+	} else {
+		usage.State = models.RunUsageStateUnavailable
+		usage.UnavailableReason = lo.ToPtr(models.RunUsageUnavailableDirectModelAccess)
+	}
+	return s.runUsageStore.Ensure(ctx, usage)
+}
+
 func (s *supervisorRunAssigner) prepareRunModelAccess(
 	ctx context.Context,
 	runID string,
@@ -364,7 +395,9 @@ func (s *supervisorRunAssigner) prepareGatewayModelAccess(
 	providerName := key.ProviderConfigs[0].ProviderName
 	modelID := gatewayModelID(providerName, model.ModelID)
 
-	return buildSupervisorModelAccess(model, settings, baseURL, modelID, key.Value), nil
+	access := buildSupervisorModelAccess(model, settings, baseURL, modelID, key.Value)
+	access.GatewayVirtualKeyID = &key.ID
+	return access, nil
 }
 
 func (s *supervisorRunAssigner) resolveDirectModelAccess(

@@ -21,6 +21,7 @@ type Run struct {
 	SessionId string    `json:"sessionId"`
 	Spec      RunSpec   `json:"spec"`
 	Status    RunStatus `json:"status"`
+	Usage     *RunUsage `json:"usage,omitempty"`
 	// When cancellation was accepted; processing may still be active.
 	CancellationRequestedAt *time.Time `json:"cancellationRequestedAt,omitempty"`
 	CreatedAt               time.Time  `json:"createdAt"`
@@ -146,6 +147,38 @@ func (o *Run) SetStatus(v RunStatus) {
 	o.Status = v
 }
 
+// GetUsage returns the Usage field value if set, zero value otherwise.
+func (o *Run) GetUsage() RunUsage {
+	if o == nil || o.Usage == nil {
+		var ret RunUsage
+		return ret
+	}
+	return *o.Usage
+}
+
+// GetUsageOk returns a tuple with the Usage field value if set, nil otherwise
+// and a boolean to check if the value has been set.
+func (o *Run) GetUsageOk() (*RunUsage, bool) {
+	if o == nil || o.Usage == nil {
+		return nil, false
+	}
+	return o.Usage, true
+}
+
+// HasUsage returns a boolean if a field has been set.
+func (o *Run) HasUsage() bool {
+	if o != nil && o.Usage != nil {
+		return true
+	}
+
+	return false
+}
+
+// SetUsage gets a reference to the given RunUsage and assigns it to the Usage field.
+func (o *Run) SetUsage(v RunUsage) {
+	o.Usage = &v
+}
+
 // GetCancellationRequestedAt returns the CancellationRequestedAt field value if set, zero value otherwise.
 func (o *Run) GetCancellationRequestedAt() time.Time {
 	if o == nil || o.CancellationRequestedAt == nil {
@@ -239,6 +272,9 @@ func (o Run) MarshalJSON() ([]byte, error) {
 	}
 	if true {
 		toSerialize["status"] = o.Status
+	}
+	if o.Usage != nil {
+		toSerialize["usage"] = o.Usage
 	}
 	if o.CancellationRequestedAt != nil {
 		toSerialize["cancellationRequestedAt"] = o.CancellationRequestedAt

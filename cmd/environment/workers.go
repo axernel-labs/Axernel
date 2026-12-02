@@ -10,6 +10,7 @@ import (
 	"github.com/Stackdome/Axernel-Strands/internal/worker/modelprovider"
 	"github.com/Stackdome/Axernel-Strands/internal/worker/modelusagepolicy"
 	runworker "github.com/Stackdome/Axernel-Strands/internal/worker/run"
+	"github.com/Stackdome/Axernel-Strands/internal/worker/runusage"
 	"github.com/Stackdome/Axernel-Strands/pkg/worker/workermanager"
 )
 
@@ -30,6 +31,7 @@ func (e *environmentImpl) registerWorkers() error {
 		e.registerComputeInstanceWorker,
 		e.registerModelProviderWorker,
 		e.registerModelUsagePolicyWorker,
+		e.registerRunUsageWorker,
 		e.registerRunWorker,
 	}
 
@@ -66,6 +68,7 @@ func (e *environmentImpl) registerRunWorker() error {
 		GatewayEnabled:           e.Config.GatewayEnabled,
 		ModelGateway:             e.Services.ModelGatewayService,
 		MCPAccess:                e.Services.MCPAccessService,
+		RunUsage:                 e.Services.RunUsageService,
 	})
 
 	if err := e.WorkerManager.RegisterWorker(runWorker, runworker.RunOperand{}); err != nil {
@@ -153,5 +156,24 @@ func (e *environmentImpl) registerModelUsagePolicyWorker() error {
 		return fmt.Errorf("register model usage policy worker: %w", err)
 	}
 
+	return nil
+}
+
+func (e *environmentImpl) registerRunUsageWorker() error {
+	if !e.Config.GatewayEnabled {
+		return nil
+	}
+
+	runUsageStore := pgstore.NewRunUsageStore(pgstore.RunUsageStoreSpec{SessionFactory: e.DBSession})
+	runsStore := pgstore.NewRunStore(pgstore.RunStoreSpec{SessionFactory: e.DBSession})
+	usageWorker := runusage.NewRunUsageWorker(runusage.RunUsageWorkerSpec{
+		RunUsageStore: runUsageStore,
+		RunsStore:     runsStore,
+		Recorder:      e.Services.RunUsageService,
+	})
+
+	if err := e.WorkerManager.RegisterWorker(usageWorker, runusage.RunUsageOperand{}); err != nil {
+		return fmt.Errorf("register run usage worker: %w", err)
+	}
 	return nil
 }

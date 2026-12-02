@@ -71,6 +71,22 @@ func (h *sessionHandler) Get(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+func (h *sessionHandler) GetUsage(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	params := mux.Vars(r)
+
+	usage, err := h.sessionService.GetUsage(ctx, params["projectId"], params["sessionId"])
+	if err != nil {
+		WriteError(ctx, w, h.logger, err)
+		return
+	}
+
+	response := presenters.PresentSessionUsage(*usage)
+	if err := writeJSON(w, http.StatusOK, response); err != nil {
+		h.logger.Error(ctx, "write session usage response: %v", err)
+	}
+}
+
 func (h *sessionHandler) Close(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	params := mux.Vars(r)

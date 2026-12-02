@@ -46,6 +46,7 @@ type Services struct {
 	SupervisorRunAssigner            runworker.SupervisorRunAssigner
 	ModelUsagePolicyService          services.ModelUsagePolicyService
 	ModelGatewayService              services.ModelGatewayService
+	RunUsageService                  services.RunUsageService
 	ArtifactService                  services.ArtifactService
 	RunService                       services.RunService
 	RunStreamService                 services.RunStreamService

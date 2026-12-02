@@ -54,7 +54,7 @@ func (h *runHandler) Create(w http.ResponseWriter, r *http.Request) {
 		status = http.StatusCreated
 	}
 
-	response := presenters.PresentRun(*run)
+	response := presenters.PresentRun(*run, nil)
 	if err := writeJSON(w, status, response); err != nil {
 		h.logger.Error(ctx, "write run response: %v", err)
 	}
@@ -64,7 +64,7 @@ func (h *runHandler) Get(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	params := mux.Vars(r)
 
-	run, err := h.runService.Get(
+	run, err := h.runService.GetWithUsage(
 		ctx,
 		params["projectId"],
 		params["sessionId"],
@@ -75,7 +75,7 @@ func (h *runHandler) Get(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	response := presenters.PresentRun(*run)
+	response := presenters.PresentRun(run.Run, run.Usage)
 	if err := writeJSON(w, http.StatusOK, response); err != nil {
 		h.logger.Error(ctx, "write run response: %v", err)
 	}
@@ -89,7 +89,7 @@ func (h *runHandler) List(w http.ResponseWriter, r *http.Request) {
 		WriteError(ctx, w, h.logger, err)
 		return
 	}
-	runs, err := h.runService.List(ctx, routeParams["projectId"], routeParams["sessionId"], params)
+	runs, err := h.runService.ListWithUsage(ctx, routeParams["projectId"], routeParams["sessionId"], params)
 	if err != nil {
 		WriteError(ctx, w, h.logger, err)
 		return
@@ -120,7 +120,7 @@ func (h *runHandler) Cancel(w http.ResponseWriter, r *http.Request) {
 		status = http.StatusAccepted
 	}
 
-	response := presenters.PresentRun(*run)
+	response := presenters.PresentRun(*run, nil)
 	if err := writeJSON(w, status, response); err != nil {
 		h.logger.Error(ctx, "write run cancellation response: %v", err)
 	}

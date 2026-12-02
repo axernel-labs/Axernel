@@ -48,7 +48,7 @@ var _ = Describe("Seeding default roles", func() {
 		Expect(count("p", "project_viewer", "agents", "write")).To(BeZero())
 		Expect(count("p", "project_viewer", "sessions", "close")).To(BeZero())
 
-		viewerRunPermissions := []auth.Permission{auth.RunRead, auth.RunList, auth.RunReadCost}
+		viewerRunPermissions := []auth.Permission{auth.RunRead, auth.RunList}
 		defaults.Version++
 		for i := range defaults.Roles {
 			defaults.Roles[i].Permissions = slices.DeleteFunc(

@@ -46,7 +46,6 @@ const (
 	actionDownload          Action = "download"
 	actionAttach            Action = "attach"
 	actionClose             Action = "close"
-	actionReadCost          Action = "read_cost"
 	actionReadAudit         Action = "read_audit"
 	actionResend            Action = "resend"
 	actionRevoke            Action = "revoke"
@@ -99,7 +98,6 @@ var (
 var (
 	RunList      = Permission{ResourceRuns, actionList}
 	RunRead      = Permission{ResourceRuns, actionRead}
-	RunReadCost  = Permission{ResourceRuns, actionReadCost}
 	RunCreate    = Permission{ResourceRuns, actionCreate}
 	RunCancel    = Permission{ResourceRuns, actionWrite}
 	RunReadAudit = Permission{ResourceRuns, actionReadAudit}

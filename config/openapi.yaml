@@ -1255,6 +1255,34 @@ paths:
           $ref: '#/components/responses/NotFound'
         '500':
           $ref: '#/components/responses/InternalError'
+  /api/v1/projects/{projectId}/sessions/{sessionId}/usage:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+      - $ref: '#/components/parameters/SessionId'
+    get:
+      tags: [Sessions]
+      operationId: getSessionUsage
+      summary: Get a session's model usage
+      description: >-
+        Model usage summed over the session's runs. Runs still being measured are counted in pendingRuns
+        and are not in the totals yet.
+      responses:
+        '200':
+          description: The session's usage.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionUsage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
   /api/v1/projects/{projectId}/sessions/{sessionId}/close:
     parameters:
       - $ref: '#/components/parameters/ProjectId'
@@ -3834,6 +3862,8 @@ components:
           $ref: '#/components/schemas/RunSpec'
         status:
           $ref: '#/components/schemas/RunStatus'
+        usage:
+          $ref: '#/components/schemas/RunUsage'
         cancellationRequestedAt:
           type: string
           format: date-time
@@ -3888,6 +3918,63 @@ components:
         completedAt:
           type: string
           format: date-time
+    RunUsage:
+      type: object
+      additionalProperties: false
+      description: Model usage measured by the model gateway. Absent until the run is assigned to a sandbox. Returned when getting or listing runs.
+      required: [state, inputTokens, cacheReadInputTokens, cacheWriteInputTokens, outputTokens, reasoningOutputTokens, requests, failedRequests]
+      properties:
+        state:
+          type: string
+          description: >-
+            Known values are listed in RunUsageState; more may be added.
+            pending: the run is active or ended moments ago. recorded: the totals are final.
+            unavailable: usage cannot be measured; see unavailableReason.
+        unavailableReason:
+          type: string
+          description: Set when state is unavailable. Known values are listed in RunUsageUnavailableReason; more may be added.
+        inputTokens:
+          type: integer
+          format: int64
+          description: Input tokens, including cached ones.
+        cacheReadInputTokens:
+          type: integer
+          format: int64
+        cacheWriteInputTokens:
+          type: integer
+          format: int64
+        outputTokens:
+          type: integer
+          format: int64
+          description: Output tokens, including reasoning ones.
+        reasoningOutputTokens:
+          type: integer
+          format: int64
+        requests:
+          type: integer
+          format: int64
+        failedRequests:
+          type: integer
+          format: int64
+        costUsd:
+          type: string
+          pattern: '^[0-9]+(\.[0-9]+)?$'
+          description: Decimal cost in US dollars at the model's prices. Absent until recorded, or when the gateway could not price a request.
+        recordedAt:
+          type: string
+          format: date-time
+    RunUsageState:
+      type: string
+      enum: [pending, recorded, unavailable]
+      x-enum-varnames: [RUN_USAGE_STATE_PENDING, RUN_USAGE_STATE_RECORDED, RUN_USAGE_STATE_UNAVAILABLE]
+      description: Known values of RunUsage.state. RunUsage.state is a plain string so that new values do not break older clients.
+    RunUsageUnavailableReason:
+      type: string
+      enum: [direct_model_access]
+      x-enum-varnames: [RUN_USAGE_UNAVAILABLE_REASON_DIRECT_MODEL_ACCESS]
+      description: >-
+        Known values of RunUsage.unavailableReason. The field is a plain string so that new reasons do not break older clients.
+        direct_model_access: the run called the model provider directly, without the model gateway that measures usage.
     RunCondition:
       type: object
       additionalProperties: false
@@ -5304,6 +5391,49 @@ components:
               type: array
               items:
                 $ref: '#/components/schemas/SecretVersion'
+    SessionUsage:
+      type: object
+      additionalProperties: false
+      description: Model usage of the session's runs, summed over recorded runs. Runs still being measured are counted in pendingRuns and are not in the totals yet.
+      required: [recordedRuns, pendingRuns, unavailableRuns, inputTokens, cacheReadInputTokens, cacheWriteInputTokens, outputTokens, reasoningOutputTokens, requests, failedRequests]
+      properties:
+        recordedRuns:
+          type: integer
+          format: int64
+        pendingRuns:
+          type: integer
+          format: int64
+        unavailableRuns:
+          type: integer
+          format: int64
+          description: Runs whose usage cannot be measured, for example with direct model access.
+        inputTokens:
+          type: integer
+          format: int64
+          description: Input tokens, including cached ones.
+        cacheReadInputTokens:
+          type: integer
+          format: int64
+        cacheWriteInputTokens:
+          type: integer
+          format: int64
+        outputTokens:
+          type: integer
+          format: int64
+          description: Output tokens, including reasoning ones.
+        reasoningOutputTokens:
+          type: integer
+          format: int64
+        requests:
+          type: integer
+          format: int64
+        failedRequests:
+          type: integer
+          format: int64
+        costUsd:
+          type: string
+          pattern: '^[0-9]+(\.[0-9]+)?$'
+          description: Decimal cost in US dollars of the recorded runs. Absent when a recorded run could not be priced.
     SessionList:
       allOf:
         - $ref: '#/components/schemas/Pagination'

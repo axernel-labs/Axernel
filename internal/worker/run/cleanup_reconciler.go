@@ -18,6 +18,7 @@ type cleanupReconciler struct {
 	gatewayEnabled   bool
 	modelGateway     ModelGateway
 	mcpAccess        MCPAccess
+	runUsage         RunUsage
 }
 
 func newCleanupReconciler(spec RunWorkerSpec) *cleanupReconciler {
@@ -29,6 +30,7 @@ func newCleanupReconciler(spec RunWorkerSpec) *cleanupReconciler {
 		gatewayEnabled:   spec.GatewayEnabled,
 		modelGateway:     spec.ModelGateway,
 		mcpAccess:        spec.MCPAccess,
+		runUsage:         spec.RunUsage,
 	}
 }
 
@@ -73,7 +75,17 @@ func (r *cleanupReconciler) ReconcileCleanup(
 	if !completed {
 		return worker.Result{Requeue: true}, nil
 	}
+	if err := r.requestRunUsageRecording(ctx, run.ID); err != nil {
+		return worker.Result{}, err
+	}
 	return worker.Result{}, nil
+}
+
+func (r *cleanupReconciler) requestRunUsageRecording(ctx context.Context, runID string) error {
+	if !r.gatewayEnabled {
+		return nil
+	}
+	return r.runUsage.InternalRequestRunUsageRecording(ctx, runID)
 }
 
 func (r *cleanupReconciler) revokeRunAccess(ctx context.Context, runID string) error {
