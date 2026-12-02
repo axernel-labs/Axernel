@@ -82,22 +82,6 @@ func (r *computeReconciler) reconcileSelectedComputeInstance(
 		)
 	}
 
-	if instance.ActiveRunID == nil {
-		if err := r.computeInstances.InternalClaimForRun(ctx, instance.ID, run.ID); err != nil {
-			if apperrors.IsCode(err, apperrors.CodeComputeInstanceUnavailable) {
-				r.logger.WithFields(map[string]any{
-					"run_id": run.ID, "session_id": session.ID, "compute_instance_id": instance.ID,
-				}).Debug(ctx, "compute claim changed; reloading")
-				return subReconcilerResult{Requeue: true}, nil
-			}
-			return subReconcilerResult{}, err
-		}
-	}
-
-	if err := r.recordSelectedComputeInstanceForRun(ctx, run, instance.ID); err != nil {
-		return subReconcilerResult{}, err
-	}
-
 	observed, err := r.computeProvider.Inspect(ctx, instance)
 	if err != nil {
 		return subReconcilerResult{}, fmt.Errorf(
@@ -340,30 +324,61 @@ func (r *computeReconciler) reconcileObservedRunCompute(
 	instance *models.ComputeInstance,
 	observed compute.Instance,
 ) (subReconcilerResult, error) {
-	switch observed.State {
-	case compute.InstanceAbsent:
-		if instance.Status.ProviderResourceID != "" {
-			return r.reconcileComputeReplacement(
-				ctx, run, session, instance, ComputeReplacementLost,
-			)
-		}
-		return subReconcilerResult{Stop: true}, r.recordWaitingForComputeCreation(ctx, run, instance)
-	case compute.InstanceStopped:
+	switch {
+	case observed.State == compute.InstanceStopped:
 		return r.reconcileComputeReplacement(
 			ctx, run, session, instance, ComputeReplacementStopped,
 		)
+	case observed.State == compute.InstanceAbsent && instance.Status.ProviderResourceID != "":
+		return r.reconcileComputeReplacement(
+			ctx, run, session, instance, ComputeReplacementLost,
+		)
+	}
+
+	claimed, err := r.claimComputeInstanceForRun(ctx, run, session, instance)
+	if err != nil {
+		return subReconcilerResult{}, err
+	}
+	if !claimed {
+		return subReconcilerResult{Requeue: true}, nil
+	}
+
+	switch observed.State {
+	case compute.InstanceAbsent:
+		return subReconcilerResult{Stop: true}, r.recordWaitingForComputeCreation(ctx, run, instance)
 	case compute.InstanceStarting:
 		return subReconcilerResult{Stop: true}, r.recordWaitingForComputeReadiness(ctx, run, instance)
 	case compute.InstanceRunning:
-		if err := r.recordComputeReady(ctx, run, instance); err != nil {
-			return subReconcilerResult{}, err
-		}
-		return subReconcilerResult{}, nil
+		return subReconcilerResult{}, r.recordComputeReady(ctx, run, instance)
 	default:
 		return subReconcilerResult{}, fmt.Errorf(
 			"unsupported provider state %q for compute instance %s", observed.State, instance.ID,
 		)
 	}
+}
+
+func (r *computeReconciler) claimComputeInstanceForRun(
+	ctx context.Context,
+	run *models.Run,
+	session *models.Session,
+	instance *models.ComputeInstance,
+) (bool, error) {
+	if instance.ActiveRunID == nil {
+		if err := r.computeInstances.InternalClaimForRun(ctx, instance.ID, run.ID); err != nil {
+			if apperrors.IsCode(err, apperrors.CodeComputeInstanceUnavailable) {
+				r.logger.WithFields(map[string]any{
+					"run_id": run.ID, "session_id": session.ID, "compute_instance_id": instance.ID,
+				}).Debug(ctx, "compute claim changed; reloading")
+				return false, nil
+			}
+			return false, err
+		}
+	}
+
+	if err := r.recordSelectedComputeInstanceForRun(ctx, run, instance.ID); err != nil {
+		return false, err
+	}
+	return true, nil
 }
 
 func (r *computeReconciler) recordWaitingForComputeCreation(
