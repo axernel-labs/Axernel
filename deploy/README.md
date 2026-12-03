@@ -41,7 +41,7 @@ Keep `ENCRYPTION_KEY`: stored secrets cannot be read without it.
 docker compose -f deploy/compose.yaml up -d --build
 ```
 
-The backend migrates the database, then listens on `http://127.0.0.1:8000`.
+The backend migrates the database, then listens on `http://127.0.0.1:8000`. `GET /healthz` returns `200` while the process serves requests; `GET /readyz` returns `200` when the database answers and `503` otherwise. Neither needs a sign-in.
 
 ## 4. Create your organisation
 

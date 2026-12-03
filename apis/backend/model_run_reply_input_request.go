@@ -1,7 +1,7 @@
 /*
 Axernel API
 
-Axernel is a platform for running AI agents in isolated execution environments. Applications use its API to configure agents, models, tools, and skills; manage sessions and runs; and retrieve results and artifacts.
+Axernel is a platform for running AI agents in isolated execution environments. Applications use its API to configure agents, models, tools, and skills; manage sessions and runs; and retrieve results and artifacts. JSON request bodies larger than 1 MiB are rejected with 413 and code request_too_large.
 
 API version: 0.1.0
 */

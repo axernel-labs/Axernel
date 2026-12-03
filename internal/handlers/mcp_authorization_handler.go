@@ -60,7 +60,7 @@ func (h *mcpAuthorizationHandler) ReplaceHeaders(w http.ResponseWriter, r *http.
 	params := mux.Vars(r)
 
 	var request api.ReplaceMCPAuthorizationHeadersRequest
-	if err := decodeRequest(r, &request, "headers"); err != nil {
+	if err := decodeRequest(r, &request); err != nil {
 		WriteError(ctx, w, h.logger, err)
 		return
 	}

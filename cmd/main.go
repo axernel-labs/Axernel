@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
 	"github.com/Stackdome/Axernel-Strands/cmd/migratecmd"
 	"github.com/Stackdome/Axernel-Strands/cmd/organisationcmd"
@@ -14,6 +15,7 @@ import (
 )
 
 func main() {
+	time.Local = time.UTC
 	log := logger.NewLogger()
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 

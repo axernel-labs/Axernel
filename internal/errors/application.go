@@ -11,6 +11,8 @@ const (
 	CodeConflict                  Code = "conflict"
 	CodeReferencedResourceMissing Code = "referenced_resource_missing"
 	CodeInvalidConfiguration      Code = "invalid_configuration"
+	CodeRequestTooLarge           Code = "request_too_large"
+	CodeDatabaseUnavailable       Code = "database_unavailable"
 	CodeInternal                  Code = "internal_error"
 )
 
@@ -76,5 +78,20 @@ func AlreadyExists(resource, name string) *Error {
 	return &Error{
 		Code:    CodeAlreadyExists,
 		Message: fmt.Sprintf("%s %q already exists.", resource, name),
+	}
+}
+
+func RequestTooLarge(limitBytes int64) *Error {
+	return &Error{
+		Code:    CodeRequestTooLarge,
+		Message: fmt.Sprintf("Request body exceeds %d bytes.", limitBytes),
+	}
+}
+
+func DatabaseUnavailable(cause error) *Error {
+	return &Error{
+		Code:    CodeDatabaseUnavailable,
+		Message: "Database is unreachable.",
+		Cause:   cause,
 	}
 }

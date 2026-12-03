@@ -70,6 +70,10 @@ func (s *Session) New(ctx context.Context) *gorm.DB {
 	return s.database.WithContext(ctx)
 }
 
+func (s *Session) Ping(ctx context.Context) error {
+	return s.pool.PingContext(ctx)
+}
+
 func (s *Session) Close() error {
 	return s.pool.Close()
 }

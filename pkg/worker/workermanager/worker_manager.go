@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"runtime/debug"
 	"sync"
 	"time"
 
@@ -219,7 +220,7 @@ func (m *WorkerManager) relistPeriodically(
 }
 
 func (m *WorkerManager) enqueueInputs(ctx context.Context, operandType reflect.Type, w worker.Worker) {
-	inputs, err := w.GetInput(ctx)
+	inputs, err := getInputWithRecovery(ctx, w)
 	if err != nil {
 		m.spec.Logger.WithField("worker", w.Name()).Error(ctx, "worker relist failed: %v", err)
 		return
@@ -244,7 +245,7 @@ func (m *WorkerManager) processNext(ctx context.Context, w worker.Worker) bool {
 
 	workCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	result, err := w.Execute(workCtx, operand)
+	result, err := executeWithRecovery(workCtx, w, operand)
 	switch {
 	case err != nil:
 		m.spec.Logger.WithFields(map[string]any{
@@ -261,4 +262,20 @@ func (m *WorkerManager) processNext(ctx context.Context, w worker.Worker) bool {
 		queue.Forget(operand)
 	}
 	return true
+}
+
+func executeWithRecovery(ctx context.Context, w worker.Worker, operand worker.Operand) (result worker.Result, err error) {
+	defer recoverAsError(&err)
+	return w.Execute(ctx, operand)
+}
+
+func getInputWithRecovery(ctx context.Context, w worker.Worker) (inputs []worker.Operand, err error) {
+	defer recoverAsError(&err)
+	return w.GetInput(ctx)
+}
+
+func recoverAsError(err *error) {
+	if recovered := recover(); recovered != nil {
+		*err = fmt.Errorf("worker panicked: %v\n%s", recovered, debug.Stack())
+	}
 }

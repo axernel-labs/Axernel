@@ -38,7 +38,7 @@ func (h *computeProviderHandler) Create(
 	orgID := mux.Vars(r)["orgId"]
 
 	var request api.CreateComputeProviderRequest
-	if err := decodeRequest(r, &request, "maxLifetimeMinutes", "idleTimeoutMinutes"); err != nil {
+	if err := decodeRequest(r, &request); err != nil {
 		WriteError(ctx, w, h.logger, err)
 		return
 	}

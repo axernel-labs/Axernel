@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -19,6 +20,7 @@ import (
 const (
 	backendContractPath    = "config/openapi.yaml"
 	supervisorContractPath = "supervisor/openapi.yaml"
+	maxJSONRequestBytes    = 1 << 20
 )
 
 type OpenAPIMiddleware struct {
@@ -58,16 +60,26 @@ func (m *OpenAPIMiddleware) Middleware(next http.Handler) http.Handler {
 			return
 		}
 
+		multipart := acceptsMultipart(route.Operation)
+		if !multipart {
+			r.Body = http.MaxBytesReader(w, r.Body, maxJSONRequestBytes)
+		}
+
 		err = openapi3filter.ValidateRequest(r.Context(), &openapi3filter.RequestValidationInput{
 			Request:    r,
 			PathParams: pathParams,
 			Route:      route,
 			Options: &openapi3filter.Options{
 				AuthenticationFunc: openapi3filter.NoopAuthenticationFunc,
-				ExcludeRequestBody: acceptsMultipart(route.Operation),
+				ExcludeRequestBody: multipart,
 			},
 		})
-		if err != nil {
+		var sizeError *http.MaxBytesError
+		switch {
+		case errors.As(err, &sizeError):
+			handlers.WriteError(r.Context(), w, m.logger, apperrors.RequestTooLarge(maxJSONRequestBytes))
+			return
+		case err != nil:
 			validationError := apperrors.InvalidRequest(fmt.Sprintf("Failing openapi validation: %s", err))
 			handlers.WriteError(r.Context(), w, m.logger, validationError)
 			return

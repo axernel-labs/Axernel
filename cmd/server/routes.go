@@ -300,5 +300,12 @@ func newRouter(env *environment.Env) *mux.Router {
 	projectFiles.HandleFunc("/{fileId}", fileHandler.Get).Methods(http.MethodGet)
 	projectFiles.HandleFunc("/{fileId}/content", fileHandler.Download).Methods(http.MethodGet)
 
+	healthHandler := handlers.NewHealthHandler(handlers.HealthHandlerSpec{
+		Database: env.DBSession,
+		Logger:   env.Logger,
+	})
+	router.HandleFunc("/healthz", healthHandler.Live).Methods(http.MethodGet)
+	router.HandleFunc("/readyz", healthHandler.Ready).Methods(http.MethodGet)
+
 	return router
 }

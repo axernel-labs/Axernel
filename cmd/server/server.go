@@ -19,8 +19,10 @@ const (
 	shutdownTimeout   = 10 * time.Second
 )
 
-var publicAPIPaths = []string{
+var publicPaths = []string{
 	"^/api/v1/auth/",
+	"^/healthz$",
+	"^/readyz$",
 }
 
 type apiServer struct {
@@ -38,7 +40,7 @@ func newAPIServer(env *environment.Env) (*apiServer, error) {
 	return &apiServer{
 		httpServer: &http.Server{
 			Addr:              env.Config.Server.BindAddress,
-			Handler:           handler,
+			Handler:           recoverPanics(handler, env.Logger),
 			ReadHeaderTimeout: readHeaderTimeout,
 		},
 		authDisabled: env.Config.Server.AuthDisabled,
@@ -69,7 +71,7 @@ func setupAuthenticationMiddleware(router http.Handler, env *environment.Env) ht
 		logger:       env.Logger,
 	}
 	authentication := newAuthSelectHandler(authSelectHandlerSpec{
-		PublicPaths:        publicAPIPaths,
+		PublicPaths:        publicPaths,
 		MainHandler:        router,
 		DefaultAuthHandler: newJWTAuthnHandler(router, authenticator),
 	})

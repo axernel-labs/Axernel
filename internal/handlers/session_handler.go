@@ -33,7 +33,7 @@ func (h *sessionHandler) Create(w http.ResponseWriter, r *http.Request) {
 	projectID := mux.Vars(r)["projectId"]
 
 	var request api.CreateSessionRequest
-	if err := decodeRequest(r, &request, "computeIdleTimeoutMinutes"); err != nil {
+	if err := decodeRequest(r, &request); err != nil {
 		WriteError(ctx, w, h.logger, err)
 		return
 	}
