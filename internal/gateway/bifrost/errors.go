@@ -27,12 +27,20 @@ func (e *APIError) Error() string {
 	)
 }
 
+func (e *APIError) UpstreamMessage() string {
+	return e.upstreamMessage
+}
+
 func IsNotFound(err error) bool {
 	return hasStatusCode(err, http.StatusNotFound)
 }
 
 func IsAlreadyExists(err error) bool {
 	return hasStatusCode(err, http.StatusConflict)
+}
+
+func IsRejected(err error) bool {
+	return hasStatusCode(err, http.StatusBadRequest) || hasStatusCode(err, http.StatusUnprocessableEntity)
 }
 
 func hasStatusCode(err error, statusCode int) bool {

@@ -25,8 +25,16 @@ type ModelProvidersStore interface {
 	ListRetiringIDs(ctx context.Context) ([]string, error)
 }
 
+type SyncOutcome string
+
+const (
+	SyncOutcomeSynced   SyncOutcome = "synced"
+	SyncOutcomeRejected SyncOutcome = "rejected"
+	SyncOutcomeChanged  SyncOutcome = "changed"
+)
+
 type ModelGateway interface {
-	InternalSynchronizeProvider(ctx context.Context, providerID string) error
+	InternalSynchronizeProvider(ctx context.Context, providerID string) (SyncOutcome, error)
 	InternalRemoveProvider(ctx context.Context, providerID string) error
 }
 
@@ -105,12 +113,25 @@ func (w *ModelProviderWorker) Execute(ctx context.Context, operand worker.Operan
 		return worker.Result{}, nil
 	}
 
-	if err := w.gateway.InternalSynchronizeProvider(ctx, providerID); err != nil {
+	outcome, err := w.gateway.InternalSynchronizeProvider(ctx, providerID)
+	if err != nil {
 		return worker.Result{}, fmt.Errorf("synchronize model provider %s: %w", providerID, err)
 	}
 
-	w.Logger().WithField("provider_id", providerID).Info(ctx, "model provider synchronized")
-	return worker.Result{}, nil
+	log := w.Logger().WithField("provider_id", providerID)
+	switch outcome {
+	case SyncOutcomeChanged:
+		log.Debug(ctx, "model provider changed during synchronization; synchronizing again")
+		return worker.Result{Requeue: true}, nil
+	case SyncOutcomeRejected:
+		log.Warn(ctx, "gateway rejected the model provider; see its GatewaySynced condition")
+		return worker.Result{}, nil
+	case SyncOutcomeSynced:
+		log.Info(ctx, "model provider synchronized")
+		return worker.Result{}, nil
+	default:
+		return worker.Result{}, fmt.Errorf("synchronize model provider %s: unexpected outcome %q", providerID, outcome)
+	}
 }
 
 func (w *ModelProviderWorker) removeRetiredProvider(ctx context.Context, providerID string) error {

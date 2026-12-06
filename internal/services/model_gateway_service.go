@@ -14,6 +14,7 @@ import (
 	"github.com/Stackdome/Axernel-Strands/internal/gateway/bifrost"
 	"github.com/Stackdome/Axernel-Strands/internal/models"
 	"github.com/Stackdome/Axernel-Strands/internal/stores"
+	"github.com/Stackdome/Axernel-Strands/internal/worker/modelprovider"
 	apiequality "k8s.io/apimachinery/pkg/api/equality"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -25,7 +26,7 @@ type RegisteredModelProvider struct {
 }
 
 type ModelGatewayService interface {
-	InternalSynchronizeProvider(ctx context.Context, providerID string) error
+	InternalSynchronizeProvider(ctx context.Context, providerID string) (modelprovider.SyncOutcome, error)
 	InternalRemoveProvider(ctx context.Context, providerID string) error
 	InternalSynchronizePolicy(ctx context.Context, policyID string) error
 	InternalEnsureRunVirtualKey(ctx context.Context, input RunVirtualKeyInput) (*bifrost.VirtualKeyResponse, error)
@@ -113,18 +114,29 @@ func NewModelGatewayService(spec ModelGatewayServiceSpec) ModelGatewayService {
 func (s *modelGatewayService) InternalSynchronizeProvider(
 	ctx context.Context,
 	providerID string,
-) error {
+) (modelprovider.SyncOutcome, error) {
 	s.syncMutex.Lock()
 	defer s.syncMutex.Unlock()
 
 	provider, apiKey, err := s.loadProviderCredentials(ctx, providerID)
 	if err != nil {
-		return err
+		return "", err
 	}
 
 	registered, syncErr := s.synchronizeProvider(ctx, provider, apiKey)
-	statusErr := s.recordSynchronizationResult(ctx, provider, registered, syncErr)
-	return errors.Join(syncErr, statusErr)
+	recorded, err := s.recordSynchronizationResult(ctx, provider, registered, syncErr)
+	switch {
+	case err != nil:
+		return "", errors.Join(syncErr, err)
+	case !recorded:
+		return modelprovider.SyncOutcomeChanged, nil
+	case isPermanentSyncFailure(syncErr):
+		return modelprovider.SyncOutcomeRejected, nil
+	case syncErr != nil:
+		return "", syncErr
+	default:
+		return modelprovider.SyncOutcomeSynced, nil
+	}
 }
 
 func (s *modelGatewayService) InternalRemoveProvider(ctx context.Context, providerID string) error {
@@ -363,17 +375,21 @@ func (s *modelGatewayService) recordSynchronizationResult(
 	provider *models.ModelProvider,
 	registered *RegisteredModelProvider,
 	syncErr error,
-) error {
+) (bool, error) {
 	condition := metav1.Condition{
 		Type:               models.ModelProviderGatewaySyncedCondition,
 		ObservedGeneration: provider.Generation,
 	}
 
 	switch {
+	case isPermanentSyncFailure(syncErr):
+		condition.Status = metav1.ConditionFalse
+		condition.Reason = models.ModelProviderReasonSyncRejected
+		condition.Message = syncRejectionMessage(syncErr)
 	case syncErr != nil:
 		condition.Status = metav1.ConditionFalse
 		condition.Reason = models.ModelProviderReasonSyncFailed
-		condition.Message = "Gateway synchronization failed."
+		condition.Message = "Gateway synchronization failed and will be retried."
 	default:
 		provider.Status.GatewayProviderName = registered.Provider.ProviderName
 		provider.Status.GatewayKeyID = registered.Key.ID
@@ -383,15 +399,7 @@ func (s *modelGatewayService) recordSynchronizationResult(
 	}
 
 	meta.SetStatusCondition(&provider.Status.Conditions, condition)
-	updated, err := s.providersStore.RecordGatewaySyncStatus(ctx, provider.ID, provider.Generation, provider.Status)
-	if err != nil {
-		return err
-	}
-	if !updated {
-		return fmt.Errorf("model provider %s changed or was removed during gateway synchronization", provider.ID)
-	}
-
-	return nil
+	return s.providersStore.RecordGatewaySyncStatus(ctx, provider.ID, provider.Generation, provider.Status)
 }
 
 func (s *modelGatewayService) findProviderKey(
@@ -715,6 +723,29 @@ func verifyProviderRegistration(actual bifrost.ProviderResponse, expected bifros
 	default:
 		return nil
 	}
+}
+
+func isPermanentSyncFailure(err error) bool {
+	return bifrost.IsRejected(err) ||
+		apperrors.IsCode(err, apperrors.CodeInvalidConfiguration) ||
+		apperrors.IsCode(err, apperrors.CodeInvalidRequest)
+}
+
+func syncRejectionMessage(err error) string {
+	message := "The gateway rejected the synchronization request"
+	var apiError *bifrost.APIError
+	var applicationError *apperrors.Error
+	switch {
+	case errors.As(err, &apiError) && apiError.UpstreamMessage() != "":
+		message += ": " + strings.TrimSuffix(apiError.UpstreamMessage(), ".")
+	case errors.As(err, &applicationError):
+		message += ": " + strings.TrimSuffix(applicationError.Message, ".")
+	}
+	return fmt.Sprintf(
+		"%s. Checked again every %d minutes.",
+		message,
+		int(modelprovider.PeriodicReconcileInterval.Minutes()),
+	)
 }
 
 func providerRegistrationMismatch(providerName string, field string) error {

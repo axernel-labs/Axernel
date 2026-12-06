@@ -50,9 +50,10 @@ type ModelProviderStatus struct {
 const ModelProviderGatewaySyncedCondition = "GatewaySynced"
 
 const (
-	ModelProviderReasonSyncPending = "SyncPending"
-	ModelProviderReasonSyncFailed  = "SyncFailed"
-	ModelProviderReasonSynced      = "Synced"
+	ModelProviderReasonSyncPending  = "SyncPending"
+	ModelProviderReasonSyncFailed   = "SyncFailed"
+	ModelProviderReasonSyncRejected = "SyncRejected"
+	ModelProviderReasonSynced       = "Synced"
 )
 
 func (p ModelProvider) IsGatewaySynced() bool {
