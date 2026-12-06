@@ -5,7 +5,7 @@ cd "$(dirname "$0")/.."
 uv run --no-dev --group build pyinstaller \
   --noconfirm \
   --clean \
-  --onefile \
+  --onedir \
   --name axernel-strands-runner \
   --copy-metadata axernel-strands-runner \
   --copy-metadata strands-agents \

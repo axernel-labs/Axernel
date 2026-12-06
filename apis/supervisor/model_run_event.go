@@ -1,7 +1,7 @@
 /*
 Axernel Supervisor API
 
-Internal API between the Axernel backend, a sandbox supervisor, and the run-scoped submission MCP. The backend authenticates with a bearer token that must never enter the runner or tool environment. GET and POST submissions are unauthenticated. The runner also connects without a bearer token to /internal/v1/runs/{runId}/attempts/{runAttempt}/mcp using Streamable HTTP MCP. That route serves the MCP protocol rather than this REST contract; its run ID and attempt are supplied by the supervisor, not the model.
+Internal API between the Axernel backend, a sandbox supervisor, and the run-scoped submission MCP. The backend authenticates with a bearer token that must never enter the runner or tool environment; every route on the backend listener requires it. GET and POST submissions are unauthenticated and served only on the runner's loopback listener (--runner-listen-address). The runner also connects there without a bearer token to /internal/v1/runs/{runId}/attempts/{runAttempt}/mcp using Streamable HTTP MCP. That route serves the MCP protocol rather than this REST contract; its run ID and attempt are supplied by the supervisor, not the model.
 
 API version: 0.1.0
 */
@@ -37,8 +37,8 @@ type RunEvent struct {
 	// Required on tool events.
 	ToolName *string `json:"toolName,omitempty"`
 	// Tool outcome on tool.completed or runner outcome on execution.finished.
-	Status *string     `json:"status,omitempty"`
-	Error  *RunFailure `json:"error,omitempty"`
+	Status *string               `json:"status,omitempty"`
+	Error  *SupervisorRunFailure `json:"error,omitempty"`
 	// Present on cancelled execution.finished.
 	Reason *string `json:"reason,omitempty"`
 }
@@ -410,9 +410,9 @@ func (o *RunEvent) SetStatus(v string) {
 }
 
 // GetError returns the Error field value if set, zero value otherwise.
-func (o *RunEvent) GetError() RunFailure {
+func (o *RunEvent) GetError() SupervisorRunFailure {
 	if o == nil || o.Error == nil {
-		var ret RunFailure
+		var ret SupervisorRunFailure
 		return ret
 	}
 	return *o.Error
@@ -420,7 +420,7 @@ func (o *RunEvent) GetError() RunFailure {
 
 // GetErrorOk returns a tuple with the Error field value if set, nil otherwise
 // and a boolean to check if the value has been set.
-func (o *RunEvent) GetErrorOk() (*RunFailure, bool) {
+func (o *RunEvent) GetErrorOk() (*SupervisorRunFailure, bool) {
 	if o == nil || o.Error == nil {
 		return nil, false
 	}
@@ -436,8 +436,8 @@ func (o *RunEvent) HasError() bool {
 	return false
 }
 
-// SetError gets a reference to the given RunFailure and assigns it to the Error field.
-func (o *RunEvent) SetError(v RunFailure) {
+// SetError gets a reference to the given SupervisorRunFailure and assigns it to the Error field.
+func (o *RunEvent) SetError(v SupervisorRunFailure) {
 	o.Error = &v
 }
 

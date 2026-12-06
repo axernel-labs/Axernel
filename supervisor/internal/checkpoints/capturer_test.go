@@ -57,7 +57,9 @@ var _ = Describe("capturing workspace and session state", func() {
 		writeFile(spec.SessionDirectory, "session-1/session/snapshot_latest.json", `{"saved":true}`, 0600)
 		writeFile(spec.SessionDirectory, "session-1/context/tool.txt", "tool output", 0600)
 		writeFile(spec.SessionDirectory, "session-2/session/snapshot_latest.json", `{"other":true}`, 0600)
-		Expect(os.WriteFile(filepath.Join(filepath.Dir(spec.SessionDirectory), "supervisor.sqlite"), []byte("private"), 0600)).To(Succeed())
+		Expect(
+			os.WriteFile(filepath.Join(filepath.Dir(spec.SessionDirectory), "supervisor.sqlite"), []byte("private"), 0600),
+		).To(Succeed())
 
 		Expect(capturer.Capture(ctx, spec)).To(Succeed())
 		entries := readCheckpoint(spec.DestinationPath)
@@ -70,7 +72,10 @@ var _ = Describe("capturing workspace and session state", func() {
 		Expect(entries["sessions/session-2/session/snapshot_latest.json"].content).To(Equal(`{"other":true}`))
 		Expect(entries["sessions"].header.Mode).To(Equal(int64(0700)))
 		for name := range entries {
-			Expect(name == "workspace" || strings.HasPrefix(name, "workspace/") || name == "sessions" || strings.HasPrefix(name, "sessions/")).To(BeTrue())
+			Expect(
+				name == "workspace" || strings.HasPrefix(name, "workspace/") || name == "sessions" ||
+					strings.HasPrefix(name, "sessions/"),
+			).To(BeTrue())
 		}
 		info, err := os.Stat(spec.DestinationPath)
 		Expect(err).NotTo(HaveOccurred())

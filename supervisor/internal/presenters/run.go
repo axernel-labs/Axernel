@@ -30,9 +30,9 @@ func PresentRun(run models.Run) (api.Run, error) {
 	if run.Status.Checkpoint != nil {
 		checkpoint = &api.RunCheckpoint{Path: run.Status.Checkpoint.Path, SizeBytes: run.Status.Checkpoint.SizeBytes}
 	}
-	var failure *api.RunFailure
+	var failure *api.SupervisorRunFailure
 	if run.Status.IsConditionTrue(models.RunFailedCondition) && run.Status.Failure != nil {
-		failure = &api.RunFailure{Code: string(run.Status.Failure.Code), Message: run.Status.Failure.Message}
+		failure = &api.SupervisorRunFailure{Code: string(run.Status.Failure.Code), Message: run.Status.Failure.Message}
 	}
 	var startedAt *time.Time
 	if run.Status.IsConditionTrue(models.RunExecutionStartedCondition) {
@@ -40,7 +40,7 @@ func PresentRun(run models.Run) (api.Run, error) {
 	}
 	for _, condition := range run.Status.Conditions {
 		conditions = append(conditions, api.RunCondition{
-			Type: string(condition.Type), Status: string(condition.Status),
+			Type: api.RunConditionType(condition.Type), Status: api.RunConditionStatus(condition.Status),
 			ObservedRunAttempt: int32(condition.ObservedRunAttempt),
 			LastTransitionTime: condition.LastTransitionTime,
 			Reason:             condition.Reason, Message: condition.Message,
@@ -49,8 +49,9 @@ func PresentRun(run models.Run) (api.Run, error) {
 	return api.Run{
 		RunId: run.ID, Spec: spec,
 		Status: api.RunStatus{
-			Checkpoint: checkpoint,
-			Phase:      presentRunPhase(run.Status), RunAttempt: int32(run.Status.RunAttempt),
+			CancellationRequestedAt: run.Status.CancellationRequestedAt,
+			Checkpoint:              checkpoint,
+			Phase:                   presentRunPhase(run.Status), RunAttempt: int32(run.Status.RunAttempt),
 			Conditions: conditions, SessionId: run.Status.SessionID, Failure: failure,
 			StartedAt: startedAt, SubmissionAttempts: int32(run.Status.SubmissionAttempts),
 		},
@@ -63,6 +64,8 @@ func presentRunPhase(status models.RunStatus) string {
 		return "failed"
 	case status.IsConditionTrue(models.RunInterruptedCondition):
 		return "interrupted"
+	case status.IsConditionTrue(models.RunCancelledCondition):
+		return "cancelled"
 	case status.IsConditionTrue(models.RunCompletedCondition):
 		return "completed"
 	case status.IsConditionTrue(models.RunExecutionStartedCondition):
@@ -120,7 +123,10 @@ func presentSpec(source models.RunSpec) (api.RunSpec, error) {
 		spec.Agent.Skills = append(spec.Agent.Skills, selected)
 	}
 	for _, tool := range source.Agent.EnvironmentTools {
-		spec.Agent.EnvironmentTools = append(spec.Agent.EnvironmentTools, api.EnvironmentTool{Name: tool.Name, Description: tool.Description})
+		spec.Agent.EnvironmentTools = append(
+			spec.Agent.EnvironmentTools,
+			api.EnvironmentTool{Name: tool.Name, Description: tool.Description},
+		)
 	}
 	for _, artifact := range source.Artifacts {
 		spec.Artifacts = append(spec.Artifacts, api.ArtifactRequirement{
@@ -131,23 +137,36 @@ func presentSpec(source models.RunSpec) (api.RunSpec, error) {
 }
 
 func presentInput(source models.RunInput) (api.RunInput, error) {
-	attachments := make([]api.PreparedAttachment, 0, len(source.Attachments))
-	for _, item := range source.Attachments {
-		attachments = append(attachments, api.PreparedAttachment{
-			Name: item.Name, Path: item.Path, MediaType: item.MediaType,
-			SizeBytes: item.SizeBytes, Sha256: item.SHA256, Description: item.Description,
-		})
-	}
+	sessionAttachments := presentAttachments(source.SessionAttachments)
+	attachments := presentAttachments(source.Attachments)
 	if source.Reply != nil {
 		reply := api.Reply{ToRunId: source.Reply.ToRunID}
 		for _, answer := range source.Reply.Answers {
 			reply.Answers = append(reply.Answers, api.ReplyAnswer{QuestionId: answer.QuestionID, Value: answer.Value})
 		}
-		return api.ReplyInputAsRunInput(&api.ReplyInput{Reply: reply, Attachments: attachments}), nil
+		return api.ReplyInputAsRunInput(&api.ReplyInput{
+			Reply: reply, SessionAttachments: sessionAttachments, Attachments: attachments,
+		}), nil
 	}
 	var data any
 	if err := json.Unmarshal(source.Data, &data); err != nil {
 		return api.RunInput{}, err
 	}
-	return api.DataInputAsRunInput(&api.DataInput{Data: data, Attachments: attachments}), nil
+	return api.DataInputAsRunInput(&api.DataInput{
+		Data: data, SessionAttachments: sessionAttachments, Attachments: attachments,
+	}), nil
+}
+
+func presentAttachments(items []models.PreparedAttachment) []api.PreparedAttachment {
+	if len(items) == 0 {
+		return nil
+	}
+	presented := make([]api.PreparedAttachment, 0, len(items))
+	for _, item := range items {
+		presented = append(presented, api.PreparedAttachment{
+			Name: item.Name, Path: item.Path, MediaType: item.MediaType,
+			SizeBytes: item.SizeBytes, Sha256: item.SHA256, Description: item.Description,
+		})
+	}
+	return presented
 }

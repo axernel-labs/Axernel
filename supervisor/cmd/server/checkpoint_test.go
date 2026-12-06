@@ -36,9 +36,15 @@ var _ = Describe("downloading a run checkpoint", func() {
 		_, _, err = store.Create(ctx, models.Run{ID: "run-1", Status: models.RunStatus{RunAttempt: 2}})
 		Expect(err).NotTo(HaveOccurred())
 		service = services.NewRunService(services.RunServiceSpec{Runs: store})
-		handler, err = NewServer(ServerSpec{
+		handler, err = NewBackendServer("127.0.0.1:0", ServerSpec{
 			SupervisorService: services.NewSupervisorService(store),
-			RunStreamService:  services.NewRunStreamService(services.RunStreamServiceSpec{Runs: store, Events: sqlite.NewRunEventStore(store), Audit: sqlite.NewRunAuditStore(store)}),
+			RunStreamService: services.NewRunStreamService(
+				services.RunStreamServiceSpec{
+					Runs:   store,
+					Events: sqlite.NewRunEventStore(store),
+					Audit:  sqlite.NewRunAuditStore(store),
+				},
+			),
 			RunService:        service,
 			SubmissionService: services.NewSubmissionService(services.SubmissionServiceSpec{Runs: store}),
 			APIToken:          "supervisor-token",
@@ -120,7 +126,9 @@ var _ = Describe("downloading a run checkpoint", func() {
 
 	It("reports unavailable when readiness has no metadata", func() {
 		Expect(store.UpdateStatus(ctx, "run-1", models.RunStatusUpdate{
-			Conditions: []models.RunCondition{{Type: models.RunCheckpointReadyCondition, Status: models.RunConditionTrue, ObservedRunAttempt: 2}},
+			Conditions: []models.RunCondition{
+				{Type: models.RunCheckpointReadyCondition, Status: models.RunConditionTrue, ObservedRunAttempt: 2},
+			},
 		})).To(Succeed())
 		expectError(download(path, "supervisor-token"), http.StatusServiceUnavailable, "unavailable")
 	})

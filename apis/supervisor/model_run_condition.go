@@ -1,7 +1,7 @@
 /*
 Axernel Supervisor API
 
-Internal API between the Axernel backend, a sandbox supervisor, and the run-scoped submission MCP. The backend authenticates with a bearer token that must never enter the runner or tool environment. GET and POST submissions are unauthenticated. The runner also connects without a bearer token to /internal/v1/runs/{runId}/attempts/{runAttempt}/mcp using Streamable HTTP MCP. That route serves the MCP protocol rather than this REST contract; its run ID and attempt are supplied by the supervisor, not the model.
+Internal API between the Axernel backend, a sandbox supervisor, and the run-scoped submission MCP. The backend authenticates with a bearer token that must never enter the runner or tool environment; every route on the backend listener requires it. GET and POST submissions are unauthenticated and served only on the runner's loopback listener (--runner-listen-address). The runner also connects there without a bearer token to /internal/v1/runs/{runId}/attempts/{runAttempt}/mcp using Streamable HTTP MCP. That route serves the MCP protocol rather than this REST contract; its run ID and attempt are supplied by the supervisor, not the model.
 
 API version: 0.1.0
 */
@@ -17,8 +17,8 @@ import (
 
 // RunCondition struct for RunCondition
 type RunCondition struct {
-	Type   string `json:"type"`
-	Status string `json:"status"`
+	Type   RunConditionType   `json:"type"`
+	Status RunConditionStatus `json:"status"`
 	// Run attempt observed when this condition was recorded.
 	ObservedRunAttempt int32 `json:"observedRunAttempt"`
 	// Changes only when status changes.
@@ -31,7 +31,7 @@ type RunCondition struct {
 // This constructor will assign default values to properties that have it defined,
 // and makes sure properties required by API are set, but the set of arguments
 // will change when the set of required properties is changed
-func NewRunCondition(type_ string, status string, observedRunAttempt int32, lastTransitionTime time.Time, reason string, message string) *RunCondition {
+func NewRunCondition(type_ RunConditionType, status RunConditionStatus, observedRunAttempt int32, lastTransitionTime time.Time, reason string, message string) *RunCondition {
 	this := RunCondition{}
 	this.Type = type_
 	this.Status = status
@@ -51,9 +51,9 @@ func NewRunConditionWithDefaults() *RunCondition {
 }
 
 // GetType returns the Type field value
-func (o *RunCondition) GetType() string {
+func (o *RunCondition) GetType() RunConditionType {
 	if o == nil {
-		var ret string
+		var ret RunConditionType
 		return ret
 	}
 
@@ -62,7 +62,7 @@ func (o *RunCondition) GetType() string {
 
 // GetTypeOk returns a tuple with the Type field value
 // and a boolean to check if the value has been set.
-func (o *RunCondition) GetTypeOk() (*string, bool) {
+func (o *RunCondition) GetTypeOk() (*RunConditionType, bool) {
 	if o == nil {
 		return nil, false
 	}
@@ -70,14 +70,14 @@ func (o *RunCondition) GetTypeOk() (*string, bool) {
 }
 
 // SetType sets field value
-func (o *RunCondition) SetType(v string) {
+func (o *RunCondition) SetType(v RunConditionType) {
 	o.Type = v
 }
 
 // GetStatus returns the Status field value
-func (o *RunCondition) GetStatus() string {
+func (o *RunCondition) GetStatus() RunConditionStatus {
 	if o == nil {
-		var ret string
+		var ret RunConditionStatus
 		return ret
 	}
 
@@ -86,7 +86,7 @@ func (o *RunCondition) GetStatus() string {
 
 // GetStatusOk returns a tuple with the Status field value
 // and a boolean to check if the value has been set.
-func (o *RunCondition) GetStatusOk() (*string, bool) {
+func (o *RunCondition) GetStatusOk() (*RunConditionStatus, bool) {
 	if o == nil {
 		return nil, false
 	}
@@ -94,7 +94,7 @@ func (o *RunCondition) GetStatusOk() (*string, bool) {
 }
 
 // SetStatus sets field value
-func (o *RunCondition) SetStatus(v string) {
+func (o *RunCondition) SetStatus(v RunConditionStatus) {
 	o.Status = v
 }
 

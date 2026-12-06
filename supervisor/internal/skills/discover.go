@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -18,15 +19,27 @@ const skillFileName = "SKILL.md"
 var ErrInvalidSkillSource = errors.New("invalid skill source")
 
 type DiscoveredSkill struct {
-	Name      string
-	Directory string
+	Name              string
+	SourceRoot        string
+	RelativeDirectory string
 }
 
-func Discover(directory string) ([]DiscoveredSkill, error) {
+func Discover(sourceDirectory string, skillRelativePath string) ([]DiscoveredSkill, error) {
+	root, err := os.OpenRoot(sourceDirectory)
+	if err != nil {
+		return nil, err
+	}
+	defer root.Close()
+
+	if !filepath.IsLocal(skillRelativePath) {
+		return nil, fmt.Errorf("%w: skill path must stay inside the source root", ErrInvalidSkillSource)
+	}
+
 	var skills []DiscoveredSkill
 	directoriesByName := make(map[string]string)
 
-	err := filepath.WalkDir(directory, func(path string, entry fs.DirEntry, walkErr error) error {
+	skillRelativePath = filepath.ToSlash(filepath.Clean(skillRelativePath))
+	err = fs.WalkDir(root.FS(), skillRelativePath, func(path string, entry fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			return walkErr
 		}
@@ -40,11 +53,11 @@ func Discover(directory string) ([]DiscoveredSkill, error) {
 			return nil
 		}
 
-		if !entry.Type().IsRegular() {
+		if !entry.Type().IsRegular() && entry.Type()&os.ModeSymlink == 0 {
 			return fmt.Errorf("%w: %s must be a regular file", ErrInvalidSkillSource, path)
 		}
 
-		name, err := readSkillName(path)
+		name, err := readSkillName(root, path)
 		if err != nil {
 			return fmt.Errorf("read skill %s: %w", path, err)
 		}
@@ -53,20 +66,30 @@ func Discover(directory string) ([]DiscoveredSkill, error) {
 			return fmt.Errorf("%w: duplicate skill %q in %s and %s", ErrInvalidSkillSource, name, previous, skillDirectory)
 		}
 		directoriesByName[name] = skillDirectory
-		skills = append(skills, DiscoveredSkill{Name: name, Directory: skillDirectory})
+		skills = append(skills, DiscoveredSkill{
+			Name:              name,
+			SourceRoot:        sourceDirectory,
+			RelativeDirectory: skillDirectory,
+		})
 		return nil
 	})
 	if err != nil {
-		return nil, fmt.Errorf("discover skills in %s: %w", directory, err)
+		return nil, fmt.Errorf("discover skills in %s: %w", sourceDirectory, err)
 	}
 	if len(skills) == 0 {
-		return nil, fmt.Errorf("%w: no skills found in %s", ErrInvalidSkillSource, directory)
+		return nil, fmt.Errorf("%w: no skills found in %s", ErrInvalidSkillSource, sourceDirectory)
 	}
 	return skills, nil
 }
 
-func readSkillName(path string) (string, error) {
-	content, err := os.ReadFile(path)
+func readSkillName(root *os.Root, path string) (string, error) {
+	file, _, err := openSkillFile(root, path)
+	if err != nil {
+		return "", err
+	}
+	defer file.Close()
+
+	content, err := io.ReadAll(file)
 	if err != nil {
 		return "", fmt.Errorf("read skill file: %w", err)
 	}

@@ -30,7 +30,9 @@ var _ = Describe("building a Strands runner request", func() {
 				Input: models.RunInput{Data: json.RawMessage(`{"task":"write a note"}`)},
 				Agent: models.AgentSpec{
 					Instructions: "Complete the task.",
-					OutputSchema: json.RawMessage(`{"type":"object","properties":{"summary":{"type":"string"}},"required":["summary"]}`),
+					OutputSchema: json.RawMessage(
+						`{"type":"object","properties":{"summary":{"type":"string"}},"required":["summary"]}`,
+					),
 				},
 				Model: models.ModelSpec{
 					BaseURL: "https://model.example/v1", ModelID: "example-model",
@@ -48,7 +50,8 @@ var _ = Describe("building a Strands runner request", func() {
 		credentials = map[string]string{"model-key": "test-secret"}
 	})
 
-	DescribeTable("constructs the submission endpoint for the run attempt",
+	DescribeTable(
+		"constructs the submission endpoint for the run attempt",
 		func(baseURL, runID string, attempt int, expected string) {
 			runnerConfig.SupervisorURL = baseURL
 			run.ID = runID
@@ -66,8 +69,20 @@ var _ = Describe("building a Strands runner request", func() {
 			Expect(json.Unmarshal(prepared.Request, &request)).To(Succeed())
 			Expect(request.Submission.URL).To(Equal(expected))
 		},
-		Entry("trailing slash", "http://127.0.0.1:8080/", "run-1", 3, "http://127.0.0.1:8080/internal/v1/runs/run-1/attempts/3/mcp"),
-		Entry("escaped run ID", "http://127.0.0.1:8080", "run/a b?", 7, "http://127.0.0.1:8080/internal/v1/runs/run%2Fa%20b%3F/attempts/7/mcp"),
+		Entry(
+			"trailing slash",
+			"http://127.0.0.1:8080/",
+			"run-1",
+			3,
+			"http://127.0.0.1:8080/internal/v1/runs/run-1/attempts/3/mcp",
+		),
+		Entry(
+			"escaped run ID",
+			"http://127.0.0.1:8080",
+			"run/a b?",
+			7,
+			"http://127.0.0.1:8080/internal/v1/runs/run%2Fa%20b%3F/attempts/7/mcp",
+		),
 	)
 
 	It("reports an invalid supervisor URL", func() {

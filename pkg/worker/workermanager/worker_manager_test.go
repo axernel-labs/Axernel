@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Stackdome/Axernel-Strands/internal/db"
 	"github.com/Stackdome/Axernel-Strands/pkg/logger"
 	"github.com/Stackdome/Axernel-Strands/pkg/worker"
 	. "github.com/onsi/ginkgo/v2"
@@ -274,5 +275,43 @@ var _ = Describe("worker manager", func() {
 
 		Eventually(started, time.Second).Should(Receive())
 		Eventually(started, time.Second).Should(Receive())
+	})
+})
+
+var _ = Describe("enqueue after commit", func() {
+	It("enqueues only when commit hooks run", func() {
+		manager := newTestManager()
+		DeferCleanup(manager.Stop)
+		w := &testWorker{BaseWorker: worker.NewBaseWorker("after-commit")}
+		Expect(manager.RegisterWorker(w, runOperand{})).To(Succeed())
+		ctx, hooks := db.CtxWithPostCommitHooks(context.Background())
+		Expect(manager.EnqueueAfterCommit(ctx, runOperand{ID: "run-1"})).To(Succeed())
+		Expect(w.WorkQueue().Len()).To(BeZero())
+		hooks.Run()
+		Expect(w.WorkQueue().Len()).To(Equal(1))
+	})
+
+	It("reports unregistered operands before registering a callback", func() {
+		manager := newTestManager()
+		DeferCleanup(manager.Stop)
+		ctx, hooks := db.CtxWithPostCommitHooks(context.Background())
+		Expect(manager.EnqueueAfterCommit(ctx, runOperand{ID: "missing"})).To(HaveOccurred())
+		hooks.Run()
+	})
+
+	It("logs a shutdown race after commit without failing the callback", func() {
+		var logs bytes.Buffer
+		manager := NewWorkerManager(WorkerManagerSpec{
+			MaxConcurrentReconciles: 1,
+			Logger:                  logger.NewLoggerWithWriter(&logs),
+		})
+		w := &testWorker{BaseWorker: worker.NewBaseWorker("after-commit")}
+		Expect(manager.RegisterWorker(w, runOperand{})).To(Succeed())
+		ctx, hooks := db.CtxWithPostCommitHooks(context.Background())
+		Expect(manager.EnqueueAfterCommit(ctx, runOperand{ID: "run-1"})).To(Succeed())
+		manager.Stop()
+		hooks.Run()
+		Expect(w.WorkQueue().Len()).To(BeZero())
+		Expect(logs.String()).To(ContainSubstring("enqueue after commit failed"))
 	})
 })

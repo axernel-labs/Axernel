@@ -31,6 +31,7 @@ type RunService interface {
 	RecordProcessingCompleted(ctx context.Context, runID string, runAttempt int) error
 	// RecordCompletedWithFailure adds Failed and Completed with the failure details.
 	RecordCompletedWithFailure(ctx context.Context, runID string, runAttempt int, failure models.RunFailure) error
+	RecordCompletedWithCancellation(ctx context.Context, runID string, runAttempt int) error
 	RecordCompletedWithInterruption(ctx context.Context, runID string, runAttempt int, reason string) error
 }
 

@@ -28,15 +28,19 @@ func DownloadGitHubArchive(ctx context.Context, httpClient *http.Client, source 
 	}
 
 	client := github.NewClient(httpClient)
-	archiveURL, _, err := client.Repositories.GetArchiveLink(
+	archiveURL, response, err := client.Repositories.GetArchiveLink(
 		ctx, repository.Owner, repository.Name, github.Tarball,
 		&github.RepositoryContentGetOptions{Ref: source.Ref},
 		0, // Return the download redirect without following it.
 	)
 	if err != nil {
+		if response != nil && response.StatusCode == http.StatusNotFound {
+			return githubSkillSourceNotFound(source, err)
+		}
+
 		return fmt.Errorf("get GitHub skill archive: %w", err)
 	}
-	return downloadArchive(ctx, httpClient, archiveURL.String(), destination)
+	return downloadArchive(ctx, httpClient, source, archiveURL.String(), destination)
 }
 
 func parseGitHubRepository(repositoryURL string) (githubRepository, error) {
@@ -63,7 +67,13 @@ func parseGitHubRepository(repositoryURL string) (githubRepository, error) {
 	return githubRepository{Owner: owner, Name: name}, nil
 }
 
-func downloadArchive(ctx context.Context, client *http.Client, archiveURL, destination string) error {
+func downloadArchive(
+	ctx context.Context,
+	client *http.Client,
+	source models.GitSkillSource,
+	archiveURL string,
+	destination string,
+) error {
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, archiveURL, nil)
 	if err != nil {
 		return err
@@ -73,7 +83,14 @@ func downloadArchive(ctx context.Context, client *http.Client, archiveURL, desti
 		return fmt.Errorf("download skill archive: %w", err)
 	}
 	defer response.Body.Close()
-	if response.StatusCode != http.StatusOK {
+	switch response.StatusCode {
+	case http.StatusOK:
+	case http.StatusNotFound:
+		return githubSkillSourceNotFound(
+			source,
+			fmt.Errorf("download skill archive: HTTP %d", response.StatusCode),
+		)
+	default:
 		return fmt.Errorf("download skill archive: HTTP %d", response.StatusCode)
 	}
 
@@ -83,4 +100,14 @@ func downloadArchive(ctx context.Context, client *http.Client, archiveURL, desti
 	}
 	_, copyErr := io.Copy(file, response.Body)
 	return errors.Join(copyErr, file.Close())
+}
+
+func githubSkillSourceNotFound(source models.GitSkillSource, cause error) error {
+	return fmt.Errorf(
+		"%w: GitHub repository %q at ref %q was not found or is not publicly accessible: %w",
+		ErrInvalidSkillSource,
+		source.URL,
+		source.Ref,
+		cause,
+	)
 }

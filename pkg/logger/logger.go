@@ -4,6 +4,7 @@ import (
 	"context"
 	"io"
 	"os"
+	"time"
 
 	"github.com/sirupsen/logrus"
 )
@@ -103,7 +104,7 @@ func (l *appLogger) entry(ctx context.Context) *logrus.Entry {
 			}
 		}
 	}
-	return l.engine.WithFields(fields)
+	return l.engine.WithFields(fields).WithTime(time.Now().UTC())
 }
 
 func (l *appLogger) Debug(ctx context.Context, format string, args ...any) {

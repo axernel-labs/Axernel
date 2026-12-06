@@ -27,7 +27,12 @@ func (f *fakeSubmissionService) Get(context.Context, string) (models.Run, *model
 	panic("the MCP handler must not load submission state")
 }
 
-func (f *fakeSubmissionService) Submit(ctx context.Context, runID string, runAttempt int, candidate models.SubmissionCandidate) (*models.AcceptedSubmission, int, []string, error) {
+func (f *fakeSubmissionService) Submit(
+	ctx context.Context,
+	runID string,
+	runAttempt int,
+	candidate models.SubmissionCandidate,
+) (*models.AcceptedSubmission, int, []string, error) {
 	return f.submit(ctx, runID, runAttempt, candidate)
 }
 
@@ -51,7 +56,10 @@ var _ = Describe("Submission MCP over HTTP", func() {
 	})
 
 	call := func(arguments string) *mcp.CallToolResult {
-		result, err := session.CallTool(context.Background(), &mcp.CallToolParams{Name: toolName, Arguments: json.RawMessage(arguments)})
+		result, err := session.CallTool(
+			context.Background(),
+			&mcp.CallToolParams{Name: toolName, Arguments: json.RawMessage(arguments)},
+		)
 		Expect(err).NotTo(HaveOccurred())
 		return result
 	}
@@ -88,9 +96,15 @@ var _ = Describe("Submission MCP over HTTP", func() {
 
 	})
 
-	DescribeTable("forwards the candidate and binds the run identity",
+	DescribeTable(
+		"forwards the candidate and binds the run identity",
 		func(arguments string, expected models.SubmissionCandidate) {
-			service.submit = func(_ context.Context, runID string, runAttempt int, candidate models.SubmissionCandidate) (*models.AcceptedSubmission, int, []string, error) {
+			service.submit = func(
+				_ context.Context,
+				runID string,
+				runAttempt int,
+				candidate models.SubmissionCandidate,
+			) (*models.AcceptedSubmission, int, []string, error) {
 				Expect(runID).To(Equal("run-123"))
 				Expect(runAttempt).To(Equal(2))
 				Expect(candidate).To(Equal(expected))
@@ -106,14 +120,36 @@ var _ = Describe("Submission MCP over HTTP", func() {
 			Expect(feedback.Errors).To(BeEmpty())
 			Expect(feedback.Guidance).To(ContainSubstring("Stop using tools"))
 		},
-		Entry("result preserves large numbers", `{"kind":"result","value":{"number":9007199254740993}}`, models.SubmissionCandidate{Result: &models.ResultCandidate{Value: json.RawMessage(`{"number":9007199254740993}`)}}),
-		Entry("result preserves explicit null", `{"kind":"result","value":null}`, models.SubmissionCandidate{Result: &models.ResultCandidate{Value: json.RawMessage(`null`)}}),
-		Entry("needs input", `{"kind":"needs_input","questions":[{"id":"repo","prompt":"Which repository?"}]}`, models.SubmissionCandidate{NeedsInput: &models.NeedsInputSubmission{Questions: []models.SubmissionQuestion{{ID: "repo", Prompt: "Which repository?"}}}}),
-		Entry("unable to complete", `{"kind":"unable_to_complete","reason":"Resource unavailable"}`, models.SubmissionCandidate{UnableToComplete: &models.UnableToCompleteSubmission{Reason: "Resource unavailable"}}),
+		Entry(
+			"result preserves large numbers",
+			`{"kind":"result","value":{"number":9007199254740993}}`,
+			models.SubmissionCandidate{Result: &models.ResultCandidate{Value: json.RawMessage(`{"number":9007199254740993}`)}},
+		),
+		Entry(
+			"result preserves explicit null",
+			`{"kind":"result","value":null}`,
+			models.SubmissionCandidate{Result: &models.ResultCandidate{Value: json.RawMessage(`null`)}},
+		),
+		Entry(
+			"needs input",
+			`{"kind":"needs_input","questions":[{"id":"repo","prompt":"Which repository?"}]}`,
+			models.SubmissionCandidate{
+				NeedsInput: &models.NeedsInputSubmission{
+					Questions: []models.SubmissionQuestion{{ID: "repo", Prompt: "Which repository?"}},
+				},
+			},
+		),
+		Entry(
+			"unable to complete",
+			`{"kind":"unable_to_complete","reason":"Resource unavailable"}`,
+			models.SubmissionCandidate{UnableToComplete: &models.UnableToCompleteSubmission{Reason: "Resource unavailable"}},
+		),
 	)
 
 	It("returns repair feedback from the service", func() {
-		service.submit = func(context.Context, string, int, models.SubmissionCandidate) (*models.AcceptedSubmission, int, []string, error) {
+		service.submit = func(
+			context.Context, string, int, models.SubmissionCandidate,
+		) (*models.AcceptedSubmission, int, []string, error) {
 			return nil, 2, []string{"Required artifact is missing."}, nil
 		}
 		result := call(`{"kind":"result","value":{}}`)
@@ -126,7 +162,9 @@ var _ = Describe("Submission MCP over HTTP", func() {
 	})
 
 	It("tells the agent to stop retrying after the attempt limit", func() {
-		service.submit = func(context.Context, string, int, models.SubmissionCandidate) (*models.AcceptedSubmission, int, []string, error) {
+		service.submit = func(
+			context.Context, string, int, models.SubmissionCandidate,
+		) (*models.AcceptedSubmission, int, []string, error) {
 			return nil, 20, []string{"Submission attempt limit reached."}, nil
 		}
 		feedback := feedbackFrom(call(`{"kind":"result","value":{}}`))
@@ -135,7 +173,9 @@ var _ = Describe("Submission MCP over HTTP", func() {
 	})
 
 	It("returns service failures as MCP tool errors", func() {
-		service.submit = func(context.Context, string, int, models.SubmissionCandidate) (*models.AcceptedSubmission, int, []string, error) {
+		service.submit = func(
+			context.Context, string, int, models.SubmissionCandidate,
+		) (*models.AcceptedSubmission, int, []string, error) {
 			return nil, 0, nil, errors.New("storage unavailable")
 		}
 		result := call(`{"kind":"result","value":{}}`)

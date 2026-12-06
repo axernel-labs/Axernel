@@ -1,0 +1,20 @@
+providers:
+  - name: openrouter
+    apiFormat: openai-chat-completions
+    baseUrl: https://openrouter.ai/api/v1
+    credentialEnvironmentVariables:
+      apiKey: OPENROUTER_API_KEY
+    models:
+      - name: deepseek-v4.1-flash
+        modelId: deepseek/deepseek-v4.1-flash
+        spec:
+          contextWindowLimit: 1048576
+          maxOutputTokens: 4096
+          capabilities:
+            toolCalling: true
+            streaming: true
+          pricing:
+            currency: USD
+            inputPerMillionTokens: "0.051"
+            outputPerMillionTokens: "0.567"
+            cacheReadPerMillionTokens: "0.018"

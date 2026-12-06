@@ -18,7 +18,9 @@ func NewFilesystemVerifier(artifactDirectory string) *filesystemVerifier {
 }
 
 // VerifyArtifacts checks declared files; We dont currently verify the media type.
-func (v *filesystemVerifier) VerifyArtifacts(requirements []models.ArtifactRequirement) ([]models.VerifiedArtifact, []string, error) {
+func (v *filesystemVerifier) VerifyArtifacts(
+	requirements []models.ArtifactRequirement,
+) ([]models.VerifiedArtifact, []string, error) {
 	verified := make([]models.VerifiedArtifact, 0, len(requirements))
 	var problems []string
 	if len(requirements) == 0 {
@@ -41,7 +43,10 @@ func (v *filesystemVerifier) VerifyArtifacts(requirements []models.ArtifactRequi
 
 	for _, requirement := range requirements {
 		if !filepath.IsLocal(requirement.FileName) {
-			problems = append(problems, fmt.Sprintf("Artifact %q must use a relative path inside the artifact directory.", requirement.Name))
+			problems = append(
+				problems,
+				fmt.Sprintf("Artifact %q must use a relative path inside the artifact directory.", requirement.Name),
+			)
 			continue
 		}
 		info, err := root.Stat(requirement.FileName)
@@ -52,10 +57,16 @@ func (v *filesystemVerifier) VerifyArtifacts(requirements []models.ArtifactRequi
 			}
 			continue
 		case err != nil:
-			problems = append(problems, fmt.Sprintf("error while stating Artifact %q at %q: %v", requirement.Name, requirement.FileName, err))
+			problems = append(
+				problems,
+				fmt.Sprintf("error while stating Artifact %q at %q: %v", requirement.Name, requirement.FileName, err),
+			)
 			continue
 		case !info.Mode().IsRegular():
-			problems = append(problems, fmt.Sprintf("Artifact %q at %q must be a regular file.", requirement.Name, requirement.FileName))
+			problems = append(
+				problems,
+				fmt.Sprintf("Artifact %q at %q must be a regular file.", requirement.Name, requirement.FileName),
+			)
 			continue
 		}
 		artifact := models.VerifiedArtifact{Name: requirement.Name, FileName: requirement.FileName}

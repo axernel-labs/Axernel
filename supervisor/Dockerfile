@@ -3,6 +3,7 @@ WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
 COPY pkg ./pkg
+COPY internal ./internal
 COPY apis/supervisor ./apis/supervisor
 COPY supervisor ./supervisor
 RUN CGO_ENABLED=0 go build -trimpath -o /out/supervisor ./supervisor/cmd/supervisor
@@ -25,14 +26,16 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
     && install -d -m 0755 /axernel/bin /axernel/state \
     && install -d -m 0700 /axernel/state/supervisor /axernel/skill-bundles \
     && install -d -o runner -g runner -m 0700 /axernel/state/sessions \
-    && install -d -o runner -g runner -m 0755 /workspace /workspace/artifacts
+    && install -d -o runner -g runner -m 0755 /workspace
 COPY --from=supervisor-builder /out/supervisor /axernel/bin/supervisor
-COPY --from=runner-builder /src/dist/axernel-strands-runner /axernel/bin/strands-runner
+COPY --from=runner-builder /src/dist/axernel-strands-runner /axernel/runner
+RUN ln -s /axernel/runner/axernel-strands-runner /axernel/bin/strands-runner
 WORKDIR /workspace
 EXPOSE 8080
 ENTRYPOINT ["/axernel/bin/supervisor", "serve"]
 CMD ["--listen-address=0.0.0.0:8080", \
-     "--supervisor-url=http://127.0.0.1:8080", \
+     "--runner-listen-address=127.0.0.1:8081", \
+     "--supervisor-url=http://127.0.0.1:8081", \
      "--database-path=/axernel/state/supervisor/supervisor.sqlite", \
      "--runner-executable=/axernel/bin/strands-runner", \
      "--working-directory=/workspace", \

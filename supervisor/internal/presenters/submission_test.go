@@ -19,10 +19,13 @@ var _ = Describe("presenting submission feedback", func() {
 
 	It("maps verified artifacts into the public artifacts field", func() {
 		feedback := presenters.PresentSubmissionFeedback(&models.AcceptedSubmission{
-			Result: &models.AcceptedResult{Value: json.RawMessage(`{"summary":"Done"}`), VerifiedArtifacts: []models.VerifiedArtifact{
-				{Name: "report", FileName: "report.md", MediaType: "text/markdown"},
-				{Name: "notes", FileName: "notes.txt"},
-			}},
+			Result: &models.AcceptedResult{
+				Value: json.RawMessage(`{"summary":"Done"}`),
+				VerifiedArtifacts: []models.VerifiedArtifact{
+					{Name: "report", FileName: "report.md", MediaType: "text/markdown"},
+					{Name: "notes", FileName: "notes.txt"},
+				},
+			},
 		}, 1, nil)
 		encoded, err := json.Marshal(feedback)
 		Expect(err).NotTo(HaveOccurred())
@@ -58,7 +61,8 @@ var _ = Describe("presenting submission feedback", func() {
 		Entry("array", `["a","b"]`),
 	)
 
-	DescribeTable("maps alternative accepted outcomes",
+	DescribeTable(
+		"maps alternative accepted outcomes",
 		func(submission models.AcceptedSubmission, expected string) {
 			feedback := presenters.PresentSubmissionFeedback(&submission, 3, nil)
 			Expect(feedback.Accepted).To(BeTrue())
@@ -70,7 +74,11 @@ var _ = Describe("presenting submission feedback", func() {
 		Entry("needs input", models.AcceptedSubmission{NeedsInput: &models.NeedsInputSubmission{
 			Questions: []models.SubmissionQuestion{{ID: "repo", Prompt: "Which repository?"}},
 		}}, `{"kind":"needs_input","questions":[{"id":"repo","prompt":"Which repository?"}]}`),
-		Entry("unable to complete", models.AcceptedSubmission{UnableToComplete: &models.UnableToCompleteSubmission{Reason: "Unavailable"}}, `{"kind":"unable_to_complete","reason":"Unavailable"}`),
+		Entry(
+			"unable to complete",
+			models.AcceptedSubmission{UnableToComplete: &models.UnableToCompleteSubmission{Reason: "Unavailable"}},
+			`{"kind":"unable_to_complete","reason":"Unavailable"}`,
+		),
 	)
 })
 

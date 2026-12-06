@@ -39,7 +39,11 @@ func validate(validator routers.Router, next http.Handler) http.Handler {
 			Request: r, PathParams: params, Route: route,
 			Options: &openapi3filter.Options{AuthenticationFunc: openapi3filter.NoopAuthenticationFunc},
 		}); err != nil {
-			writeJSON(w, http.StatusBadRequest, map[string]string{"code": "invalid_request", "message": "Request does not match the supervisor API"})
+			writeJSON(
+				w,
+				http.StatusBadRequest,
+				map[string]string{"code": "invalid_request", "message": "Request does not match the supervisor API"},
+			)
 			return
 		}
 		next.ServeHTTP(w, r)

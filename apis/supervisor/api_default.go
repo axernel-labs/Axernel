@@ -1,7 +1,7 @@
 /*
 Axernel Supervisor API
 
-Internal API between the Axernel backend, a sandbox supervisor, and the run-scoped submission MCP. The backend authenticates with a bearer token that must never enter the runner or tool environment. GET and POST submissions are unauthenticated. The runner also connects without a bearer token to /internal/v1/runs/{runId}/attempts/{runAttempt}/mcp using Streamable HTTP MCP. That route serves the MCP protocol rather than this REST contract; its run ID and attempt are supplied by the supervisor, not the model.
+Internal API between the Axernel backend, a sandbox supervisor, and the run-scoped submission MCP. The backend authenticates with a bearer token that must never enter the runner or tool environment; every route on the backend listener requires it. GET and POST submissions are unauthenticated and served only on the runner's loopback listener (--runner-listen-address). The runner also connects there without a bearer token to /internal/v1/runs/{runId}/attempts/{runAttempt}/mcp using Streamable HTTP MCP. That route serves the MCP protocol rather than this REST contract; its run ID and attempt are supplied by the supervisor, not the model.
 
 API version: 0.1.0
 */
@@ -147,6 +147,142 @@ func (a *DefaultApiService) AssignRunExecute(r ApiAssignRunRequest) (*Run, *http
 			return localVarReturnValue, localVarHTTPResponse, newErr
 		}
 		if localVarHTTPResponse.StatusCode == 409 {
+			var v APIError
+			err = a.client.decode(&v, localVarBody, localVarHTTPResponse.Header.Get("Content-Type"))
+			if err != nil {
+				newErr.error = err.Error()
+				return localVarReturnValue, localVarHTTPResponse, newErr
+			}
+			newErr.model = v
+			return localVarReturnValue, localVarHTTPResponse, newErr
+		}
+		if localVarHTTPResponse.StatusCode == 503 {
+			var v APIError
+			err = a.client.decode(&v, localVarBody, localVarHTTPResponse.Header.Get("Content-Type"))
+			if err != nil {
+				newErr.error = err.Error()
+				return localVarReturnValue, localVarHTTPResponse, newErr
+			}
+			newErr.model = v
+		}
+		return localVarReturnValue, localVarHTTPResponse, newErr
+	}
+
+	err = a.client.decode(&localVarReturnValue, localVarBody, localVarHTTPResponse.Header.Get("Content-Type"))
+	if err != nil {
+		newErr := &GenericOpenAPIError{
+			body:  localVarBody,
+			error: err.Error(),
+		}
+		return localVarReturnValue, localVarHTTPResponse, newErr
+	}
+
+	return localVarReturnValue, localVarHTTPResponse, nil
+}
+
+type ApiCancelRunRequest struct {
+	ctx        context.Context
+	ApiService *DefaultApiService
+	runId      string
+}
+
+func (r ApiCancelRunRequest) Execute() (*Run, *http.Response, error) {
+	return r.ApiService.CancelRunExecute(r)
+}
+
+/*
+CancelRun Request run cancellation
+
+Cancellation is best effort; an observed execution outcome may still win.
+
+	@param ctx context.Context - for authentication, logging, cancellation, deadlines, tracing, etc. Passed from http.Request or context.Background().
+	@param runId Backend-assigned immutable run identifier.
+	@return ApiCancelRunRequest
+*/
+func (a *DefaultApiService) CancelRun(ctx context.Context, runId string) ApiCancelRunRequest {
+	return ApiCancelRunRequest{
+		ApiService: a,
+		ctx:        ctx,
+		runId:      runId,
+	}
+}
+
+// Execute executes the request
+//
+//	@return Run
+func (a *DefaultApiService) CancelRunExecute(r ApiCancelRunRequest) (*Run, *http.Response, error) {
+	var (
+		localVarHTTPMethod  = http.MethodPost
+		localVarPostBody    interface{}
+		formFiles           []formFile
+		localVarReturnValue *Run
+	)
+
+	localBasePath, err := a.client.cfg.ServerURLWithContext(r.ctx, "DefaultApiService.CancelRun")
+	if err != nil {
+		return localVarReturnValue, nil, &GenericOpenAPIError{error: err.Error()}
+	}
+
+	localVarPath := localBasePath + "/internal/v1/runs/{runId}/cancel"
+	localVarPath = strings.Replace(localVarPath, "{"+"runId"+"}", url.PathEscape(parameterToString(r.runId, "")), -1)
+
+	localVarHeaderParams := make(map[string]string)
+	localVarQueryParams := url.Values{}
+	localVarFormParams := url.Values{}
+	if strlen(r.runId) < 1 {
+		return localVarReturnValue, nil, reportError("runId must have at least 1 elements")
+	}
+
+	// to determine the Content-Type header
+	localVarHTTPContentTypes := []string{}
+
+	// set Content-Type header
+	localVarHTTPContentType := selectHeaderContentType(localVarHTTPContentTypes)
+	if localVarHTTPContentType != "" {
+		localVarHeaderParams["Content-Type"] = localVarHTTPContentType
+	}
+
+	// to determine the Accept header
+	localVarHTTPHeaderAccepts := []string{"application/json"}
+
+	// set Accept header
+	localVarHTTPHeaderAccept := selectHeaderAccept(localVarHTTPHeaderAccepts)
+	if localVarHTTPHeaderAccept != "" {
+		localVarHeaderParams["Accept"] = localVarHTTPHeaderAccept
+	}
+	req, err := a.client.prepareRequest(r.ctx, localVarPath, localVarHTTPMethod, localVarPostBody, localVarHeaderParams, localVarQueryParams, localVarFormParams, formFiles)
+	if err != nil {
+		return localVarReturnValue, nil, err
+	}
+
+	localVarHTTPResponse, err := a.client.callAPI(req)
+	if err != nil || localVarHTTPResponse == nil {
+		return localVarReturnValue, localVarHTTPResponse, err
+	}
+
+	localVarBody, err := ioutil.ReadAll(localVarHTTPResponse.Body)
+	localVarHTTPResponse.Body.Close()
+	localVarHTTPResponse.Body = ioutil.NopCloser(bytes.NewBuffer(localVarBody))
+	if err != nil {
+		return localVarReturnValue, localVarHTTPResponse, err
+	}
+
+	if localVarHTTPResponse.StatusCode >= 300 {
+		newErr := &GenericOpenAPIError{
+			body:  localVarBody,
+			error: localVarHTTPResponse.Status,
+		}
+		if localVarHTTPResponse.StatusCode == 401 {
+			var v APIError
+			err = a.client.decode(&v, localVarBody, localVarHTTPResponse.Header.Get("Content-Type"))
+			if err != nil {
+				newErr.error = err.Error()
+				return localVarReturnValue, localVarHTTPResponse, newErr
+			}
+			newErr.model = v
+			return localVarReturnValue, localVarHTTPResponse, newErr
+		}
+		if localVarHTTPResponse.StatusCode == 404 {
 			var v APIError
 			err = a.client.decode(&v, localVarBody, localVarHTTPResponse.Header.Get("Content-Type"))
 			if err != nil {

@@ -1,0 +1,244 @@
+package pgstore
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"fmt"
+	"time"
+
+	"github.com/Stackdome/Axernel-Strands/internal/auth"
+
+	"github.com/Stackdome/Axernel-Strands/internal/db"
+	"github.com/Stackdome/Axernel-Strands/internal/models"
+	"github.com/Stackdome/Axernel-Strands/internal/stores"
+	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+)
+
+const (
+	rowLockStrengthUpdate = "UPDATE"
+	sessionsTable         = "sessions"
+)
+
+type SessionStoreSpec struct {
+	SessionFactory db.SessionFactory
+}
+
+type sessionStore struct {
+	sessionFactory db.SessionFactory
+}
+
+func NewSessionStore(spec SessionStoreSpec) stores.SessionStore {
+	return &sessionStore{
+		sessionFactory: spec.SessionFactory,
+	}
+}
+
+func (s *sessionStore) Create(
+	ctx context.Context,
+	session *models.Session,
+) (*models.Session, error) {
+	database := s.sessionFactory.New(ctx)
+
+	if err := database.Create(session).Error; err != nil {
+		return nil, translateDatabaseError("create session", err)
+	}
+
+	return session, nil
+}
+
+func (s *sessionStore) List(
+	ctx context.Context,
+	projectID string,
+	filter stores.SessionListFilter,
+	access auth.ResourceAccess,
+	params stores.ListParams,
+) (*stores.PaginatedResult[models.Session], error) {
+	database := s.sessionFactory.New(ctx)
+	query := database.
+		Model(&models.Session{}).
+		Where("project_id = ?", projectID).
+		Order("created_at ASC, id ASC")
+
+	query = applyResourceAccess(
+		query,
+		clause.Column{Table: sessionsTable, Name: resourceIDColumn},
+		access,
+	)
+
+	if len(filter.Metadata) > 0 {
+		encodedMetadata, err := json.Marshal(filter.Metadata)
+		if err != nil {
+			return nil, fmt.Errorf("encode session metadata filter: %w", err)
+		}
+		query = query.Where("metadata @> ?::jsonb", string(encodedMetadata))
+	}
+
+	if len(filter.States) > 0 {
+		query = query.
+			Joins(latestRunJoin).
+			Where(sessionStateIsOneOf,
+				sql.Named("closed", models.SessionStateClosed),
+				sql.Named("idle", models.SessionStateIdle),
+				sql.Named("running", models.SessionStateRunning),
+				sql.Named("requires_action", models.SessionStateRequiresAction),
+				sql.Named("states", filter.States),
+			)
+	}
+
+	return paginate[models.Session](query, params)
+}
+
+// Keep in sync with sessionActivity in services/session_service.go, which computes the state shown to clients.
+const sessionStateIsOneOf = `CASE
+	WHEN sessions.closed_at IS NOT NULL THEN @closed
+	WHEN latest_run.run_id IS NULL THEN @idle
+	WHEN NOT latest_run.is_completed THEN @running
+	WHEN latest_run.awaits_reply THEN @requires_action
+	ELSE @idle
+END IN @states`
+
+var latestRunJoin = `LEFT JOIN LATERAL (
+	SELECT
+		runs.id AS run_id,
+		` + runIsCompleted + ` AS is_completed,
+		` + runAwaitsReply + ` AS awaits_reply
+	FROM runs
+	WHERE runs.session_id = sessions.id
+	ORDER BY runs.created_at DESC, runs.id DESC
+	LIMIT 1
+) AS latest_run ON TRUE`
+
+var (
+	runIsCompleted = runConditionIsTrue(models.RunCompletedCondition)
+	runAwaitsReply = runIsCompleted +
+		" AND NOT " + runConditionIsTrue(models.RunFailedCondition) +
+		" AND NOT " + runConditionIsTrue(models.RunCancelledCondition) +
+		" AND runs.status->'submission'->'needsInput' IS NOT NULL"
+)
+
+func runConditionIsTrue(conditionType string) string {
+	return fmt.Sprintf(
+		`runs.status @> '{"conditions":[{"type":%q,"status":%q}]}'`,
+		conditionType, metav1.ConditionTrue,
+	)
+}
+
+func (s *sessionStore) Get(
+	ctx context.Context,
+	sessionID string,
+) (*models.Session, error) {
+	database := s.sessionFactory.New(ctx)
+
+	var session models.Session
+	err := database.Where("id = ?", sessionID).First(&session).Error
+	if err != nil {
+		return nil, translateDatabaseError("get session", err)
+	}
+
+	return &session, nil
+}
+
+func (s *sessionStore) GetForUpdate(
+	ctx context.Context,
+	sessionID string,
+) (*models.Session, error) {
+	database := s.sessionFactory.New(ctx)
+
+	var session models.Session
+	err := database.
+		Clauses(clause.Locking{Strength: rowLockStrengthUpdate}).
+		Where("id = ?", sessionID).
+		First(&session).
+		Error
+	if err != nil {
+		return nil, translateDatabaseError("lock session for update", err)
+	}
+
+	return &session, nil
+}
+
+func (s *sessionStore) SetCurrentComputeInstance(
+	ctx context.Context,
+	sessionID string,
+	instanceID string,
+) error {
+	database := s.sessionFactory.New(ctx)
+
+	result := database.Model(&models.Session{}).
+		Where("id = ?", sessionID).
+		Update("status", gorm.Expr(
+			"jsonb_set(status, '{currentComputeInstanceId}', to_jsonb(?::text))",
+			instanceID,
+		))
+	if result.Error != nil {
+		return translateDatabaseError("set session current compute instance", result.Error)
+	}
+	if result.RowsAffected == 0 {
+		return translateDatabaseError("set session current compute instance", gorm.ErrRecordNotFound)
+	}
+
+	return nil
+}
+
+func (s *sessionStore) SetClosedAt(ctx context.Context, sessionID string, closedAt time.Time) error {
+	database := s.sessionFactory.New(ctx)
+
+	result := database.Model(&models.Session{}).
+		Where("id = ?", sessionID).
+		Update("closed_at", closedAt)
+	if result.Error != nil {
+		return translateDatabaseError("set session closed at", result.Error)
+	}
+	if result.RowsAffected == 0 {
+		return translateDatabaseError("set session closed at", gorm.ErrRecordNotFound)
+	}
+
+	return nil
+}
+
+func (s *sessionStore) SetLatestCheckpointRun(
+	ctx context.Context,
+	sessionID string,
+	checkpointRunID string,
+) error {
+	database := s.sessionFactory.New(ctx)
+
+	result := database.Model(&models.Session{}).
+		Where("id = ?", sessionID).
+		Update("status", gorm.Expr(
+			"jsonb_set(status, '{latestCheckpointRunId}', to_jsonb(?::text))",
+			checkpointRunID,
+		))
+	if result.Error != nil {
+		return translateDatabaseError("set session latest checkpoint run", result.Error)
+	}
+	if result.RowsAffected == 0 {
+		return translateDatabaseError("set session latest checkpoint run", gorm.ErrRecordNotFound)
+	}
+
+	return nil
+}
+
+func (s *sessionStore) SetRunnerSessionID(
+	ctx context.Context,
+	sessionID string,
+	runnerSessionID string,
+) error {
+	database := s.sessionFactory.New(ctx)
+	result := database.Model(&models.Session{}).
+		Where("id = ?", sessionID).
+		Update("status", gorm.Expr(
+			"jsonb_set(status, '{runnerSessionId}', to_jsonb(?::text))",
+			runnerSessionID,
+		))
+	if result.Error != nil {
+		return translateDatabaseError("record runner session ID", result.Error)
+	}
+	if result.RowsAffected == 0 {
+		return translateDatabaseError("record runner session ID", gorm.ErrRecordNotFound)
+	}
+	return nil
+}

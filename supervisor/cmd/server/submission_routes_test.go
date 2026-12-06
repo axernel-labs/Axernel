@@ -20,7 +20,8 @@ import (
 )
 
 var _ = Describe("submission HTTP endpoints", func() {
-	var handler http.Handler
+	var runnerHandler http.Handler
+	var backendHandler http.Handler
 	var store *sqlite.Store
 	var submissions *sqlite.RunSubmissionStore
 	var artifactDirectory string
@@ -38,7 +39,12 @@ var _ = Describe("submission HTTP endpoints", func() {
 		_, _, err = store.Create(ctx, models.Run{
 			ID: "run-1", Status: models.RunStatus{RunAttempt: 1},
 			Spec: models.RunSpec{
-				Agent:     models.AgentSpec{OutputSchema: json.RawMessage(`{"type":"object","properties":{"summary":{"type":"string"}},"required":["summary"],"additionalProperties":false}`)},
+				Agent: models.AgentSpec{
+					OutputSchema: json.RawMessage(
+						`{"type":"object","properties":{"summary":{"type":"string"}},` +
+							`"required":["summary"],"additionalProperties":false}`,
+					),
+				},
 				Artifacts: []models.ArtifactRequirement{{Name: "report", FileName: "report.md", Required: true}},
 			},
 		})
@@ -46,13 +52,24 @@ var _ = Describe("submission HTTP endpoints", func() {
 		service := services.NewSubmissionService(services.SubmissionServiceSpec{
 			Runs: store, Submissions: submissions, Artifacts: artifacts.NewFilesystemVerifier(artifactDirectory),
 		})
-		handler, err = NewServer(ServerSpec{
+		spec := ServerSpec{
 			SupervisorService: services.NewSupervisorService(store),
-			RunStreamService:  services.NewRunStreamService(services.RunStreamServiceSpec{Runs: store, Events: sqlite.NewRunEventStore(store), Audit: sqlite.NewRunAuditStore(store)}),
-			RunService:        services.NewRunService(services.RunServiceSpec{Runs: store, Submissions: sqlite.NewRunSubmissionStore(store), Queue: routeEnqueuer{}}),
+			RunStreamService: services.NewRunStreamService(
+				services.RunStreamServiceSpec{
+					Runs:   store,
+					Events: sqlite.NewRunEventStore(store),
+					Audit:  sqlite.NewRunAuditStore(store),
+				},
+			),
+			RunService: services.NewRunService(
+				services.RunServiceSpec{Runs: store, Submissions: sqlite.NewRunSubmissionStore(store), Queue: routeEnqueuer{}},
+			),
 			SubmissionService: service,
 			APIToken:          "backend-token",
-		})
+		}
+		runnerHandler, err = NewRunnerServer("127.0.0.1:0", spec)
+		Expect(err).NotTo(HaveOccurred())
+		backendHandler, err = NewBackendServer("127.0.0.1:0", spec)
 		Expect(err).NotTo(HaveOccurred())
 	})
 
@@ -63,14 +80,14 @@ var _ = Describe("submission HTTP endpoints", func() {
 			req.Header.Set(handlers.SubmissionRunAttemptHeader, attempt)
 		}
 		response := httptest.NewRecorder()
-		handler.ServeHTTP(response, req)
+		runnerHandler.ServeHTTP(response, req)
 		return response
 	}
 
 	get := func(url string) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(http.MethodGet, url, nil)
 		response := httptest.NewRecorder()
-		handler.ServeHTTP(response, req)
+		runnerHandler.ServeHTTP(response, req)
 		return response
 	}
 
@@ -94,7 +111,9 @@ var _ = Describe("submission HTTP endpoints", func() {
 			response := get(path)
 			Expect(response.Code).To(Equal(http.StatusOK), response.Body.String())
 			Expect(response.Body.Bytes()).To(MatchJSON(`{
-    "outputSchema":{"type":"object","properties":{"summary":{"type":"string"}},"required":["summary"],"additionalProperties":false},
+    "outputSchema":{"type":"object",` +
+				`"properties":{"summary":{"type":"string"}},"required":["summary"],` +
+				`"additionalProperties":false},
     "maxAttempts":20,"submissionAttempts":0
    }`))
 		}
@@ -123,7 +142,9 @@ var _ = Describe("submission HTTP endpoints", func() {
 			Expect(state.Submission).NotTo(BeNil())
 			encoded, err := json.Marshal(state.Submission)
 			Expect(err).NotTo(HaveOccurred())
-			Expect(encoded).To(MatchJSON(`{"kind":"result","value":{"summary":"Done"},"artifacts":[{"name":"report","fileName":"report.md"}]}`))
+			Expect(encoded).To(MatchJSON(
+				`{"kind":"result","value":{"summary":"Done"},"artifacts":[{"name":"report","fileName":"report.md"}]}`,
+			))
 		}
 		run, err := store.Get(ctx, "run-1")
 		Expect(err).NotTo(HaveOccurred())
@@ -170,7 +191,8 @@ var _ = Describe("submission HTTP endpoints", func() {
 		Expect(response.Code).To(Equal(http.StatusOK), response.Body.String())
 		Expect(response.Body.Bytes()).To(MatchJSON(`{
    "attempt":2,"accepted":true,"errors":[],"attemptsRemaining":18,
-   "submission":{"kind":"result","value":{"summary":"Done"},"artifacts":[{"name":"report","fileName":"report.md"}]}
+   "submission":{"kind":"result","value":{"summary":"Done"},` +
+			`"artifacts":[{"name":"report","fileName":"report.md"}]}
   }`))
 		saved, err = submissions.Get(ctx, "run-1", 1)
 		Expect(err).NotTo(HaveOccurred())
@@ -215,7 +237,9 @@ var _ = Describe("submission HTTP endpoints", func() {
 		Expect(store.IncrementRunAttempt(ctx, "run-1")).To(Succeed())
 		response := post(path, result, "1")
 		Expect(response.Code).To(Equal(http.StatusConflict))
-		Expect(response.Body.Bytes()).To(MatchJSON(`{"code":"conflict","message":"Submission does not belong to the current run attempt"}`))
+		Expect(
+			response.Body.Bytes(),
+		).To(MatchJSON(`{"code":"conflict","message":"Submission does not belong to the current run attempt"}`))
 	})
 
 	It("reports an unknown run", func() {
@@ -240,16 +264,18 @@ var _ = Describe("submission HTTP endpoints", func() {
 		Expect(response.Body.Bytes()).To(MatchJSON(`{"code":"unavailable","message":"Submission could not be processed"}`))
 	})
 
-	DescribeTable("keeps backend routes and other submission methods authenticated",
+	DescribeTable("requires a token for backend and submission routes on the backend listener",
 		func(method, url string) {
 			response := httptest.NewRecorder()
-			handler.ServeHTTP(response, httptest.NewRequest(method, url, nil))
+			backendHandler.ServeHTTP(response, httptest.NewRequest(method, url, nil))
 			Expect(response.Code).To(Equal(http.StatusUnauthorized))
 		},
 		Entry("read run", http.MethodGet, "/internal/v1/runs/run-1"),
 		Entry("assign run", http.MethodPut, "/internal/v1/runs/run-1"),
 		Entry("health", http.MethodGet, "/internal/v1/health"),
 		Entry("status", http.MethodGet, "/internal/v1/status"),
+		Entry("read submissions", http.MethodGet, path),
+		Entry("submit", http.MethodPost, path),
 		Entry("submission DELETE", http.MethodDelete, path),
 	)
 })

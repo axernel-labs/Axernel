@@ -1,7 +1,7 @@
 /*
 Axernel Supervisor API
 
-Internal API between the Axernel backend, a sandbox supervisor, and the run-scoped submission MCP. The backend authenticates with a bearer token that must never enter the runner or tool environment. GET and POST submissions are unauthenticated. The runner also connects without a bearer token to /internal/v1/runs/{runId}/attempts/{runAttempt}/mcp using Streamable HTTP MCP. That route serves the MCP protocol rather than this REST contract; its run ID and attempt are supplied by the supervisor, not the model.
+Internal API between the Axernel backend, a sandbox supervisor, and the run-scoped submission MCP. The backend authenticates with a bearer token that must never enter the runner or tool environment; every route on the backend listener requires it. GET and POST submissions are unauthenticated and served only on the runner's loopback listener (--runner-listen-address). The runner also connects there without a bearer token to /internal/v1/runs/{runId}/attempts/{runAttempt}/mcp using Streamable HTTP MCP. That route serves the MCP protocol rather than this REST contract; its run ID and attempt are supplied by the supervisor, not the model.
 
 API version: 0.1.0
 */
@@ -18,6 +18,8 @@ import (
 type DataInput struct {
 	// Application task data; any JSON value is accepted.
 	Data interface{} `json:"data"`
+	// Files shared by every run of the session, already staged under the sandbox workspace root.
+	SessionAttachments []PreparedAttachment `json:"sessionAttachments,omitempty"`
 	// Files already staged under the sandbox workspace root.
 	Attachments []PreparedAttachment `json:"attachments,omitempty"`
 }
@@ -66,6 +68,38 @@ func (o *DataInput) SetData(v interface{}) {
 	o.Data = v
 }
 
+// GetSessionAttachments returns the SessionAttachments field value if set, zero value otherwise.
+func (o *DataInput) GetSessionAttachments() []PreparedAttachment {
+	if o == nil || o.SessionAttachments == nil {
+		var ret []PreparedAttachment
+		return ret
+	}
+	return o.SessionAttachments
+}
+
+// GetSessionAttachmentsOk returns a tuple with the SessionAttachments field value if set, nil otherwise
+// and a boolean to check if the value has been set.
+func (o *DataInput) GetSessionAttachmentsOk() ([]PreparedAttachment, bool) {
+	if o == nil || o.SessionAttachments == nil {
+		return nil, false
+	}
+	return o.SessionAttachments, true
+}
+
+// HasSessionAttachments returns a boolean if a field has been set.
+func (o *DataInput) HasSessionAttachments() bool {
+	if o != nil && o.SessionAttachments != nil {
+		return true
+	}
+
+	return false
+}
+
+// SetSessionAttachments gets a reference to the given []PreparedAttachment and assigns it to the SessionAttachments field.
+func (o *DataInput) SetSessionAttachments(v []PreparedAttachment) {
+	o.SessionAttachments = v
+}
+
 // GetAttachments returns the Attachments field value if set, zero value otherwise.
 func (o *DataInput) GetAttachments() []PreparedAttachment {
 	if o == nil || o.Attachments == nil {
@@ -102,6 +136,9 @@ func (o DataInput) MarshalJSON() ([]byte, error) {
 	toSerialize := map[string]interface{}{}
 	if o.Data != nil {
 		toSerialize["data"] = o.Data
+	}
+	if o.SessionAttachments != nil {
+		toSerialize["sessionAttachments"] = o.SessionAttachments
 	}
 	if o.Attachments != nil {
 		toSerialize["attachments"] = o.Attachments

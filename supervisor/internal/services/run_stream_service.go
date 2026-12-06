@@ -2,6 +2,7 @@ package services
 
 import (
 	"context"
+	"iter"
 	"time"
 
 	"github.com/Stackdome/Axernel-Strands/pkg/stream"
@@ -19,14 +20,12 @@ type RunStreamService interface {
 		ctx context.Context,
 		runID string,
 		afterID int64,
-		send func(stream.Record[models.RunnerEventRecord]) error,
-	) error
+	) iter.Seq2[stream.Record[models.RunnerEventRecord], error]
 	StreamAudit(
 		ctx context.Context,
 		runID string,
 		afterID int64,
-		send func(stream.Record[models.RunnerAuditRecord]) error,
-	) error
+	) iter.Seq2[stream.Record[models.RunnerAuditRecord], error]
 }
 
 type RunStreamServiceSpec struct {
@@ -49,28 +48,26 @@ func (s *runStreamService) StreamEvents(
 	ctx context.Context,
 	runID string,
 	afterID int64,
-	send func(stream.Record[models.RunnerEventRecord]) error,
-) error {
+) iter.Seq2[stream.Record[models.RunnerEventRecord], error] {
 	source := &runEventSource{runID: runID, runs: s.runs, events: s.events}
 	streamer := stream.NewStreamer(stream.StreamerSpec[models.RunnerEventRecord]{
 		Source:       source,
 		BatchSize:    runStreamBatchSize,
 		PollInterval: runStreamPollInterval,
 	})
-	return streamer.Stream(ctx, afterID, send)
+	return streamer.Stream(ctx, afterID)
 }
 
 func (s *runStreamService) StreamAudit(
 	ctx context.Context,
 	runID string,
 	afterID int64,
-	send func(stream.Record[models.RunnerAuditRecord]) error,
-) error {
+) iter.Seq2[stream.Record[models.RunnerAuditRecord], error] {
 	source := &runAuditSource{runID: runID, runs: s.runs, audit: s.audit}
 	streamer := stream.NewStreamer(stream.StreamerSpec[models.RunnerAuditRecord]{
 		Source:       source,
 		BatchSize:    runStreamBatchSize,
 		PollInterval: runStreamPollInterval,
 	})
-	return streamer.Stream(ctx, afterID, send)
+	return streamer.Stream(ctx, afterID)
 }

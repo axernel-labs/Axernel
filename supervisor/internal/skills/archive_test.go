@@ -45,7 +45,12 @@ func writeArchive(path string, entries []archiveEntry) models.SkillArchive {
 		compressed := gzip.NewWriter(file)
 		writer := tar.NewWriter(compressed)
 		for _, entry := range entries {
-			header := &tar.Header{Name: entry.name, Mode: int64(entry.mode.Perm()), Size: int64(len(entry.content)), Typeflag: tar.TypeReg}
+			header := &tar.Header{
+				Name:     entry.name,
+				Mode:     int64(entry.mode.Perm()),
+				Size:     int64(len(entry.content)),
+				Typeflag: tar.TypeReg,
+			}
 			switch {
 			case entry.mode.IsDir():
 				header.Typeflag = tar.TypeDir
@@ -85,13 +90,15 @@ var _ = Describe("extracting skill archives", func() {
 				{name: "bundle/review/scripts/check.sh", content: "#!/bin/sh\nexit 0\n", mode: 0755},
 			})
 			Expect(skills.ExtractArchive(context.Background(), source, destination)).To(Succeed())
-			found, err := skills.Discover(destination)
+			found, err := skills.Discover(destination, ".")
 			Expect(err).NotTo(HaveOccurred())
-			Expect(found).To(Equal([]skills.DiscoveredSkill{{Name: "review", Directory: filepath.Join(destination, "bundle/review")}}))
-			contents, err := os.ReadFile(filepath.Join(found[0].Directory, "scripts/check.sh"))
+			Expect(found).To(Equal([]skills.DiscoveredSkill{
+				{Name: "review", SourceRoot: destination, RelativeDirectory: "bundle/review"},
+			}))
+			contents, err := os.ReadFile(filepath.Join(filepath.Join(found[0].SourceRoot, found[0].RelativeDirectory), "scripts/check.sh"))
 			Expect(err).NotTo(HaveOccurred())
 			Expect(string(contents)).To(Equal("#!/bin/sh\nexit 0\n"))
-			info, err := os.Stat(filepath.Join(found[0].Directory, "scripts/check.sh"))
+			info, err := os.Stat(filepath.Join(filepath.Join(found[0].SourceRoot, found[0].RelativeDirectory), "scripts/check.sh"))
 			Expect(err).NotTo(HaveOccurred())
 			Expect(info.Mode().Perm()).To(Equal(os.FileMode(0755)))
 		},
@@ -99,7 +106,10 @@ var _ = Describe("extracting skill archives", func() {
 	)
 
 	It("extracts without hash verification when the hash is omitted", func() {
-		source := writeArchive(filepath.Join(directory, "skills.zip"), []archiveEntry{{name: "file", content: "content", mode: 0644}})
+		source := writeArchive(
+			filepath.Join(directory, "skills.zip"),
+			[]archiveEntry{{name: "file", content: "content", mode: 0644}},
+		)
 		source.SHA256 = ""
 		Expect(skills.ExtractArchive(context.Background(), source, destination)).To(Succeed())
 		contents, err := os.ReadFile(filepath.Join(destination, "file"))
@@ -108,7 +118,10 @@ var _ = Describe("extracting skill archives", func() {
 	})
 
 	It("rejects a mismatched hash before writing files", func() {
-		source := writeArchive(filepath.Join(directory, "skills.zip"), []archiveEntry{{name: "file", content: "content", mode: 0644}})
+		source := writeArchive(
+			filepath.Join(directory, "skills.zip"),
+			[]archiveEntry{{name: "file", content: "content", mode: 0644}},
+		)
 		source.SHA256 = strings.Repeat("0", 64)
 		err := skills.ExtractArchive(context.Background(), source, destination)
 		Expect(err).To(MatchError(ContainSubstring("SHA-256 does not match")))
@@ -140,12 +153,13 @@ var _ = Describe("extracting skill archives", func() {
 		Expect(errors.Is(err, skills.ErrInvalidSkillSource)).To(BeFalse())
 	})
 
-	It("does not classify library extraction errors yet", func() {
+	It("classifies corrupt ZIP archives as invalid skill sources", func() {
 		path := filepath.Join(directory, "broken.zip")
 		Expect(os.WriteFile(path, []byte("not a ZIP archive"), 0600)).To(Succeed())
 		err := skills.ExtractArchive(context.Background(), models.SkillArchive{Path: path}, destination)
 		Expect(err).To(HaveOccurred())
-		Expect(errors.Is(err, skills.ErrInvalidSkillSource)).To(BeFalse())
+		Expect(err).To(MatchError(ContainSubstring("zip: not a valid zip file")))
+		Expect(errors.Is(err, skills.ErrInvalidSkillSource)).To(BeTrue())
 	})
 
 	DescribeTable("rejects escaping paths, links, and special files",

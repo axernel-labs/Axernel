@@ -26,7 +26,8 @@ var _ = Describe("skill source contract", func() {
 		schema = document.Components.Schemas["SkillSource"].Value
 	})
 
-	DescribeTable("preserves source details through conversion and presentation",
+	DescribeTable(
+		"preserves source details through conversion and presentation",
 		func(body string, expected models.SkillSource) {
 			var value any
 			Expect(json.Unmarshal([]byte(body), &value)).To(Succeed())
@@ -51,32 +52,59 @@ var _ = Describe("skill source contract", func() {
 		Entry("archive", archive, models.SkillSource{Archive: &models.SkillArchive{
 			Path: "/axernel/skill-bundles/uploaded-skills.zip", SHA256: strings.Repeat("a", 64),
 		}}),
-		Entry("archive without hash", `{"archive":{"path":"/axernel/skill-bundles/skills.zip"}}`, models.SkillSource{Archive: &models.SkillArchive{
-			Path: "/axernel/skill-bundles/skills.zip",
-		}}),
-		Entry("Git branch and subdirectory", `{"git":{"url":"https://github.com/acme/skills.git","ref":"main","path":"skills"}}`, models.SkillSource{Git: &models.GitSkillSource{
-			URL: "https://github.com/acme/skills.git", Ref: "main", Path: "skills",
-		}}),
-		Entry("SSH-style GitHub URL", `{"git":{"url":"ssh://git@github.com/acme/skills.git","ref":"main"}}`, models.SkillSource{Git: &models.GitSkillSource{
-			URL: "ssh://git@github.com/acme/skills.git", Ref: "main",
-		}}),
-		Entry("SCP-style GitHub URL", `{"git":{"url":"git@github.com:acme/skills.git","ref":"main"}}`, models.SkillSource{Git: &models.GitSkillSource{
-			URL: "git@github.com:acme/skills.git", Ref: "main",
-		}}),
-		Entry("Git tag and repository root", `{"git":{"url":"https://github.com/acme/skills.git","ref":"v1.2.0"}}`, models.SkillSource{Git: &models.GitSkillSource{
-			URL: "https://github.com/acme/skills.git", Ref: "v1.2.0",
-		}}),
+		Entry(
+			"archive without hash",
+			`{"archive":{"path":"/axernel/skill-bundles/skills.zip"}}`,
+			models.SkillSource{Archive: &models.SkillArchive{
+				Path: "/axernel/skill-bundles/skills.zip",
+			}},
+		),
+		Entry(
+			"Git branch and subdirectory",
+			`{"git":{"url":"https://github.com/acme/skills.git","ref":"main","path":"skills"}}`,
+			models.SkillSource{Git: &models.GitSkillSource{
+				URL: "https://github.com/acme/skills.git", Ref: "main", Path: "skills",
+			}},
+		),
+		Entry(
+			"SSH-style GitHub URL",
+			`{"git":{"url":"ssh://git@github.com/acme/skills.git","ref":"main"}}`,
+			models.SkillSource{Git: &models.GitSkillSource{
+				URL: "ssh://git@github.com/acme/skills.git", Ref: "main",
+			}},
+		),
+		Entry(
+			"SCP-style GitHub URL",
+			`{"git":{"url":"git@github.com:acme/skills.git","ref":"main"}}`,
+			models.SkillSource{Git: &models.GitSkillSource{
+				URL: "git@github.com:acme/skills.git", Ref: "main",
+			}},
+		),
+		Entry(
+			"Git tag and repository root",
+			`{"git":{"url":"https://github.com/acme/skills.git","ref":"v1.2.0"}}`,
+			models.SkillSource{Git: &models.GitSkillSource{
+				URL: "https://github.com/acme/skills.git", Ref: "v1.2.0",
+			}},
+		),
 	)
 
-	DescribeTable("rejects invalid source entries",
+	DescribeTable(
+		"rejects invalid source entries",
 		func(body string) {
 			var value any
 			Expect(json.Unmarshal([]byte(body), &value)).To(Succeed())
 			Expect(schema.VisitJSON(value)).NotTo(Succeed())
 		},
 		Entry("neither source", `{}`),
-		Entry("relative archive path", strings.Replace(archive, "/axernel/skill-bundles/uploaded-skills.zip", "uploaded-skills.zip", 1)),
-		Entry("both sources", strings.TrimSuffix(archive, "}")+`,"git":{"url":"https://github.com/acme/skills.git","ref":"main"}}`),
+		Entry(
+			"relative archive path",
+			strings.Replace(archive, "/axernel/skill-bundles/uploaded-skills.zip", "uploaded-skills.zip", 1),
+		),
+		Entry(
+			"both sources",
+			strings.TrimSuffix(archive, "}")+`,"git":{"url":"https://github.com/acme/skills.git","ref":"main"}}`,
+		),
 		Entry("redundant skill name", strings.TrimSuffix(archive, "}")+`,"name":"review"}`),
 		Entry("empty archive hash", `{"archive":{"path":"/axernel/skill-bundles/skills.zip","sha256":""}}`),
 		Entry("missing Git ref", `{"git":{"url":"https://github.com/acme/skills.git"}}`),

@@ -1,0 +1,5457 @@
+openapi: 3.0.3
+info:
+  title: Axernel API
+  version: 0.1.0
+  description: >-
+    Axernel is a platform for running AI agents in isolated execution environments.
+    Applications use its API to configure agents, models, tools, and skills;
+    manage sessions and runs; and retrieve results and artifacts.
+    JSON request bodies larger than 1 MiB are rejected with 413 and code request_too_large.
+servers:
+  - url: /
+security:
+  - BearerAuth: []
+tags:
+  - name: Authentication
+  - name: Users
+  - name: Organisations
+  - name: Projects
+  - name: Members
+  - name: APITokens
+  - name: ModelProviders
+  - name: MCPConnections
+  - name: MCPAuthorizations
+  - name: ComputeProviders
+  - name: ConfiguredModels
+  - name: Agents
+  - name: Environments
+  - name: Sessions
+  - name: Runs
+  - name: Artifacts
+  - name: Files
+  - name: SkillBundles
+  - name: Secrets
+paths:
+  /api/v1/auth/signup:
+    post:
+      tags: [Authentication]
+      operationId: signup
+      summary: Create an account with a new organisation and sign in
+      description: Disabled when the server sets SIGNUP_DISABLED=true.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SignupRequest'
+      responses:
+        '201':
+          description: >-
+            Account, organisation and a Default project created; the caller is signed in.
+            Both tokens are also set as HTTP-only cookies.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SignedInUser'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/AlreadyExists'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/auth/login:
+    post:
+      tags: [Authentication]
+      operationId: login
+      summary: Sign in with email and password
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: >-
+            Signed in. The access and refresh tokens are also set as HTTP-only cookies
+            axernel_access_token and axernel_refresh_token.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SignedInUser'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/auth/refresh:
+    post:
+      tags: [Authentication]
+      operationId: refreshSession
+      summary: Exchange a refresh token for a new access token and refresh token
+      security: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefreshTokenRequest'
+      responses:
+        '200':
+          description: >-
+            New tokens. The refresh token sent is revoked. Both tokens are also set as
+            HTTP-only cookies.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SignedInUser'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/auth/logout:
+    post:
+      tags: [Authentication]
+      operationId: logout
+      summary: Revoke a refresh token and clear the session cookies
+      security: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefreshTokenRequest'
+      responses:
+        '204':
+          description: Signed out. Succeeds even if the refresh token was already revoked.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/auth/github:
+    get:
+      tags: [Authentication]
+      operationId: startGitHubSignIn
+      summary: Start GitHub sign-in in the browser
+      description: >-
+        Browser navigation endpoint. Sets a short-lived axernel_sign_in_attempt cookie
+        and redirects to GitHub's authorization page.
+      security: []
+      parameters:
+        - name: return_to
+          in: query
+          required: false
+          description: >-
+            Relative path to open after sign-in. Anything other than a same-site path is replaced with /.
+          schema:
+            type: string
+      responses:
+        '302':
+          description: Redirect to GitHub's authorization page.
+          headers:
+            Location:
+              description: GitHub authorization URL.
+              schema:
+                type: string
+            Set-Cookie:
+              description: Signed sign-in attempt cookie. The attempt itself expires after 10 minutes.
+              schema:
+                type: string
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/auth/github/callback:
+    get:
+      tags: [Authentication]
+      operationId: completeGitHubSignIn
+      summary: Complete GitHub sign-in in the browser
+      description: >-
+        Browser navigation endpoint that GitHub redirects to. Always responds with a redirect:
+        to the saved return_to path with session cookies set, or to /login?auth_error=<code>.
+        Error codes are oauth_denied, oauth_state_invalid, oauth_state_expired, oauth_provider_failed,
+        oauth_email_unverified, account_exists, signup_disabled and sign_in_failed.
+      security: []
+      parameters:
+        - name: code
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: state
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: error
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        '302':
+          description: Redirect to the return_to path on success, or to /login with auth_error on failure.
+          headers:
+            Location:
+              schema:
+                type: string
+  /api/v1/users/current:
+    get:
+      tags: [Users]
+      operationId: getCurrentUser
+      summary: Get the signed-in user
+      responses:
+        '200':
+          description: The signed-in user.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/users/current/password:
+    post:
+      tags: [Users]
+      operationId: changeCurrentUserPassword
+      summary: Change the signed-in user's password and sign out every session
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangePasswordRequest'
+      responses:
+        '204':
+          description: Password changed. All refresh tokens are revoked and the session cookies are cleared.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/users/current/organisations:
+    get:
+      tags: [Organisations]
+      operationId: listCurrentUserOrganisations
+      summary: List the organisations the signed-in user belongs to, with their role
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: The caller's organisations, oldest membership first.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CurrentUserOrganisationList'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/api-token-grants:
+    get:
+      tags: [APITokens]
+      operationId: listAPITokenGrants
+      summary: List the grants an API token can carry, per scope
+      responses:
+        '200':
+          description: Grants a token can carry. Creating a token still requires the caller's role to allow each one.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APITokenGrants'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/users/current/organisations/{orgId}/api-tokens:
+    parameters:
+      - $ref: '#/components/parameters/OrganisationId'
+    get:
+      tags: [APITokens]
+      operationId: listCurrentUserAPITokens
+      summary: List the caller's API tokens in this organisation
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: The caller's tokens, newest first, including revoked and expired ones.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APITokenList'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    post:
+      tags: [APITokens]
+      operationId: createCurrentUserAPIToken
+      summary: Create an API token for the caller in this organisation (browser session only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateAPITokenRequest'
+      responses:
+        '201':
+          description: The new token and its secret. The secret is shown only once.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreatedAPIToken'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/users/current/organisations/{orgId}/api-tokens/{tokenId}:
+    parameters:
+      - $ref: '#/components/parameters/OrganisationId'
+      - $ref: '#/components/parameters/TokenId'
+    delete:
+      tags: [APITokens]
+      operationId: revokeCurrentUserAPIToken
+      summary: Permanently revoke one of the caller's API tokens (browser session only)
+      responses:
+        '204':
+          description: Revoked. Revoking an already revoked token also returns 204.
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/organisations/{orgId}:
+    parameters:
+      - $ref: '#/components/parameters/OrganisationId'
+    get:
+      tags: [Organisations]
+      operationId: getOrganisation
+      summary: Get an organisation the caller belongs to
+      responses:
+        '200':
+          description: The organisation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Organisation'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/organisations/{orgId}/members:
+    parameters:
+      - $ref: '#/components/parameters/OrganisationId'
+    get:
+      tags: [Members]
+      operationId: listOrganisationMembers
+      summary: List organisation members
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: Members, oldest first.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrganisationMemberList'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    post:
+      tags: [Members]
+      operationId: addOrganisationMember
+      summary: Add a registered user to the organisation
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AddOrganisationMemberRequest'
+      responses:
+        '201':
+          description: The new member.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrganisationMember'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/AlreadyExists'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/organisations/{orgId}/members/{userId}:
+    parameters:
+      - $ref: '#/components/parameters/OrganisationId'
+      - $ref: '#/components/parameters/UserId'
+    put:
+      tags: [Members]
+      operationId: changeOrganisationMemberRole
+      summary: Change a member's organisation role
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangeOrganisationMemberRoleRequest'
+      responses:
+        '200':
+          description: The member with the new role.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrganisationMember'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: The change would leave the organisation without an admin (last_organisation_admin).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    delete:
+      tags: [Members]
+      operationId: removeOrganisationMember
+      summary: Remove a member and their project roles in this organisation
+      description: The user account stays; only access to this organisation and its projects is removed.
+      responses:
+        '204':
+          description: Removed.
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: The member is the last organisation admin (last_organisation_admin).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/organisations/{orgId}/projects:
+    parameters:
+      - $ref: '#/components/parameters/OrganisationId'
+    get:
+      tags: [Projects]
+      operationId: listProjects
+      summary: List the organisation's projects
+      description: Every organisation member sees every project. Working inside a project requires a project role.
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: Projects, oldest first.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectList'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    post:
+      tags: [Projects]
+      operationId: createProject
+      summary: Create a project
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateProjectRequest'
+      responses:
+        '201':
+          description: The created project.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Project'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/projects/{projectId}:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+    get:
+      tags: [Projects]
+      operationId: getProject
+      summary: Get a project of an organisation the caller belongs to
+      responses:
+        '200':
+          description: The project.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Project'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    put:
+      tags: [Projects]
+      operationId: updateProject
+      summary: Update a project's settings
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateProjectRequest'
+      responses:
+        '200':
+          description: The updated project.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Project'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/projects/{projectId}/members:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+    get:
+      tags: [Members]
+      operationId: listProjectMembers
+      summary: List project members
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: Members, oldest first.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectMemberList'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    post:
+      tags: [Members]
+      operationId: addProjectMember
+      summary: Give an organisation member a role in this project
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AddProjectMemberRequest'
+      responses:
+        '201':
+          description: The new project member.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectMember'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/AlreadyExists'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/projects/{projectId}/members/{userId}:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+      - $ref: '#/components/parameters/UserId'
+    put:
+      tags: [Members]
+      operationId: changeProjectMemberRole
+      summary: Change a member's project role
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangeProjectMemberRoleRequest'
+      responses:
+        '200':
+          description: The member with the new role.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectMember'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    delete:
+      tags: [Members]
+      operationId: removeProjectMember
+      summary: Remove a member's role in this project
+      description: The user stays in the organisation.
+      responses:
+        '204':
+          description: Removed.
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/organisations/{orgId}/skill-bundles:
+    parameters:
+      - $ref: '#/components/parameters/OrganisationId'
+    post:
+      tags: [SkillBundles]
+      operationId: createSkillBundle
+      summary: Create a skill bundle
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateSkillBundleRequest'
+      responses:
+        '201':
+          description: Skill bundle with its current version.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SkillBundle'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/AlreadyExists'
+        '413':
+          $ref: '#/components/responses/FileTooLarge'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    get:
+      tags: [SkillBundles]
+      operationId: listSkillBundles
+      summary: List skill bundles
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: Skill bundles ordered by creation time, then ID, ascending.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SkillBundleList'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/organisations/{orgId}/skill-bundles/{bundleId}:
+    parameters:
+      - $ref: '#/components/parameters/OrganisationId'
+      - $ref: '#/components/parameters/SkillBundleId'
+    get:
+      tags: [SkillBundles]
+      operationId: getSkillBundle
+      summary: Get a skill bundle
+      responses:
+        '200':
+          description: Skill bundle with its current version.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SkillBundle'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    post:
+      tags: [SkillBundles]
+      operationId: updateSkillBundle
+      summary: Update a skill bundle and create a new version
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateSkillBundleRequest'
+      responses:
+        '200':
+          description: Skill bundle with its current version.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SkillBundle'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '413':
+          $ref: '#/components/responses/FileTooLarge'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/organisations/{orgId}/files:
+    parameters:
+      - $ref: '#/components/parameters/OrganisationId'
+    post:
+      tags: [Files]
+      operationId: uploadFileForOrganisation
+      summary: Upload a organisation-owned file
+      description: Upload one file. The size limit is configurable and defaults to 128 MiB.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        '201':
+          description: Uploaded file metadata.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/File'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '413':
+          $ref: '#/components/responses/FileTooLarge'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    get:
+      tags: [Files]
+      operationId: listFilesForOrganisation
+      summary: List organisation-owned files
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: Files ordered by creation time, then ID, ascending.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FileList'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/organisations/{orgId}/files/{fileId}:
+    parameters:
+      - $ref: '#/components/parameters/OrganisationId'
+      - $ref: '#/components/parameters/FileId'
+    get:
+      tags: [Files]
+      operationId: getFileForOrganisation
+      summary: Get organisation-owned file metadata
+      responses:
+        '200':
+          description: Requested file.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/File'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/organisations/{orgId}/files/{fileId}/content:
+    parameters:
+      - $ref: '#/components/parameters/OrganisationId'
+      - $ref: '#/components/parameters/FileId'
+    get:
+      tags: [Files]
+      operationId: downloadFileForOrganisation
+      summary: Download organisation-owned file content
+      responses:
+        '200':
+          description: File content.
+          headers:
+            Content-Disposition:
+              schema:
+                type: string
+            Content-Length:
+              schema:
+                type: integer
+                format: int64
+          content:
+            '*/*':
+              schema:
+                type: string
+                format: binary
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/projects/{projectId}/files:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+    post:
+      tags: [Files]
+      operationId: uploadFileForProject
+      summary: Upload a project-owned file
+      description: Upload one file. The size limit is configurable and defaults to 128 MiB.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        '201':
+          description: Uploaded file metadata.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/File'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '413':
+          $ref: '#/components/responses/FileTooLarge'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    get:
+      tags: [Files]
+      operationId: listFilesForProject
+      summary: List project-owned files
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: Files ordered by creation time, then ID, ascending.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FileList'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/projects/{projectId}/files/{fileId}:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+      - $ref: '#/components/parameters/FileId'
+    get:
+      tags: [Files]
+      operationId: getFileForProject
+      summary: Get project-owned file metadata
+      responses:
+        '200':
+          description: Requested file.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/File'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/projects/{projectId}/files/{fileId}/content:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+      - $ref: '#/components/parameters/FileId'
+    get:
+      tags: [Files]
+      operationId: downloadFileForProject
+      summary: Download project-owned file content
+      responses:
+        '200':
+          description: File content.
+          headers:
+            Content-Disposition:
+              schema:
+                type: string
+            Content-Length:
+              schema:
+                type: integer
+                format: int64
+          content:
+            '*/*':
+              schema:
+                type: string
+                format: binary
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/projects/{projectId}/artifacts/{artifactId}:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+      - $ref: '#/components/parameters/ArtifactId'
+    get:
+      tags: [Artifacts]
+      operationId: getArtifact
+      summary: Get artifact metadata
+      responses:
+        '200':
+          description: Requested artifact.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Artifact'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/projects/{projectId}/artifacts/{artifactId}/content:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+      - $ref: '#/components/parameters/ArtifactId'
+    get:
+      tags: [Artifacts]
+      operationId: downloadArtifact
+      summary: Download artifact content
+      responses:
+        '200':
+          description: Artifact content.
+          headers:
+            Content-Disposition:
+              schema:
+                type: string
+              example: attachment
+            Content-Length:
+              schema:
+                type: integer
+                format: int64
+                minimum: 0
+          content:
+            '*/*':
+              schema:
+                type: string
+                format: binary
+        '400':
+          $ref: '#/components/responses/ArtifactDownloadBadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/organisations/{orgId}/compute-providers:
+    parameters:
+      - $ref: '#/components/parameters/OrganisationId'
+    post:
+      tags: [ComputeProviders]
+      operationId: createComputeProvider
+      summary: Create an organization-owned compute provider
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateComputeProviderRequest'
+      responses:
+        '201':
+          description: Compute provider created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ComputeProvider'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/AlreadyExists'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/organisations/{orgId}/compute-providers/{providerId}:
+    parameters:
+      - $ref: '#/components/parameters/OrganisationId'
+      - name: providerId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [ComputeProviders]
+      operationId: getComputeProvider
+      summary: Get an organization-owned compute provider
+      responses:
+        '200':
+          description: Requested compute provider.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ComputeProvider'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/projects/{projectId}/sessions:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+    post:
+      tags: [Sessions]
+      operationId: createSession
+      summary: Create a project-owned session
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateSessionRequest'
+      responses:
+        '201':
+          description: Session created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Session'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    get:
+      tags: [Sessions]
+      operationId: listSessions
+      summary: List sessions for a project
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+        - name: metadataSelector
+          in: query
+          description: Comma-separated key=value filters. All filters must match.
+          schema:
+            type: string
+          example: userId=alice,conversationId=conversation-123
+        - name: state
+          in: query
+          description: Comma-separated session states. Returns sessions in any of them.
+          style: form
+          explode: false
+          schema:
+            type: array
+            items:
+              $ref: '#/components/schemas/SessionState'
+          example: [idle, requires_action]
+      responses:
+        '200':
+          description: Sessions ordered by creation time, then ID, ascending.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionList'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/projects/{projectId}/sessions/{sessionId}:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+      - name: sessionId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [Sessions]
+      operationId: getSession
+      summary: Get a project-owned session
+      description: Missing sessions and sessions belonging to another project return not_found.
+      responses:
+        '200':
+          description: Requested session.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Session'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/projects/{projectId}/sessions/{sessionId}/usage:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+      - $ref: '#/components/parameters/SessionId'
+    get:
+      tags: [Sessions]
+      operationId: getSessionUsage
+      summary: Get a session's model usage
+      description: >-
+        Model usage summed over the session's runs. Runs still being measured are counted in pendingRuns
+        and are not in the totals yet.
+      responses:
+        '200':
+          description: The session's usage.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionUsage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/projects/{projectId}/sessions/{sessionId}/close:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+      - $ref: '#/components/parameters/SessionId'
+    post:
+      tags: [Sessions]
+      operationId: closeSession
+      summary: Close a session
+      description: >-
+        Stops further runs and deletes the session's sandbox. The session, its runs and artifacts stay readable.
+        Closing a closed session returns it unchanged. A closed session cannot be reopened.
+      responses:
+        '200':
+          description: The closed session.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Session'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: The session has an unfinished run (session_has_unfinished_run); cancel it or wait for it to finish.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/projects/{projectId}/sessions/{sessionId}/runs:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+      - $ref: '#/components/parameters/SessionId'
+    post:
+      tags: [Runs]
+      operationId: createRun
+      summary: Create a session run
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          description: Reuse the key when retrying the same request.
+          schema:
+            type: string
+            minLength: 1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateRunRequest'
+      responses:
+        '201':
+          description: Run created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Run'
+        '200':
+          description: Existing run for an identical request.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Run'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: >-
+            Idempotency key has different input, the session has an unfinished run, the session is waiting for a
+            reply (input_required), the reply answers a run that is no longer waiting for a reply (input_request_superseded),
+            or the session is closed (session_closed).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    get:
+      tags: [Runs]
+      operationId: listRuns
+      summary: List runs for a session
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: Runs ordered by creation time, then ID, descending.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RunList'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/projects/{projectId}/sessions/{sessionId}/runs/{runId}:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+      - $ref: '#/components/parameters/SessionId'
+      - name: runId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [Runs]
+      operationId: getRun
+      summary: Get a session run
+      responses:
+        '200':
+          description: Requested run.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Run'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/projects/{projectId}/sessions/{sessionId}/runs/{runId}/cancel:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+      - $ref: '#/components/parameters/SessionId'
+      - name: runId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      tags: [Runs]
+      operationId: cancelRun
+      summary: Request run cancellation
+      responses:
+        '202':
+          description: Cancellation accepted; processing is unfinished.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Run'
+        '200':
+          description: Processing finished or an existing outcome prevented cancellation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Run'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/projects/{projectId}/sessions/{sessionId}/runs/{runId}/events:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+      - $ref: '#/components/parameters/SessionId'
+      - $ref: '#/components/parameters/RunId'
+      - $ref: '#/components/parameters/LastEventID'
+    get:
+      tags: [Runs]
+      operationId: streamRunEvents
+      summary: Stream run events
+      description: >-
+        Replays and follows run events. Resume with Last-Event-ID.
+        Records are lost with the compute instance.
+        Frames contain RunEvent, stream.end, or stream.error (APIError).
+      responses:
+        '200':
+          description: Server-sent run events.
+          content:
+            text/event-stream:
+              schema:
+                type: string
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '410':
+          $ref: '#/components/responses/StreamSourceLost'
+        '503':
+          $ref: '#/components/responses/StreamUnavailable'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/projects/{projectId}/sessions/{sessionId}/runs/{runId}/audit:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+      - $ref: '#/components/parameters/SessionId'
+      - $ref: '#/components/parameters/RunId'
+      - $ref: '#/components/parameters/LastEventID'
+    get:
+      tags: [Runs]
+      operationId: streamRunAudit
+      summary: Stream run audit records
+      description: >-
+        Replays and follows redacted tool audit records. Resume with Last-Event-ID.
+        Records are lost with the compute instance.
+        Frames contain AuditRecord, stream.end, or stream.error (APIError).
+      responses:
+        '200':
+          description: Server-sent redacted tool audit records.
+          content:
+            text/event-stream:
+              schema:
+                type: string
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '410':
+          $ref: '#/components/responses/StreamSourceLost'
+        '503':
+          $ref: '#/components/responses/StreamUnavailable'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/projects/{projectId}/environments:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+    post:
+      tags: [Environments]
+      operationId: createEnvironment
+      summary: Create a project environment
+      description: Creates the environment with version 1 as its current version.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateEnvironmentRequest'
+      responses:
+        '201':
+          description: Environment created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Environment'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/AlreadyExists'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    get:
+      tags: [Environments]
+      operationId: listEnvironments
+      summary: List the environments a project can use
+      description: Returns platform environments and this project's environments.
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: Environments ordered by creation time, then ID, ascending.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvironmentList'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/projects/{projectId}/environments/{environmentId}:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+      - name: environmentId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [Environments]
+      operationId: getEnvironment
+      summary: Get an environment available to a project
+      description: Missing environments and environments belonging to another project return not_found.
+      responses:
+        '200':
+          description: Requested environment.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Environment'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    put:
+      tags: [Environments]
+      operationId: updateEnvironment
+      summary: Update a project environment
+      description: >-
+        Replaces name, description and spec. A changed spec publishes a new version
+        and makes it current; agents and sessions keep the version they pinned.
+        Platform environments cannot be updated.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateEnvironmentRequest'
+      responses:
+        '200':
+          description: Updated environment.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Environment'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: >-
+            The name is taken in this project (already_exists), or the environment
+            changed since baseVersion (conflict).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/projects/{projectId}/environments/{environmentId}/versions:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+      - name: environmentId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [Environments]
+      operationId: listEnvironmentVersions
+      summary: List an environment's versions
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: Versions ordered by version number, ascending.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvironmentVersionList'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/projects/{projectId}/environments/{environmentId}/versions/{versionId}:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+      - name: environmentId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: versionId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [Environments]
+      operationId: getEnvironmentVersion
+      summary: Get one version of an environment
+      description: >-
+        A version of another environment, or of an environment not available to
+        this project, returns not_found.
+      responses:
+        '200':
+          description: Requested version.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvironmentVersion'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/projects/{projectId}/secrets:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+    post:
+      tags: [Secrets]
+      operationId: createSecret
+      summary: Create a project secret
+      description: Creates the secret with version 1 as its current version. Values are never returned.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateSecretRequest'
+      responses:
+        '201':
+          description: Secret created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Secret'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/AlreadyExists'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    get:
+      tags: [Secrets]
+      operationId: listSecrets
+      summary: List a project's secrets
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: Secrets ordered by creation time, then ID, ascending.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SecretList'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/projects/{projectId}/secrets/{secretId}:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+      - name: secretId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [Secrets]
+      operationId: getSecret
+      summary: Get a project secret
+      description: Missing secrets and secrets of another project return not_found.
+      responses:
+        '200':
+          description: Requested secret.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Secret'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    put:
+      tags: [Secrets]
+      operationId: updateSecret
+      summary: Update a project secret
+      description: >-
+        Replaces name and description. Data that differs from the current version
+        publishes a new version and makes it current; without data, or with the same
+        data, the current version stays.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateSecretRequest'
+      responses:
+        '200':
+          description: Updated secret.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Secret'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: >-
+            The name is taken in this project (already_exists), or the secret
+            changed since baseVersion (conflict).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    delete:
+      tags: [Secrets]
+      operationId: deleteSecret
+      summary: Delete a project secret
+      description: >-
+        Deletes the secret and all its versions. A secret bound by an agent's current
+        version, or by the agent version of an open session, cannot be deleted.
+      responses:
+        '204':
+          description: Secret deleted.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: An agent or open session binds this secret (secret_in_use).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/projects/{projectId}/secrets/{secretId}/versions:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+      - name: secretId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [Secrets]
+      operationId: listSecretVersions
+      summary: List a secret's versions
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: Versions ordered by version number, ascending.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SecretVersionList'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/projects/{projectId}/secrets/{secretId}/versions/{versionId}:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+      - name: secretId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: versionId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [Secrets]
+      operationId: getSecretVersion
+      summary: Get one version of a secret
+      description: A version of another secret returns not_found.
+      responses:
+        '200':
+          description: Requested version.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SecretVersion'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/projects/{projectId}/agents:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+    post:
+      tags: [Agents]
+      operationId: createAgent
+      summary: Create a project-owned agent and its first version
+      description: Saves the agent configuration without starting execution.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateAgentRequest'
+      responses:
+        '201':
+          description: Agent created with its current version.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Agent'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/AlreadyExists'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    get:
+      tags: [Agents]
+      operationId: listAgents
+      summary: List a project's agents
+      description: Each agent includes its current version.
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: Agents ordered by creation time, then ID, ascending.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentList'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/projects/{projectId}/agents/{agentId}:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+      - name: agentId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [Agents]
+      operationId: getAgent
+      summary: Get a project-owned agent with its current version
+      description: Missing agents and agents belonging to another project return not_found.
+      responses:
+        '200':
+          description: Requested agent with its current version.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Agent'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    put:
+      tags: [Agents]
+      operationId: updateAgent
+      summary: Update a project-owned agent
+      description: >-
+        Replaces name, description and configuration. A changed configuration
+        publishes a new version and makes it current; sessions keep the version they pinned.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateAgentRequest'
+      responses:
+        '200':
+          description: Updated agent with its current version.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Agent'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: >-
+            The name is taken in this project (already_exists), or the agent
+            changed since baseVersion (conflict).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/projects/{projectId}/agents/{agentId}/versions:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+      - name: agentId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [Agents]
+      operationId: listAgentVersions
+      summary: List an agent's versions
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: Versions ordered by version number, ascending.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentVersionList'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/projects/{projectId}/agents/{agentId}/versions/{versionId}:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+      - name: agentId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: versionId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [Agents]
+      operationId: getAgentVersion
+      summary: Get one version of an agent
+      description: A version of another agent, or of an agent in another project, returns not_found.
+      responses:
+        '200':
+          description: Requested version.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentVersion'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/projects/{projectId}/mcp-connections/{connectionId}/authorizations:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+      - $ref: '#/components/parameters/MCPConnectionId'
+    post:
+      tags: [MCPAuthorizations]
+      operationId: createMCPAuthorization
+      summary: Create a reusable MCP authorization
+      description: Header credentials are verified after creation. OAuth consent is a separate step.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateMCPAuthorizationRequest'
+      responses:
+        '201':
+          description: Authorization created with its current verification status.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MCPAuthorization'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/AlreadyExists'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    get:
+      tags: [MCPAuthorizations]
+      operationId: listMCPAuthorizations
+      summary: List MCP authorizations for a project and connection
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: Authorizations ordered by creation time, then ID, ascending.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MCPAuthorizationList'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/projects/{projectId}/mcp-authorizations/{authorizationId}:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+      - $ref: '#/components/parameters/MCPAuthorizationId'
+    get:
+      tags: [MCPAuthorizations]
+      operationId: getMCPAuthorization
+      summary: Get an MCP authorization
+      responses:
+        '200':
+          description: Requested authorization.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MCPAuthorization'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    delete:
+      tags: [MCPAuthorizations]
+      operationId: deleteMCPAuthorization
+      summary: Delete an MCP authorization
+      description: Retry DELETE while cleanup remains incomplete. Upstream consent is not revoked.
+      responses:
+        '202':
+          description: Deletion requested; gateway cleanup remains incomplete. Retry DELETE to continue cleanup.
+        '204':
+          description: Authorization deleted or already absent.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Authorization is used by an unfinished run.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    put:
+      tags: [MCPAuthorizations]
+      operationId: replaceMCPAuthorizationHeaders
+      summary: Replace MCP authorization headers
+      description: >-
+        Replaces all headers and verifies them. Failed upstream verification keeps
+        the new headers with Ready=False. Supports header authentication only.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReplaceMCPAuthorizationHeadersRequest'
+      responses:
+        '200':
+          description: Authorization with updated verification status.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MCPAuthorization'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/projects/{projectId}/mcp-authorizations/{authorizationId}/connect:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+      - $ref: '#/components/parameters/MCPAuthorizationId'
+    post:
+      tags: [MCPAuthorizations]
+      operationId: connectMCPAuthorization
+      summary: Start OAuth authorization
+      description: Returns a consent URL. Call verify after granting access.
+      responses:
+        '200':
+          description: OAuth consent URL and expiry.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MCPAuthorizationConnectResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Authorization is already connected, consent is complete, or the authorization changed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/projects/{projectId}/mcp-authorizations/{authorizationId}/verify:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+      - $ref: '#/components/parameters/MCPAuthorizationId'
+    post:
+      tags: [MCPAuthorizations]
+      operationId: verifyMCPAuthorization
+      summary: Verify MCP authorization credentials
+      description: >-
+        Verifies header credentials or checks OAuth consent and connectivity.
+      responses:
+        '200':
+          description: Authorization with updated verification status.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MCPAuthorization'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/projects/{projectId}/mcp-connections/{connectionId}/discover-tools:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+      - $ref: '#/components/parameters/MCPConnectionId'
+    post:
+      tags: [MCPConnections]
+      operationId: discoverMCPTools
+      summary: Discover available MCP tools
+      description: Supports unauthenticated connections and header credentials. OAuth discovery is not supported yet.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DiscoverMCPToolsRequest'
+      responses:
+        '200':
+          description: Tools available to the supplied credentials.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MCPToolList'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/organisations/{orgId}/mcp-connections:
+    parameters:
+      - $ref: '#/components/parameters/OrganisationId'
+    post:
+      tags: [MCPConnections]
+      operationId: createMCPConnection
+      summary: Create an organization-owned MCP connection
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateMCPConnectionRequest'
+      responses:
+        '201':
+          description: Resource created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MCPConnection'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/AlreadyExists'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    get:
+      tags: [MCPConnections]
+      operationId: listMCPConnections
+      summary: List resources owned by this organization
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: Resources ordered by creation time, then ID, ascending.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MCPConnectionList'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/organisations/{orgId}/mcp-connections/{connectionId}:
+    parameters:
+      - $ref: '#/components/parameters/OrganisationId'
+      - name: connectionId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [MCPConnections]
+      operationId: getMCPConnection
+      summary: Get an organization-owned MCP connection
+      description: Missing resources and resources owned by another owner return not_found.
+      responses:
+        '200':
+          description: Requested resource.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MCPConnection'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/organisations/{orgId}/model-providers:
+    parameters:
+      - $ref: '#/components/parameters/OrganisationId'
+    post:
+      tags: [ModelProviders]
+      operationId: createModelProvider
+      summary: Create an organization-owned model provider
+      description: Names are unique within the organisation.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateModelProviderRequest'
+      responses:
+        '201':
+          description: Resource created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModelProvider'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/AlreadyExists'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    get:
+      tags: [ModelProviders]
+      operationId: listModelProviders
+      summary: List the model providers an organisation can use
+      description: Returns platform providers (read-only) and this organisation's providers.
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: Resources ordered by creation time, then ID, ascending.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModelProviderList'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/organisations/{orgId}/model-providers/{providerId}:
+    parameters:
+      - $ref: '#/components/parameters/OrganisationId'
+      - name: providerId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [ModelProviders]
+      operationId: getModelProvider
+      summary: Get a model provider available to an organisation
+      description: Missing providers and providers belonging to another organisation return not_found.
+      responses:
+        '200':
+          description: Requested resource.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModelProvider'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    put:
+      tags: [ModelProviders]
+      operationId: renameModelProvider
+      summary: Rename an organisation's model provider
+      description: >-
+        Only the name can change, and it must be unique within the organisation.
+        Base URL and API format are fixed; create a new provider to use a different
+        endpoint. Platform providers return forbidden.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RenameModelProviderRequest'
+      responses:
+        '200':
+          description: Renamed provider.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModelProvider'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/AlreadyExists'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    delete:
+      tags: [ModelProviders]
+      operationId: retireModelProvider
+      summary: Retire an organisation's model provider
+      description: >-
+        The provider and its configured models disappear from lists and can no longer
+        be used by new agents or runs. Agent versions that use its models keep them.
+        The provider's name can be reused. Platform providers return forbidden.
+      responses:
+        '202':
+          description: Retirement accepted; gateway cleanup finishes in the background.
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: An unfinished run uses this provider (model_provider_in_use).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/organisations/{orgId}/model-providers/{providerId}/credentials:
+    parameters:
+      - $ref: '#/components/parameters/OrganisationId'
+      - name: providerId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    put:
+      tags: [ModelProviders]
+      operationId: rotateModelProviderCredentials
+      summary: Rotate model provider credentials
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RotateModelProviderCredentialsRequest'
+      responses:
+        '200':
+          description: Credentials saved. Gateway synchronization runs in the background when enabled.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModelProvider'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/organisations/{orgId}/configured-models:
+    parameters:
+      - $ref: '#/components/parameters/OrganisationId'
+    post:
+      tags: [ConfiguredModels]
+      operationId: createConfiguredModel
+      summary: Create an organization-owned configured model
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateConfiguredModelRequest'
+      responses:
+        '201':
+          description: Resource created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConfiguredModel'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/AlreadyExists'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    get:
+      tags: [ConfiguredModels]
+      operationId: listConfiguredModels
+      summary: List the configured models an organisation can use
+      description: Returns platform models and this organisation's models.
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: Resources ordered by creation time, then ID, ascending.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConfiguredModelList'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/organisations/{orgId}/configured-models/{modelId}:
+    parameters:
+      - $ref: '#/components/parameters/OrganisationId'
+      - name: modelId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [ConfiguredModels]
+      operationId: getConfiguredModel
+      summary: Get a configured model available to an organisation
+      description: Missing models and models belonging to another organisation return not_found.
+      responses:
+        '200':
+          description: Requested resource.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConfiguredModel'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    delete:
+      tags: [ConfiguredModels]
+      operationId: retireConfiguredModel
+      summary: Retire an organisation's configured model
+      description: >-
+        The model disappears from lists and can no longer be used by new agents or runs.
+        Agent versions that use it keep it. The name can be reused. Platform models
+        return forbidden.
+      responses:
+        '204':
+          description: Model retired.
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: An unfinished run uses this model (configured_model_in_use).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/organisations/{orgId}/configured-models/{modelId}/pricing:
+    parameters:
+      - $ref: '#/components/parameters/OrganisationId'
+      - name: modelId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    put:
+      tags: [ConfiguredModels]
+      operationId: updateConfiguredModelPricing
+      summary: Replace an organisation's configured model pricing
+      description: >-
+        Runs, including runs already in progress, are charged at the new prices once the gateway
+        has them, usually within seconds. New runs on the model's provider wait until then.
+        Platform models return forbidden.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ModelPricing'
+      responses:
+        '200':
+          description: Pricing saved. Gateway synchronization runs in the background when enabled.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConfiguredModel'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+  parameters:
+    SkillBundleId:
+      name: bundleId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    FileId:
+      name: fileId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    RunId:
+      name: runId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    LastEventID:
+      name: Last-Event-ID
+      in: header
+      required: false
+      description: >-
+        Cursor from this run's same stream, formatted as <computeInstanceId>:<sequence>.
+        Omit to replay from the beginning of the available stream.
+      schema:
+        type: string
+      example: '97ef110b-126e-4db6-b89e-61c256160860:43'
+    ArtifactId:
+      name: artifactId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    MCPConnectionId:
+      name: connectionId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    MCPAuthorizationId:
+      name: authorizationId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    ProjectId:
+      name: projectId
+      in: path
+      required: true
+      description: Project containing the resource.
+      schema:
+        type: string
+        format: uuid
+    SessionId:
+      name: sessionId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    OrganisationId:
+      name: orgId
+      in: path
+      required: true
+      description: Organization the caller is authorized to manage.
+      schema:
+        type: string
+        format: uuid
+    TokenId:
+      name: tokenId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    UserId:
+      name: userId
+      in: path
+      required: true
+      description: User whose membership is addressed.
+      schema:
+        type: string
+        format: uuid
+    Page:
+      name: page
+      in: query
+      description: One-based page number. Values less than one are treated as one.
+      schema:
+        type: integer
+        default: 1
+    PageSize:
+      name: page_size
+      in: query
+      description: Values less than one use 30. Values above 100 are capped at 100.
+      schema:
+        type: integer
+        default: 30
+  responses:
+    FileTooLarge:
+      description: File exceeds the configured upload size limit.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/APIError'
+          example:
+            code: file_too_large
+            message: File exceeds the maximum size of 134217728 bytes.
+    StreamSourceLost:
+      description: The compute instance associated with the stream is no longer available.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/APIError'
+          example:
+            code: stream_source_lost
+            message: The compute instance associated with this stream is no longer available.
+    StreamUnavailable:
+      description: The stream is not ready or is temporarily unreachable. Retry later.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/APIError'
+    ArtifactDownloadBadRequest:
+      description: Invalid request or artifact content is not ready for download.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/APIError'
+          example:
+            code: artifact_not_ready
+            message: Artifact content is not ready for download.
+    BadRequest:
+      description: Malformed request, invalid configuration, or missing referenced resource.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/APIError'
+          example:
+            code: invalid_configuration
+            message: Model provider name is required.
+    Unauthenticated:
+      description: Authentication is missing or invalid.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/APIError'
+          example:
+            code: unauthenticated
+            message: Authentication is required.
+    Forbidden:
+      description: Caller is not authorized to manage this organization.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/APIError'
+          example:
+            code: forbidden
+            message: Access is forbidden.
+    NotFound:
+      description: Resource does not exist or is not owned by the requested owner.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/APIError'
+          example:
+            code: not_found
+            message: Resource not found.
+    AlreadyExists:
+      description: A resource with the same unique identifier already exists.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/APIError'
+          example:
+            code: already_exists
+            message: Resource already exists.
+    InternalError:
+      description: An unexpected internal failure occurred.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/APIError'
+          example:
+            code: internal_error
+            message: An internal error occurred.
+  schemas:
+    SignupRequest:
+      type: object
+      additionalProperties: false
+      required: [name, email, password, organisationName]
+      properties:
+        name:
+          type: string
+          minLength: 1
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          format: password
+          writeOnly: true
+          minLength: 12
+          maxLength: 72
+        organisationName:
+          type: string
+          minLength: 1
+    LoginRequest:
+      type: object
+      additionalProperties: false
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          format: password
+          writeOnly: true
+    SignedInUser:
+      type: object
+      additionalProperties: false
+      required: [user, accessToken, accessTokenExpiresAt, refreshToken, refreshTokenExpiresAt]
+      properties:
+        user:
+          $ref: '#/components/schemas/User'
+        accessToken:
+          type: string
+          description: Signed JWT for the Authorization header. Valid for one hour.
+        accessTokenExpiresAt:
+          type: string
+          format: date-time
+        refreshToken:
+          type: string
+          description: Single-use credential for obtaining a new access token. Valid for 30 days.
+        refreshTokenExpiresAt:
+          type: string
+          format: date-time
+    APITokenGrant:
+      type: string
+      pattern: '^[a-z_]+:[a-z_]+$'
+      description: A permission as resource:action, for example runs:read.
+    APIToken:
+      type: object
+      additionalProperties: false
+      required: [id, name, displayPrefix, projectIds, projectGrants, organisationGrants, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        displayPrefix:
+          type: string
+          description: First characters of the secret, to recognise the token.
+        projectIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+        projectGrants:
+          type: array
+          items:
+            $ref: '#/components/schemas/APITokenGrant'
+        organisationGrants:
+          type: array
+          items:
+            $ref: '#/components/schemas/APITokenGrant'
+        createdAt:
+          type: string
+          format: date-time
+        expiresAt:
+          type: string
+          format: date-time
+        revokedAt:
+          type: string
+          format: date-time
+    APITokenList:
+      allOf:
+        - $ref: '#/components/schemas/Pagination'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/APIToken'
+    CreateAPITokenRequest:
+      type: object
+      additionalProperties: false
+      required: [name, projectIds, projectGrants, organisationGrants]
+      properties:
+        name:
+          type: string
+        expiresAt:
+          type: string
+          format: date-time
+        projectIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+        projectGrants:
+          type: array
+          items:
+            $ref: '#/components/schemas/APITokenGrant'
+        organisationGrants:
+          type: array
+          items:
+            $ref: '#/components/schemas/APITokenGrant'
+    APITokenGrants:
+      type: object
+      additionalProperties: false
+      required: [projectGrants, organisationGrants]
+      properties:
+        projectGrants:
+          type: array
+          items:
+            $ref: '#/components/schemas/APITokenGrant'
+        organisationGrants:
+          type: array
+          items:
+            $ref: '#/components/schemas/APITokenGrant'
+    CreatedAPIToken:
+      type: object
+      additionalProperties: false
+      required: [token, secret]
+      properties:
+        token:
+          $ref: '#/components/schemas/APIToken'
+        secret:
+          type: string
+          description: 'Send as "Authorization: Bearer <secret>". Shown only once.'
+    ChangePasswordRequest:
+      type: object
+      additionalProperties: false
+      required: [currentPassword, newPassword]
+      properties:
+        currentPassword:
+          type: string
+          format: password
+          writeOnly: true
+        newPassword:
+          type: string
+          format: password
+          writeOnly: true
+          minLength: 12
+          maxLength: 72
+    RefreshTokenRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        refreshToken:
+          type: string
+          description: Required unless the axernel_refresh_token cookie is sent.
+    OrganisationRole:
+      type: string
+      enum: [admin, member]
+      x-enum-varnames: [ORGANISATION_ROLE_ADMIN, ORGANISATION_ROLE_MEMBER]
+    Organisation:
+      type: object
+      additionalProperties: false
+      required: [id, name, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    CurrentUserOrganisation:
+      type: object
+      additionalProperties: false
+      required: [organisation, role]
+      properties:
+        organisation:
+          $ref: '#/components/schemas/Organisation'
+        role:
+          $ref: '#/components/schemas/OrganisationRole'
+    CurrentUserOrganisationList:
+      allOf:
+        - $ref: '#/components/schemas/Pagination'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/CurrentUserOrganisation'
+    Project:
+      type: object
+      additionalProperties: false
+      required: [id, orgId, name, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        orgId:
+          type: string
+          format: uuid
+        name:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    ProjectList:
+      allOf:
+        - $ref: '#/components/schemas/Pagination'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/Project'
+    CreateProjectRequest:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+    UpdateProjectRequest:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+    OrganisationMember:
+      type: object
+      additionalProperties: false
+      required: [userId, name, email, role, joinedAt]
+      properties:
+        userId:
+          type: string
+          format: uuid
+        name:
+          type: string
+        email:
+          type: string
+          format: email
+        role:
+          $ref: '#/components/schemas/OrganisationRole'
+        joinedAt:
+          type: string
+          format: date-time
+    OrganisationMemberList:
+      allOf:
+        - $ref: '#/components/schemas/Pagination'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/OrganisationMember'
+    AddOrganisationMemberRequest:
+      type: object
+      additionalProperties: false
+      required: [email, role]
+      properties:
+        email:
+          type: string
+          format: email
+        role:
+          $ref: '#/components/schemas/OrganisationRole'
+    ChangeOrganisationMemberRoleRequest:
+      type: object
+      additionalProperties: false
+      required: [role]
+      properties:
+        role:
+          $ref: '#/components/schemas/OrganisationRole'
+    ProjectRole:
+      type: string
+      enum: [viewer, agent_runner, editor, admin]
+      x-enum-varnames: [PROJECT_ROLE_VIEWER, PROJECT_ROLE_AGENT_RUNNER, PROJECT_ROLE_EDITOR, PROJECT_ROLE_ADMIN]
+    ProjectMember:
+      type: object
+      additionalProperties: false
+      required: [userId, name, email, role, joinedAt]
+      properties:
+        userId:
+          type: string
+          format: uuid
+        name:
+          type: string
+        email:
+          type: string
+          format: email
+        role:
+          $ref: '#/components/schemas/ProjectRole'
+        joinedAt:
+          type: string
+          format: date-time
+    ProjectMemberList:
+      allOf:
+        - $ref: '#/components/schemas/Pagination'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/ProjectMember'
+    AddProjectMemberRequest:
+      type: object
+      additionalProperties: false
+      required: [userId, role]
+      properties:
+        userId:
+          type: string
+          format: uuid
+        role:
+          $ref: '#/components/schemas/ProjectRole'
+    ChangeProjectMemberRoleRequest:
+      type: object
+      additionalProperties: false
+      required: [role]
+      properties:
+        role:
+          $ref: '#/components/schemas/ProjectRole'
+    User:
+      type: object
+      additionalProperties: false
+      required: [id, name, email]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        email:
+          type: string
+          format: email
+    CreateSkillBundleRequest:
+      type: object
+      additionalProperties: false
+      required: [name, source]
+      properties:
+        name:
+          type: string
+          minLength: 1
+        description:
+          type: string
+        source:
+          $ref: '#/components/schemas/SkillBundleSourceInput'
+    UpdateSkillBundleRequest:
+      type: object
+      additionalProperties: false
+      required: [source]
+      description: Creates a new version. Omitting description clears it.
+      properties:
+        description:
+          type: string
+        source:
+          $ref: '#/components/schemas/SkillBundleSourceInput'
+    SkillBundleSourceType:
+      type: string
+      enum: [inline, archive, github]
+    SkillBundleSourceInput:
+      type: object
+      additionalProperties: false
+      required: [type]
+      description: Provide exactly one source configuration matching type.
+      properties:
+        type:
+          $ref: '#/components/schemas/SkillBundleSourceType'
+        inline:
+          $ref: '#/components/schemas/InlineSkillSourceInput'
+        archive:
+          $ref: '#/components/schemas/ArchiveSkillSource'
+        github:
+          $ref: '#/components/schemas/GitHubSkillSource'
+    SkillBundleSource:
+      type: object
+      additionalProperties: false
+      required: [type]
+      description: Provide exactly one source configuration matching type.
+      properties:
+        type:
+          $ref: '#/components/schemas/SkillBundleSourceType'
+        inline:
+          $ref: '#/components/schemas/InlineSkillSource'
+        archive:
+          $ref: '#/components/schemas/ArchiveSkillSource'
+        github:
+          $ref: '#/components/schemas/GitHubSkillSource'
+    InlineSkillSourceInput:
+      type: object
+      additionalProperties: false
+      required: [content]
+      properties:
+        content:
+          type: string
+          minLength: 1
+          description: Complete SKILL.md content.
+    InlineSkillSource:
+      type: object
+      additionalProperties: false
+      required: [fileId]
+      properties:
+        fileId:
+          type: string
+          format: uuid
+          description: Generated archive containing SKILL.md.
+    ArchiveSkillSource:
+      type: object
+      additionalProperties: false
+      required: [fileId]
+      properties:
+        fileId:
+          type: string
+          format: uuid
+          description: Organisation-owned ZIP or tar.gz file uploaded through the files API.
+    GitHubSkillSource:
+      type: object
+      additionalProperties: false
+      required: [url, ref]
+      properties:
+        url:
+          type: string
+          minLength: 1
+          description: Public GitHub repository URL.
+        ref:
+          type: string
+          minLength: 1
+          description: Branch or tag fetched when preparing a fresh session.
+        path:
+          type: string
+          description: Optional directory within the repository.
+    SkillBundle:
+      type: object
+      additionalProperties: false
+      required: [id, orgId, name, description, currentVersion, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        orgId:
+          type: string
+          format: uuid
+        name:
+          type: string
+        description:
+          type: string
+        currentVersion:
+          $ref: '#/components/schemas/SkillBundleVersion'
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    SkillBundleVersion:
+      type: object
+      additionalProperties: false
+      required: [id, version, source, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        version:
+          type: integer
+          minimum: 1
+        source:
+          $ref: '#/components/schemas/SkillBundleSource'
+        createdAt:
+          type: string
+          format: date-time
+    SkillBundleList:
+      allOf:
+        - $ref: '#/components/schemas/Pagination'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/SkillBundle'
+    File:
+      type: object
+      required: [id, orgId, name, mediaType, sizeBytes, sha256, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        orgId:
+          type: string
+          format: uuid
+        projectId:
+          type: string
+          format: uuid
+          description: Present for project-owned files.
+        name:
+          type: string
+        mediaType:
+          type: string
+        sizeBytes:
+          type: integer
+          format: int64
+          minimum: 0
+        sha256:
+          type: string
+          pattern: '^[0-9a-f]{64}$'
+        createdAt:
+          type: string
+          format: date-time
+    FileList:
+      allOf:
+        - $ref: '#/components/schemas/Pagination'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/File'
+    RunEvent:
+      $ref: '../supervisor/openapi.yaml#/components/schemas/RunEvent'
+    AuditRecord:
+      $ref: '../supervisor/openapi.yaml#/components/schemas/AuditRecord'
+    Artifact:
+      type: object
+      additionalProperties: false
+      required: [id, runId, name, status, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        runId:
+          type: string
+          format: uuid
+        name:
+          type: string
+        mediaType:
+          type: string
+        status:
+          $ref: '#/components/schemas/ArtifactStatus'
+        createdAt:
+          type: string
+          format: date-time
+    ArtifactStatus:
+      type: object
+      additionalProperties: false
+      required: [phase]
+      properties:
+        phase:
+          type: string
+          enum: [Pending, Available, Failed]
+        conditions:
+          type: array
+          items:
+            $ref: '#/components/schemas/ArtifactCondition'
+        sizeBytes:
+          type: integer
+          format: int64
+          minimum: 0
+        sha256:
+          type: string
+        publishedAt:
+          type: string
+          format: date-time
+    ArtifactCondition:
+      type: object
+      additionalProperties: false
+      required: [type, status, lastTransitionTime, reason, message]
+      properties:
+        type:
+          type: string
+        status:
+          type: string
+          enum: ['True', 'False', 'Unknown']
+        observedGeneration:
+          type: integer
+          format: int64
+          minimum: 0
+        lastTransitionTime:
+          type: string
+          format: date-time
+        reason:
+          type: string
+        message:
+          type: string
+    ComputeProviderType:
+      type: string
+      enum: [docker, modal, opensandbox]
+    CreateComputeProviderRequest:
+      type: object
+      additionalProperties: false
+      required: [name, type, configuration]
+      properties:
+        name:
+          type: string
+          minLength: 1
+        type:
+          $ref: '#/components/schemas/ComputeProviderType'
+        preloadImages:
+          type: boolean
+          default: false
+        maxLifetimeMinutes:
+          type: integer
+          format: int32
+          minimum: 1
+          description: Maximum instance lifetime. Omit for no Axernel-configured limit.
+        idleTimeoutMinutes:
+          type: integer
+          format: int32
+          minimum: 0
+          description: Default session idle timeout. Zero disables idle deletion; omit for no configured timeout.
+        configuration:
+          $ref: '#/components/schemas/ComputeProviderConfiguration'
+        credentials:
+          type: object
+          writeOnly: true
+          additionalProperties:
+            type: string
+          description: Provider credentials. Omit for local Docker.
+    ComputeProvider:
+      type: object
+      additionalProperties: false
+      required: [id, orgId, name, type, preloadImages, configuration, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        orgId:
+          type: string
+          format: uuid
+        name:
+          type: string
+        type:
+          $ref: '#/components/schemas/ComputeProviderType'
+        preloadImages:
+          type: boolean
+          default: false
+        maxLifetimeMinutes:
+          type: integer
+          format: int32
+          minimum: 1
+          description: Maximum instance lifetime. Omit for no Axernel-configured limit.
+        idleTimeoutMinutes:
+          type: integer
+          format: int32
+          minimum: 0
+          description: Default session idle timeout. Zero disables idle deletion; omit for no configured timeout.
+        configuration:
+          $ref: '#/components/schemas/ComputeProviderConfiguration'
+        deletionTimestamp:
+          type: string
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    ComputeProviderConfiguration:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      maxProperties: 1
+      description: Configuration matching the provider type.
+      properties:
+        docker:
+          $ref: '#/components/schemas/DockerProviderConfiguration'
+        modal:
+          $ref: '#/components/schemas/ModalProviderConfiguration'
+        opensandbox:
+          $ref: '#/components/schemas/OpenSandboxProviderConfiguration'
+    DockerProviderConfiguration:
+      type: object
+      additionalProperties: false
+      required: [host]
+      properties:
+        host:
+          type: string
+          format: uri
+          example: unix:///var/run/docker.sock
+        network:
+          type: string
+          description: Docker network for sandboxes. When set, the backend reaches sandboxes by container name on this network instead of through ports published on 127.0.0.1.
+          example: axernel-sandboxes
+    ModalProviderConfiguration:
+      type: object
+      additionalProperties: false
+      required: [appName]
+      properties:
+        appName:
+          type: string
+          minLength: 1
+        environment:
+          type: string
+    OpenSandboxProviderConfiguration:
+      type: object
+      additionalProperties: false
+      required: [baseUrl]
+      properties:
+        baseUrl:
+          type: string
+          format: uri
+    CreateRunRequest:
+      type: object
+      additionalProperties: false
+      required: [input]
+      properties:
+        input:
+          $ref: '#/components/schemas/RunInputRequest'
+        timeoutMinutes:
+          type: integer
+          format: int32
+          minimum: 1
+          description: Defaults to the agent version's timeout.
+        mcpCredentials:
+          type: array
+          description: Overrides session credentials for the named MCP connections.
+          items:
+            $ref: '#/components/schemas/MCPCredentialsInput'
+        replacePendingInput:
+          type: boolean
+          description: >-
+            Start a new task while the session is waiting for a reply (state requires_action); the pending
+            question is dropped. Not allowed with a reply.
+    RunInputRequest:
+      oneOf:
+        - $ref: '#/components/schemas/RunDataInputRequest'
+        - $ref: '#/components/schemas/RunReplyInputRequest'
+    RunDataInputRequest:
+      type: object
+      additionalProperties: false
+      required: [data]
+      properties:
+        data:
+          format: json-value
+          nullable: true
+        attachments:
+          type: array
+          maxItems: 20
+          items:
+            $ref: '#/components/schemas/AttachmentInput'
+    RunReplyInputRequest:
+      type: object
+      additionalProperties: false
+      required: [reply]
+      properties:
+        reply:
+          $ref: '#/components/schemas/RunReply'
+        attachments:
+          type: array
+          maxItems: 20
+          items:
+            $ref: '#/components/schemas/AttachmentInput'
+    AttachmentInput:
+      type: object
+      additionalProperties: false
+      required: [fileId]
+      properties:
+        fileId:
+          type: string
+          format: uuid
+        description:
+          type: string
+    RunInput:
+      oneOf:
+        - $ref: '#/components/schemas/RunDataInput'
+        - $ref: '#/components/schemas/RunReplyInput'
+    RunDataInput:
+      type: object
+      additionalProperties: false
+      required: [data]
+      properties:
+        data:
+          format: json-value
+          nullable: true
+        attachments:
+          type: array
+          maxItems: 20
+          items:
+            $ref: '#/components/schemas/Attachment'
+    RunReplyInput:
+      type: object
+      additionalProperties: false
+      required: [reply]
+      properties:
+        reply:
+          $ref: '#/components/schemas/RunReply'
+        attachments:
+          type: array
+          maxItems: 20
+          items:
+            $ref: '#/components/schemas/Attachment'
+    Attachment:
+      type: object
+      additionalProperties: false
+      required: [fileId, name, mediaType]
+      properties:
+        fileId:
+          type: string
+          format: uuid
+        name:
+          type: string
+        mediaType:
+          type: string
+        description:
+          type: string
+    RunReply:
+      type: object
+      additionalProperties: false
+      required: [toRunId, answers]
+      properties:
+        toRunId:
+          type: string
+          format: uuid
+        answers:
+          type: array
+          minItems: 1
+          maxItems: 128
+          items:
+            $ref: '#/components/schemas/RunReplyAnswer'
+    RunReplyAnswer:
+      type: object
+      additionalProperties: false
+      required: [questionId, value]
+      properties:
+        questionId:
+          type: string
+          minLength: 1
+        value:
+          type: string
+          minLength: 1
+    Run:
+      type: object
+      additionalProperties: false
+      required: [id, sessionId, spec, status, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        sessionId:
+          type: string
+          format: uuid
+        spec:
+          $ref: '#/components/schemas/RunSpec'
+        status:
+          $ref: '#/components/schemas/RunStatus'
+        usage:
+          $ref: '#/components/schemas/RunUsage'
+        cancellationRequestedAt:
+          type: string
+          format: date-time
+          description: When cancellation was accepted; processing may still be active.
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    RunSpec:
+      type: object
+      additionalProperties: false
+      required: [input, timeoutMinutes]
+      properties:
+        input:
+          $ref: '#/components/schemas/RunInput'
+        timeoutMinutes:
+          type: integer
+          format: int32
+          minimum: 1
+    RunStatus:
+      type: object
+      additionalProperties: false
+      required: [phase]
+      properties:
+        phase:
+          type: string
+          enum: [Pending, Preparing, Running, Publishing, Completed, Failed, Cancelled]
+        conditions:
+          type: array
+          items:
+            $ref: '#/components/schemas/RunCondition'
+        submission:
+          $ref: '#/components/schemas/RunSubmission'
+        artifacts:
+          type: array
+          items:
+            $ref: '#/components/schemas/RunArtifact'
+        checkpoint:
+          $ref: '#/components/schemas/RunCheckpoint'
+        failure:
+          $ref: '#/components/schemas/RunFailure'
+        executionStartedAt:
+          type: string
+          format: date-time
+          description: When the agent started.
+        executionCompletedAt:
+          type: string
+          format: date-time
+          description: When the agent stopped with an accepted submission. Not set for failed, interrupted or cancelled runs. completedAt is later, after artifacts and the checkpoint are published.
+        completedAt:
+          type: string
+          format: date-time
+    RunUsage:
+      type: object
+      additionalProperties: false
+      description: Model usage measured by the model gateway. Absent until the run is assigned to a sandbox. Returned when getting or listing runs.
+      required: [state, inputTokens, cacheReadInputTokens, cacheWriteInputTokens, outputTokens, reasoningOutputTokens, requests, failedRequests]
+      properties:
+        state:
+          type: string
+          description: >-
+            Known values are listed in RunUsageState; more may be added.
+            pending: the run is active or ended moments ago. recorded: the totals are final.
+            unavailable: usage cannot be measured; see unavailableReason.
+        unavailableReason:
+          type: string
+          description: Set when state is unavailable. Known values are listed in RunUsageUnavailableReason; more may be added.
+        inputTokens:
+          type: integer
+          format: int64
+          description: Input tokens, including cached ones.
+        cacheReadInputTokens:
+          type: integer
+          format: int64
+        cacheWriteInputTokens:
+          type: integer
+          format: int64
+        outputTokens:
+          type: integer
+          format: int64
+          description: Output tokens, including reasoning ones.
+        reasoningOutputTokens:
+          type: integer
+          format: int64
+        requests:
+          type: integer
+          format: int64
+        failedRequests:
+          type: integer
+          format: int64
+        costUsd:
+          type: string
+          pattern: '^[0-9]+(\.[0-9]+)?$'
+          description: Decimal cost in US dollars at the model's prices. Absent until recorded, or when the gateway could not price a request.
+        recordedAt:
+          type: string
+          format: date-time
+    RunUsageState:
+      type: string
+      enum: [pending, recorded, unavailable]
+      x-enum-varnames: [RUN_USAGE_STATE_PENDING, RUN_USAGE_STATE_RECORDED, RUN_USAGE_STATE_UNAVAILABLE]
+      description: Known values of RunUsage.state. RunUsage.state is a plain string so that new values do not break older clients.
+    RunUsageUnavailableReason:
+      type: string
+      enum: [direct_model_access]
+      x-enum-varnames: [RUN_USAGE_UNAVAILABLE_REASON_DIRECT_MODEL_ACCESS]
+      description: >-
+        Known values of RunUsage.unavailableReason. The field is a plain string so that new reasons do not break older clients.
+        direct_model_access: the run called the model provider directly, without the model gateway that measures usage.
+    RunCondition:
+      type: object
+      additionalProperties: false
+      required: [type, status, lastTransitionTime, reason, message]
+      properties:
+        type:
+          type: string
+        status:
+          type: string
+          enum: ['True', 'False', 'Unknown']
+        observedGeneration:
+          type: integer
+          format: int64
+          minimum: 0
+        lastTransitionTime:
+          type: string
+          format: date-time
+        reason:
+          type: string
+        message:
+          type: string
+    RunSubmission:
+      oneOf:
+        - $ref: '#/components/schemas/RunResultSubmission'
+        - $ref: '#/components/schemas/RunNeedsInputSubmission'
+        - $ref: '#/components/schemas/RunUnableToCompleteSubmission'
+    RunResultSubmission:
+      type: object
+      additionalProperties: false
+      required: [result]
+      properties:
+        result:
+          $ref: '#/components/schemas/RunResult'
+    RunNeedsInputSubmission:
+      type: object
+      additionalProperties: false
+      required: [needsInput]
+      properties:
+        needsInput:
+          $ref: '#/components/schemas/RunNeedsInput'
+    RunUnableToCompleteSubmission:
+      type: object
+      additionalProperties: false
+      required: [unableToComplete]
+      properties:
+        unableToComplete:
+          $ref: '#/components/schemas/RunUnableToComplete'
+    RunResult:
+      type: object
+      additionalProperties: false
+      required: [value]
+      properties:
+        value:
+          format: json-value
+          nullable: true
+    RunNeedsInput:
+      type: object
+      additionalProperties: false
+      required: [questions]
+      properties:
+        questions:
+          type: array
+          minItems: 1
+          maxItems: 10
+          items:
+            $ref: '#/components/schemas/RunQuestion'
+    RunQuestion:
+      type: object
+      additionalProperties: false
+      required: [id, prompt]
+      properties:
+        id:
+          type: string
+          minLength: 1
+        prompt:
+          type: string
+          minLength: 1
+    RunUnableToComplete:
+      type: object
+      additionalProperties: false
+      required: [reason]
+      properties:
+        reason:
+          type: string
+          minLength: 1
+    RunArtifact:
+      type: object
+      additionalProperties: false
+      required: [name, artifactId]
+      properties:
+        name:
+          type: string
+        artifactId:
+          type: string
+          format: uuid
+    RunCheckpoint:
+      type: object
+      additionalProperties: false
+      required: [sizeBytes]
+      properties:
+        sizeBytes:
+          type: integer
+          format: int64
+          minimum: 0
+    RunFailure:
+      type: object
+      additionalProperties: false
+      required: [code, message]
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+    CreateSessionRequest:
+      type: object
+      additionalProperties: false
+      required: [agentVersionId]
+      properties:
+        metadata:
+          $ref: '#/components/schemas/SessionMetadata'
+        agentVersionId:
+          type: string
+          format: uuid
+          description: An agent version belonging to this project.
+        computeProviderId:
+          type: string
+          format: uuid
+          description: Optional provider selection. Defaults to the organisation default, then the platform default.
+        computeIdleTimeoutMinutes:
+          type: integer
+          format: int32
+          minimum: 0
+          description: Omit to inherit the provider idle timeout. Zero disables idle deletion; positive values override it.
+        checkpointEnabled:
+          type: boolean
+          description: Enable recovery checkpoints for this session. Defaults to true.
+        name:
+          type: string
+          description: Optional display name. Generated when omitted or blank; does not need to be unique.
+        mcpCredentials:
+          type: array
+          description: Optional credential defaults for the agent's MCP connections.
+          items:
+            $ref: '#/components/schemas/MCPCredentialsInput'
+        attachments:
+          type: array
+          maxItems: 20
+          description: Files every run of the session can read. Fixed when the session is created.
+          items:
+            $ref: '#/components/schemas/AttachmentInput'
+        secrets:
+          type: object
+          maxProperties: 50
+          description: >-
+            Secret environment variables for this session, for example one end user's token.
+            Each replaces the agent's secret for the same variable, or adds a new one. Agent code
+            can read them. Stored encrypted, never returned, and deleted when the session closes.
+          additionalProperties:
+            type: string
+            minLength: 1
+            maxLength: 32768
+    MCPCredentialsInput:
+      type: object
+      additionalProperties: false
+      required: [connectionName]
+      properties:
+        connectionName:
+          type: string
+          minLength: 1
+        authorizationId:
+          type: string
+          format: uuid
+          description: Reusable authorization belonging to this project.
+        headers:
+          type: object
+          minProperties: 1
+          additionalProperties:
+            type: string
+          writeOnly: true
+          description: Inline headers, supplied instead of an authorization ID.
+    Session:
+      type: object
+      additionalProperties: false
+      required: [id, projectId, agentId, agentVersionId, computeProviderId, checkpointEnabled, name, metadata, state, requiredActions, attachments, createdAt, updatedAt]
+      properties:
+        metadata:
+          $ref: '#/components/schemas/SessionMetadata'
+        id:
+          type: string
+          format: uuid
+        projectId:
+          type: string
+          format: uuid
+        agentId:
+          type: string
+          format: uuid
+          description: The agent whose version this session runs.
+        agentVersionId:
+          type: string
+          format: uuid
+          description: The agent version pinned when the session was created.
+        computeProviderId:
+          type: string
+          format: uuid
+          description: Provider selected when the session was created.
+        computeIdleTimeoutMinutes:
+          type: integer
+          format: int32
+          minimum: 0
+          description: Resolved idle timeout for this session. Zero disables idle deletion; omitted when no timeout is configured.
+        checkpointEnabled:
+          type: boolean
+        name:
+          type: string
+          description: Caller-supplied or generated display name.
+        state:
+          type: string
+          description: >-
+            Computed from the latest run. Known values are listed in SessionState; more may be added.
+            idle: no runs yet, or the latest run finished, including failed and cancelled runs.
+            running: the latest run has not finished. requires_action: see requiredActions. closed: the session was closed.
+        latestRunId:
+          type: string
+          format: uuid
+          description: The session's most recent run. Omitted before the first run.
+        closedAt:
+          type: string
+          format: date-time
+          description: When the session was closed. New runs are rejected with 409 session_closed. Omitted while open.
+        attachments:
+          type: array
+          description: Files every run of the session can read.
+          items:
+            $ref: '#/components/schemas/Attachment'
+        requiredActions:
+          type: array
+          description: What the client must do before the session can continue. Empty unless state is requires_action.
+          items:
+            $ref: '#/components/schemas/SessionRequiredAction'
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    SessionState:
+      type: string
+      enum: [idle, running, requires_action, closed]
+      x-enum-varnames: [SESSION_STATE_IDLE, SESSION_STATE_RUNNING, SESSION_STATE_REQUIRES_ACTION, SESSION_STATE_CLOSED]
+      description: Known values of Session.state. Session.state is a plain string so that new values do not break older clients.
+    SessionRequiredActionType:
+      type: string
+      enum: [input_request]
+      x-enum-varnames: [SESSION_REQUIRED_ACTION_TYPE_INPUT_REQUEST]
+      description: Known values of SessionRequiredAction.type. The field is a plain string so that new types do not break older clients.
+    SessionRequiredAction:
+      type: object
+      additionalProperties: false
+      required: [type]
+      properties:
+        type:
+          type: string
+          description: >-
+            Which action is needed; its details are in the field of the same name. Known values are listed in
+            SessionRequiredActionType; more may be added, so skip types you do not know.
+        inputRequest:
+          $ref: '#/components/schemas/SessionInputRequest'
+    SessionInputRequest:
+      type: object
+      additionalProperties: false
+      required: [runId, questions]
+      properties:
+        runId:
+          type: string
+          format: uuid
+          description: The run that asked. Answer with a new run whose input.reply.toRunId is this ID.
+        questions:
+          type: array
+          items:
+            $ref: '#/components/schemas/RunQuestion'
+    SessionMetadata:
+      type: object
+      maxProperties: 32
+      description: >-
+        Application-defined metadata using only ASCII letters, digits, underscores, hyphens, and dots.
+        Keys must be nonempty and at most 128 characters. Values also allow ASCII spaces,
+        may be empty, and must not exceed 1024 characters. Spaces are preserved exactly.
+      additionalProperties:
+        type: string
+        maxLength: 1024
+        pattern: '^[a-zA-Z0-9_. -]*$'
+    UpdateEnvironmentRequest:
+      type: object
+      additionalProperties: false
+      required: [baseVersion, name, description, spec]
+      properties:
+        baseVersion:
+          type: integer
+          format: int32
+          minimum: 1
+          description: The currentVersion.version this edit is based on.
+        name:
+          type: string
+          minLength: 1
+        description:
+          type: string
+        spec:
+          $ref: '#/components/schemas/EnvironmentSpec'
+    CreateEnvironmentRequest:
+      type: object
+      additionalProperties: false
+      required: [name, spec]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          description: Unique within the project.
+        description:
+          type: string
+        spec:
+          $ref: '#/components/schemas/EnvironmentSpec'
+    EnvironmentOwner:
+      type: string
+      enum: [platform, project]
+      x-enum-varnames: [ENVIRONMENT_OWNER_PLATFORM, ENVIRONMENT_OWNER_PROJECT]
+    Environment:
+      type: object
+      additionalProperties: false
+      required: [id, owner, name, description, currentVersion, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        owner:
+          $ref: '#/components/schemas/EnvironmentOwner'
+        projectId:
+          type: string
+          format: uuid
+          description: Present when owner is project.
+        name:
+          type: string
+        description:
+          type: string
+        currentVersion:
+          $ref: '#/components/schemas/EnvironmentVersion'
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    EnvironmentVersion:
+      type: object
+      additionalProperties: false
+      required: [id, version, spec, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Use as environmentVersionId when creating an agent.
+        version:
+          type: integer
+          format: int32
+          minimum: 1
+        spec:
+          $ref: '#/components/schemas/EnvironmentSpec'
+        createdAt:
+          type: string
+          format: date-time
+    EnvironmentSpec:
+      type: object
+      additionalProperties: false
+      required: [image, resources]
+      properties:
+        image:
+          type: string
+        resources:
+          $ref: '#/components/schemas/EnvironmentResources'
+        variables:
+          type: object
+          additionalProperties:
+            type: string
+          description: Plain environment variables. Not for secrets.
+        tools:
+          type: array
+          items:
+            $ref: '#/components/schemas/EnvironmentTool'
+    EnvironmentResources:
+      type: object
+      additionalProperties: false
+      required: [cpu, memoryMiB]
+      properties:
+        cpu:
+          type: integer
+          format: int32
+          minimum: 1
+        memoryMiB:
+          type: integer
+          format: int32
+          minimum: 1
+    EnvironmentTool:
+      type: object
+      additionalProperties: false
+      required: [name, description]
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+          description: Tells the agent what is installed. Does not install anything.
+    CreateAgentRequest:
+      type: object
+      additionalProperties: false
+      required: [name, configuredModelId, environmentVersionId, spec]
+      properties:
+        name:
+          type: string
+          minLength: 1
+        description:
+          type: string
+        configuredModelId:
+          type: string
+          format: uuid
+          description: Platform-owned or owned by the project's organization.
+        environmentVersionId:
+          type: string
+          format: uuid
+          description: A version of a platform-owned environment or this project's environment.
+        spec:
+          $ref: '#/components/schemas/CreateAgentSpec'
+    UpdateAgentRequest:
+      type: object
+      additionalProperties: false
+      required: [baseVersion, name, description, configuredModelId, environmentVersionId, spec]
+      properties:
+        baseVersion:
+          type: integer
+          format: int32
+          minimum: 1
+          description: The currentVersion.version this edit is based on.
+        name:
+          type: string
+          minLength: 1
+        description:
+          type: string
+        configuredModelId:
+          type: string
+          format: uuid
+          description: Platform-owned or owned by the project's organization.
+        environmentVersionId:
+          type: string
+          format: uuid
+          description: A version of a platform-owned environment or this project's environment.
+        spec:
+          $ref: '#/components/schemas/AgentSpec'
+    Agent:
+      type: object
+      additionalProperties: false
+      required: [id, projectId, name, description, currentVersion, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        projectId:
+          type: string
+          format: uuid
+        name:
+          type: string
+        description:
+          type: string
+        currentVersion:
+          $ref: '#/components/schemas/AgentVersion'
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    AgentVersion:
+      type: object
+      additionalProperties: false
+      required: [id, version, configuredModelId, environmentVersionId, spec, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        version:
+          type: integer
+          minimum: 1
+        configuredModelId:
+          type: string
+          format: uuid
+        environmentVersionId:
+          type: string
+          format: uuid
+        spec:
+          $ref: '#/components/schemas/AgentSpec'
+        createdAt:
+          type: string
+          format: date-time
+    AgentSpec:
+      type: object
+      additionalProperties: false
+      description: >-
+        Returned by reads and accepted by updates. An update replaces the whole spec,
+        so every skill bundle and environment secret names its version.
+      required: [instructions, outputSchema, limits, artifacts, skillBundles, mcpConnections, environmentSecrets]
+      properties:
+        instructions:
+          type: string
+          minLength: 1
+        inputSchema:
+          type: object
+          additionalProperties: true
+          description: Optional JSON Schema document with no external references.
+        outputSchema:
+          type: object
+          additionalProperties: true
+          description: Required JSON Schema document with no external references.
+        modelSettings:
+          $ref: '#/components/schemas/AgentModelSettings'
+        skillBundles:
+          type: array
+          description: Skill bundles in the project's organisation, each at a pinned version.
+          items:
+            $ref: '#/components/schemas/AgentSkillBundle'
+        mcpConnections:
+          type: array
+          description: MCP connections in the project's organisation, by name.
+          items:
+            $ref: '#/components/schemas/AgentMCPConnection'
+        environmentSecrets:
+          type: array
+          maxItems: 50
+          description: >-
+            Project secrets set as environment variables for the agent's tools, each at a pinned
+            version. Agent code can read these values, so prefer short-lived, narrowly scoped
+            tokens. Values are redacted from run output. Saving needs secrets:execute on every
+            bound secret, including unchanged ones.
+          items:
+            $ref: '#/components/schemas/EnvironmentSecret'
+        artifacts:
+          type: array
+          maxItems: 20
+          description: Artifact names and destination filenames must be unique.
+          items:
+            $ref: '#/components/schemas/AgentArtifactRequirement'
+        limits:
+          $ref: '#/components/schemas/AgentLimits'
+    CreateAgentSpec:
+      type: object
+      additionalProperties: false
+      description: Like AgentSpec, but a skill bundle's or environment secret's version may be omitted.
+      required: [instructions, outputSchema, limits]
+      properties:
+        instructions:
+          type: string
+          minLength: 1
+        inputSchema:
+          type: object
+          additionalProperties: true
+          description: Optional JSON Schema document with no external references.
+        outputSchema:
+          type: object
+          additionalProperties: true
+          description: Required JSON Schema document with no external references.
+        modelSettings:
+          $ref: '#/components/schemas/AgentModelSettings'
+        skillBundles:
+          type: array
+          description: Skill bundles in the project's organisation, by name.
+          items:
+            $ref: '#/components/schemas/AgentSkillBundleInput'
+        mcpConnections:
+          type: array
+          description: MCP connections in the project's organisation, by name.
+          items:
+            $ref: '#/components/schemas/AgentMCPConnection'
+        environmentSecrets:
+          type: array
+          maxItems: 50
+          description: Project secrets set as environment variables for the agent's tools. Needs secrets:execute on each secret.
+          items:
+            $ref: '#/components/schemas/EnvironmentSecretInput'
+        artifacts:
+          type: array
+          maxItems: 20
+          description: Artifact names and destination filenames must be unique.
+          items:
+            $ref: '#/components/schemas/AgentArtifactRequirement'
+        limits:
+          $ref: '#/components/schemas/AgentLimits'
+    AgentSkillBundleInput:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+        version:
+          type: integer
+          format: int32
+          minimum: 1
+          description: Defaults to the bundle's current version.
+    AgentSkillBundle:
+      type: object
+      additionalProperties: false
+      required: [name, version]
+      properties:
+        name:
+          type: string
+        version:
+          type: integer
+          format: int32
+          minimum: 1
+    EnvironmentSecretInput:
+      type: object
+      additionalProperties: false
+      required: [variable, secretId, key]
+      properties:
+        variable:
+          type: string
+          minLength: 1
+          description: >-
+            Environment variable name: letters, digits and '_', not starting with a digit or
+            the reserved prefix AXERNEL_. Unique within the agent, and not set by the environment.
+        secretId:
+          type: string
+          format: uuid
+          description: A secret in this project.
+        version:
+          type: integer
+          format: int32
+          minimum: 1
+          description: Defaults to the secret's current version.
+        key:
+          type: string
+          minLength: 1
+          description: A key in that version.
+    EnvironmentSecret:
+      type: object
+      additionalProperties: false
+      required: [variable, secretId, version, key]
+      properties:
+        variable:
+          type: string
+        secretId:
+          type: string
+          format: uuid
+        version:
+          type: integer
+          format: int32
+          minimum: 1
+          description: >-
+            The secret version this agent uses. After rotating the secret, update the agent
+            to use the new version.
+        key:
+          type: string
+    AgentMCPConnection:
+      type: object
+      additionalProperties: false
+      required: [connectionName, allowedTools]
+      properties:
+        connectionName:
+          type: string
+          minLength: 1
+          description: Name of an MCP connection in the project's organisation.
+        allowedTools:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          description: Exact tool names, or ["*"] for all tools. Do not combine both.
+          items:
+            type: string
+            minLength: 1
+    AgentModelSettings:
+      type: object
+      additionalProperties: false
+      properties:
+        maxOutputTokens:
+          type: integer
+          format: int32
+          minimum: 1
+          description: Optional override bounded by the selected model's limits.
+    AgentArtifactRequirement:
+      type: object
+      additionalProperties: false
+      required: [name, fileName, required]
+      properties:
+        name:
+          type: string
+          minLength: 1
+        fileName:
+          type: string
+          minLength: 1
+          description: Safe relative path within the artifact directory.
+        required:
+          type: boolean
+        mediaType:
+          type: string
+          minLength: 1
+    AgentLimits:
+      type: object
+      additionalProperties: false
+      required: [maxSteps, timeoutMinutes]
+      properties:
+        maxSteps:
+          type: integer
+          format: int32
+          minimum: 1
+        timeoutMinutes:
+          type: integer
+          format: int32
+          minimum: 1
+    APIError:
+      type: object
+      additionalProperties: false
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          description: Machine-readable error classification.
+          enum:
+            - invalid_request
+            - invalid_configuration
+            - referenced_resource_missing
+            - unauthenticated
+            - forbidden
+            - not_found
+            - already_exists
+            - internal_error
+            - artifact_not_ready
+            - stream_source_lost
+            - stream_not_ready
+            - stream_unavailable
+            - conflict
+            - file_too_large
+            - account_exists
+            - signup_disabled
+            - last_organisation_admin
+            - oauth_state_invalid
+            - oauth_state_expired
+            - oauth_provider_failed
+            - oauth_email_unverified
+            - mcp_authorization_in_use
+            - mcp_authorization_deleting
+            - mcp_authorization_already_connected
+            - mcp_authorization_changed
+            - mcp_oauth_consent_already_granted
+            - model_provider_in_use
+            - model_provider_retired
+            - configured_model_in_use
+            - configured_model_retired
+            - secret_in_use
+        message:
+          type: string
+          description: Client-safe explanation
+    ModelAPIFormat:
+      type: string
+      enum: [openai-chat-completions, anthropic-messages]
+    CreateMCPAuthorizationRequest:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+        headers:
+          type: object
+          minProperties: 1
+          additionalProperties:
+            type: string
+          writeOnly: true
+          description: Required for header authentication; omitted for OAuth.
+    ReplaceMCPAuthorizationHeadersRequest:
+      type: object
+      additionalProperties: false
+      required: [headers]
+      properties:
+        headers:
+          type: object
+          minProperties: 1
+          additionalProperties:
+            type: string
+          writeOnly: true
+          description: Complete replacement for the stored headers.
+    MCPAuthorizationConnectResponse:
+      type: object
+      required: [authorizationUrl, expiresAt]
+      properties:
+        authorizationUrl:
+          type: string
+          format: uri
+        expiresAt:
+          type: string
+          format: date-time
+    MCPAuthorization:
+      type: object
+      additionalProperties: false
+      required: [id, projectId, connectionId, name, status, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        projectId:
+          type: string
+          format: uuid
+        connectionId:
+          type: string
+          format: uuid
+        name:
+          type: string
+        status:
+          $ref: '#/components/schemas/MCPAuthorizationStatus'
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    MCPAuthorizationStatus:
+      type: object
+      additionalProperties: false
+      properties:
+        lastVerifiedAt:
+          type: string
+          format: date-time
+          description: Most recent successful tool discovery.
+        conditions:
+          type: array
+          items:
+            $ref: '#/components/schemas/MCPAuthorizationCondition'
+    MCPAuthorizationCondition:
+      type: object
+      additionalProperties: false
+      required: [type, status, lastTransitionTime, reason, message]
+      properties:
+        type:
+          type: string
+        status:
+          type: string
+          enum: ['True', 'False', 'Unknown']
+        observedGeneration:
+          type: integer
+          format: int64
+          minimum: 0
+        lastTransitionTime:
+          type: string
+          format: date-time
+        reason:
+          type: string
+        message:
+          type: string
+    MCPAuthorizationList:
+      allOf:
+        - $ref: '#/components/schemas/Pagination'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/MCPAuthorization'
+    DiscoverMCPToolsRequest:
+      type: object
+      additionalProperties: false
+      description: Supply authorizationId or headers, never both. Omit both for unauthenticated connections.
+      properties:
+        authorizationId:
+          type: string
+          format: uuid
+        headers:
+          type: object
+          minProperties: 1
+          additionalProperties:
+            type: string
+          writeOnly: true
+          description: Transient credentials used only for this discovery request.
+    MCPTool:
+      type: object
+      additionalProperties: false
+      required: [name, inputSchema]
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+        inputSchema:
+          type: object
+          additionalProperties: true
+          description: JSON Schema describing the tool input.
+    MCPToolList:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/MCPTool'
+    CreateMCPConnectionRequest:
+      type: object
+      additionalProperties: false
+      required: [name, endpointUrl, transport, authentication]
+      properties:
+        name:
+          type: string
+          minLength: 1
+        description:
+          type: string
+        endpointUrl:
+          type: string
+          format: uri
+        transport:
+          $ref: '#/components/schemas/MCPTransport'
+        authentication:
+          $ref: '#/components/schemas/MCPAuthentication'
+        oauthClientSecret:
+          type: string
+          minLength: 1
+          writeOnly: true
+          description: OAuth application secret. Cannot accompany clientSecretId.
+    MCPConnection:
+      type: object
+      additionalProperties: false
+      required: [id, orgId, name, endpointUrl, transport, authentication, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        orgId:
+          type: string
+          format: uuid
+        name:
+          type: string
+        description:
+          type: string
+        endpointUrl:
+          type: string
+          format: uri
+        transport:
+          $ref: '#/components/schemas/MCPTransport'
+        authentication:
+          $ref: '#/components/schemas/MCPAuthentication'
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    MCPTransport:
+      type: string
+      enum: [streamable-http]
+    MCPAuthenticationType:
+      type: string
+      enum: [none, headers, oauth]
+    MCPAuthentication:
+      type: object
+      additionalProperties: false
+      required: [type]
+      description: Configuration must match the selected authentication type.
+      properties:
+        type:
+          $ref: '#/components/schemas/MCPAuthenticationType'
+        headers:
+          $ref: '#/components/schemas/MCPHeaderAuthentication'
+        oauth:
+          $ref: '#/components/schemas/MCPOAuthConfiguration'
+    MCPHeaderAuthentication:
+      type: object
+      additionalProperties: false
+      required: [requiredHeaders]
+      properties:
+        requiredHeaders:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          description: HTTP header names, unique without regard to case.
+          items:
+            type: string
+            minLength: 1
+    MCPOAuthConfiguration:
+      type: object
+      additionalProperties: false
+      description: Optional OAuth application settings; omitted values use supported gateway discovery.
+      properties:
+        clientId:
+          type: string
+          minLength: 1
+        clientSecretId:
+          type: string
+          format: uuid
+          description: Existing internal secret in this organisation containing client_secret. Requires clientId.
+        authorizationUrl:
+          type: string
+          format: uri
+        tokenUrl:
+          type: string
+          format: uri
+        scopes:
+          type: array
+          items:
+            type: string
+    MCPConnectionList:
+      allOf:
+        - $ref: '#/components/schemas/Pagination'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/MCPConnection'
+    CreateModelProviderRequest:
+      type: object
+      additionalProperties: false
+      required: [name, apiFormat, baseUrl, credentials]
+      properties:
+        name:
+          type: string
+          minLength: 1
+        apiFormat:
+          $ref: '#/components/schemas/ModelAPIFormat'
+        baseUrl:
+          type: string
+          format: uri
+          description: Absolute HTTP or HTTPS endpoint URL.
+          example: https://openrouter.ai/api/v1
+        credentials:
+          type: object
+          writeOnly: true
+          minProperties: 1
+          additionalProperties:
+            type: string
+          description: Credential entries encrypted into an internal secret; never returned by this API.
+    RenameModelProviderRequest:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+    RotateModelProviderCredentialsRequest:
+      type: object
+      additionalProperties: false
+      required: [credentials]
+      properties:
+        credentials:
+          type: object
+          minProperties: 1
+          additionalProperties:
+            type: string
+          description: Replacement credentials; never returned by this API.
+    ModelProviderOwner:
+      type: string
+      enum: [platform, organisation]
+      x-enum-varnames: [MODEL_PROVIDER_OWNER_PLATFORM, MODEL_PROVIDER_OWNER_ORGANISATION]
+    ModelProvider:
+      type: object
+      additionalProperties: false
+      required: [id, owner, name, apiFormat, baseUrl, generation, status, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        owner:
+          $ref: '#/components/schemas/ModelProviderOwner'
+        orgId:
+          type: string
+          format: uuid
+          description: Present when owner is organisation.
+        name:
+          type: string
+        apiFormat:
+          $ref: '#/components/schemas/ModelAPIFormat'
+        baseUrl:
+          type: string
+          format: uri
+        generation:
+          type: integer
+          format: int64
+          minimum: 1
+          readOnly: true
+        status:
+          $ref: '#/components/schemas/ModelProviderStatus'
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    ModelProviderStatus:
+      type: object
+      additionalProperties: false
+      properties:
+        conditions:
+          type: array
+          items:
+            $ref: '#/components/schemas/ModelProviderCondition'
+    ModelProviderCondition:
+      type: object
+      additionalProperties: false
+      required: [type, status, observedGeneration, lastTransitionTime, reason, message]
+      properties:
+        type:
+          type: string
+        status:
+          type: string
+          enum: ['True', 'False', 'Unknown']
+        observedGeneration:
+          type: integer
+          format: int64
+          minimum: 0
+        lastTransitionTime:
+          type: string
+          format: date-time
+        reason:
+          type: string
+        message:
+          type: string
+    CreateConfiguredModelRequest:
+      type: object
+      additionalProperties: false
+      required: [providerId, modelId, name, spec]
+      properties:
+        providerId:
+          type: string
+          format: uuid
+          description: Must reference a provider owned by the organization in the URL.
+        modelId:
+          type: string
+          minLength: 1
+          description: Upstream model identifier, distinct from this resource's generated ID.
+        name:
+          type: string
+          minLength: 1
+        spec:
+          $ref: '#/components/schemas/ConfiguredModelSpec'
+    ConfiguredModelOwner:
+      type: string
+      enum: [platform, organisation]
+      x-enum-varnames: [CONFIGURED_MODEL_OWNER_PLATFORM, CONFIGURED_MODEL_OWNER_ORGANISATION]
+    ConfiguredModel:
+      type: object
+      additionalProperties: false
+      required: [id, owner, providerId, modelId, name, spec, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        owner:
+          $ref: '#/components/schemas/ConfiguredModelOwner'
+        providerId:
+          type: string
+          format: uuid
+          description: Ownership is inherited from this provider.
+        modelId:
+          type: string
+          description: Upstream model identifier.
+        name:
+          type: string
+        spec:
+          $ref: '#/components/schemas/ConfiguredModelSpec'
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    ConfiguredModelSpec:
+      type: object
+      additionalProperties: false
+      required: [contextWindowLimit, capabilities, pricing]
+      properties:
+        contextWindowLimit:
+          type: integer
+          format: int32
+          minimum: 1
+        maxOutputTokens:
+          type: integer
+          format: int32
+          minimum: 1
+          description: Model output ceiling, when known. Must not exceed contextWindowLimit.
+        defaultMaxOutputTokens:
+          type: integer
+          format: int32
+          minimum: 1
+          description: Default request limit. Must not exceed contextWindowLimit or maxOutputTokens when supplied.
+        capabilities:
+          $ref: '#/components/schemas/ModelCapabilities'
+        pricing:
+          $ref: '#/components/schemas/ModelPricing'
+    ModelCapabilities:
+      type: object
+      additionalProperties: false
+      required: [toolCalling, streaming]
+      properties:
+        toolCalling:
+          type: boolean
+        streaming:
+          type: boolean
+    PricingCurrency:
+      type: string
+      enum: [USD]
+      x-enum-varnames: [PRICING_CURRENCY_USD]
+    ModelPricing:
+      type: object
+      additionalProperties: false
+      description: Prices per token this organisation's usage is metered at; used for run cost and budgets. Zero is allowed. Without a cache-read price, cached input tokens are charged at the input price.
+      required: [currency, inputPerMillionTokens, outputPerMillionTokens]
+      properties:
+        currency:
+          $ref: '#/components/schemas/PricingCurrency'
+        inputPerMillionTokens:
+          type: string
+          pattern: '^[0-9]+(\.[0-9]+)?$'
+          description: Decimal price per million input tokens.
+          example: '0.30'
+        outputPerMillionTokens:
+          type: string
+          pattern: '^[0-9]+(\.[0-9]+)?$'
+          description: Decimal price per million output tokens, including reasoning tokens.
+        cacheReadPerMillionTokens:
+          type: string
+          pattern: '^[0-9]+(\.[0-9]+)?$'
+          description: Decimal price per million cache-read tokens.
+        cacheWritePerMillionTokens:
+          type: string
+          pattern: '^[0-9]+(\.[0-9]+)?$'
+          description: Decimal price per million cache-write tokens.
+    Pagination:
+      type: object
+      required: [total, page, pageSize, totalPages]
+      properties:
+        total:
+          type: integer
+          format: int64
+          minimum: 0
+        page:
+          type: integer
+          minimum: 1
+        pageSize:
+          type: integer
+          minimum: 1
+          maximum: 100
+        totalPages:
+          type: integer
+          minimum: 0
+    ModelProviderList:
+      allOf:
+        - $ref: '#/components/schemas/Pagination'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/ModelProvider'
+    RunList:
+      allOf:
+        - $ref: '#/components/schemas/Pagination'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/Run'
+    EnvironmentVersionList:
+      allOf:
+        - $ref: '#/components/schemas/Pagination'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/EnvironmentVersion'
+    AgentVersionList:
+      allOf:
+        - $ref: '#/components/schemas/Pagination'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/AgentVersion'
+    AgentList:
+      allOf:
+        - $ref: '#/components/schemas/Pagination'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/Agent'
+    EnvironmentList:
+      allOf:
+        - $ref: '#/components/schemas/Pagination'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/Environment'
+    SecretData:
+      type: object
+      writeOnly: true
+      minProperties: 1
+      maxProperties: 50
+      additionalProperties:
+        type: string
+        minLength: 1
+        maxLength: 32768
+      description: >-
+        Key names mapped to values. A key has 1 to 128 letters, digits, '_', '-' or '.'.
+        Values are never returned.
+    CreateSecretRequest:
+      type: object
+      additionalProperties: false
+      required: [name, data]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          description: Unique within the project.
+        description:
+          type: string
+        data:
+          $ref: '#/components/schemas/SecretData'
+    UpdateSecretRequest:
+      type: object
+      additionalProperties: false
+      required: [baseVersion, name, description]
+      properties:
+        baseVersion:
+          type: integer
+          format: int32
+          minimum: 1
+          description: The currentVersion.version this edit is based on.
+        name:
+          type: string
+          minLength: 1
+        description:
+          type: string
+        data:
+          $ref: '#/components/schemas/SecretData'
+    Secret:
+      type: object
+      additionalProperties: false
+      required: [id, projectId, name, description, currentVersion, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        projectId:
+          type: string
+          format: uuid
+        name:
+          type: string
+        description:
+          type: string
+        currentVersion:
+          $ref: '#/components/schemas/SecretVersion'
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    SecretVersion:
+      type: object
+      additionalProperties: false
+      required: [id, version, keys, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        version:
+          type: integer
+          format: int32
+          minimum: 1
+        keys:
+          type: array
+          items:
+            type: string
+          description: Key names in this version, sorted.
+        createdAt:
+          type: string
+          format: date-time
+    SecretList:
+      allOf:
+        - $ref: '#/components/schemas/Pagination'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/Secret'
+    SecretVersionList:
+      allOf:
+        - $ref: '#/components/schemas/Pagination'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/SecretVersion'
+    SessionUsage:
+      type: object
+      additionalProperties: false
+      description: Model usage of the session's runs, summed over recorded runs. Runs still being measured are counted in pendingRuns and are not in the totals yet.
+      required: [recordedRuns, pendingRuns, unavailableRuns, inputTokens, cacheReadInputTokens, cacheWriteInputTokens, outputTokens, reasoningOutputTokens, requests, failedRequests]
+      properties:
+        recordedRuns:
+          type: integer
+          format: int64
+        pendingRuns:
+          type: integer
+          format: int64
+        unavailableRuns:
+          type: integer
+          format: int64
+          description: Runs whose usage cannot be measured, for example with direct model access.
+        inputTokens:
+          type: integer
+          format: int64
+          description: Input tokens, including cached ones.
+        cacheReadInputTokens:
+          type: integer
+          format: int64
+        cacheWriteInputTokens:
+          type: integer
+          format: int64
+        outputTokens:
+          type: integer
+          format: int64
+          description: Output tokens, including reasoning ones.
+        reasoningOutputTokens:
+          type: integer
+          format: int64
+        requests:
+          type: integer
+          format: int64
+        failedRequests:
+          type: integer
+          format: int64
+        costUsd:
+          type: string
+          pattern: '^[0-9]+(\.[0-9]+)?$'
+          description: Decimal cost in US dollars of the recorded runs. Absent when a recorded run could not be priced.
+    SessionList:
+      allOf:
+        - $ref: '#/components/schemas/Pagination'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/Session'
+    ConfiguredModelList:
+      allOf:
+        - $ref: '#/components/schemas/Pagination'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/ConfiguredModel'

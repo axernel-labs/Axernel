@@ -1,0 +1,44 @@
+version: "2"
+
+run:
+  timeout: 5m
+  relative-path-mode: gomod
+  build-tags:
+    - mage
+    - integration
+
+linters:
+  default: standard
+  enable:
+    - lll
+    - revive
+
+  settings:
+    lll:
+      line-length: 130
+      tab-width: 4
+    revive:
+      rules:
+        - name: var-naming
+        - name: receiver-naming
+        - name: error-naming
+        - name: error-strings
+        - name: increment-decrement
+
+  exclusions:
+    generated: strict
+    paths:
+      - ^apis/
+
+formatters:
+  enable:
+    - gofmt
+    - goimports
+  exclusions:
+    generated: strict
+    paths:
+      - ^apis/
+
+issues:
+  max-issues-per-linter: 0
+  max-same-issues: 0

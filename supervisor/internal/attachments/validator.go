@@ -65,7 +65,12 @@ func (v *filesystemValidator) validateFile(workspace *os.Root, attachment models
 		return fmt.Errorf("%w: attachment must be a regular file", ErrInvalidAttachment)
 	}
 	if attachment.SizeBytes != nil && info.Size() != *attachment.SizeBytes {
-		return fmt.Errorf("%w: size mismatch: expected %d bytes, found %d", ErrInvalidAttachment, *attachment.SizeBytes, info.Size())
+		return fmt.Errorf(
+			"%w: size mismatch: expected %d bytes, found %d",
+			ErrInvalidAttachment,
+			*attachment.SizeBytes,
+			info.Size(),
+		)
 	}
 	if attachment.SHA256 == nil {
 		return nil

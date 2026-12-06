@@ -12,8 +12,14 @@ import (
 	"strings"
 
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/models"
+	archivezip "github.com/klauspost/compress/zip"
 	"github.com/mholt/archives"
 )
+
+type archiveSymlink struct {
+	Path   string
+	Target string
+}
 
 // ExtractArchive writes into an empty staging directory owned by the caller.
 // The caller removes staging after installation or failure.
@@ -37,15 +43,39 @@ func ExtractArchive(ctx context.Context, source models.SkillArchive, destination
 	}
 	defer root.Close()
 
-	return extractor.Extract(ctx, file, func(ctx context.Context, entry archives.FileInfo) error {
+	var links []archiveSymlink
+	err = extractor.Extract(ctx, file, func(ctx context.Context, entry archives.FileInfo) error {
 		if err := ctx.Err(); err != nil {
 			return err
+		}
+		if entry.Mode()&os.ModeSymlink != 0 {
+			link := archiveSymlink{Path: entry.NameInArchive, Target: entry.LinkTarget}
+			if err := validateSymlinkTarget(link.Path, link.Target); err != nil {
+				return err
+			}
+			links = append(links, link)
+			return nil
 		}
 		if err := extractEntry(root, entry); err != nil {
 			return fmt.Errorf("extract %q: %w", entry.NameInArchive, err)
 		}
 		return nil
 	})
+	if err != nil {
+		return classifyArchiveExtractionError(err)
+	}
+	return createArchiveSymlinks(root, links)
+}
+
+func classifyArchiveExtractionError(err error) error {
+	switch {
+	case errors.Is(err, archivezip.ErrFormat),
+		errors.Is(err, archivezip.ErrAlgorithm),
+		errors.Is(err, archivezip.ErrChecksum):
+		return fmt.Errorf("%w: %w", ErrInvalidSkillSource, err)
+	default:
+		return err
+	}
 }
 
 func verifyArchiveHash(file *os.File, expected string) error {
@@ -115,4 +145,30 @@ func extractEntry(root *os.Root, entry archives.FileInfo) error {
 	}
 	_, copyErr := io.Copy(output, input)
 	return errors.Join(copyErr, output.Close())
+}
+
+func validateSymlinkTarget(linkPath string, target string) error {
+	if !filepath.IsLocal(linkPath) {
+		return fmt.Errorf("%w: link path %q must stay inside the source root", ErrInvalidSkillSource, linkPath)
+	}
+	if target == "" || filepath.IsAbs(target) ||
+		!filepath.IsLocal(filepath.Join(filepath.Dir(linkPath), target)) {
+		return fmt.Errorf("%w: link %q target must stay inside the source root", ErrInvalidSkillSource, linkPath)
+	}
+	return nil
+}
+
+func createArchiveSymlinks(root *os.Root, links []archiveSymlink) error {
+	// Prepare every parent before creating links, so archive writes cannot traverse a link.
+	for _, link := range links {
+		if err := root.MkdirAll(filepath.Dir(link.Path), 0755); err != nil {
+			return err
+		}
+	}
+	for _, link := range links {
+		if err := root.Symlink(link.Target, link.Path); err != nil {
+			return fmt.Errorf("create archive link %q: %w", link.Path, err)
+		}
+	}
+	return nil
 }

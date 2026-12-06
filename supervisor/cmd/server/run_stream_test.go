@@ -38,11 +38,14 @@ var _ = Describe("run SSE endpoints", func() {
 		events = sqlite.NewRunEventStore(store)
 		audit = sqlite.NewRunAuditStore(store)
 		runs = services.NewRunService(services.RunServiceSpec{Runs: store})
-		handler, err := NewServer(ServerSpec{
+		handler, err := NewBackendServer("127.0.0.1:0", ServerSpec{
 			SupervisorService: services.NewSupervisorService(store),
-			APIToken:          "supervisor-token", RunService: runs,
+			APIToken:          "supervisor-token",
+			RunService:        runs,
 			SubmissionService: services.NewSubmissionService(services.SubmissionServiceSpec{Runs: store}),
-			RunStreamService:  services.NewRunStreamService(services.RunStreamServiceSpec{Runs: store, Events: events, Audit: audit}),
+			RunStreamService: services.NewRunStreamService(
+				services.RunStreamServiceSpec{Runs: store, Events: events, Audit: audit},
+			),
 		})
 		Expect(err).NotTo(HaveOccurred())
 		requestFinished = make(chan struct{}, 10)
@@ -75,21 +78,40 @@ var _ = Describe("run SSE endpoints", func() {
 	appendEvent := func(attempt int, text string) {
 		truncated := false
 		Expect(events.AppendEvent(ctx, models.RunnerProgressEvent{
-			RunnerEventEnvelope: models.RunnerEventEnvelope{ProtocolVersion: 2, RunID: "run-1", RunAttempt: attempt, Sequence: 1, Timestamp: time.Now().UTC(), Type: models.RunnerEventAssistantMessage},
-			Text:                &text, Truncated: &truncated,
+			RunnerEventEnvelope: models.RunnerEventEnvelope{
+				ProtocolVersion: 2,
+				RunID:           "run-1",
+				RunAttempt:      attempt,
+				Sequence:        1,
+				Timestamp:       time.Now().UTC(),
+				Type:            models.RunnerEventAssistantMessage,
+			},
+			Text:      &text,
+			Truncated: &truncated,
 		})).To(Succeed())
 	}
 
 	DescribeTable("authenticates both streams", func(endpoint, token string) {
 		response := connect("run-1/"+endpoint, token, "")
 		Expect(response.StatusCode).To(Equal(http.StatusUnauthorized))
-	}, Entry("events without token", "events", ""), Entry("events wrong token", "events", "wrong"), Entry("audit without token", "audit", ""), Entry("audit wrong token", "audit", "wrong"))
+	},
+		Entry("events without token", "events", ""),
+		Entry("events wrong token", "events", "wrong"),
+		Entry("audit without token", "audit", ""),
+		Entry("audit wrong token", "audit", "wrong"),
+	)
 
 	DescribeTable("rejects invalid cursors before opening SSE", func(suffix, lastID string) {
 		response := connect("run-1/"+suffix, "supervisor-token", lastID)
 		Expect(response.StatusCode).To(Equal(http.StatusBadRequest))
 		Expect(response.Header.Get("Content-Type")).To(Equal("application/json"))
-	}, Entry("negative query", "events?after=-1", ""), Entry("invalid query", "audit?after=no", ""), Entry("negative header", "events", "-1"), Entry("invalid header", "audit", "no"), Entry("overflow header", "events", "9223372036854775808"))
+	},
+		Entry("negative query", "events?after=-1", ""),
+		Entry("invalid query", "audit?after=no", ""),
+		Entry("negative header", "events", "-1"),
+		Entry("invalid header", "audit", "no"),
+		Entry("overflow header", "events", "9223372036854775808"),
+	)
 
 	It("returns 404 for a missing run before opening SSE", func() {
 		response := connect("missing/events", "supervisor-token", "")
@@ -198,19 +220,28 @@ var _ = Describe("run SSE endpoints", func() {
 		Eventually(requestFinished).Should(Receive())
 	})
 
-	DescribeTable("reports capture failures only on the affected stream", func(endpoint string, failure models.RunFailureCode, errorCode string) {
-		Expect(runs.RecordCompletedWithFailure(ctx, "run-1", 2, models.RunFailure{Code: failure, Message: "private diagnostic"})).To(Succeed())
-		response := connect("run-1/"+endpoint, "supervisor-token", "")
-		body := readBody(response)
-		if errorCode != "" {
-			Expect(body).To(HavePrefix("event: stream.error\ndata: "))
-			Expect(body).To(ContainSubstring(`"code":"` + errorCode + `"`))
-			Expect(body).NotTo(ContainSubstring("stream.end"))
-			Expect(body).NotTo(ContainSubstring("private diagnostic"))
-		} else {
-			Expect(body).To(Equal("event: stream.end\ndata: {}\n\n"))
-		}
-	}, Entry("event capture failed", "events", models.RunFailureEventCapture, "event_capture_failed"), Entry("audit capture failed", "audit", models.RunFailureAuditCapture, "audit_capture_failed"), Entry("audit failure does not fail progress stream", "events", models.RunFailureAuditCapture, ""), Entry("task failure still ends the stream normally", "events", models.RunFailureRunnerProtocol, ""))
+	DescribeTable(
+		"reports capture failures only on the affected stream",
+		func(endpoint string, failure models.RunFailureCode, errorCode string) {
+			Expect(
+				runs.RecordCompletedWithFailure(ctx, "run-1", 2, models.RunFailure{Code: failure, Message: "private diagnostic"}),
+			).To(Succeed())
+			response := connect("run-1/"+endpoint, "supervisor-token", "")
+			body := readBody(response)
+			if errorCode != "" {
+				Expect(body).To(HavePrefix("event: stream.error\ndata: "))
+				Expect(body).To(ContainSubstring(`"code":"` + errorCode + `"`))
+				Expect(body).NotTo(ContainSubstring("stream.end"))
+				Expect(body).NotTo(ContainSubstring("private diagnostic"))
+			} else {
+				Expect(body).To(Equal("event: stream.end\ndata: {}\n\n"))
+			}
+		},
+		Entry("event capture failed", "events", models.RunFailureEventCapture, "event_capture_failed"),
+		Entry("audit capture failed", "audit", models.RunFailureAuditCapture, "audit_capture_failed"),
+		Entry("audit failure does not fail progress stream", "events", models.RunFailureAuditCapture, ""),
+		Entry("task failure still ends the stream normally", "events", models.RunFailureRunnerProtocol, ""),
+	)
 
 	It("reports a storage failure after headers as stream.error", func() {
 		response := connect("run-1/events", "supervisor-token", "")

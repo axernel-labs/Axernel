@@ -37,10 +37,18 @@ var _ = Describe("submission MCP route", func() {
 		service := services.NewSubmissionService(services.SubmissionServiceSpec{
 			Runs: store, Submissions: submissions, Artifacts: artifacts.NewFilesystemVerifier(GinkgoT().TempDir()),
 		})
-		handler, err = NewServer(ServerSpec{
+		handler, err = NewRunnerServer("127.0.0.1:0", ServerSpec{
 			SupervisorService: services.NewSupervisorService(store),
-			RunStreamService:  services.NewRunStreamService(services.RunStreamServiceSpec{Runs: store, Events: sqlite.NewRunEventStore(store), Audit: sqlite.NewRunAuditStore(store)}),
-			RunService:        services.NewRunService(services.RunServiceSpec{Runs: store, Submissions: sqlite.NewRunSubmissionStore(store), Queue: routeEnqueuer{}}),
+			RunStreamService: services.NewRunStreamService(
+				services.RunStreamServiceSpec{
+					Runs:   store,
+					Events: sqlite.NewRunEventStore(store),
+					Audit:  sqlite.NewRunAuditStore(store),
+				},
+			),
+			RunService: services.NewRunService(
+				services.RunServiceSpec{Runs: store, Submissions: sqlite.NewRunSubmissionStore(store), Queue: routeEnqueuer{}},
+			),
 			SubmissionService: service,
 			APIToken:          "backend-token",
 		})
@@ -61,7 +69,10 @@ var _ = Describe("submission MCP route", func() {
 		runs := services.NewRunService(services.RunServiceSpec{Runs: store})
 		Expect(runs.RecordProcessingCompleted(ctx, "run-1", 1)).To(Succeed())
 		session := connect()
-		response, err := session.CallTool(ctx, &mcp.CallToolParams{Name: "submit_response", Arguments: json.RawMessage(`{"kind":"result","value":"Too late"}`)})
+		response, err := session.CallTool(
+			ctx,
+			&mcp.CallToolParams{Name: "submit_response", Arguments: json.RawMessage(`{"kind":"result","value":"Too late"}`)},
+		)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(response.IsError).To(BeTrue())
 		Expect(response.Content[0].(*mcp.TextContent).Text).To(ContainSubstring("run processing is complete"))
@@ -86,16 +97,25 @@ var _ = Describe("submission MCP route", func() {
 
 	It("returns rejection feedback, then persists an accepted repair", func() {
 		session := connect()
-		rejected, err := session.CallTool(ctx, &mcp.CallToolParams{Name: "submit_response", Arguments: json.RawMessage(`{"kind":"result","value":42}`)})
+		rejected, err := session.CallTool(
+			ctx,
+			&mcp.CallToolParams{Name: "submit_response", Arguments: json.RawMessage(`{"kind":"result","value":42}`)},
+		)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(rejected.IsError).To(BeTrue())
 		saved, err := submissions.Get(ctx, "run-1", 1)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(saved).To(BeNil())
-		accepted, err := session.CallTool(ctx, &mcp.CallToolParams{Name: "submit_response", Arguments: json.RawMessage(`{"kind":"result","value":"Done"}`)})
+		accepted, err := session.CallTool(
+			ctx,
+			&mcp.CallToolParams{Name: "submit_response", Arguments: json.RawMessage(`{"kind":"result","value":"Done"}`)},
+		)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(accepted.IsError).To(BeFalse())
-		Expect(accepted.Content[0].(*mcp.TextContent).Text).To(MatchJSON(`{"accepted":true,"attempt":2,"maxAttempts":20,"attemptsRemaining":18,"errors":[],"guidance":"Response accepted. Stop using tools and finish this turn."}`))
+		Expect(
+			accepted.Content[0].(*mcp.TextContent).Text,
+		).To(MatchJSON(`{"accepted":true,"attempt":2,"maxAttempts":20,"attemptsRemaining":18,` +
+			`"errors":[],"guidance":"Response accepted. Stop using tools and finish this turn."}`))
 		saved, err = submissions.Get(ctx, "run-1", 1)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(saved).NotTo(BeNil())
@@ -121,7 +141,10 @@ var _ = Describe("submission MCP route", func() {
 	It("rejects a connected client's calls once its attempt becomes stale", func() {
 		session := connect()
 		Expect(store.IncrementRunAttempt(ctx, "run-1")).To(Succeed())
-		_, err := session.CallTool(ctx, &mcp.CallToolParams{Name: "submit_response", Arguments: json.RawMessage(`{"kind":"result","value":"Done"}`)})
+		_, err := session.CallTool(
+			ctx,
+			&mcp.CallToolParams{Name: "submit_response", Arguments: json.RawMessage(`{"kind":"result","value":"Done"}`)},
+		)
 		Expect(err).To(HaveOccurred())
 		Expect(err.Error()).To(ContainSubstring(http.StatusText(http.StatusConflict)))
 		saved, err := submissions.Get(ctx, "run-1", 1)

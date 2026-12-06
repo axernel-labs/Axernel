@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 )
 
 type InstallSpec struct {
@@ -81,65 +82,119 @@ func installSkill(installationRoot *os.Root, skill DiscoveredSkill, spec Install
 		}
 	}()
 
-	sourceRoot, err := os.OpenRoot(skill.Directory)
+	sourceRoot, err := os.OpenRoot(skill.SourceRoot)
 	if err != nil {
 		return err
 	}
 	defer sourceRoot.Close()
 
-	installedSkillRoot, err := installationRoot.OpenRoot(skill.Name)
+	destinationRoot, err := installationRoot.OpenRoot(skill.Name)
 	if err != nil {
 		return err
 	}
-	defer installedSkillRoot.Close()
+	defer destinationRoot.Close()
 
-	return copySkillDirectory(sourceRoot, installedSkillRoot, spec)
+	return copySkillDirectory(sourceRoot, destinationRoot, skill.RelativeDirectory, spec)
 }
 
-func copySkillDirectory(sourceRoot, installedSkillRoot *os.Root, spec InstallSpec) error {
-	return fs.WalkDir(sourceRoot.FS(), ".", func(relativePath string, entry fs.DirEntry, walkErr error) error {
+func copySkillDirectory(
+	sourceRoot *os.Root,
+	destinationRoot *os.Root,
+	skillRelativePath string,
+	spec InstallSpec,
+) error {
+	// WalkDir reports symlinks without following them; copySkillFile validates their targets.
+	return fs.WalkDir(sourceRoot.FS(), skillRelativePath, func(sourcePath string, entry fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			return walkErr
 		}
+		destinationPath, err := filepath.Rel(skillRelativePath, sourcePath)
+		if err != nil {
+			return err
+		}
+
 		switch {
 		case entry.IsDir():
-			if err := installedSkillRoot.MkdirAll(relativePath, 0755); err != nil {
-				return err
-			}
-			return installedSkillRoot.Chown(relativePath, spec.OwnerUID, spec.OwnerGID)
-		case entry.Type().IsRegular():
-			return copySkillFile(sourceRoot, installedSkillRoot, relativePath, spec)
+			return createSkillDirectory(destinationRoot, destinationPath, spec)
+		case entry.Type().IsRegular(), entry.Type()&os.ModeSymlink != 0:
+			return copySkillFile(sourceRoot, destinationRoot, sourcePath, destinationPath, spec)
 		default:
-			return fmt.Errorf("%w: %s must be a regular file or directory", ErrInvalidSkillSource, relativePath)
+			return fmt.Errorf("%w: unsupported file type at %q", ErrInvalidSkillSource, sourcePath)
 		}
 	})
 }
 
-func copySkillFile(sourceRoot, installedSkillRoot *os.Root, relativePath string, spec InstallSpec) error {
-	sourceFile, err := sourceRoot.Open(relativePath)
+func createSkillDirectory(destinationRoot *os.Root, destinationPath string, spec InstallSpec) error {
+	if err := destinationRoot.MkdirAll(destinationPath, 0755); err != nil {
+		return err
+	}
+	return destinationRoot.Chown(destinationPath, spec.OwnerUID, spec.OwnerGID)
+}
+
+func copySkillFile(
+	sourceRoot *os.Root,
+	destinationRoot *os.Root,
+	sourcePath string,
+	destinationPath string,
+	spec InstallSpec,
+) error {
+	sourceFile, sourceInfo, err := openSkillFile(sourceRoot, sourcePath)
 	if err != nil {
 		return err
 	}
 	defer sourceFile.Close()
-	sourceInfo, err := sourceFile.Stat()
-	if err != nil {
-		return err
-	}
-
 	const executeBits os.FileMode = 0111
 	isExecutable := sourceInfo.Mode().Perm()&executeBits != 0
 	permissions := os.FileMode(0644) // Owner can read/write; everyone else can read.
 	if isExecutable {
 		permissions = 0755 // Everyone can also execute; only the owner can write.
 	}
-	installedFile, err := installedSkillRoot.OpenFile(relativePath, os.O_CREATE|os.O_EXCL|os.O_WRONLY, permissions)
+	destinationFile, err := destinationRoot.OpenFile(destinationPath, os.O_CREATE|os.O_EXCL|os.O_WRONLY, permissions)
 	if err != nil {
 		return err
 	}
-	_, copyErr := io.Copy(installedFile, sourceFile)
+	_, copyErr := io.Copy(destinationFile, sourceFile)
 	if copyErr != nil {
-		return errors.Join(copyErr, installedFile.Close())
+		return errors.Join(copyErr, destinationFile.Close())
 	}
-	ownershipErr := installedFile.Chown(spec.OwnerUID, spec.OwnerGID)
-	return errors.Join(ownershipErr, installedFile.Close())
+	ownershipErr := destinationFile.Chown(spec.OwnerUID, spec.OwnerGID)
+	return errors.Join(ownershipErr, destinationFile.Close())
+}
+
+func openSkillFile(root *os.Root, path string) (*os.File, os.FileInfo, error) {
+	info, err := root.Lstat(path)
+	if err != nil {
+		return nil, nil, err
+	}
+	if info.Mode()&os.ModeSymlink != 0 {
+		target, err := root.Readlink(path)
+		if err != nil {
+			return nil, nil, err
+		}
+		if err := validateSymlinkTarget(path, target); err != nil {
+			return nil, nil, err
+		}
+	}
+
+	// Resolve links before opening, so directory links and special files are never read.
+	info, err = root.Stat(path)
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ELOOP) {
+			return nil, nil, fmt.Errorf("%w: cannot resolve skill file %q: %w", ErrInvalidSkillSource, path, err)
+		}
+		return nil, nil, err
+	}
+	if !info.Mode().IsRegular() {
+		return nil, nil, fmt.Errorf(
+			"%w: %q must resolve to a regular file; directory links are not supported",
+			ErrInvalidSkillSource, path,
+		)
+	}
+
+	// Open follows the complete link chain while keeping reads inside the source root.
+	file, err := root.Open(path)
+	if err != nil {
+		return nil, nil, err
+	}
+	return file, info, nil
 }

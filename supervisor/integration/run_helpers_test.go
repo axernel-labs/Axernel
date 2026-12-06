@@ -58,8 +58,8 @@ func taskAssignment(modelURL, task string) api.AssignRunRequest {
 
 func isProcessingCompleted(run *api.Run) bool {
 	for _, condition := range run.Status.Conditions {
-		if condition.Type == "Completed" &&
-			condition.Status == "True" &&
+		if condition.Type == api.COMPLETED &&
+			condition.Status == api.TRUE &&
 			condition.ObservedRunAttempt == run.Status.RunAttempt {
 			return true
 		}
@@ -102,11 +102,11 @@ func replyAssignment(
 	return assignment
 }
 
-func expectRunConditionTrue(run *api.Run, conditionType string) {
+func expectRunConditionTrue(run *api.Run, conditionType api.RunConditionType) {
 	GinkgoHelper()
 	Expect(run.Status.Conditions).To(ContainElement(And(
 		HaveField("Type", Equal(conditionType)),
-		HaveField("Status", Equal("True")),
+		HaveField("Status", Equal(api.TRUE)),
 		HaveField("ObservedRunAttempt", Equal(run.Status.RunAttempt)),
 	)))
 }

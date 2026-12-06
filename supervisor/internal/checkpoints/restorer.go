@@ -1,6 +1,7 @@
 package checkpoints
 
 import (
+	"archive/tar"
 	"cmp"
 	"context"
 	"errors"
@@ -67,7 +68,7 @@ func (r *filesystemRestorer) Restore(ctx context.Context, spec RestoreSpec) erro
 	}
 
 	for _, name := range []string{"workspace", "sessions"} {
-		if err := destinations[name].applyDirectoryOwnershipAndPermissions(spec); err != nil {
+		if err := destinations[name].applyDirectoryOwnershipAndPermissions(); err != nil {
 			return fmt.Errorf("apply %s directory ownership and permissions: %w", name, err)
 		}
 	}
@@ -152,10 +153,32 @@ func isPathInsideDirectory(directory, path string) bool {
 	return err == nil && filepath.IsLocal(relative)
 }
 
+const (
+	rootUserID  = 0
+	rootGroupID = 0
+)
+
+type fileOwner struct {
+	userID  int
+	groupID int
+}
+
+func ownerForEntry(entry archives.FileInfo, spec RestoreSpec) fileOwner {
+	if header, ok := entry.Header.(*tar.Header); ok && header.Uid == rootUserID {
+		return fileOwner{userID: rootUserID, groupID: rootGroupID}
+	}
+	return fileOwner{userID: spec.RunnerUID, groupID: spec.RunnerGID}
+}
+
+type restoredDirectory struct {
+	mode  os.FileMode
+	owner fileOwner
+}
+
 type restoreDestination struct {
 	root *os.Root
-	// Original permissions, applied after extraction; "." is the destination root.
-	directoryModes map[string]os.FileMode
+	// Original permissions and owners, applied after extraction; "." is the destination root.
+	directories map[string]restoredDirectory
 }
 
 func openRestoreDestinations(spec RestoreSpec) (map[string]*restoreDestination, error) {
@@ -188,7 +211,7 @@ func openRestoreDestination(path string) (*restoreDestination, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &restoreDestination{root: root, directoryModes: make(map[string]os.FileMode)}, nil
+	return &restoreDestination{root: root, directories: make(map[string]restoredDirectory)}, nil
 }
 
 func restoreEntries(ctx context.Context, archive io.Reader, destinations map[string]*restoreDestination, spec RestoreSpec) error {
@@ -228,28 +251,29 @@ func destinationForEntry(destinations map[string]*restoreDestination, archivePat
 }
 
 func (d *restoreDestination) restoreEntry(relativePath string, entry archives.FileInfo, spec RestoreSpec) error {
+	owner := ownerForEntry(entry, spec)
 	switch {
 	case entry.IsDir():
 		// Keep directories writable until all their contents have been restored.
 		if err := d.root.MkdirAll(relativePath, 0700); err != nil {
 			return err
 		}
-		d.directoryModes[relativePath] = entry.Mode().Perm()
+		d.directories[relativePath] = restoredDirectory{mode: entry.Mode().Perm(), owner: owner}
 		return nil
 	case entry.Mode()&os.ModeSymlink != 0:
 		if err := d.root.Symlink(entry.LinkTarget, relativePath); err != nil {
 			return err
 		}
 		// Change the link owner, without touching its target.
-		return d.root.Lchown(relativePath, spec.RunnerUID, spec.RunnerGID)
+		return d.root.Lchown(relativePath, owner.userID, owner.groupID)
 	case entry.Mode().IsRegular() && entry.LinkTarget == "":
-		return d.restoreFile(relativePath, entry, spec)
+		return d.restoreFile(relativePath, entry, owner)
 	default:
 		return fmt.Errorf("checkpoint entry must be a directory, regular file, or symlink")
 	}
 }
 
-func (d *restoreDestination) restoreFile(relativePath string, entry archives.FileInfo, spec RestoreSpec) error {
+func (d *restoreDestination) restoreFile(relativePath string, entry archives.FileInfo, owner fileOwner) error {
 	input, err := entry.Open()
 	if err != nil {
 		return err
@@ -259,38 +283,39 @@ func (d *restoreDestination) restoreFile(relativePath string, entry archives.Fil
 	if err != nil {
 		return err
 	}
-	writeErr := writeFileContentsAndPermissions(output, input, entry.Mode().Perm(), spec)
+	writeErr := writeFileContentsAndPermissions(output, input, entry.Mode().Perm(), owner)
 	return errors.Join(writeErr, output.Close())
 }
 
-func writeFileContentsAndPermissions(output *os.File, input io.Reader, mode os.FileMode, spec RestoreSpec) error {
+func writeFileContentsAndPermissions(output *os.File, input io.Reader, mode os.FileMode, owner fileOwner) error {
 	if _, err := io.Copy(output, input); err != nil {
 		return err
 	}
-	if err := output.Chown(spec.RunnerUID, spec.RunnerGID); err != nil {
+	if err := output.Chown(owner.userID, owner.groupID); err != nil {
 		return err
 	}
 	return output.Chmod(mode)
 }
 
-func (d *restoreDestination) applyDirectoryOwnershipAndPermissions(spec RestoreSpec) error {
-	if _, exists := d.directoryModes["."]; !exists {
+func (d *restoreDestination) applyDirectoryOwnershipAndPermissions() error {
+	if _, exists := d.directories["."]; !exists {
 		return fmt.Errorf("checkpoint is missing its root directory entry")
 	}
-	for _, name := range directoryPathsChildrenFirst(d.directoryModes) {
-		if err := d.root.Chown(name, spec.RunnerUID, spec.RunnerGID); err != nil {
+	for _, name := range directoryPathsChildrenFirst(d.directories) {
+		directory := d.directories[name]
+		if err := d.root.Chown(name, directory.owner.userID, directory.owner.groupID); err != nil {
 			return err
 		}
-		if err := d.root.Chmod(name, d.directoryModes[name]); err != nil {
+		if err := d.root.Chmod(name, directory.mode); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func directoryPathsChildrenFirst(directoryModes map[string]os.FileMode) []string {
-	paths := make([]string, 0, len(directoryModes))
-	for path := range directoryModes {
+func directoryPathsChildrenFirst(directories map[string]restoredDirectory) []string {
+	paths := make([]string, 0, len(directories))
+	for path := range directories {
 		paths = append(paths, path)
 	}
 	// A child path is longer than its parent: "docs/examples", "docs", ".".

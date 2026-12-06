@@ -93,7 +93,8 @@ func conversationRequest(runID, stateDir, runtimeBinary, fixtureURL string) map[
 		"workingDirectory":           filepath.Join(stateDir, "workspace"),
 		"secretEnvironmentVariables": []string{},
 		"configuration": map[string]any{
-			"instructions": "Complete the task. If the repository is unspecified, ask which repository. Submit through the submission tool.",
+			"instructions": "Complete the task. If the repository is unspecified, ask which repository. " +
+				"Submit through the submission tool.",
 			"outputSchema": map[string]any{
 				"type": "object", "properties": map[string]any{"summary": map[string]string{"type": "string"}},
 				"required": []string{"summary"}, "additionalProperties": false,
@@ -110,7 +111,12 @@ func conversationRequest(runID, stateDir, runtimeBinary, fixtureURL string) map[
 	}
 }
 
-func runConversationTurn(ctx context.Context, binary, stateDir, evidenceDir, name string, credentials runnerCredentials, request map[string]any) runnerResult {
+func runConversationTurn(
+	ctx context.Context,
+	binary, stateDir, evidenceDir, name string,
+	credentials runnerCredentials,
+	request map[string]any,
+) runnerResult {
 	turnDir := filepath.Join(evidenceDir, name)
 	ExpectWithOffset(1, os.MkdirAll(turnDir, 0o700)).To(Succeed())
 	ExpectWithOffset(1, writeJSON(filepath.Join(turnDir, "request.json"), request)).To(Succeed())

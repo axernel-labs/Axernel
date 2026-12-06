@@ -1,0 +1,8 @@
+environments:
+  - name: default
+    description: Supervisor and Strands runner on Debian
+    spec:
+      image: axernel-sandbox:local
+      resources:
+        cpu: 2
+        memoryMiB: 2048

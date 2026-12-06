@@ -3,7 +3,9 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -14,13 +16,84 @@ import (
 
 const supervisorIntegrationImage = "axernel-supervisor:integration"
 const openAPIGeneratorImage = "openapitools/openapi-generator-cli:v6.0.1"
-const supervisorAPIDirectory = "apis/supervisor"
+const golangciLintVersion = "v2.15.0"
 
 type Generate mg.Namespace
 
 type Build mg.Namespace
 
 type Test mg.Namespace
+
+type Lint mg.Namespace
+
+type Format mg.Namespace
+
+func Serve(ctx context.Context) error {
+	return runBackend(ctx, "serve")
+}
+
+func Migrate(ctx context.Context) error {
+	return runBackend(ctx, "migrate")
+}
+
+func runBackend(ctx context.Context, subcommand string) error {
+	command := exec.CommandContext(ctx, "go", "run", "./cmd", subcommand)
+	command.Stdin = os.Stdin
+	command.Stdout = os.Stdout
+	command.Stderr = os.Stderr
+	if err := command.Run(); err != nil {
+		return fmt.Errorf("run backend %s: %w", subcommand, err)
+	}
+	return nil
+}
+
+func (Lint) Go(ctx context.Context) error {
+	return runGolangciLint(ctx, "run", "--config=.golangci.yml", "./...")
+}
+
+func (Format) Go(ctx context.Context) error {
+	return runGolangciLint(ctx, "fmt", "--config=.golangci.yml", "./...")
+}
+
+func golangciLintPath() string {
+	return filepath.Join("bin", "golangci-lint", golangciLintVersion, "golangci-lint")
+}
+
+func installGolangciLint(ctx context.Context) error {
+	if _, err := os.Stat(golangciLintPath()); err == nil {
+		return nil
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("check golangci-lint installation: %w", err)
+	}
+
+	installerURL := "https://raw.githubusercontent.com/golangci/golangci-lint/" + golangciLintVersion + "/install.sh"
+	download := exec.CommandContext(ctx, "curl", "--fail", "--silent", "--show-error", "--location", installerURL)
+	download.Stderr = os.Stderr
+	installer, err := download.Output()
+	if err != nil {
+		return fmt.Errorf("download golangci-lint installer: %w", err)
+	}
+
+	command := exec.CommandContext(ctx, "sh", "-s", "--", "-b", filepath.Dir(golangciLintPath()), golangciLintVersion)
+	command.Stdin = bytes.NewReader(installer)
+	command.Stdout = os.Stdout
+	command.Stderr = os.Stderr
+	if err := command.Run(); err != nil {
+		return fmt.Errorf("install golangci-lint: %w", err)
+	}
+	return nil
+}
+
+func runGolangciLint(ctx context.Context, args ...string) error {
+	mg.CtxDeps(ctx, installGolangciLint)
+	command := exec.CommandContext(ctx, golangciLintPath(), args...)
+	command.Stdout = os.Stdout
+	command.Stderr = os.Stderr
+	if err := command.Run(); err != nil {
+		return fmt.Errorf("run golangci-lint: %w", err)
+	}
+	return nil
+}
 
 // SupervisorIntegration builds the supervisor image and runs its container integration suite.
 func (Test) SupervisorIntegration(ctx context.Context) error {
@@ -62,42 +135,69 @@ func containerRuntime() string {
 	return "docker"
 }
 
-// SupervisorAPI regenerates the supervisor Go API models and client.
-func (Generate) SupervisorAPI(ctx context.Context) error {
-	if err := generateSupervisorAPI(ctx); err != nil {
-		return err
-	}
-	if err := formatSupervisorAPI(ctx); err != nil {
-		return err
-	}
-	return removeGeneratedScaffolding()
+type apiGenerationSpec struct {
+	SourcePath      string
+	OutputDirectory string
+	PackageName     string
+	TypeMappings    []string
 }
 
-func generateSupervisorAPI(ctx context.Context) error {
+func (Generate) SupervisorAPI(ctx context.Context) error {
+	return generateAPI(ctx, apiGenerationSpec{
+		SourcePath:      "supervisor/openapi.yaml",
+		OutputDirectory: "apis/supervisor",
+		PackageName:     "supervisor",
+	})
+}
+
+func (Generate) BackendAPI(ctx context.Context) error {
+	return generateAPI(ctx, apiGenerationSpec{
+		SourcePath:      "config/openapi.yaml",
+		OutputDirectory: "apis/backend",
+		PackageName:     "backend",
+		TypeMappings:    []string{"null+json-value=json.RawMessage"},
+	})
+}
+
+func generateAPI(ctx context.Context, spec apiGenerationSpec) error {
+	if err := generateAPIClient(ctx, spec); err != nil {
+		return err
+	}
+	if err := formatAPIClient(ctx, spec.OutputDirectory); err != nil {
+		return err
+	}
+	return removeGeneratedScaffolding(spec.OutputDirectory)
+}
+
+func generateAPIClient(ctx context.Context, spec apiGenerationSpec) error {
 	directory, err := os.Getwd()
 	if err != nil {
 		return fmt.Errorf("locate repository: %w", err)
 	}
-	if err := os.RemoveAll(supervisorAPIDirectory); err != nil {
-		return fmt.Errorf("remove generated supervisor API: %w", err)
+	if err := os.RemoveAll(spec.OutputDirectory); err != nil {
+		return fmt.Errorf("remove generated %s API: %w", spec.PackageName, err)
 	}
-	command := exec.CommandContext(ctx, containerRuntime(), "run", "--rm",
+	arguments := []string{"run", "--rm",
 		"--user", fmt.Sprintf("%d:%d", os.Getuid(), os.Getgid()),
-		"-v", directory+":/local:rw", openAPIGeneratorImage, "generate",
-		"-i", "/local/supervisor/openapi.yaml", "-g", "go", "-o", "/local/apis/supervisor",
-		"--additional-properties=packageName=supervisor",
+		"-v", directory + ":/local:rw", openAPIGeneratorImage, "generate",
+		"-i", "/local/" + spec.SourcePath, "-g", "go", "-o", "/local/" + spec.OutputDirectory,
+		"--additional-properties=packageName=" + spec.PackageName,
 		"--global-property=modelDocs=false,apiDocs=false,modelTests=false,apiTests=false",
-	)
+	}
+	for _, mapping := range spec.TypeMappings {
+		arguments = append(arguments, "--type-mappings", mapping)
+	}
+	command := exec.CommandContext(ctx, containerRuntime(), arguments...)
 	command.Stdout = os.Stdout
 	command.Stderr = os.Stderr
 	if err := command.Run(); err != nil {
-		return fmt.Errorf("generate supervisor API: %w", err)
+		return fmt.Errorf("generate %s API: %w", spec.PackageName, err)
 	}
 	return nil
 }
 
-func formatSupervisorAPI(ctx context.Context) error {
-	files, err := filepath.Glob(filepath.Join(supervisorAPIDirectory, "*.go"))
+func formatAPIClient(ctx context.Context, directory string) error {
+	files, err := filepath.Glob(filepath.Join(directory, "*.go"))
 	if err != nil {
 		return fmt.Errorf("list generated Go files: %w", err)
 	}
@@ -105,18 +205,18 @@ func formatSupervisorAPI(ctx context.Context) error {
 	command.Stdout = os.Stdout
 	command.Stderr = os.Stderr
 	if err := command.Run(); err != nil {
-		return fmt.Errorf("format supervisor API: %w", err)
+		return fmt.Errorf("format generated API: %w", err)
 	}
 	return nil
 }
 
-func removeGeneratedScaffolding() error {
+func removeGeneratedScaffolding(directory string) error {
 	for _, name := range []string{
 		"api", "docs", ".openapi-generator",
 		"go.mod", "go.sum", "README.md", "git_push.sh",
 		".gitignore", ".travis.yml", ".openapi-generator-ignore",
 	} {
-		if err := os.RemoveAll(filepath.Join(supervisorAPIDirectory, name)); err != nil {
+		if err := os.RemoveAll(filepath.Join(directory, name)); err != nil {
 			return fmt.Errorf("remove generated %s: %w", name, err)
 		}
 	}

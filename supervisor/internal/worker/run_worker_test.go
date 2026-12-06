@@ -37,7 +37,9 @@ var _ = Describe("reconciling saved startup events", func() {
 		Expect(err).NotTo(HaveOccurred())
 		DeferCleanup(store.Close)
 		_, created, err := store.Create(ctx, models.Run{
-			ID: "run-1", Status: models.RunStatus{}, Spec: models.RunSpec{Limits: models.RunLimits{DeadlineAt: time.Now().Add(time.Hour)}},
+			ID:     "run-1",
+			Status: models.RunStatus{},
+			Spec:   models.RunSpec{Limits: models.RunLimits{DeadlineAt: time.Now().Add(time.Hour)}},
 		})
 		Expect(err).NotTo(HaveOccurred())
 		Expect(created).To(BeTrue())
@@ -62,7 +64,9 @@ var _ = Describe("reconciling saved startup events", func() {
 		manager := workermanager.NewWorkerManager(workermanager.WorkerManagerSpec{
 			MaxConcurrentReconciles: 1, Logger: logger.NewLoggerWithWriter(io.Discard),
 		})
-		service := services.NewRunService(services.RunServiceSpec{Runs: store, Submissions: sqlite.NewRunSubmissionStore(store), Queue: manager})
+		service := services.NewRunService(
+			services.RunServiceSpec{Runs: store, Submissions: sqlite.NewRunSubmissionStore(store), Queue: manager},
+		)
 		w := runworker.NewRunWorker(runworker.RunWorkerSpec{
 			RunsStore: store, Events: events, Service: service,
 			Execution: &executionProbe{child: runnerprocess.State{Phase: runnerprocess.PhaseRunning}},
@@ -115,7 +119,11 @@ var _ = Describe("reconciling child state", func() {
 		Expect(err).NotTo(HaveOccurred())
 		DeferCleanup(store.Close)
 		_, created, err := store.Create(ctx, models.Run{
-			ID: "run-1", Spec: models.RunSpec{Model: models.ModelSpec{CredentialRef: "model-key"}, Limits: models.RunLimits{DeadlineAt: deadline}},
+			ID: "run-1",
+			Spec: models.RunSpec{
+				Model:  models.ModelSpec{CredentialRef: "model-key"},
+				Limits: models.RunLimits{DeadlineAt: deadline},
+			},
 			Status: models.RunStatus{},
 		})
 		Expect(err).NotTo(HaveOccurred())
@@ -127,7 +135,9 @@ var _ = Describe("reconciling child state", func() {
 			MaxConcurrentReconciles: 1, Logger: logger.NewLoggerWithWriter(io.Discard),
 		})
 		DeferCleanup(manager.Stop)
-		service = services.NewRunService(services.RunServiceSpec{Runs: store, Submissions: sqlite.NewRunSubmissionStore(store), Queue: manager})
+		service = services.NewRunService(
+			services.RunServiceSpec{Runs: store, Submissions: sqlite.NewRunSubmissionStore(store), Queue: manager},
+		)
 		workerLog = &bytes.Buffer{}
 		w = runworker.NewRunWorker(runworker.RunWorkerSpec{
 			RunsStore: store, Events: events, Service: service,
@@ -139,7 +149,10 @@ var _ = Describe("reconciling child state", func() {
 
 	assign := func(credentials map[string]string) {
 		_, _, err := service.Assign(ctx, "run-1", models.RunAssignment{
-			Spec:        models.RunSpec{Model: models.ModelSpec{CredentialRef: "model-key"}, Limits: models.RunLimits{DeadlineAt: deadline}},
+			Spec: models.RunSpec{
+				Model:  models.ModelSpec{CredentialRef: "model-key"},
+				Limits: models.RunLimits{DeadlineAt: deadline},
+			},
 			Credentials: credentials,
 		})
 		Expect(err).NotTo(HaveOccurred())
@@ -220,7 +233,10 @@ var _ = Describe("reconciling child state", func() {
 			execution.child.Phase = phase
 			if startupReady {
 				sessionID := "session-deadline"
-				for _, kind := range []models.RunnerEventType{models.RunnerEventSessionReady, models.RunnerEventExecutionStarted} {
+				for _, kind := range []models.RunnerEventType{
+					models.RunnerEventSessionReady,
+					models.RunnerEventExecutionStarted,
+				} {
 					Expect(events.AppendEvent(ctx, models.RunnerProgressEvent{
 						RunnerEventEnvelope: models.RunnerEventEnvelope{RunID: "deadline-run", Type: kind, Timestamp: time.Now()},
 						SessionID:           &sessionID,
@@ -320,7 +336,10 @@ var _ = Describe("reconciling child state", func() {
 
 	DescribeTable("selects the session before allocating an attempt",
 		func(existingSession bool, reply bool, reportedSession bool, acknowledged bool) {
-			spec := models.RunSpec{Model: models.ModelSpec{CredentialRef: "model-key"}, Limits: models.RunLimits{DeadlineAt: deadline}}
+			spec := models.RunSpec{
+				Model:  models.ModelSpec{CredentialRef: "model-key"},
+				Limits: models.RunLimits{DeadlineAt: deadline},
+			}
 			sessionID := "session-1"
 			if existingSession {
 				spec.SessionID = &sessionID
@@ -488,7 +507,10 @@ var _ = Describe("reconciling child state", func() {
 	It("reports a stopped manager so the backend can retry the assignment", func() {
 		manager.Stop()
 		_, _, err := service.Assign(ctx, "run-1", models.RunAssignment{
-			Spec:        models.RunSpec{Model: models.ModelSpec{CredentialRef: "model-key"}, Limits: models.RunLimits{DeadlineAt: deadline}},
+			Spec: models.RunSpec{
+				Model:  models.ModelSpec{CredentialRef: "model-key"},
+				Limits: models.RunLimits{DeadlineAt: deadline},
+			},
 			Credentials: map[string]string{"model-key": "secret"},
 		})
 		Expect(err).To(MatchError("worker manager is stopped"))
@@ -591,10 +613,19 @@ var _ = Describe("reconciling child state", func() {
 		execution.child.Phase = runnerprocess.PhaseExited
 		outcomes.decision = runoutcome.Decision{Kind: runoutcome.RetryRunner}
 		sessionID := "saved-session"
-		for i, eventType := range []models.RunnerEventType{models.RunnerEventSessionReady, models.RunnerEventExecutionStarted} {
+		for i, eventType := range []models.RunnerEventType{
+			models.RunnerEventSessionReady,
+			models.RunnerEventExecutionStarted,
+		} {
 			Expect(events.AppendEvent(ctx, &models.RunnerProgressEvent{
-				RunnerEventEnvelope: models.RunnerEventEnvelope{RunID: "run-1", RunAttempt: 0, Sequence: uint64(i + 1), Timestamp: time.Now(), Type: eventType},
-				SessionID:           &sessionID,
+				RunnerEventEnvelope: models.RunnerEventEnvelope{
+					RunID:      "run-1",
+					RunAttempt: 0,
+					Sequence:   uint64(i + 1),
+					Timestamp:  time.Now(),
+					Type:       eventType,
+				},
+				SessionID: &sessionID,
 			})).To(Succeed())
 		}
 
@@ -654,7 +685,10 @@ var _ = Describe("reconciling child state", func() {
 		execution.child.Phase = runnerprocess.PhaseExited
 		sessionID := "session-1"
 		at := time.Now().UTC()
-		for _, eventType := range []models.RunnerEventType{models.RunnerEventSessionReady, models.RunnerEventExecutionStarted} {
+		for _, eventType := range []models.RunnerEventType{
+			models.RunnerEventSessionReady,
+			models.RunnerEventExecutionStarted,
+		} {
 			Expect(events.AppendEvent(ctx, models.RunnerProgressEvent{
 				RunnerEventEnvelope: models.RunnerEventEnvelope{RunID: "run-1", Type: eventType, Timestamp: at},
 				SessionID:           &sessionID,
@@ -783,7 +817,10 @@ var _ = Describe("reconciling child state", func() {
 		Expect(service.RecordSessionID(ctx, "run-1", sessionID)).To(Succeed())
 		Expect(service.RecordExecutionStarted(ctx, "run-1", at)).To(Succeed())
 		for _, attempt := range []int{1, 2} {
-			for _, eventType := range []models.RunnerEventType{models.RunnerEventSessionReady, models.RunnerEventExecutionStarted} {
+			for _, eventType := range []models.RunnerEventType{
+				models.RunnerEventSessionReady,
+				models.RunnerEventExecutionStarted,
+			} {
 				Expect(events.AppendEvent(ctx, models.RunnerProgressEvent{
 					RunnerEventEnvelope: models.RunnerEventEnvelope{
 						RunID: "run-1", RunAttempt: attempt, Type: eventType,
@@ -852,7 +889,12 @@ func (p *failureServiceProbe) RecordFailure(ctx context.Context, runID string, r
 	return p.RunService.RecordFailure(ctx, runID, runAttempt, failure)
 }
 
-func (p *failureServiceProbe) RecordCompletedWithFailure(ctx context.Context, runID string, runAttempt int, failure models.RunFailure) error {
+func (p *failureServiceProbe) RecordCompletedWithFailure(
+	ctx context.Context,
+	runID string,
+	runAttempt int,
+	failure models.RunFailure,
+) error {
 	if p.failureErr != nil {
 		return p.failureErr
 	}
@@ -866,7 +908,12 @@ func (p *executionProbe) Inspect(_ context.Context, _ string, runAttempt int) (r
 	return p.child, nil
 }
 
-func (p *executionProbe) Start(_ context.Context, run models.Run, credentials map[string]string, session strandsrequest.Session) error {
+func (p *executionProbe) Start(
+	_ context.Context,
+	run models.Run,
+	credentials map[string]string,
+	session strandsrequest.Session,
+) error {
 	p.started = append(p.started, run)
 	p.sessions = append(p.sessions, session)
 	p.credentials = append(p.credentials, credentials)
@@ -890,7 +937,11 @@ func (f checkpointerFunc) Capture(ctx context.Context, runID string) (models.Run
 	return f(ctx, runID)
 }
 
-func (p *outcomeProbe) Evaluate(_ context.Context, _ models.Run, observation runnerprocess.ProcessObservation) (runoutcome.Decision, error) {
+func (p *outcomeProbe) Evaluate(
+	_ context.Context,
+	_ models.Run,
+	observation runnerprocess.ProcessObservation,
+) (runoutcome.Decision, error) {
 	p.evaluated = append(p.evaluated, observation)
 	return p.decision, p.err
 }

@@ -41,12 +41,12 @@ const bifrostConfig = `{
       "network_config": {"default_request_timeout_in_seconds": 120}
     }
   },
-  "mcp": {"client_configs": []},
+  "mcp": {"client_configs": [], "max_protocol_version": "2025-11-25"},
   "governance": {"auth_config": {"is_enabled": false}},
   "plugins": [{"name": "governance", "enabled": true, "config": {"is_vk_mandatory": true}}]
 }`
 
-const bifrostImage = "maximhq/bifrost@sha256:7e6b0f7b728aa265e6894e9a4e0f396f7c4039f1f7484fc329d6e73b4b459ff9"
+const bifrostImage = "maximhq/bifrost:v2.5.1@sha256:5ec9873acaf1687556b6e4dd854b92b539d9debf87a5a683b66338648b84d3c8"
 const modelName = "openrouter/deepseek/deepseek-v4.1-flash"
 
 type gateway struct {
@@ -227,7 +227,12 @@ func createVirtualKey(ctx context.Context, baseURL string, input map[string]any)
 	if err != nil {
 		return "", err
 	}
-	request, err := http.NewRequestWithContext(ctx, http.MethodPost, baseURL+"/api/governance/virtual-keys", bytes.NewReader(body))
+	request, err := http.NewRequestWithContext(
+		ctx,
+		http.MethodPost,
+		baseURL+"/api/governance/virtual-keys",
+		bytes.NewReader(body),
+	)
 	if err != nil {
 		return "", err
 	}

@@ -83,7 +83,8 @@ var _ = Describe("supervisor SDK streams", func() {
 			Code: "unauthorized", Message: "Authentication required.",
 		}))
 	}, SpecTimeout(5*time.Second))
-	DescribeTable("reports a stream failure",
+	DescribeTable(
+		"reports a stream failure",
 		func(ctx SpecContext, frames, expectedError string) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				w.Header().Set("Content-Type", "text/event-stream")
@@ -103,8 +104,18 @@ var _ = Describe("supervisor SDK streams", func() {
 			Expect(streamError).To(MatchError(ContainSubstring(expectedError)))
 		},
 		Entry("EOF without stream.end", "", "unexpected EOF", SpecTimeout(5*time.Second)),
-		Entry("malformed data", "event: assistant.message\ndata: {\n\n", "decode assistant.message event", SpecTimeout(5*time.Second)),
-		Entry("stream.error", "event: stream.error\ndata: {\"code\":\"unavailable\",\"message\":\"Capture failed.\"}\n\n", "Capture failed.", SpecTimeout(5*time.Second)),
+		Entry(
+			"malformed data",
+			"event: assistant.message\ndata: {\n\n",
+			"decode assistant.message event",
+			SpecTimeout(5*time.Second),
+		),
+		Entry(
+			"stream.error",
+			"event: stream.error\ndata: {\"code\":\"unavailable\",\"message\":\"Capture failed.\"}\n\n",
+			"Capture failed.",
+			SpecTimeout(5*time.Second),
+		),
 	)
 
 })

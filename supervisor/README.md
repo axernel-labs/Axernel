@@ -18,7 +18,9 @@ Backend REST endpoints require `Authorization: Bearer <AXERNEL_SUPERVISOR_TOKEN>
 `GET /internal/v1/status` reports `ready` or `busy`, with `activeRunId` when busy.
 The backend must submit at most one unfinished run at a time.
 
-The submission surfaces do not require the backend token:
+The submission surfaces are served without the backend token on a separate
+loopback listener (`--runner-listen-address`, default `127.0.0.1:8081`), so only
+processes inside the sandbox can reach them. They are not served on `--listen-address`:
 
 - `GET /internal/v1/runs/{runId}/submissions` reads the current output contract and
   accepted submission, including after completion.

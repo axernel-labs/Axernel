@@ -72,12 +72,26 @@ func openRoutes(t *testing.T, path string) (http.Handler, func()) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	handler, err := NewServer(ServerSpec{
+	handler, err := NewBackendServer("127.0.0.1:0", ServerSpec{
 		SupervisorService: services.NewSupervisorService(store),
-		RunStreamService:  services.NewRunStreamService(services.RunStreamServiceSpec{Runs: store, Events: sqlite.NewRunEventStore(store), Audit: sqlite.NewRunAuditStore(store)}),
-		RunService:        services.NewRunService(services.RunServiceSpec{Runs: store, Submissions: sqlite.NewRunSubmissionStore(store), Queue: routeEnqueuer{}}),
-		SubmissionService: services.NewSubmissionService(services.SubmissionServiceSpec{Runs: store, Submissions: sqlite.NewRunSubmissionStore(store), Artifacts: artifacts.NewFilesystemVerifier(t.TempDir())}),
-		APIToken:          "backend-token",
+		RunStreamService: services.NewRunStreamService(
+			services.RunStreamServiceSpec{
+				Runs:   store,
+				Events: sqlite.NewRunEventStore(store),
+				Audit:  sqlite.NewRunAuditStore(store),
+			},
+		),
+		RunService: services.NewRunService(
+			services.RunServiceSpec{Runs: store, Submissions: sqlite.NewRunSubmissionStore(store), Queue: routeEnqueuer{}},
+		),
+		SubmissionService: services.NewSubmissionService(
+			services.SubmissionServiceSpec{
+				Runs:        store,
+				Submissions: sqlite.NewRunSubmissionStore(store),
+				Artifacts:   artifacts.NewFilesystemVerifier(t.TempDir()),
+			},
+		),
+		APIToken: "backend-token",
 	})
 	if err != nil {
 		store.Close()
@@ -122,9 +136,13 @@ func TestAssignmentIsTypedIdempotentAndSurvivesRestart(t *testing.T) {
 	if err := json.Unmarshal(created.Body.Bytes(), &response); err != nil {
 		t.Fatal(err)
 	}
-	if response.Status.Phase != "preparing" || response.Status.SubmissionAttempts == nil || *response.Status.SubmissionAttempts != 0 ||
-		len(response.Spec.Agent.Skills) != 1 || response.Spec.Agent.Skills[0].Archive.Path != "/axernel/skill-bundles/review.zip" ||
-		len(response.Spec.Artifacts) != 1 || response.Spec.Artifacts[0].FileName != "report.md" {
+	if response.Status.Phase != "preparing" ||
+		response.Status.SubmissionAttempts == nil ||
+		*response.Status.SubmissionAttempts != 0 ||
+		len(response.Spec.Agent.Skills) != 1 ||
+		response.Spec.Agent.Skills[0].Archive.Path != "/axernel/skill-bundles/review.zip" ||
+		len(response.Spec.Artifacts) != 1 ||
+		response.Spec.Artifacts[0].FileName != "report.md" {
 		t.Fatalf("mapped run: %+v", response)
 	}
 	if bytes.Contains(created.Body.Bytes(), []byte("secret-value-not-for-sqlite")) {
@@ -141,7 +159,15 @@ func TestAssignmentIsTypedIdempotentAndSurvivesRestart(t *testing.T) {
 
 	handler, closeStore = openRoutes(t, path)
 	defer closeStore()
-	if got := request(t, handler, http.MethodGet, "/internal/v1/runs/run-1", nil, true); got.Code != http.StatusOK || !bytes.Contains(got.Body.Bytes(), []byte(`"phase":"preparing"`)) {
+	if got := request(
+		t,
+		handler,
+		http.MethodGet,
+		"/internal/v1/runs/run-1",
+		nil,
+		true,
+	); got.Code != http.StatusOK ||
+		!bytes.Contains(got.Body.Bytes(), []byte(`"phase":"preparing"`)) {
 		t.Fatalf("read after restart: %d %s", got.Code, got.Body.String())
 	}
 	if got := request(t, handler, http.MethodPut, "/internal/v1/runs/run-1", body, true); got.Code != http.StatusOK {
@@ -195,7 +221,11 @@ func TestAssignmentPreservesGatewayReferencesAttachmentsAndReply(t *testing.T) {
 		"url": "https://bifrost.example/mcp", "credentialRef": "gateway-key",
 	}
 	spec["environmentCredentials"] = map[string]any{"GH_TOKEN": map[string]any{"credentialRef": "github-key"}}
-	body["credentials"] = map[string]any{"model-key": "model-secret", "github-key": "github-secret", "gateway-key": "gateway-secret"}
+	body["credentials"] = map[string]any{
+		"model-key":   "model-secret",
+		"github-key":  "github-secret",
+		"gateway-key": "gateway-secret",
+	}
 	encoded, err := json.Marshal(body)
 	if err != nil {
 		t.Fatal(err)

@@ -19,6 +19,7 @@ var ErrInvalidAssignment = errors.New("invalid run assignment")
 var ErrCheckpointNotReady = errors.New("checkpoint is not ready")
 
 type RunService interface {
+	RequestCancellation(ctx context.Context, runID string) (accepted bool, run models.Run, err error)
 	Assign(ctx context.Context, runID string, assignment models.RunAssignment) (models.Run, bool, error)
 	Get(ctx context.Context, runID string) (models.Run, error)
 	GetDetails(ctx context.Context, runID string) (models.RunDetails, error)
@@ -40,6 +41,7 @@ type RunService interface {
 	RecordProcessingCompleted(ctx context.Context, runID string, runAttempt int) error
 	// RecordCompletedWithFailure adds Failed and Completed with the failure details.
 	RecordCompletedWithFailure(ctx context.Context, runID string, runAttempt int, failure models.RunFailure) error
+	RecordCompletedWithCancellation(ctx context.Context, runID string, runAttempt int) error
 	// RecordCompletedWithInterruption adds Interrupted and Completed with the interruption reason.
 	RecordCompletedWithInterruption(ctx context.Context, runID string, runAttempt int, reason string) error
 }
@@ -102,6 +104,38 @@ func (s *runService) Assign(ctx context.Context, runID string, assignment models
 		return models.Run{}, false, err
 	}
 	return run, created, nil
+}
+
+func (s *runService) RequestCancellation(
+	ctx context.Context,
+	runID string,
+) (accepted bool, run models.Run, err error) {
+	if err := s.store.RecordCancellationRequested(ctx, runID, time.Now().UTC()); err != nil {
+		return false, models.Run{}, err
+	}
+
+	run, err = s.store.Get(ctx, runID)
+	if err != nil {
+		return false, models.Run{}, err
+	}
+
+	if run.Status.CancellationRequestedAt == nil {
+		// Execution completion, failure, or another terminal outcome won.
+		return false, run, nil
+	}
+
+	if run.Status.IsConditionTrue(models.RunCompletedCondition) {
+		// The request was accepted, and run processing has finished with its final outcome.
+		return true, run, nil
+	}
+
+	// Also re-enqueue repeated requests to recover from an earlier enqueue failure.
+	if err := s.queue.Enqueue(runworker.RunOperand{ID: run.ID}); err != nil {
+		return true, run, err
+	}
+
+	// The request is persisted; the worker will stop execution or preserve its outcome.
+	return true, run, nil
 }
 
 func (s *runService) Get(ctx context.Context, runID string) (models.Run, error) {
@@ -212,7 +246,12 @@ func (s *runService) RecordCheckpointNotReady(ctx context.Context, runID string,
 	})
 }
 
-func (s *runService) RecordCheckpointReady(ctx context.Context, runID string, runAttempt int, checkpoint models.RunCheckpoint) error {
+func (s *runService) RecordCheckpointReady(
+	ctx context.Context,
+	runID string,
+	runAttempt int,
+	checkpoint models.RunCheckpoint,
+) error {
 	return s.store.UpdateStatus(ctx, runID, models.RunStatusUpdate{
 		Checkpoint: &checkpoint,
 		Conditions: []models.RunCondition{{
@@ -224,13 +263,7 @@ func (s *runService) RecordCheckpointReady(ctx context.Context, runID string, ru
 }
 
 func (s *runService) RecordExecutionCompleted(ctx context.Context, runID string, runAttempt int) error {
-	return s.store.UpdateStatus(ctx, runID, models.RunStatusUpdate{
-		Conditions: []models.RunCondition{{
-			Type: models.RunExecutionCompletedCondition, Status: models.RunConditionTrue,
-			ObservedRunAttempt: runAttempt, LastTransitionTime: time.Now().UTC(),
-			Reason: "AcceptedSubmissionVerified", Message: "Runner stopped and its accepted submission was verified.",
-		}},
-	})
+	return s.store.RecordExecutionCompleted(ctx, runID, runAttempt)
 }
 
 func (s *runService) RecordProcessingCompleted(ctx context.Context, runID string, runAttempt int) error {
@@ -239,7 +272,12 @@ func (s *runService) RecordProcessingCompleted(ctx context.Context, runID string
 	})
 }
 
-func (s *runService) RecordCompletedWithFailure(ctx context.Context, runID string, runAttempt int, failure models.RunFailure) error {
+func (s *runService) RecordCompletedWithFailure(
+	ctx context.Context,
+	runID string,
+	runAttempt int,
+	failure models.RunFailure,
+) error {
 	now := time.Now().UTC()
 	return s.store.UpdateStatus(ctx, runID, models.RunStatusUpdate{
 		Failure: &failure,
@@ -248,6 +286,27 @@ func (s *runService) RecordCompletedWithFailure(ctx context.Context, runID strin
 				Type: models.RunFailedCondition, Status: models.RunConditionTrue,
 				ObservedRunAttempt: runAttempt, LastTransitionTime: now,
 				Reason: string(failure.Code), Message: failure.Message,
+			},
+			completedCondition(runAttempt, now),
+		},
+	})
+}
+
+func (s *runService) RecordCompletedWithCancellation(
+	ctx context.Context,
+	runID string,
+	runAttempt int,
+) error {
+	now := time.Now().UTC()
+	return s.store.UpdateStatus(ctx, runID, models.RunStatusUpdate{
+		Conditions: []models.RunCondition{
+			{
+				Type:               models.RunCancelledCondition,
+				Status:             models.RunConditionTrue,
+				ObservedRunAttempt: runAttempt,
+				LastTransitionTime: now,
+				Reason:             "CancellationCompleted",
+				Message:            "Cancellation completed; the runner is not running.",
 			},
 			completedCondition(runAttempt, now),
 		},

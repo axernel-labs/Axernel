@@ -5,9 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"runtime/debug"
 	"sync"
 	"time"
 
+	"github.com/Stackdome/Axernel-Strands/internal/db"
 	"github.com/Stackdome/Axernel-Strands/pkg/logger"
 	"github.com/Stackdome/Axernel-Strands/pkg/worker"
 )
@@ -110,6 +112,23 @@ func (m *WorkerManager) Enqueue(operand worker.Operand) error {
 	return nil
 }
 
+func (m *WorkerManager) EnqueueAfterCommit(ctx context.Context, operand worker.Operand) error {
+	w := m.Find(operand)
+	if w == nil {
+		return fmt.Errorf("no worker registered for operand %T", operand)
+	}
+	if w.WorkQueue().ShuttingDown() {
+		return errors.New("worker queue is stopped")
+	}
+
+	db.OnPostCommit(ctx, func() {
+		if err := m.Enqueue(operand); err != nil {
+			m.spec.Logger.WithField("worker", w.Name()).Error(ctx, "enqueue after commit failed: %v", err)
+		}
+	})
+	return nil
+}
+
 func (m *WorkerManager) EnqueueAfter(operand worker.Operand, after time.Duration) error {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
@@ -145,27 +164,32 @@ func (m *WorkerManager) Stop() {
 
 func (m *WorkerManager) runWorker(ctx context.Context, operandType reflect.Type, w worker.Worker) {
 	queue := w.WorkQueue()
-	stopShutdown := context.AfterFunc(ctx, queue.ShutDown)
-	defer stopShutdown()
+	unregisterQueueShutdown := context.AfterFunc(ctx, queue.ShutDown)
+	defer unregisterQueueShutdown()
 
-	m.enqueueInputs(ctx, operandType, w)
+	// enqueue the worker's inputs once at the start, required during restarts.
+	relistOnStartUpDone := make(chan struct{})
+	go func() {
+		defer close(relistOnStartUpDone)
+		m.enqueueInputs(ctx, operandType, w)
+	}()
 	var periodicDone chan struct{}
 	if periodic, ok := w.(worker.PeriodicReconcilable); ok {
 		periodicDone = make(chan struct{})
 		go func() {
 			defer close(periodicDone)
+			// We start the periodic relist after the initial relist is done.
+			<-relistOnStartUpDone
 			m.relistPeriodically(ctx, operandType, w, periodic.Interval())
 		}()
 	}
 
 	var consumers sync.WaitGroup
 	for range m.spec.MaxConcurrentReconciles {
-		consumers.Add(1)
-		go func() {
-			defer consumers.Done()
+		consumers.Go(func() {
 			for m.processNext(ctx, w) {
 			}
-		}()
+		})
 	}
 	// Wait for all consumers to exit.
 	consumers.Wait()
@@ -173,9 +197,16 @@ func (m *WorkerManager) runWorker(ctx context.Context, operandType reflect.Type,
 	if periodicDone != nil {
 		<-periodicDone
 	}
+	// Wait for the relist on start up go routine to exit.
+	<-relistOnStartUpDone
 }
 
-func (m *WorkerManager) relistPeriodically(ctx context.Context, operandType reflect.Type, w worker.Worker, interval time.Duration) {
+func (m *WorkerManager) relistPeriodically(
+	ctx context.Context,
+	operandType reflect.Type,
+	w worker.Worker,
+	interval time.Duration,
+) {
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 	for {
@@ -189,14 +220,15 @@ func (m *WorkerManager) relistPeriodically(ctx context.Context, operandType refl
 }
 
 func (m *WorkerManager) enqueueInputs(ctx context.Context, operandType reflect.Type, w worker.Worker) {
-	inputs, err := w.GetInput(ctx)
+	inputs, err := getInputWithRecovery(ctx, w)
 	if err != nil {
 		m.spec.Logger.WithField("worker", w.Name()).Error(ctx, "worker relist failed: %v", err)
 		return
 	}
 	for _, operand := range inputs {
 		if reflect.TypeOf(operand) != operandType {
-			m.spec.Logger.WithField("worker", w.Name()).Error(ctx, "worker relist returned an unexpected operand type: %T", operand)
+			m.spec.Logger.WithField("worker", w.Name()).
+				Error(ctx, "worker relist returned an unexpected operand type: %T", operand)
 			continue
 		}
 		w.EnqueueNow(operand)
@@ -213,7 +245,7 @@ func (m *WorkerManager) processNext(ctx context.Context, w worker.Worker) bool {
 
 	workCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	result, err := w.Execute(workCtx, operand)
+	result, err := executeWithRecovery(workCtx, w, operand)
 	switch {
 	case err != nil:
 		m.spec.Logger.WithFields(map[string]any{
@@ -230,4 +262,20 @@ func (m *WorkerManager) processNext(ctx context.Context, w worker.Worker) bool {
 		queue.Forget(operand)
 	}
 	return true
+}
+
+func executeWithRecovery(ctx context.Context, w worker.Worker, operand worker.Operand) (result worker.Result, err error) {
+	defer recoverAsError(&err)
+	return w.Execute(ctx, operand)
+}
+
+func getInputWithRecovery(ctx context.Context, w worker.Worker) (inputs []worker.Operand, err error) {
+	defer recoverAsError(&err)
+	return w.GetInput(ctx)
+}
+
+func recoverAsError(err *error) {
+	if recovered := recover(); recovered != nil {
+		*err = fmt.Errorf("worker panicked: %v\n%s", recovered, debug.Stack())
+	}
 }

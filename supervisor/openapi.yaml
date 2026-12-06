@@ -5,8 +5,10 @@ info:
   description: >-
     Internal API between the Axernel backend, a sandbox supervisor, and the
     run-scoped submission MCP. The backend authenticates with a bearer token
-    that must never enter the runner or tool environment. GET and POST submissions
-    are unauthenticated. The runner also connects without a bearer token to
+    that must never enter the runner or tool environment; every route on the
+    backend listener requires it. GET and POST submissions are unauthenticated and
+    served only on the runner's loopback listener (--runner-listen-address). The
+    runner also connects there without a bearer token to
     /internal/v1/runs/{runId}/attempts/{runAttempt}/mcp using Streamable HTTP MCP.
     That route serves the MCP protocol rather than this REST contract; its run ID
     and attempt are supplied by the supervisor, not the model.
@@ -108,6 +110,32 @@ paths:
           $ref: '#/components/responses/NotFound'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /internal/v1/runs/{runId}/cancel:
+    parameters:
+      - $ref: '#/components/parameters/RunId'
+    post:
+      operationId: cancelRun
+      summary: Request run cancellation
+      description: Cancellation is best effort; an observed execution outcome may still win.
+      responses:
+        '202':
+          description: Cancellation is pending.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Run'
+        '200':
+          description: Cancellation has finished or the existing outcome is preserved.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Run'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
         '503':
           $ref: '#/components/responses/Unavailable'
   /internal/v1/runs/{runId}/events:
@@ -438,6 +466,11 @@ components:
       properties:
         data:
           description: Application task data; any JSON value is accepted.
+        sessionAttachments:
+          type: array
+          description: Files shared by every run of the session, already staged under the sandbox workspace root.
+          items:
+            $ref: '#/components/schemas/PreparedAttachment'
         attachments:
           type: array
           description: Files already staged under the sandbox workspace root.
@@ -450,6 +483,11 @@ components:
       properties:
         reply:
           $ref: '#/components/schemas/Reply'
+        sessionAttachments:
+          type: array
+          description: Files shared by every run of the session, already staged under the sandbox workspace root.
+          items:
+            $ref: '#/components/schemas/PreparedAttachment'
         attachments:
           type: array
           description: Files already staged under the sandbox workspace root.
@@ -676,7 +714,7 @@ components:
         phase:
           description: Display summary derived from conditions for the current run attempt.
           type: string
-          enum: [preparing, running, completed, failed, interrupted]
+          enum: [preparing, running, completed, failed, interrupted, cancelled]
         runAttempt:
           type: integer
           minimum: 0
@@ -700,7 +738,11 @@ components:
           $ref: '#/components/schemas/RunCheckpoint'
           description: Present after this run's checkpoint has been captured successfully.
         failure:
-          $ref: '#/components/schemas/RunFailure'
+          $ref: '#/components/schemas/SupervisorRunFailure'
+        cancellationRequestedAt:
+          type: string
+          format: date-time
+          description: When cancellation was accepted; does not imply the runner has stopped.
         startedAt:
           type: string
           format: date-time
@@ -713,7 +755,9 @@ components:
         the assignment with credentials. ExecutionCompleted=True records a stopped runner
         with a verified accepted submission (result, needs_input, or unable_to_complete),
         before checkpoint capture. Completed=True means all supervisor processing has
-        finished. When checkpointEnabled is true, completed also
+        finished. Cancelled=True records completed cancellation without checkpoint capture.
+        Cancellation requests do not override observed execution outcomes.
+        When checkpointEnabled is true, the completed phase also
         requires successful local checkpoint capture. CheckpointReady=False reports
         pending or failed capture; capture retries do not rerun the agent. The backend
         publishes the durable recovery point after retaining the downloaded bundle.
@@ -730,17 +774,21 @@ components:
           type: integer
           format: int64
           minimum: 0
+    RunConditionType:
+      type: string
+      enum: [AwaitingCredentials, ExecutionStarted, ExecutionCompleted, CheckpointReady, Completed, Failed, Interrupted, Cancelled]
+    RunConditionStatus:
+      type: string
+      enum: ["True", "False", "Unknown"]
     RunCondition:
       type: object
       additionalProperties: false
       required: [type, status, observedRunAttempt, lastTransitionTime, reason, message]
       properties:
         type:
-          type: string
-          enum: [AwaitingCredentials, ExecutionStarted, ExecutionCompleted, CheckpointReady, Completed, Failed, Interrupted]
+          $ref: '#/components/schemas/RunConditionType'
         status:
-          type: string
-          enum: ["True", "False", "Unknown"]
+          $ref: '#/components/schemas/RunConditionStatus'
         observedRunAttempt:
           type: integer
           minimum: 0
@@ -753,7 +801,7 @@ components:
           type: string
         message:
           type: string
-    RunFailure:
+    SupervisorRunFailure:
       type: object
       additionalProperties: false
       required: [code, message]
@@ -938,7 +986,7 @@ components:
           enum: [succeeded, failed, completed, needs_input, unable_to_complete, cancelled]
           description: Tool outcome on tool.completed or runner outcome on execution.finished.
         error:
-          $ref: '#/components/schemas/RunFailure'
+          $ref: '#/components/schemas/SupervisorRunFailure'
           description: Present on failed execution.finished.
         reason:
           type: string

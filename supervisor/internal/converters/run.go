@@ -53,7 +53,10 @@ func runSpecParameters(source api.RunSpec) (models.RunSpec, error) {
 		spec.Agent.Skills = append(spec.Agent.Skills, selected)
 	}
 	for _, tool := range source.Agent.EnvironmentTools {
-		spec.Agent.EnvironmentTools = append(spec.Agent.EnvironmentTools, models.EnvironmentTool{Name: tool.Name, Description: tool.Description})
+		spec.Agent.EnvironmentTools = append(
+			spec.Agent.EnvironmentTools,
+			models.EnvironmentTool{Name: tool.Name, Description: tool.Description},
+		)
 	}
 	if gateway := source.McpGateway; gateway != nil {
 		spec.MCPGateway = &models.MCPGateway{URL: gateway.Url, CredentialRef: gateway.CredentialRef}
@@ -78,14 +81,19 @@ func inputParameters(source api.RunInput) (models.RunInput, error) {
 			return models.RunInput{}, err
 		}
 		input.Data = data
+		input.SessionAttachments = attachmentParameters(source.DataInput.SessionAttachments)
 		input.Attachments = attachmentParameters(source.DataInput.Attachments)
 	}
 	if source.ReplyInput != nil {
 		reply := source.ReplyInput.Reply
 		input.Reply = &models.Reply{ToRunID: reply.ToRunId}
 		for _, answer := range reply.Answers {
-			input.Reply.Answers = append(input.Reply.Answers, models.ReplyAnswer{QuestionID: answer.QuestionId, Value: answer.Value})
+			input.Reply.Answers = append(
+				input.Reply.Answers,
+				models.ReplyAnswer{QuestionID: answer.QuestionId, Value: answer.Value},
+			)
 		}
+		input.SessionAttachments = attachmentParameters(source.ReplyInput.SessionAttachments)
 		input.Attachments = attachmentParameters(source.ReplyInput.Attachments)
 	}
 	return input, nil

@@ -38,7 +38,11 @@ var _ = Describe("evaluating saved execution facts", func() {
 	saveEvent := func(attempt int, status models.RunnerExecutionStatus) {
 		Expect(events.AppendEvent(ctx, &models.RunnerExecutionFinishedEvent{
 			RunnerEventEnvelope: models.RunnerEventEnvelope{
-				RunID: run.ID, RunAttempt: attempt, Sequence: 1, Timestamp: time.Now().UTC(), Type: models.RunnerEventExecutionFinished,
+				RunID:      run.ID,
+				RunAttempt: attempt,
+				Sequence:   1,
+				Timestamp:  time.Now().UTC(),
+				Type:       models.RunnerEventExecutionFinished,
 			}, Status: status,
 		})).To(Succeed())
 	}
@@ -58,11 +62,17 @@ var _ = Describe("evaluating saved execution facts", func() {
 		saved, err := store.Get(ctx, run.ID)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(saved.Status).To(Equal(run.Status))
-	}, Entry("result", models.RunnerExecutionCompleted), Entry("needs input", models.RunnerExecutionNeedsInput), Entry("unable to complete", models.RunnerExecutionUnableToComplete))
+	},
+		Entry("result", models.RunnerExecutionCompleted),
+		Entry("needs input", models.RunnerExecutionNeedsInput),
+		Entry("unable to complete", models.RunnerExecutionUnableToComplete),
+	)
 
 	It("accepts a submission saved before the runner died without a final event", func() {
 		saveSubmission(2)
-		Expect(subject.Evaluate(ctx, run, runnerprocess.ProcessObservation{ExitError: errors.New("killed")})).To(Equal(Decision{Kind: Accepted}))
+		Expect(
+			subject.Evaluate(ctx, run, runnerprocess.ProcessObservation{ExitError: errors.New("killed")}),
+		).To(Equal(Decision{Kind: Accepted}))
 	})
 	It("retries when neither a final event nor a submission was saved", func() {
 		Expect(subject.Evaluate(ctx, run, runnerprocess.ProcessObservation{})).To(Equal(Decision{Kind: RetryRunner}))
@@ -88,7 +98,11 @@ var _ = Describe("evaluating saved execution facts", func() {
 	})
 	It("gives capture errors precedence over an accepted submission", func() {
 		saveSubmission(2)
-		result, err := subject.Evaluate(ctx, run, runnerprocess.ProcessObservation{AuditCaptureError: errors.New("audit unavailable")})
+		result, err := subject.Evaluate(
+			ctx,
+			run,
+			runnerprocess.ProcessObservation{AuditCaptureError: errors.New("audit unavailable")},
+		)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(result.Failure.Code).To(Equal(models.RunFailureAuditCapture))
 	})

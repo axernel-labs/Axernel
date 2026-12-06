@@ -62,7 +62,7 @@ func presentExecutionFinishedEvent(response api.RunEvent, event models.RunnerExe
 	status := string(event.Status)
 	response.Status = &status
 	if event.Error != nil {
-		response.Error = &api.RunFailure{Code: event.Error.Code, Message: event.Error.Message}
+		response.Error = &api.SupervisorRunFailure{Code: event.Error.Code, Message: event.Error.Message}
 	}
 	return response
 }

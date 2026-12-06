@@ -1,0 +1,27 @@
+package auth
+
+type ScopeKind string
+
+const (
+	ScopeOrganisation ScopeKind = "organisation"
+	ScopeProject      ScopeKind = "project"
+)
+
+type Scope struct {
+	Kind ScopeKind
+	ID   string
+}
+
+func OrganisationScope(orgID string) Scope {
+	return Scope{
+		Kind: ScopeOrganisation,
+		ID:   orgID,
+	}
+}
+
+func ProjectScope(projectID string) Scope {
+	return Scope{
+		Kind: ScopeProject,
+		ID:   projectID,
+	}
+}

@@ -3,7 +3,7 @@
 import json
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import UTC, datetime
 from threading import Event
 from typing import BinaryIO, Literal, TypedDict
 
@@ -53,7 +53,7 @@ class AuditOutputError(OSError):
 
 
 def _timestamp(now: Callable[[], datetime]) -> str:
-    return now().isoformat(timespec="milliseconds").replace("+00:00", "Z")
+    return now().astimezone(UTC).isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
 
 def _json_line(record: BaseModel) -> bytes:
