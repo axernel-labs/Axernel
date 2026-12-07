@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"time"
 
 	supervisor "github.com/Stackdome/Axernel-Strands/apis/supervisor"
 	"github.com/Stackdome/Axernel-Strands/internal/auth"
@@ -14,6 +15,8 @@ import (
 	"github.com/Stackdome/Axernel-Strands/pkg/compute"
 	"github.com/Stackdome/Axernel-Strands/supervisor/sdk"
 )
+
+const supervisorReadinessTimeout = 3 * time.Second
 
 type SupervisorService interface {
 	OpenCheckpoint(ctx context.Context, instance *models.ComputeInstance, runID string) (io.ReadCloser, error)
@@ -75,7 +78,9 @@ func (s *supervisorService) CheckReady(ctx context.Context, instance *models.Com
 	if err != nil {
 		return err
 	}
-	_, _, err = client.API.DefaultApi.GetSupervisorStatus(ctx).Execute()
+	readinessCtx, cancel := context.WithTimeout(ctx, supervisorReadinessTimeout)
+	defer cancel()
+	_, _, err = client.API.DefaultApi.GetSupervisorStatus(readinessCtx).Execute()
 	if err != nil {
 		return fmt.Errorf("check supervisor readiness for instance %s: %w", instance.ID, err)
 	}

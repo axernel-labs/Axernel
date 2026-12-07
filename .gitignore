@@ -6,5 +6,8 @@ coverage/
 runners/strands/integration/out/
 /openrouter.key
 /gh.token
+/gh-new.token
+/quay.token
+/modal.token
 
 /bin/

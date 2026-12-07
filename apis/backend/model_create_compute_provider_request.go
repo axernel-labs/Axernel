@@ -21,7 +21,7 @@ type CreateComputeProviderRequest struct {
 	PreloadImages *bool               `json:"preloadImages,omitempty"`
 	// Maximum instance lifetime. Omit for no Axernel-configured limit.
 	MaxLifetimeMinutes *int32 `json:"maxLifetimeMinutes,omitempty"`
-	// Default session idle timeout. Zero disables idle deletion; omit for no configured timeout.
+	// Default session idle timeout. Zero disables idle deletion; omit for no configured timeout. Modal providers default to 10 minutes when maxLifetimeMinutes is unset or above 10.
 	IdleTimeoutMinutes *int32                       `json:"idleTimeoutMinutes,omitempty"`
 	Configuration      ComputeProviderConfiguration `json:"configuration"`
 	// Provider credentials. Omit for local Docker.

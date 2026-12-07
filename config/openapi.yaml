@@ -3627,7 +3627,7 @@ components:
           type: integer
           format: int32
           minimum: 0
-          description: Default session idle timeout. Zero disables idle deletion; omit for no configured timeout.
+          description: Default session idle timeout. Zero disables idle deletion; omit for no configured timeout. Modal providers default to 10 minutes when maxLifetimeMinutes is unset or above 10.
         configuration:
           $ref: '#/components/schemas/ComputeProviderConfiguration'
         credentials:
@@ -3663,7 +3663,7 @@ components:
           type: integer
           format: int32
           minimum: 0
-          description: Default session idle timeout. Zero disables idle deletion; omit for no configured timeout.
+          description: Default session idle timeout. Zero disables idle deletion; omit for no configured timeout. Modal providers default to 10 minutes when maxLifetimeMinutes is unset or above 10.
         configuration:
           $ref: '#/components/schemas/ComputeProviderConfiguration'
         deletionTimestamp:

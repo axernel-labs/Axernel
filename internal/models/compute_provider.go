@@ -36,6 +36,11 @@ const (
 	OpenSandboxCredentialAPIKey = "apiKey"
 )
 
+const (
+	ModalMaxLifetimeMinutes        = 24 * 60
+	ModalDefaultIdleTimeoutMinutes = 10
+)
+
 type ComputeProviderConfiguration struct {
 	Docker      *DockerProviderConfiguration      `json:"docker,omitempty"`
 	Modal       *ModalProviderConfiguration       `json:"modal,omitempty"`

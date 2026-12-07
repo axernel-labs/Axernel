@@ -32,6 +32,7 @@ Fill in `deploy/.env`:
 | `JWT_SECRET` | `openssl rand -hex 32` |
 | `BIFROST_ADMIN_PASSWORD` | `openssl rand -hex 24` |
 | `OPENROUTER_API_KEY` | Your OpenRouter key |
+| `BIFROST_GATEWAY_URL` | Optional. Leave empty unless sandboxes run outside this machine (see [Run sandboxes on Modal](#run-sandboxes-on-modal)) |
 
 Keep `ENCRYPTION_KEY`: stored secrets cannot be read without it.
 
@@ -90,6 +91,83 @@ curl -b cookies.txt http://127.0.0.1:8000/api/v1/users/current/organisations
 
 - **Colima, rootless Docker or Podman:** the Docker socket is not at `/var/run/docker.sock`. Change the socket mount in `compose.yaml` and `host` in `config/compute-providers.yaml`.
 - **Backend outside Compose:** remove `network` from `config/compute-providers.yaml`, so sandboxes publish their ports on `127.0.0.1`.
+
+## Run sandboxes on Modal
+
+Sessions can run their sandboxes on [Modal](https://modal.com) instead of the local Docker daemon. The backend, PostgreSQL and Bifrost stay in Compose.
+
+### What you need
+
+- A Modal account and an API token (`modal token new`, or the API tokens page in your Modal settings). You need the token ID and token secret.
+- A Modal app name, for example `axernel`. Modal creates the app on first use.
+- A Modal environment name, if your workspace has more than one (default: `main`).
+
+### 1. Publish the sandbox image
+
+Modal pulls images from a registry, so `axernel-sandbox:local` cannot be used. Build the image for `linux/amd64` and push it to a **public** repository (private registries are not supported yet):
+
+```sh
+docker build --platform linux/amd64 -f supervisor/Dockerfile -t <registry>/<name>:<tag> .
+docker push <registry>/<name>:<tag>
+```
+
+Push again whenever you update the repository.
+
+### 2. Make the model gateway reachable
+
+Sandboxes on Modal call the model gateway over the internet. Set `BIFROST_GATEWAY_URL` in `deploy/.env` to a public URL that reaches Bifrost (port 8080 in Compose), then restart:
+
+```sh
+docker compose -f deploy/compose.yaml up -d
+```
+
+For a quick test from your machine, a temporary tunnel works:
+
+```sh
+docker run -d --name axernel-tunnel --network axernel_default \
+  cloudflare/cloudflared:latest tunnel --no-autoupdate --url http://bifrost:8080
+docker logs axernel-tunnel 2>&1 | grep trycloudflare.com
+```
+
+Model and MCP calls through the gateway need a run's virtual key, but the URL also exposes Bifrost's admin interface behind `BIFROST_ADMIN_PASSWORD`. Remove the tunnel when you are done (`docker rm -f axernel-tunnel`).
+
+### 3. Create the Modal provider
+
+```sh
+curl -b cookies.txt -H 'Content-Type: application/json' \
+  -d '{
+        "name": "modal",
+        "type": "modal",
+        "configuration": {"modal": {"appName": "axernel", "environment": "main"}},
+        "credentials": {"tokenId": "<token id>", "tokenSecret": "<token secret>"}
+      }' \
+  http://127.0.0.1:8000/api/v1/organisations/<organisation id>/compute-providers
+```
+
+Set `environment` explicitly. If it is empty, the Modal client falls back to `MODAL_ENVIRONMENT` or `~/.modal.toml` on the backend host.
+
+### 4. Use it
+
+Create a project environment with the pushed image:
+
+```sh
+curl -b cookies.txt -H 'Content-Type: application/json' \
+  -d '{"name": "modal", "spec": {"image": "<registry>/<name>:<tag>", "resources": {"cpu": 1, "memoryMiB": 1024}}}' \
+  http://127.0.0.1:8000/api/v1/projects/<project id>/environments
+```
+
+Agents that use this environment run on Modal when their session is created with `"computeProviderId": "<modal provider id>"`.
+
+### Limits and defaults
+
+- `maxLifetimeMinutes` is at most 1440 (Modal's 24-hour limit). Without it, sandboxes run for up to 24 hours.
+- `idleTimeoutMinutes` defaults to 10 for Modal providers, because an idle sandbox keeps billing. `0` turns idle deletion off. A session can override it with `computeIdleTimeoutMinutes`.
+- CPU and memory from the environment are hard limits, as on Docker.
+- A session resumed on a new sandbox (after idle deletion or the lifetime limit) takes about 20 seconds longer to start than on Docker.
+
+### Stopping
+
+`docker compose down` does not stop sandboxes on Modal. Close open sessions first, or stop the sandboxes in the Modal dashboard. Sandboxes also stop at their idle timeout or lifetime limit.
 
 ## Stop
 

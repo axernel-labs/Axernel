@@ -100,6 +100,7 @@ func (s *computeProviderService) create(
 	orgID *string,
 	input CreateComputeProviderInput,
 ) (*models.ComputeProvider, error) {
+	input = withDefaultIdleTimeout(input)
 	if err := validateComputeProviderInput(input); err != nil {
 		return nil, err
 	}
@@ -144,6 +145,18 @@ func (s *computeProviderService) createProvider(
 	return s.providersStore.Create(ctx, provider)
 }
 
+func withDefaultIdleTimeout(input CreateComputeProviderInput) CreateComputeProviderInput {
+	if input.Type != models.ComputeProviderModal || input.IdleTimeoutMinutes != nil {
+		return input
+	}
+	if input.MaxLifetimeMinutes != nil && *input.MaxLifetimeMinutes <= models.ModalDefaultIdleTimeoutMinutes {
+		return input
+	}
+	idleTimeout := int32(models.ModalDefaultIdleTimeoutMinutes)
+	input.IdleTimeoutMinutes = &idleTimeout
+	return input
+}
+
 func validateComputeProviderInput(input CreateComputeProviderInput) error {
 	switch {
 	case input.MaxLifetimeMinutes != nil && *input.MaxLifetimeMinutes <= 0:
@@ -159,6 +172,9 @@ func validateComputeProviderInput(input CreateComputeProviderInput) error {
 		return apperrors.InvalidRequest("Compute provider name is required.")
 	}
 	if err := computeprovider.ValidateConfiguration(input.Type, input.Configuration); err != nil {
+		return err
+	}
+	if err := computeprovider.ValidateLifetime(input.Type, input.MaxLifetimeMinutes); err != nil {
 		return err
 	}
 	if input.PreloadImages && input.Type != models.ComputeProviderDocker {
@@ -224,6 +240,7 @@ func (s *computeProviderService) UpsertForPlatform(
 	if err := s.permissions.RequireSystemAccess(ctx); err != nil {
 		return nil, err
 	}
+	input = withDefaultIdleTimeout(input)
 	if err := validateComputeProviderInput(input); err != nil {
 		return nil, err
 	}

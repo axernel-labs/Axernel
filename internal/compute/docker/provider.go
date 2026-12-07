@@ -2,24 +2,21 @@ package docker
 
 import (
 	"archive/tar"
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"maps"
 	"net"
 	"net/netip"
 	"path"
 	"slices"
 	"strconv"
-	"strings"
 	"time"
 
+	"github.com/Stackdome/Axernel-Strands/internal/compute/shellfile"
 	"github.com/Stackdome/Axernel-Strands/pkg/compute"
 	"github.com/containerd/errdefs"
-	"github.com/google/uuid"
 	"github.com/moby/moby/api/pkg/stdcopy"
 	"github.com/moby/moby/api/types/container"
 	"github.com/moby/moby/api/types/network"
@@ -30,30 +27,6 @@ const (
 	containerNamePrefix = "axernel-"
 	instanceIDLabel     = "axernel.instance-id"
 )
-
-const writeUploadScript = `
-set -eu
-
-parent="$1"
-temporary="$2"
-directory_umask="$3"
-
-umask "$directory_umask"
-mkdir -p -- "$parent"
-umask 077
-cat > "$temporary"
-`
-
-const publishUploadScript = `
-set -eu
-
-temporary="$1"
-destination="$2"
-mode="$3"
-
-chmod "$mode" "$temporary"
-mv -fT -- "$temporary" "$destination"
-`
 
 type ProviderSpec struct {
 	Host    string
@@ -233,37 +206,8 @@ func (p *Provider) Execute(
 	return p.executeCommand(ctx, ownedContainer.ID, command)
 }
 
-func (p *Provider) Upload(
-	ctx context.Context,
-	reference compute.InstanceReference,
-	file compute.UploadFile,
-) error {
-	if !path.IsAbs(file.DestinationPath) {
-		return fmt.Errorf("upload destination must be an absolute path")
-	}
-
-	destination := path.Clean(file.DestinationPath)
-	if destination == "/" {
-		return fmt.Errorf("upload destination must identify a file")
-	}
-
-	parentDestinationDirectory := path.Dir(destination)
-	temporaryFilePath := path.Join(parentDestinationDirectory, ".axernel-upload-"+uuid.NewString())
-
-	directoryMode := file.DirectoryMode
-	if directoryMode == 0 {
-		directoryMode = 0700
-	}
-
-	if err := p.writeUploadFile(
-		ctx, reference, parentDestinationDirectory, temporaryFilePath, directoryMode, file.Content,
-	); err != nil {
-		return fmt.Errorf("transfer upload %q: %w", destination, err)
-	}
-	if err := p.publishUploadFile(ctx, reference, temporaryFilePath, destination, file.Mode); err != nil {
-		return fmt.Errorf("publish upload %q: %w", destination, err)
-	}
-	return nil
+func (p *Provider) Upload(ctx context.Context, reference compute.InstanceReference, file compute.UploadFile) error {
+	return shellfile.Upload(ctx, p, reference, file)
 }
 
 func (p *Provider) Download(
@@ -617,60 +561,6 @@ func (p *Provider) waitForCommandExit(ctx context.Context, executionID string) (
 		case <-ticker.C:
 		}
 	}
-}
-
-func (p *Provider) writeUploadFile(
-	ctx context.Context,
-	reference compute.InstanceReference,
-	parentDestinationDirectory string,
-	temporaryFilePath string,
-	directoryMode fs.FileMode,
-	content io.Reader,
-) error {
-	directoryUmask := 0777 &^ directoryMode.Perm()
-
-	return p.executeUploadCommand(ctx, reference, compute.Command{
-		Args: []string{
-			"sh", "-c", writeUploadScript, "write-upload",
-			parentDestinationDirectory,
-			temporaryFilePath,
-			strconv.FormatUint(uint64(directoryUmask), 8),
-		},
-		Stdin: content,
-	})
-}
-
-func (p *Provider) publishUploadFile(
-	ctx context.Context,
-	reference compute.InstanceReference,
-	temporaryFilePath string,
-	destination string,
-	mode fs.FileMode,
-) error {
-	return p.executeUploadCommand(ctx, reference, compute.Command{
-		Args: []string{
-			"sh", "-c", publishUploadScript, "publish-upload",
-			temporaryFilePath, destination, strconv.FormatUint(uint64(mode.Perm()), 8),
-		},
-	})
-}
-
-func (p *Provider) executeUploadCommand(
-	ctx context.Context,
-	reference compute.InstanceReference,
-	command compute.Command,
-) error {
-	var stderr bytes.Buffer
-	command.Stderr = &stderr
-
-	result, err := p.Execute(ctx, reference, command)
-	if err != nil {
-		return err
-	}
-	if result.ExitCode != 0 {
-		return fmt.Errorf("upload command exited with code %d: %s", result.ExitCode, strings.TrimSpace(stderr.String()))
-	}
-	return nil
 }
 
 func copyDownloadedFile(archiveContent io.Reader, destination io.Writer) (int64, error) {
