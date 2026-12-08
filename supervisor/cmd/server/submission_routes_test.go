@@ -10,7 +10,6 @@ import (
 	"strings"
 
 	api "github.com/Stackdome/Axernel-Strands/apis/supervisor"
-	"github.com/Stackdome/Axernel-Strands/supervisor/internal/artifacts"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/handlers"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/models"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/services"
@@ -36,6 +35,7 @@ var _ = Describe("submission HTTP endpoints", func() {
 		DeferCleanup(store.Close)
 		submissions = sqlite.NewRunSubmissionStore(store)
 		artifactDirectory = GinkgoT().TempDir()
+		Expect(os.Mkdir(filepath.Join(artifactDirectory, "run-1"), 0700)).To(Succeed())
 		_, _, err = store.Create(ctx, models.Run{
 			ID: "run-1", Status: models.RunStatus{RunAttempt: 1},
 			Spec: models.RunSpec{
@@ -50,7 +50,7 @@ var _ = Describe("submission HTTP endpoints", func() {
 		})
 		Expect(err).NotTo(HaveOccurred())
 		service := services.NewSubmissionService(services.SubmissionServiceSpec{
-			Runs: store, Submissions: submissions, Artifacts: artifacts.NewFilesystemVerifier(artifactDirectory),
+			Runs: store, Submissions: submissions, Artifacts: artifactVerifier(artifactDirectory),
 		})
 		spec := ServerSpec{
 			SupervisorService: services.NewSupervisorService(store),
@@ -132,7 +132,7 @@ var _ = Describe("submission HTTP endpoints", func() {
 		Expect(state.Submission).To(BeNil())
 		Expect(response.Body.String()).NotTo(ContainSubstring(`"errors"`))
 
-		Expect(os.WriteFile(filepath.Join(artifactDirectory, "report.md"), nil, 0600)).To(Succeed())
+		Expect(os.WriteFile(filepath.Join(artifactDirectory, "run-1", "report.md"), nil, 0600)).To(Succeed())
 		Expect(post(path, result, "1").Code).To(Equal(http.StatusOK))
 		for range 2 {
 			response = get(path)
@@ -186,7 +186,7 @@ var _ = Describe("submission HTTP endpoints", func() {
 		Expect(err).NotTo(HaveOccurred())
 		Expect(saved).To(BeNil())
 
-		Expect(os.WriteFile(filepath.Join(artifactDirectory, "report.md"), nil, 0600)).To(Succeed())
+		Expect(os.WriteFile(filepath.Join(artifactDirectory, "run-1", "report.md"), nil, 0600)).To(Succeed())
 		response = post(path, result, "1")
 		Expect(response.Code).To(Equal(http.StatusOK), response.Body.String())
 		Expect(response.Body.Bytes()).To(MatchJSON(`{

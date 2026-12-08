@@ -10,15 +10,16 @@ import (
 )
 
 type filesystemVerifier struct {
-	artifactDirectory string
+	directories *RunDirectories
 }
 
-func NewFilesystemVerifier(artifactDirectory string) *filesystemVerifier {
-	return &filesystemVerifier{artifactDirectory: artifactDirectory}
+func NewFilesystemVerifier(directories *RunDirectories) *filesystemVerifier {
+	return &filesystemVerifier{directories: directories}
 }
 
-// VerifyArtifacts checks declared files; We dont currently verify the media type.
+// VerifyArtifacts checks declared files in the run's own directory; We dont currently verify the media type.
 func (v *filesystemVerifier) VerifyArtifacts(
+	runID string,
 	requirements []models.ArtifactRequirement,
 ) ([]models.VerifiedArtifact, []string, error) {
 	verified := make([]models.VerifiedArtifact, 0, len(requirements))
@@ -27,7 +28,7 @@ func (v *filesystemVerifier) VerifyArtifacts(
 		return verified, problems, nil
 	}
 
-	root, err := os.OpenRoot(v.artifactDirectory)
+	root, err := v.directories.openRunDirectory(runID)
 	switch {
 	case errors.Is(err, os.ErrNotExist):
 		for _, requirement := range requirements {

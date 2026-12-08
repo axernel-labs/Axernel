@@ -57,11 +57,11 @@ var _ = Describe("supervisor sandbox", func() {
 
 		By("assigning the report task")
 
-		Expect(supervisor.AssignRunRequest(ctx, "report", reportAssignment(model.BaseURL))).To(Succeed())
+		Expect(supervisor.AssignRunRequest(ctx, reportRunID, reportAssignment(model.BaseURL))).To(Succeed())
 
 		By("waiting for processing to complete")
 
-		completed := waitForCompletedRun(ctx, supervisor, "report")
+		completed := waitForCompletedRun(ctx, supervisor, reportRunID)
 
 		By("checking the accepted result and verified artifact")
 
@@ -425,11 +425,11 @@ var _ = Describe("supervisor sandbox", func() {
 		enabled := true
 		assignment.Spec.CheckpointEnabled = &enabled
 
-		Expect(supervisor.AssignRunRequest(ctx, "checkpoint", assignment)).To(Succeed())
+		Expect(supervisor.AssignRunRequest(ctx, reportRunID, assignment)).To(Succeed())
 
 		By("waiting for execution and checkpoint capture to complete")
 
-		completed := waitForCompletedRun(ctx, supervisor, "checkpoint")
+		completed := waitForCompletedRun(ctx, supervisor, reportRunID)
 
 		Expect(completed.Status.Phase).To(Equal("completed"))
 		Expect(completed.Status.Failure).To(BeNil())
@@ -437,19 +437,19 @@ var _ = Describe("supervisor sandbox", func() {
 			expectRunConditionTrue(completed, conditionType)
 		}
 		Expect(completed.Status.Checkpoint).NotTo(BeNil())
-		Expect(completed.Status.Checkpoint.Path).To(Equal("/axernel/state/checkpoints/checkpoint.tar.gz"))
+		Expect(completed.Status.Checkpoint.Path).To(Equal("/axernel/state/checkpoints/" + reportRunID + ".tar.gz"))
 		Expect(completed.Status.Checkpoint.SizeBytes).To(BeNumerically(">", 0))
 
 		By("rejecting a download without supervisor authentication")
 
-		unauthorized, err := supervisor.RequestCheckpoint(ctx, "checkpoint", "")
+		unauthorized, err := supervisor.RequestCheckpoint(ctx, reportRunID, "")
 		Expect(err).NotTo(HaveOccurred())
 		DeferCleanup(unauthorized.Body.Close)
 		Expect(unauthorized.StatusCode).To(Equal(http.StatusUnauthorized))
 
 		By("downloading the captured archive with supervisor authentication")
 
-		response, err := supervisor.RequestCheckpoint(ctx, "checkpoint", supervisor.token)
+		response, err := supervisor.RequestCheckpoint(ctx, reportRunID, supervisor.token)
 		Expect(err).NotTo(HaveOccurred())
 		DeferCleanup(response.Body.Close)
 		Expect(response.StatusCode).To(Equal(http.StatusOK))
@@ -462,7 +462,7 @@ var _ = Describe("supervisor sandbox", func() {
 
 		files, err := readCheckpointFiles(contents)
 		Expect(err).NotTo(HaveOccurred())
-		Expect(string(files["workspace/artifacts/report.md"])).To(Equal(
+		Expect(string(files["workspace/artifacts/report/report.md"])).To(Equal(
 			"# Integration report\n\nThe runner created this file.\n",
 		))
 
@@ -470,6 +470,56 @@ var _ = Describe("supervisor sandbox", func() {
 
 		Expect(model.gateway.ExpectFailures()).To(BeEmpty())
 	}, SpecTimeout(2*time.Minute))
+
+	DescribeTable("omits an optional artifact from an earlier run",
+		func(ctx SpecContext, restoreCheckpoint bool) {
+			model := startScenario("scenarios/result.yaml")
+			Eventually(ctx, supervisor.Healthy).
+				WithTimeout(30 * time.Second).Should(BeTrue())
+
+			By("writing and checkpointing the first run's report")
+			original := reportAssignment(model.BaseURL)
+			enabled := true
+			original.Spec.CheckpointEnabled = &enabled
+			Expect(supervisor.AssignRunRequest(ctx, reportRunID, original)).To(Succeed())
+			first := waitForCompletedRun(ctx, supervisor, reportRunID)
+			Expect(first.Status.Failure).To(BeNil())
+			Expect(first.Status.SessionId).NotTo(BeNil())
+			Expect(first.Status.Submission).NotTo(BeNil())
+			Expect(first.Status.Submission.AcceptedResult).NotTo(BeNil())
+			Expect(first.Status.Submission.AcceptedResult.Artifacts).To(HaveLen(1))
+
+			followUpSandbox := supervisor
+			if restoreCheckpoint {
+				By("restoring the first run's checkpoint in a replacement sandbox")
+				checkpoint := downloadCheckpoint(ctx, supervisor, reportRunID)
+				Expect(supervisor.Stop(ctx)).To(Succeed())
+				followUpSandbox = startRestoredSandbox(ctx, reportRunID, checkpoint)
+			}
+
+			By("submitting a follow-up without writing its optional report")
+			followUp := taskAssignment(model.BaseURL, "Submit a summary without writing another report.")
+			followUp.Spec.SessionId = first.Status.SessionId
+			followUp.Spec.Artifacts = []api.ArtifactRequirement{
+				{Name: "report", FileName: "report.md", Required: false},
+			}
+			Expect(followUpSandbox.AssignRunRequest(ctx, "follow-up", followUp)).To(Succeed())
+			second := waitForCompletedRun(ctx, followUpSandbox, "follow-up")
+			Expect(second.Status.Failure).To(BeNil())
+			Expect(second.Status.SessionId).To(Equal(first.Status.SessionId))
+			Expect(second.Status.Submission).NotTo(BeNil())
+			result := second.Status.Submission.AcceptedResult
+			Expect(result).NotTo(BeNil())
+			Expect(result.Artifacts).To(BeEmpty())
+
+			present, err := followUpSandbox.FileExists(ctx, "/workspace/artifacts/report/report.md")
+			Expect(err).NotTo(HaveOccurred())
+			Expect(present).To(BeTrue())
+			Expect(model.gateway.ExpectFailures()).To(BeEmpty())
+		},
+		Entry("in the same sandbox", false, SpecTimeout(3*time.Minute)),
+		Entry("after checkpoint restore", true, SpecTimeout(3*time.Minute)),
+	)
 
 	It("restores workspace and session into a replacement sandbox", func(ctx SpecContext) {
 		By("starting the checkpoint restoration scenario")
@@ -762,12 +812,12 @@ var _ = Describe("supervisor sandbox", func() {
 
 		By("assigning the report and opening both streams")
 
-		Expect(supervisor.AssignRunRequest(ctx, "streams", reportAssignment(model.BaseURL))).To(Succeed())
-		eventStream, err := supervisor.client.StreamEvents(ctx, "streams", 0)
+		Expect(supervisor.AssignRunRequest(ctx, reportRunID, reportAssignment(model.BaseURL))).To(Succeed())
+		eventStream, err := supervisor.client.StreamEvents(ctx, reportRunID, 0)
 		Expect(err).NotTo(HaveOccurred())
 		DeferCleanup(eventStream.Close)
 
-		auditStream, err := supervisor.client.StreamAudit(ctx, "streams", 0)
+		auditStream, err := supervisor.client.StreamAudit(ctx, reportRunID, 0)
 		Expect(err).NotTo(HaveOccurred())
 		DeferCleanup(auditStream.Close)
 
@@ -783,7 +833,7 @@ var _ = Describe("supervisor sandbox", func() {
 		var previousEventID int64
 
 		for _, event := range events {
-			Expect(event.RunId).To(Equal("streams"))
+			Expect(event.RunId).To(Equal(reportRunID))
 			Expect(event.RunAttempt).To(BeNumerically("==", 1))
 			Expect(event.Sequence).To(BeNumerically(">", previousEventID))
 			previousEventID = event.Sequence
@@ -806,7 +856,7 @@ var _ = Describe("supervisor sandbox", func() {
 		var previousAuditID int64
 
 		for _, record := range audits {
-			Expect(record.RunId).To(Equal("streams"))
+			Expect(record.RunId).To(Equal(reportRunID))
 			Expect(record.RunAttempt).To(BeNumerically("==", 1))
 			Expect(record.Sequence).To(BeNumerically(">", previousAuditID))
 			previousAuditID = record.Sequence
@@ -817,7 +867,7 @@ var _ = Describe("supervisor sandbox", func() {
 
 		Expect(audits[0].Type).To(Equal("tool.input"))
 		Expect(audits[0].ToolName).To(Equal("write"))
-		Expect(audits[0].Payload.Text).To(ContainSubstring("/workspace/artifacts/report.md"))
+		Expect(audits[0].Payload.Text).To(ContainSubstring("/workspace/artifacts/report/report.md"))
 		Expect(audits[1].Type).To(Equal("tool.output"))
 		Expect(audits[1].ToolName).To(Equal("write"))
 
@@ -829,21 +879,21 @@ var _ = Describe("supervisor sandbox", func() {
 
 		By("reconnecting the event stream after its second record")
 
-		replayEvents, err := supervisor.client.StreamEvents(ctx, "streams", events[1].Sequence)
+		replayEvents, err := supervisor.client.StreamEvents(ctx, reportRunID, events[1].Sequence)
 		Expect(err).NotTo(HaveOccurred())
 		DeferCleanup(replayEvents.Close)
 		Expect(collectStream(replayEvents)).To(Equal(events[2:]))
 
 		By("reconnecting the audit stream after its second record")
 
-		replayAudit, err := supervisor.client.StreamAudit(ctx, "streams", audits[1].Sequence)
+		replayAudit, err := supervisor.client.StreamAudit(ctx, reportRunID, audits[1].Sequence)
 		Expect(err).NotTo(HaveOccurred())
 		DeferCleanup(replayAudit.Close)
 		Expect(collectStream(replayAudit)).To(Equal(audits[2:]))
 
 		By("checking that the run completed successfully")
 
-		completed := waitForCompletedRun(ctx, supervisor, "streams")
+		completed := waitForCompletedRun(ctx, supervisor, reportRunID)
 
 		Expect(completed.Status.Phase).To(Equal("completed"))
 		Expect(completed.Status.Failure).To(BeNil())

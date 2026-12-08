@@ -28,28 +28,34 @@ type SkillResolver interface {
 	Resolve(ctx context.Context, sources []models.SkillSource, resuming bool) ([]string, error)
 }
 
+type ArtifactDirectoryPreparer interface {
+	Prepare(runID string) (string, error)
+}
+
 type ManagerSpec struct {
-	RunnerConfig config.RunnerConfig
-	Attachments  AttachmentValidator
-	Skills       SkillResolver
-	Observer     ProcessObserver
-	Diagnostics  io.Writer
-	Logger       logger.Logger
-	EnqueueRun   func(runID string) error
+	RunnerConfig        config.RunnerConfig
+	Attachments         AttachmentValidator
+	Skills              SkillResolver
+	ArtifactDirectories ArtifactDirectoryPreparer
+	Observer            ProcessObserver
+	Diagnostics         io.Writer
+	Logger              logger.Logger
+	EnqueueRun          func(runID string) error
 }
 
 type Manager struct {
-	supervisorCtx context.Context
-	runnerConfig  config.RunnerConfig
-	attachments   AttachmentValidator
-	skills        SkillResolver
-	observer      ProcessObserver
-	diagnostics   io.Writer
-	logger        logger.Logger
-	enqueueRun    func(runID string) error
-	mu            sync.Mutex
-	processes     map[string]*managedProcess
-	shuttingDown  bool
+	supervisorCtx       context.Context
+	runnerConfig        config.RunnerConfig
+	attachments         AttachmentValidator
+	skills              SkillResolver
+	artifactDirectories ArtifactDirectoryPreparer
+	observer            ProcessObserver
+	diagnostics         io.Writer
+	logger              logger.Logger
+	enqueueRun          func(runID string) error
+	mu                  sync.Mutex
+	processes           map[string]*managedProcess
+	shuttingDown        bool
 }
 
 type managedProcess struct {
@@ -60,15 +66,16 @@ type managedProcess struct {
 
 func NewManager(supervisorCtx context.Context, spec ManagerSpec) *Manager {
 	return &Manager{
-		supervisorCtx: supervisorCtx,
-		runnerConfig:  spec.RunnerConfig,
-		attachments:   spec.Attachments,
-		skills:        spec.Skills,
-		observer:      spec.Observer,
-		diagnostics:   spec.Diagnostics,
-		logger:        spec.Logger,
-		enqueueRun:    spec.EnqueueRun,
-		processes:     make(map[string]*managedProcess),
+		supervisorCtx:       supervisorCtx,
+		runnerConfig:        spec.RunnerConfig,
+		attachments:         spec.Attachments,
+		skills:              spec.Skills,
+		artifactDirectories: spec.ArtifactDirectories,
+		observer:            spec.Observer,
+		diagnostics:         spec.Diagnostics,
+		logger:              spec.Logger,
+		enqueueRun:          spec.EnqueueRun,
+		processes:           make(map[string]*managedProcess),
 	}
 }
 
@@ -102,13 +109,18 @@ func (m *Manager) Start(
 	if err != nil {
 		return fmt.Errorf("resolve skills for run %s: %w", run.ID, err)
 	}
+	artifactDirectory, err := m.artifactDirectories.Prepare(run.ID)
+	if err != nil {
+		return err
+	}
 	prepared, err := strandsrequest.Build(
 		strandsrequest.BuildSpec{
-			Run:              run,
-			Credentials:      credentials,
-			RunnerConfig:     m.runnerConfig,
-			Session:          session,
-			SkillDirectories: skillDirectories,
+			Run:               run,
+			Credentials:       credentials,
+			RunnerConfig:      m.runnerConfig,
+			Session:           session,
+			SkillDirectories:  skillDirectories,
+			ArtifactDirectory: artifactDirectory,
 		},
 	)
 	if err != nil {

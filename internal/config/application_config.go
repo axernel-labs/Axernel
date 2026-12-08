@@ -91,7 +91,7 @@ func (c *ApplicationConfig) Validate() error {
 			return err
 		}
 	}
-	if c.GitHubSignIn.Requested() {
+	if c.GitHubSignIn.Enabled() {
 		if err := c.GitHubSignIn.Validate(); err != nil {
 			return err
 		}

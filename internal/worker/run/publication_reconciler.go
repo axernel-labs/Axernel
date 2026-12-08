@@ -86,6 +86,7 @@ func (r *publicationReconciler) publishArtifacts(ctx context.Context, run *model
 				Name:              verified.Name,
 				SourcePathInComputeInstance: path.Join(
 					artifactDirectory,
+					run.ID,
 					verified.FileName,
 				),
 				MediaType: verified.GetMediaType(),

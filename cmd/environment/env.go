@@ -234,7 +234,7 @@ func (e *environmentImpl) initializeServices(encryption services.EncryptionServi
 		PermissionService:  permissionService,
 	})
 	var gitHubOAuth services.GitHubOAuthClient
-	if e.Config.GitHubSignIn.Requested() {
+	if e.Config.GitHubSignIn.Enabled() {
 		gitHubOAuth = github.NewOAuthClient(github.OAuthClientSpec{
 			ClientID:     e.Config.GitHubSignIn.ClientID,
 			ClientSecret: e.Config.GitHubSignIn.ClientSecret,

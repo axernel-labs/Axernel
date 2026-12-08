@@ -2,9 +2,11 @@ package server
 
 import (
 	"net/http"
+	"strings"
 
 	"github.com/Stackdome/Axernel-Strands/cmd/environment"
 	"github.com/Stackdome/Axernel-Strands/internal/handlers"
+	"github.com/Stackdome/Axernel-Strands/pkg/web"
 	"github.com/gorilla/mux"
 )
 
@@ -69,6 +71,12 @@ func newRouter(env *environment.Env) *mux.Router {
 		AuthenticationService: env.Services.AuthenticationService,
 		SecureCookies:         env.Name != environment.DevelopmentEnvironment,
 		Logger:                env.Logger,
+	})
+
+	configHandler := handlers.NewConfigHandler(handlers.ConfigHandlerSpec{
+		GitHubSignInEnabled: env.Config.GitHubSignIn.Enabled(),
+		SignupEnabled:       !env.Config.SignupDisabled,
+		Logger:              env.Logger,
 	})
 
 	organisationHandler := handlers.NewOrganisationHandler(handlers.OrganisationHandlerSpec{
@@ -138,6 +146,8 @@ func newRouter(env *environment.Env) *mux.Router {
 	providers.HandleFunc("/{providerId}", providerHandler.Rename).Methods(http.MethodPut)
 	providers.HandleFunc("/{providerId}", providerHandler.Retire).Methods(http.MethodDelete)
 	providers.HandleFunc("/{providerId}/credentials", providerHandler.RotateCredentials).Methods(http.MethodPut)
+
+	apiRouter.HandleFunc("/config", configHandler.Get).Methods(http.MethodGet)
 
 	authentication := apiRouter.PathPrefix("/auth").Subrouter()
 	authentication.HandleFunc("/signup", authenticationHandler.Signup).Methods(http.MethodPost)
@@ -306,6 +316,22 @@ func newRouter(env *environment.Env) *mux.Router {
 	})
 	router.HandleFunc("/healthz", healthHandler.Live).Methods(http.MethodGet)
 	router.HandleFunc("/readyz", healthHandler.Ready).Methods(http.MethodGet)
+	registerWebConsole(router)
 
 	return router
+}
+
+func registerWebConsole(router *mux.Router) {
+	router.PathPrefix("/").
+		Methods(http.MethodGet, http.MethodHead).
+		MatcherFunc(func(r *http.Request, _ *mux.RouteMatch) bool { return servesWebConsole(r.URL.Path) }).
+		Handler(web.Handler())
+}
+
+func servesWebConsole(path string) bool {
+	return !isAPIPath(path) && path != "/healthz" && path != "/readyz"
+}
+
+func isAPIPath(path string) bool {
+	return path == "/api" || strings.HasPrefix(path, "/api/")
 }

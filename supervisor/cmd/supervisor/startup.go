@@ -31,6 +31,12 @@ func run(ctx context.Context, cfg config.SupervisorConfig, log logger.Logger) (r
 	if err := prepareDirectories(cfg); err != nil {
 		return err
 	}
+	artifactDirectories := artifacts.NewRunDirectories(artifacts.RunDirectoriesSpec{
+		Root: cfg.Runner.ArtifactDirectory, OwnerUID: runnerUID, OwnerGID: runnerGID,
+	})
+	if err := artifactDirectories.PrepareRoot(); err != nil {
+		return fmt.Errorf("prepare artifact root %q: %w", cfg.Runner.ArtifactDirectory, err)
+	}
 
 	store, err := sqlite.Open(ctx, cfg.DatabasePath)
 	if err != nil {
@@ -45,7 +51,7 @@ func run(ctx context.Context, cfg config.SupervisorConfig, log logger.Logger) (r
 	runService := services.NewRunService(services.RunServiceSpec{Runs: store, Submissions: submissions, Queue: workerMgr})
 	submissionService := services.NewSubmissionService(services.SubmissionServiceSpec{
 		Runs: store, Submissions: submissions,
-		Artifacts: artifacts.NewFilesystemVerifier(cfg.Runner.ArtifactDirectory),
+		Artifacts: artifacts.NewFilesystemVerifier(artifactDirectories),
 	})
 
 	// Also stop runners when startup or HTTP serving fails without a signal.
@@ -74,13 +80,14 @@ func run(ctx context.Context, cfg config.SupervisorConfig, log logger.Logger) (r
 		},
 	})
 	processes := runnerprocess.NewManager(runnerCtx, runnerprocess.ManagerSpec{
-		Attachments:  attachments.NewFilesystemValidator(cfg.Runner.WorkingDirectory),
-		RunnerConfig: cfg.Runner,
-		Observer:     observer,
-		Skills:       skillsResolver,
-		Diagnostics:  os.Stderr,
-		Logger:       log,
-		EnqueueRun:   enqueueRun,
+		Attachments:         attachments.NewFilesystemValidator(cfg.Runner.WorkingDirectory),
+		RunnerConfig:        cfg.Runner,
+		Observer:            observer,
+		Skills:              skillsResolver,
+		ArtifactDirectories: artifactDirectories,
+		Diagnostics:         os.Stderr,
+		Logger:              log,
+		EnqueueRun:          enqueueRun,
 	})
 	outcomes := runoutcome.NewEvaluator(runoutcome.EvaluatorSpec{
 		Events: events, Submissions: submissions,

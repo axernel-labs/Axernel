@@ -72,6 +72,10 @@ The gateway applies it within 30 seconds; new runs wait until then. Run it again
 
 ## 6. Sign in
 
+Open `http://127.0.0.1:8000` and sign in with the admin email and the generated password. The web console is built into the backend image.
+
+From a script, sign in with the API:
+
 ```sh
 curl -c cookies.txt -H 'Content-Type: application/json' \
   -d '{"email":"ada@example.com","password":"<generated password>"}' \

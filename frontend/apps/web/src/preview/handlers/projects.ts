@@ -1,0 +1,55 @@
+import { http, HttpResponse, type HttpHandler } from 'msw'
+import { ProjectRole, type components } from '@/api/contract'
+import { found, newId, notFound, NOW, now, pageOf, PREVIEW_ORG_ID, PREVIEW_PROJECT_ID, PREVIEW_USER_ID } from '../respond'
+
+type Project = components['schemas']['Project']
+type ProjectMember = components['schemas']['ProjectMember']
+type CreateProjectRequest = components['schemas']['CreateProjectRequest']
+type AddProjectMemberRequest = components['schemas']['AddProjectMemberRequest']
+type ChangeProjectMemberRoleRequest = components['schemas']['ChangeProjectMemberRoleRequest']
+
+export const previewProjects = (): Project[] => [
+  { id: PREVIEW_PROJECT_ID, orgId: PREVIEW_ORG_ID, name: 'Default', createdAt: NOW, updatedAt: NOW },
+  { id: 'e4f5a6b7-c8d9-4e0f-8a1b-2c3d4e5f6a08', orgId: PREVIEW_ORG_ID, name: 'Support triage', createdAt: NOW, updatedAt: NOW },
+]
+
+export const previewProjectMembers = (): ProjectMember[] => [
+  { userId: PREVIEW_USER_ID, name: 'Ada Lovelace', email: 'ada@example.com', role: ProjectRole.PROJECT_ROLE_ADMIN, joinedAt: NOW },
+]
+
+// `projects` grows as the preview creates them; it lives as long as the tab's JS does.
+export function projectHandlers(projects = previewProjects(), members = previewProjectMembers()): HttpHandler[] {
+  return [
+    http.get('/api/v1/organisations/:orgId/projects', ({ request }) => pageOf(projects, request)),
+    http.post('/api/v1/organisations/:orgId/projects', async ({ params, request }) => {
+      const input = (await request.json()) as CreateProjectRequest
+      const project: Project = { id: newId(), orgId: String(params.orgId), name: input.name, createdAt: now(), updatedAt: now() }
+      projects.push(project)
+      return HttpResponse.json(project, { status: 201 })
+    }),
+    http.get('/api/v1/projects/:projectId', ({ params }) => found(projects, params.projectId)),
+    http.put('/api/v1/projects/:projectId', async ({ params, request }) => {
+      const project = projects.find((candidate) => candidate.id === params.projectId)
+      if (!project) return notFound()
+      Object.assign(project, await request.json(), { updatedAt: now() })
+      return HttpResponse.json(project)
+    }),
+    http.get('/api/v1/projects/:projectId/members', ({ request }) => pageOf(members, request)),
+    http.post('/api/v1/projects/:projectId/members', async ({ request }) => {
+      const input = (await request.json()) as AddProjectMemberRequest
+      const member: ProjectMember = { userId: input.userId, name: 'New member', email: 'member@example.com', role: input.role, joinedAt: now() }
+      members.push(member)
+      return HttpResponse.json(member, { status: 201 })
+    }),
+    http.put('/api/v1/projects/:projectId/members/:userId', async ({ params, request }) => {
+      const member = members.find((candidate) => candidate.userId === params.userId)
+      if (!member) return notFound()
+      member.role = ((await request.json()) as ChangeProjectMemberRoleRequest).role
+      return HttpResponse.json(member)
+    }),
+    http.delete('/api/v1/projects/:projectId/members/:userId', ({ params }) => {
+      members.splice(members.findIndex((candidate) => candidate.userId === params.userId), 1)
+      return new HttpResponse(null, { status: 204 })
+    }),
+  ]
+}

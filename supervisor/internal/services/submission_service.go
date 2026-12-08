@@ -100,7 +100,7 @@ func (s *submissionService) Submit(ctx context.Context, runID string, runAttempt
 		return nil, submissionAttempt, nil, fmt.Errorf("count submission for run %s: %w", runID, err)
 	}
 	submissionAttempt++
-	verified, problems, err := validator.Validate(candidate, run.Spec.Artifacts)
+	verified, problems, err := validator.Validate(runID, candidate, run.Spec.Artifacts)
 	if err != nil {
 		return nil, submissionAttempt, nil, fmt.Errorf("validate submission for run %s: %w", runID, err)
 	}

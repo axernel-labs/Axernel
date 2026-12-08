@@ -7,7 +7,6 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 
-	"github.com/Stackdome/Axernel-Strands/supervisor/internal/artifacts"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/models"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/services"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/stores/sqlite"
@@ -56,7 +55,7 @@ var _ = Describe("reading a run's accepted submission", func() {
 					services.SubmissionServiceSpec{
 						Runs:        store,
 						Submissions: submissions,
-						Artifacts:   artifacts.NewFilesystemVerifier(GinkgoT().TempDir()),
+						Artifacts:   artifactVerifier(GinkgoT().TempDir()),
 					},
 				),
 				APIToken: "supervisor-token",

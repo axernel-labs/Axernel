@@ -21,8 +21,7 @@ const (
 
 var publicPaths = []string{
 	"^/api/v1/auth/",
-	"^/healthz$",
-	"^/readyz$",
+	"^/api/v1/config$",
 }
 
 type apiServer struct {
@@ -56,6 +55,20 @@ func newAPIHandler(env *environment.Env) (http.Handler, error) {
 	}
 	router.Use(openAPI.Middleware)
 
+	api, err := authenticatedAPI(router, env)
+	if err != nil {
+		return nil, err
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if isAPIPath(r.URL.Path) {
+			api.ServeHTTP(w, r)
+			return
+		}
+		router.ServeHTTP(w, r)
+	}), nil
+}
+
+func authenticatedAPI(router http.Handler, env *environment.Env) (http.Handler, error) {
 	if env.Config.Server.AuthDisabled {
 		if env.Name != environment.DevelopmentEnvironment {
 			return nil, fmt.Errorf("authentication bypass is only allowed in development")

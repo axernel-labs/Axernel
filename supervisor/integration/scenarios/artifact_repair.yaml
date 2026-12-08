@@ -26,7 +26,7 @@ scenarios:
         tool_calls:
           - name: write
             args:
-              path: /workspace/artifacts/report.md
+              path: /workspace/artifacts/artifact-repair/report.md
               content: |
                 # Integration report
 
@@ -35,7 +35,7 @@ scenarios:
           tool_calls:
             - name: write
               args:
-                path: /workspace/artifacts/report.md
+                path: /workspace/artifacts/artifact-repair/report.md
         tool_calls:
           - name: submission_submit_response
             args:

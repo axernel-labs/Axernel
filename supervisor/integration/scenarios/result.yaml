@@ -12,7 +12,7 @@ scenarios:
         tool_calls:
           - name: write
             args:
-              path: /workspace/artifacts/report.md
+              path: /workspace/artifacts/report/report.md
               content: |
                 # Integration report
 
@@ -21,10 +21,23 @@ scenarios:
           tool_calls:
             - name: write
               args:
-                path: /workspace/artifacts/report.md
+                path: /workspace/artifacts/report/report.md
         tool_calls:
           - name: submission_submit_response
             args:
               kind: result
               value:
                 summary: "Created the integration report."
+      - error:
+          status: 500
+          times: -1
+      - expect:
+          messages:
+            - role: user
+              content: "Submit a summary without writing another report."
+        tool_calls:
+          - name: submission_submit_response
+            args:
+              kind: result
+              value:
+                summary: "Submitted a summary without a new report."

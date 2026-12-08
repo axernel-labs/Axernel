@@ -12,6 +12,7 @@ servers:
 security:
   - BearerAuth: []
 tags:
+  - name: Configuration
   - name: Authentication
   - name: Users
   - name: Organisations
@@ -32,6 +33,21 @@ tags:
   - name: SkillBundles
   - name: Secrets
 paths:
+  /api/v1/config:
+    get:
+      tags: [Configuration]
+      operationId: getAppConfig
+      summary: Get the public configuration the web console reads before sign-in
+      security: []
+      responses:
+        '200':
+          description: Features this server offers.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AppConfig'
+        '500':
+          $ref: '#/components/responses/InternalError'
   /api/v1/auth/signup:
     post:
       tags: [Authentication]
@@ -3340,10 +3356,21 @@ components:
       properties:
         role:
           $ref: '#/components/schemas/ProjectRole'
+    AppConfig:
+      type: object
+      additionalProperties: false
+      required: [githubSignInEnabled, signupEnabled]
+      properties:
+        githubSignInEnabled:
+          type: boolean
+          description: True when the server is configured for GitHub sign-in.
+        signupEnabled:
+          type: boolean
+          description: True when anyone may create an account and organisation.
     User:
       type: object
       additionalProperties: false
-      required: [id, name, email]
+      required: [id, name, email, hasPassword]
       properties:
         id:
           type: string
@@ -3353,6 +3380,9 @@ components:
         email:
           type: string
           format: email
+        hasPassword:
+          type: boolean
+          description: False for an account that signs in only with GitHub. Changing the password needs one.
     CreateSkillBundleRequest:
       type: object
       additionalProperties: false

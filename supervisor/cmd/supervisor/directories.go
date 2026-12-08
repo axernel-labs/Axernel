@@ -29,13 +29,13 @@ const (
 //	/axernel/skill-bundles/               Backend-staged archives
 //	  review.zip
 //	/workspace/                          Runner-owned task files; also HOME
-//	  artifacts/
+//	  artifacts/<runId>/                 Each run's declared artifacts; earlier runs' stay
 //	  .axernel/skills/                    Session skills (extraction not yet implemented)
 //	    review/SKILL.md
 //	/tmp/                               Disposable runtime and tool files
 //
 // This helper prepares the configured database parent, checkpoint, workspace,
-// artifact, and session directory roots after mounts are attached. Existing files
+// and session directory roots after mounts are attached. Existing files
 // are not changed. Portable checkpoints retain workspace and sessions together; extracted
 // skills are included in workspace, so their staging archives need not be retained.
 func prepareDirectories(cfg config.SupervisorConfig) error {
@@ -48,7 +48,6 @@ func prepareDirectories(cfg config.SupervisorConfig) error {
 		{filepath.Dir(cfg.DatabasePath), 0, 0, 0700},
 		{cfg.CheckpointDirectory, 0, 0, 0700},
 		{cfg.Runner.WorkingDirectory, runnerUID, runnerGID, 0755},
-		{cfg.Runner.ArtifactDirectory, runnerUID, runnerGID, 0755},
 		{cfg.Runner.SessionDirectory, runnerUID, runnerGID, 0700},
 	}
 
