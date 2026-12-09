@@ -1116,6 +1116,28 @@ paths:
   /api/v1/organisations/{orgId}/compute-providers:
     parameters:
       - $ref: '#/components/parameters/OrganisationId'
+    get:
+      tags: [ComputeProviders]
+      operationId: listComputeProviders
+      summary: List active compute providers owned by an organisation
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: Resources ordered by creation time, then ID, ascending.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ComputeProviderList'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
     post:
       tags: [ComputeProviders]
       operationId: createComputeProvider
@@ -5257,6 +5279,16 @@ components:
         totalPages:
           type: integer
           minimum: 0
+    ComputeProviderList:
+      allOf:
+        - $ref: '#/components/schemas/Pagination'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/ComputeProvider'
     ModelProviderList:
       allOf:
         - $ref: '#/components/schemas/Pagination'

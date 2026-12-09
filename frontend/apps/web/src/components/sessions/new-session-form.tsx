@@ -72,7 +72,6 @@ export function NewSessionForm({
 }: {
   agents: Agent[]
   files: PlatformFile[]
-  /** The compute providers this browser knows; the API cannot list them. */
   providers: ComputeProvider[]
   initialAgentId?: string
   onUploadFile: (file: File) => Promise<PlatformFile>

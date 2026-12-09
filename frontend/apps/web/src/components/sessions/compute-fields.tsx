@@ -7,11 +7,6 @@ import { Switch } from '@/components/ui/switch'
 
 export const OTHER_PROVIDER = 'other'
 
-/**
- * Where the session runs: the default compute provider, one this browser
- * knows, or any by id (the API cannot list them yet), with the idle timeout
- * and whether checkpoints are saved.
- */
 export function ComputeFields({
   providers,
   choice,

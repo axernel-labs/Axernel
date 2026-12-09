@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react'
 import { getComputeProvider, type ComputeProvider } from '@/api/compute-providers'
 import { absoluteAge, AlertBanner, DetailList, DetailRow } from '@/components/branded'
-import { Button } from '@/components/ui/button'
-import { Drawer, DrawerActions, DrawerBody, DrawerContent, DrawerFooter, DrawerHeader } from '@/components/ui/drawer'
+import { Drawer, DrawerBody, DrawerContent, DrawerHeader } from '@/components/ui/drawer'
 import { Skeleton } from '@/components/ui/skeleton'
 import { idleLabel, lifetimeLabel, TYPE_LABEL } from './labels'
 
@@ -12,20 +11,18 @@ type Loaded = { status: 'loading' } | { status: 'ready'; provider: ComputeProvid
 export function ComputeProviderDrawer({
   providerId,
   onClose,
-  onForget,
 }: {
   providerId: string | null
   onClose: () => void
-  onForget: (provider: ComputeProvider) => void
 }) {
   return (
     <Drawer open={providerId !== null} onOpenChange={(open) => !open && onClose()}>
-      <DrawerContent size="form">{providerId && <ProviderDetail key={providerId} providerId={providerId} onForget={onForget} />}</DrawerContent>
+      <DrawerContent size="form">{providerId && <ProviderDetail key={providerId} providerId={providerId} />}</DrawerContent>
     </Drawer>
   )
 }
 
-function ProviderDetail({ providerId, onForget }: { providerId: string; onForget: (provider: ComputeProvider) => void }) {
+function ProviderDetail({ providerId }: { providerId: string }) {
   const [loaded, setLoaded] = useState<Loaded>({ status: 'loading' })
 
   useEffect(() => {
@@ -95,13 +92,6 @@ function ProviderDetail({ providerId, onForget }: { providerId: string; onForget
         </DetailList>
         <p className="text-meta text-fg-muted">Credentials are stored by the platform and never shown.</p>
       </DrawerBody>
-      <DrawerFooter>
-        <DrawerActions>
-          <Button variant="outline" onClick={() => onForget(provider)}>
-            Remove from list
-          </Button>
-        </DrawerActions>
-      </DrawerFooter>
     </>
   )
 }

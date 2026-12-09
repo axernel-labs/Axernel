@@ -221,6 +221,7 @@ func newRouter(env *environment.Env) *mux.Router {
 		Subrouter()
 
 	computeProviders.HandleFunc("", computeProviderHandler.Create).Methods(http.MethodPost)
+	computeProviders.HandleFunc("", computeProviderHandler.List).Methods(http.MethodGet)
 	computeProviders.HandleFunc("/{providerId}", computeProviderHandler.Get).Methods(http.MethodGet)
 
 	models := apiRouter.

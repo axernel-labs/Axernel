@@ -1,27 +1,25 @@
-import { absoluteAge, DataListActions, DataListCell, DataListHeader, DataListName, DataListRow, DataListSkeleton, EmptyState, relativeAge, type SkeletonBar } from '@/components/branded'
+import { absoluteAge, DataListCell, DataListHeader, DataListName, DataListRow, DataListSkeleton, EmptyState, relativeAge, type SkeletonBar } from '@/components/branded'
 import { Button } from '@/components/ui/button'
 import type { ComputeProvider } from '@/api/compute-providers'
 import { idleLabel, lifetimeLabel, TYPE_LABEL, whereItRuns } from './labels'
 
 export type ListStatus = 'loading' | 'ready' | 'error'
 
-const COLUMNS = 'minmax(200px,320px) 110px minmax(160px,1fr) 110px 110px 100px 150px'
-const LABELS = ['Name', 'Type', 'Runs on', 'Max lifetime', 'Idle timeout', 'Created', '']
+const COLUMNS = 'minmax(200px,320px) 110px minmax(160px,1fr) 110px 110px 100px'
+const LABELS = ['Name', 'Type', 'Runs on', 'Max lifetime', 'Idle timeout', 'Created']
 
-const SKELETON_SHAPE: SkeletonBar[] = [[{ w: 140, h: 4 }, { w: 220, h: 3 }], { w: 60, h: 3 }, { w: 180, h: 3 }, { w: 50, h: 3 }, { w: 50, h: 3 }, { w: 60, h: 3 }, null]
+const SKELETON_SHAPE: SkeletonBar[] = [[{ w: 140, h: 4 }, { w: 220, h: 3 }], { w: 60, h: 3 }, { w: 180, h: 3 }, { w: 50, h: 3 }, { w: 50, h: 3 }, { w: 60, h: 3 }]
 
 export function ComputeProviderList({
   status,
   providers,
   onOpen,
-  onForget,
   onCreate,
   onReload,
 }: {
   status: ListStatus
   providers: ComputeProvider[]
   onOpen: (provider: ComputeProvider) => void
-  onForget: (provider: ComputeProvider) => void
   onCreate: () => void
   onReload: () => void
 }) {
@@ -42,7 +40,6 @@ export function ComputeProviderList({
     return (
       <EmptyState
         title="No compute providers here yet"
-        description="A compute provider is where sessions run. The platform cannot list them yet, so this page shows the ones you create or look up by id in this browser."
         action={<Button variant="outline" onClick={onCreate}>New compute provider</Button>}
       />
     )
@@ -59,18 +56,6 @@ export function ComputeProviderList({
           <DataListCell numeric>{lifetimeLabel(provider.maxLifetimeMinutes)}</DataListCell>
           <DataListCell numeric>{idleLabel(provider.idleTimeoutMinutes)}</DataListCell>
           <DataListCell title={absoluteAge(provider.createdAt) ?? undefined}>{relativeAge(provider.createdAt)}</DataListCell>
-          <DataListActions>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={(event) => {
-                event.stopPropagation()
-                onForget(provider)
-              }}
-            >
-              Remove from list
-            </Button>
-          </DataListActions>
         </DataListRow>
       ))}
     </div>

@@ -628,7 +628,8 @@ export interface paths {
             };
             cookie?: never;
         };
-        get?: never;
+        /** List active compute providers owned by an organisation */
+        get: operations["listComputeProviders"];
         put?: never;
         /** Create an organization-owned compute provider */
         post: operations["createComputeProvider"];
@@ -2772,6 +2773,9 @@ export interface components {
             pageSize: number;
             totalPages: number;
         };
+        ComputeProviderList: components["schemas"]["Pagination"] & {
+            items: components["schemas"]["ComputeProvider"][];
+        };
         ModelProviderList: components["schemas"]["Pagination"] & {
             items: components["schemas"]["ModelProvider"][];
         };
@@ -4294,6 +4298,38 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    listComputeProviders: {
+        parameters: {
+            query?: {
+                /** @description One-based page number. Values less than one are treated as one. */
+                page?: components["parameters"]["Page"];
+                /** @description Values less than one use 30. Values above 100 are capped at 100. */
+                page_size?: components["parameters"]["PageSize"];
+            };
+            header?: never;
+            path: {
+                /** @description Organization the caller is authorized to manage. */
+                orgId: components["parameters"]["OrganisationId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Resources ordered by creation time, then ID, ascending. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ComputeProviderList"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
             500: components["responses"]["InternalError"];
         };
     };

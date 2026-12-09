@@ -31,6 +31,11 @@ type ComputeProviderService interface {
 	CreateForPlatform(ctx context.Context, input CreateComputeProviderInput) (*models.ComputeProvider, error)
 	UpsertForPlatform(ctx context.Context, input CreateComputeProviderInput) (*models.ComputeProvider, error)
 	GetForOrganisation(ctx context.Context, orgID string, providerID string) (*models.ComputeProvider, error)
+	ListForOrganisation(
+		ctx context.Context,
+		orgID string,
+		params stores.ListParams,
+	) (*stores.PaginatedResult[models.ComputeProvider], error)
 	GetForPlatform(ctx context.Context, providerID string) (*models.ComputeProvider, error)
 	SetDefaultForOrganisation(ctx context.Context, orgID string, providerID string) error
 	SetDefaultForPlatform(ctx context.Context, providerID string) error
@@ -211,6 +216,23 @@ func (s *computeProviderService) GetForOrganisation(
 	}
 
 	return provider, nil
+}
+
+func (s *computeProviderService) ListForOrganisation(
+	ctx context.Context,
+	orgID string,
+	params stores.ListParams,
+) (*stores.PaginatedResult[models.ComputeProvider], error) {
+	if strings.TrimSpace(orgID) == "" {
+		return nil, apperrors.InvalidRequest("Organisation ID is required.")
+	}
+
+	access, err := s.permissions.ListAccess(ctx, auth.OrganisationScope(orgID), auth.ResourceComputeProviders)
+	if err != nil {
+		return nil, err
+	}
+
+	return s.providersStore.List(ctx, orgID, access, params)
 }
 
 func (s *computeProviderService) GetForPlatform(

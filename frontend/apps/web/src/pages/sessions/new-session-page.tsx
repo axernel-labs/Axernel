@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { listAllAgents, type Agent } from '@/api/agents'
-import { listRememberedComputeProviders, type ComputeProvider } from '@/api/compute-providers'
+import { listAllComputeProviders, type ComputeProvider } from '@/api/compute-providers'
 import { listAllFiles, uploadFile, type PlatformFile } from '@/api/files'
 import { createRun, type CreateRunRequest } from '@/api/runs'
 import { createSession, isInCurrentProject, type CreateSessionRequest } from '@/api/sessions'
@@ -16,7 +16,11 @@ import { ROUTES, sessionPath } from '@/lib/routes'
 type Loaded = { status: 'loading' } | { status: 'error' } | { status: 'ready'; agents: Agent[]; files: PlatformFile[]; providers: ComputeProvider[] }
 
 async function load(): Promise<Loaded> {
-  const [agents, files, providers] = await Promise.all([listAllAgents(), listAllFiles('project'), listRememberedComputeProviders().catch(() => [])])
+  const [agents, files, providers] = await Promise.all([
+    listAllAgents(),
+    listAllFiles('project'),
+    listAllComputeProviders().catch(() => []),
+  ])
   return { status: 'ready', agents, files, providers }
 }
 

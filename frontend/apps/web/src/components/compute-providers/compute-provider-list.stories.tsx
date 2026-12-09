@@ -14,7 +14,7 @@ const meta = {
   title: 'Features/ComputeProviders/ComputeProviderList',
   component: ComputeProviderList,
   tags: ['ai-generated'],
-  args: { status: 'ready', providers: [MODAL, DOCKER], onOpen: fn(), onForget: fn(), onCreate: fn(), onReload: fn() },
+  args: { status: 'ready', providers: [MODAL, DOCKER], onOpen: fn(), onCreate: fn(), onReload: fn() },
 } satisfies Meta<typeof ComputeProviderList>
 
 export default meta
@@ -22,5 +22,4 @@ type Story = StoryObj<typeof meta>
 
 export const Populated: Story = {}
 
-/** The platform cannot list compute providers, so the empty state says what this page shows instead. */
 export const Empty: Story = { args: { providers: [] } }

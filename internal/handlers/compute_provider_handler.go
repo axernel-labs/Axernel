@@ -56,6 +56,28 @@ func (h *computeProviderHandler) Create(
 	}
 }
 
+func (h *computeProviderHandler) List(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	orgID := mux.Vars(r)["orgId"]
+
+	params, err := parseListParams(r)
+	if err != nil {
+		WriteError(ctx, w, h.logger, err)
+		return
+	}
+
+	providers, err := h.providerService.ListForOrganisation(ctx, orgID, params)
+	if err != nil {
+		WriteError(ctx, w, h.logger, err)
+		return
+	}
+
+	response := presenters.PresentComputeProviderList(providers)
+	if err := writeJSON(w, http.StatusOK, response); err != nil {
+		h.logger.Error(ctx, "write compute provider list response: %v", err)
+	}
+}
+
 func (h *computeProviderHandler) Get(
 	w http.ResponseWriter,
 	r *http.Request,
