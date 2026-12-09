@@ -22,6 +22,14 @@ func (p ComputeProvider) IsPlatformManaged() bool {
 	return p.OrgID == nil
 }
 
+func (p ComputeProvider) IsOwnedByOrganisation(orgID string) bool {
+	return p.OrgID != nil && *p.OrgID == orgID
+}
+
+func (p ComputeProvider) IsVisibleToOrganisation(orgID string) bool {
+	return p.IsPlatformManaged() || p.IsOwnedByOrganisation(orgID)
+}
+
 type ComputeProviderType string
 
 const (

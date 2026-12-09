@@ -650,7 +650,7 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** Get an organization-owned compute provider */
+        /** Get a compute provider the organisation owns or the platform provides */
         get: operations["getComputeProvider"];
         /**
          * Rename an organisation-owned compute provider
@@ -1907,11 +1907,17 @@ export interface components {
         RenameComputeProviderRequest: {
             name: string;
         };
+        /** @enum {string} */
+        ComputeProviderOwner: ComputeProviderOwner;
         ComputeProvider: {
             /** Format: uuid */
             id: string;
-            /** Format: uuid */
-            orgId: string;
+            owner: components["schemas"]["ComputeProviderOwner"];
+            /**
+             * Format: uuid
+             * @description Present when owner is organisation.
+             */
+            orgId?: string;
             name: string;
             type: components["schemas"]["ComputeProviderType"];
             /** @default false */
@@ -6261,6 +6267,10 @@ export enum ComputeProviderType {
     docker = "docker",
     modal = "modal",
     opensandbox = "opensandbox"
+}
+export enum ComputeProviderOwner {
+    COMPUTE_PROVIDER_OWNER_PLATFORM = "platform",
+    COMPUTE_PROVIDER_OWNER_ORGANISATION = "organisation"
 }
 export enum RunStatusPhase {
     Pending = "Pending",

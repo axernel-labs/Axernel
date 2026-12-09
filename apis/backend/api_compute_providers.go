@@ -196,7 +196,7 @@ func (r ApiGetComputeProviderRequest) Execute() (*ComputeProvider, *http.Respons
 }
 
 /*
-GetComputeProvider Get an organization-owned compute provider
+GetComputeProvider Get a compute provider the organisation owns or the platform provides
 
 	@param ctx context.Context - for authentication, logging, cancellation, deadlines, tracing, etc. Passed from http.Request or context.Background().
 	@param orgId Organization the caller is authorized to manage.

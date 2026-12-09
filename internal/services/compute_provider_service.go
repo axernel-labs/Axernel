@@ -210,7 +210,7 @@ func (s *computeProviderService) GetForOrganisation(
 		return nil, err
 	}
 
-	if provider.OrgID == nil || *provider.OrgID != orgID {
+	if !provider.IsVisibleToOrganisation(orgID) {
 		return nil, apperrors.NotFound("Compute provider not found.")
 	}
 
@@ -406,7 +406,7 @@ func (s *computeProviderService) SetDefaultForOrganisation(
 		return err
 	}
 
-	if provider.OrgID == nil || *provider.OrgID != orgID {
+	if !provider.IsOwnedByOrganisation(orgID) {
 		return apperrors.NotFound("Compute provider not found.")
 	}
 

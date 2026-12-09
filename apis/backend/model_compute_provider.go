@@ -17,8 +17,10 @@ import (
 
 // ComputeProvider struct for ComputeProvider
 type ComputeProvider struct {
-	Id            string              `json:"id"`
-	OrgId         string              `json:"orgId"`
+	Id    string               `json:"id"`
+	Owner ComputeProviderOwner `json:"owner"`
+	// Present when owner is organisation.
+	OrgId         *string             `json:"orgId,omitempty"`
 	Name          string              `json:"name"`
 	Type          ComputeProviderType `json:"type"`
 	PreloadImages bool                `json:"preloadImages"`
@@ -36,10 +38,10 @@ type ComputeProvider struct {
 // This constructor will assign default values to properties that have it defined,
 // and makes sure properties required by API are set, but the set of arguments
 // will change when the set of required properties is changed
-func NewComputeProvider(id string, orgId string, name string, type_ ComputeProviderType, preloadImages bool, configuration ComputeProviderConfiguration, createdAt time.Time, updatedAt time.Time) *ComputeProvider {
+func NewComputeProvider(id string, owner ComputeProviderOwner, name string, type_ ComputeProviderType, preloadImages bool, configuration ComputeProviderConfiguration, createdAt time.Time, updatedAt time.Time) *ComputeProvider {
 	this := ComputeProvider{}
 	this.Id = id
-	this.OrgId = orgId
+	this.Owner = owner
 	this.Name = name
 	this.Type = type_
 	this.PreloadImages = preloadImages
@@ -83,28 +85,60 @@ func (o *ComputeProvider) SetId(v string) {
 	o.Id = v
 }
 
-// GetOrgId returns the OrgId field value
-func (o *ComputeProvider) GetOrgId() string {
+// GetOwner returns the Owner field value
+func (o *ComputeProvider) GetOwner() ComputeProviderOwner {
 	if o == nil {
-		var ret string
+		var ret ComputeProviderOwner
 		return ret
 	}
 
-	return o.OrgId
+	return o.Owner
 }
 
-// GetOrgIdOk returns a tuple with the OrgId field value
+// GetOwnerOk returns a tuple with the Owner field value
 // and a boolean to check if the value has been set.
-func (o *ComputeProvider) GetOrgIdOk() (*string, bool) {
+func (o *ComputeProvider) GetOwnerOk() (*ComputeProviderOwner, bool) {
 	if o == nil {
 		return nil, false
 	}
-	return &o.OrgId, true
+	return &o.Owner, true
 }
 
-// SetOrgId sets field value
+// SetOwner sets field value
+func (o *ComputeProvider) SetOwner(v ComputeProviderOwner) {
+	o.Owner = v
+}
+
+// GetOrgId returns the OrgId field value if set, zero value otherwise.
+func (o *ComputeProvider) GetOrgId() string {
+	if o == nil || o.OrgId == nil {
+		var ret string
+		return ret
+	}
+	return *o.OrgId
+}
+
+// GetOrgIdOk returns a tuple with the OrgId field value if set, nil otherwise
+// and a boolean to check if the value has been set.
+func (o *ComputeProvider) GetOrgIdOk() (*string, bool) {
+	if o == nil || o.OrgId == nil {
+		return nil, false
+	}
+	return o.OrgId, true
+}
+
+// HasOrgId returns a boolean if a field has been set.
+func (o *ComputeProvider) HasOrgId() bool {
+	if o != nil && o.OrgId != nil {
+		return true
+	}
+
+	return false
+}
+
+// SetOrgId gets a reference to the given string and assigns it to the OrgId field.
 func (o *ComputeProvider) SetOrgId(v string) {
-	o.OrgId = v
+	o.OrgId = &v
 }
 
 // GetName returns the Name field value
@@ -353,6 +387,9 @@ func (o ComputeProvider) MarshalJSON() ([]byte, error) {
 		toSerialize["id"] = o.Id
 	}
 	if true {
+		toSerialize["owner"] = o.Owner
+	}
+	if o.OrgId != nil {
 		toSerialize["orgId"] = o.OrgId
 	}
 	if true {

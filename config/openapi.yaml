@@ -1177,7 +1177,7 @@ paths:
     get:
       tags: [ComputeProviders]
       operationId: getComputeProvider
-      summary: Get an organization-owned compute provider
+      summary: Get a compute provider the organisation owns or the platform provides
       responses:
         '200':
           description: Requested compute provider.
@@ -3728,17 +3728,24 @@ components:
         name:
           type: string
           minLength: 1
+    ComputeProviderOwner:
+      type: string
+      enum: [platform, organisation]
+      x-enum-varnames: [COMPUTE_PROVIDER_OWNER_PLATFORM, COMPUTE_PROVIDER_OWNER_ORGANISATION]
     ComputeProvider:
       type: object
       additionalProperties: false
-      required: [id, orgId, name, type, preloadImages, configuration, createdAt, updatedAt]
+      required: [id, owner, name, type, preloadImages, configuration, createdAt, updatedAt]
       properties:
         id:
           type: string
           format: uuid
+        owner:
+          $ref: '#/components/schemas/ComputeProviderOwner'
         orgId:
           type: string
           format: uuid
+          description: Present when owner is organisation.
         name:
           type: string
         type:

@@ -1,5 +1,5 @@
 import { http, HttpResponse, type HttpHandler } from 'msw'
-import { ComputeProviderType, type components } from '@/api/contract'
+import { ComputeProviderOwner, ComputeProviderType, type components } from '@/api/contract'
 import { found, newId, notFound, NOW, now, pageOf, PREVIEW_COMPUTE_PROVIDER_ID, PREVIEW_ORG_ID } from '../respond'
 
 type ComputeProvider = components['schemas']['ComputeProvider']
@@ -8,7 +8,7 @@ type RenameComputeProviderRequest = components['schemas']['RenameComputeProvider
 
 export const previewComputeProviders = (): ComputeProvider[] => [
   {
-    id: PREVIEW_COMPUTE_PROVIDER_ID, orgId: PREVIEW_ORG_ID, name: 'Local Docker', type: ComputeProviderType.docker, preloadImages: false,
+    id: PREVIEW_COMPUTE_PROVIDER_ID, owner: ComputeProviderOwner.COMPUTE_PROVIDER_OWNER_ORGANISATION, orgId: PREVIEW_ORG_ID, name: 'Local Docker', type: ComputeProviderType.docker, preloadImages: false,
     configuration: { docker: { host: 'unix:///var/run/docker.sock' } }, createdAt: NOW, updatedAt: NOW,
   },
 ]
@@ -22,7 +22,7 @@ export function computeProviderHandlers(providers = previewComputeProviders()): 
     }),
     http.post(base, async ({ params, request }) => {
       const { credentials: _credentials, ...input } = (await request.json()) as CreateComputeProviderRequest
-      const provider: ComputeProvider = { ...input, id: newId(), orgId: String(params.orgId), createdAt: now(), updatedAt: now() }
+      const provider: ComputeProvider = { ...input, id: newId(), owner: ComputeProviderOwner.COMPUTE_PROVIDER_OWNER_ORGANISATION, orgId: String(params.orgId), createdAt: now(), updatedAt: now() }
       providers.push(provider)
       return HttpResponse.json(provider, { status: 201 })
     }),

@@ -9,7 +9,8 @@ import (
 func PresentComputeProvider(provider models.ComputeProvider) api.ComputeProvider {
 	return api.ComputeProvider{
 		Id:                 provider.ID,
-		OrgId:              *provider.OrgID,
+		Owner:              presentComputeProviderOwner(provider),
+		OrgId:              provider.OrgID,
 		Name:               provider.Name,
 		MaxLifetimeMinutes: provider.MaxLifetimeMinutes,
 		IdleTimeoutMinutes: provider.IdleTimeoutMinutes,
@@ -20,6 +21,13 @@ func PresentComputeProvider(provider models.ComputeProvider) api.ComputeProvider
 		CreatedAt:          provider.CreatedAt,
 		UpdatedAt:          provider.UpdatedAt,
 	}
+}
+
+func presentComputeProviderOwner(provider models.ComputeProvider) api.ComputeProviderOwner {
+	if provider.IsPlatformManaged() {
+		return api.COMPUTE_PROVIDER_OWNER_PLATFORM
+	}
+	return api.COMPUTE_PROVIDER_OWNER_ORGANISATION
 }
 
 func PresentComputeProviderList(result *stores.PaginatedResult[models.ComputeProvider]) api.ComputeProviderList {

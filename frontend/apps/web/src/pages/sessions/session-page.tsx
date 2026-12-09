@@ -44,8 +44,7 @@ async function loadHistory(sessionId: string): Promise<History> {
 }
 
 /** The names beside the session's ids. Each is a nicety: one that cannot be
- *  read leaves its row to the id or out. The platform's own compute provider
- *  is not readable through the organisation, for one.
+ *  read leaves its row to the id or out.
  *  ponytail: an environment is named only while the pinned version is its
  *  current one; reading every environment's versions is not worth a fact row. */
 async function loadNames(session: Session, version: AgentVersion): Promise<Names> {
