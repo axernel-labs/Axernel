@@ -100,3 +100,27 @@ func (h *computeProviderHandler) Get(
 		h.logger.Error(ctx, "write compute provider response: %v", err)
 	}
 }
+
+func (h *computeProviderHandler) Rename(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	params := mux.Vars(r)
+
+	var request api.RenameComputeProviderRequest
+	if err := decodeRequest(r, &request); err != nil {
+		WriteError(ctx, w, h.logger, err)
+		return
+	}
+
+	provider, err := h.providerService.RenameForOrganisation(
+		ctx, params["orgId"], params["providerId"], request.Name,
+	)
+	if err != nil {
+		WriteError(ctx, w, h.logger, err)
+		return
+	}
+
+	response := presenters.PresentComputeProvider(*provider)
+	if err := writeJSON(w, http.StatusOK, response); err != nil {
+		h.logger.Error(ctx, "write compute provider response: %v", err)
+	}
+}

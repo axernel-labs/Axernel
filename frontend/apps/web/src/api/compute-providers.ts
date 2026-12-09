@@ -6,9 +6,14 @@ import { organisationPath, seg } from './scope'
 
 export type ComputeProvider = components['schemas']['ComputeProvider']
 export type CreateComputeProviderRequest = components['schemas']['CreateComputeProviderRequest']
+type RenameComputeProviderRequest = components['schemas']['RenameComputeProviderRequest']
 
 function providersPath(): string {
   return `${organisationPath()}/compute-providers`
+}
+
+function duplicateNameMessage(name: string): string {
+  return `A compute provider named ${name} already exists in this organisation. Pick another name.`
 }
 
 async function listComputeProviders(page = 1, pageSize = MAX_PAGE_SIZE): Promise<Page<ComputeProvider>> {
@@ -23,10 +28,18 @@ export function listAllComputeProviders(): Promise<ComputeProvider[]> {
 export async function createComputeProvider(input: CreateComputeProviderRequest): Promise<ComputeProvider> {
   return withRefusals(
     platformFetch<ComputeProvider>(providersPath(), { method: 'POST', body: JSON.stringify(input) }),
-    { [APIErrorCode.already_exists]: `A compute provider named ${input.name} already exists in this organisation. Pick another name.` },
+    { [APIErrorCode.already_exists]: duplicateNameMessage(input.name) },
   )
 }
 
 export async function getComputeProvider(providerId: string): Promise<ComputeProvider> {
   return platformFetch<ComputeProvider>(`${providersPath()}/${seg(providerId)}`)
+}
+
+export async function renameComputeProvider(providerId: string, name: string): Promise<ComputeProvider> {
+  const input: RenameComputeProviderRequest = { name }
+  return withRefusals(
+    platformFetch<ComputeProvider>(`${providersPath()}/${seg(providerId)}`, { method: 'PUT', body: JSON.stringify(input) }),
+    { [APIErrorCode.already_exists]: duplicateNameMessage(name) },
+  )
 }

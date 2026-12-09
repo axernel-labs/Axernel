@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from 'react'
 import {
-  createComputeProvider, listAllComputeProviders, type ComputeProvider, type CreateComputeProviderRequest,
+  createComputeProvider, listAllComputeProviders, renameComputeProvider, type ComputeProvider, type CreateComputeProviderRequest,
 } from '@/api/compute-providers'
 import { PageHeader } from '@/components/branded'
 import { ComputeProviderDialog } from '@/components/compute-providers/compute-provider-dialog'
 import { ComputeProviderDrawer } from '@/components/compute-providers/compute-provider-drawer'
 import { ComputeProviderList, type ListStatus } from '@/components/compute-providers/compute-provider-list'
+import { RenameComputeProviderDialog } from '@/components/compute-providers/rename-compute-provider-dialog'
 import { Button } from '@/components/ui/button'
 import { toast } from '@/components/ui/use-toast'
 
@@ -14,6 +15,8 @@ export function ComputeProvidersPage() {
   const [providers, setProviders] = useState<ComputeProvider[]>([])
   const [creating, setCreating] = useState(false)
   const [openId, setOpenId] = useState<string | null>(null)
+  const [renaming, setRenaming] = useState<ComputeProvider | null>(null)
+  const [revision, setRevision] = useState(0)
 
   const reload = useCallback(() => {
     setStatus('loading')
@@ -37,6 +40,14 @@ export function ComputeProvidersPage() {
     reload()
   }
 
+  async function rename(provider: ComputeProvider, name: string) {
+    const renamed = await renameComputeProvider(provider.id, name)
+    toast({ title: `Renamed to ${renamed.name}`, variant: 'success' })
+    setRenaming(null)
+    setRevision((current) => current + 1)
+    reload()
+  }
+
   return (
     <>
       <PageHeader actions={<Button onClick={() => setCreating(true)}>New compute provider</Button>} />
@@ -48,7 +59,8 @@ export function ComputeProvidersPage() {
         onReload={reload}
       />
       <ComputeProviderDialog open={creating} onOpenChange={setCreating} onSubmit={create} />
-      <ComputeProviderDrawer providerId={openId} onClose={() => setOpenId(null)} />
+      <ComputeProviderDrawer providerId={openId} revision={revision} onClose={() => setOpenId(null)} onRename={setRenaming} />
+      <RenameComputeProviderDialog provider={renaming} onOpenChange={(open) => !open && setRenaming(null)} onSubmit={rename} />
     </>
   )
 }

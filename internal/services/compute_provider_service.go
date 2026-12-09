@@ -36,6 +36,7 @@ type ComputeProviderService interface {
 		orgID string,
 		params stores.ListParams,
 	) (*stores.PaginatedResult[models.ComputeProvider], error)
+	RenameForOrganisation(ctx context.Context, orgID, providerID, name string) (*models.ComputeProvider, error)
 	GetForPlatform(ctx context.Context, providerID string) (*models.ComputeProvider, error)
 	SetDefaultForOrganisation(ctx context.Context, orgID string, providerID string) error
 	SetDefaultForPlatform(ctx context.Context, providerID string) error
@@ -162,6 +163,13 @@ func withDefaultIdleTimeout(input CreateComputeProviderInput) CreateComputeProvi
 	return input
 }
 
+func validateComputeProviderName(name string) error {
+	if strings.TrimSpace(name) == "" {
+		return apperrors.InvalidRequest("Compute provider name is required.")
+	}
+	return nil
+}
+
 func validateComputeProviderInput(input CreateComputeProviderInput) error {
 	switch {
 	case input.MaxLifetimeMinutes != nil && *input.MaxLifetimeMinutes <= 0:
@@ -173,8 +181,8 @@ func validateComputeProviderInput(input CreateComputeProviderInput) error {
 		return apperrors.InvalidRequest("Compute provider idle timeout must be less than its maximum lifetime.")
 	}
 
-	if strings.TrimSpace(input.Name) == "" {
-		return apperrors.InvalidRequest("Compute provider name is required.")
+	if err := validateComputeProviderName(input.Name); err != nil {
+		return err
 	}
 	if err := computeprovider.ValidateConfiguration(input.Type, input.Configuration); err != nil {
 		return err
@@ -233,6 +241,38 @@ func (s *computeProviderService) ListForOrganisation(
 	}
 
 	return s.providersStore.List(ctx, orgID, access, params)
+}
+
+func (s *computeProviderService) RenameForOrganisation(
+	ctx context.Context,
+	orgID string,
+	providerID string,
+	name string,
+) (*models.ComputeProvider, error) {
+	if strings.TrimSpace(orgID) == "" {
+		return nil, apperrors.InvalidRequest("Organisation ID is required.")
+	}
+	if err := validateComputeProviderName(name); err != nil {
+		return nil, err
+	}
+
+	if err := s.permissions.Check(
+		ctx,
+		auth.OrganisationScope(orgID),
+		providerID,
+		auth.ComputeProviderWrite,
+	); err != nil {
+		return nil, err
+	}
+
+	provider, err := s.providersStore.UpdateName(ctx, orgID, providerID, name)
+	switch {
+	case apperrors.IsNotFound(err):
+		return nil, apperrors.NotFound("Compute provider not found.")
+	case apperrors.IsCode(err, apperrors.CodeAlreadyExists):
+		return nil, apperrors.AlreadyExists("Compute provider", name)
+	}
+	return provider, err
 }
 
 func (s *computeProviderService) GetForPlatform(

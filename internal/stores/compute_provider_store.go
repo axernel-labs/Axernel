@@ -16,6 +16,7 @@ type ComputeProviderStore interface {
 		access auth.ResourceAccess,
 		params ListParams,
 	) (*PaginatedResult[models.ComputeProvider], error)
+	UpdateName(ctx context.Context, orgID, providerID, name string) (*models.ComputeProvider, error)
 	GetPlatformProviderByName(ctx context.Context, name string) (*models.ComputeProvider, error)
 	UpdatePlatform(ctx context.Context, provider *models.ComputeProvider) (*models.ComputeProvider, error)
 	ClearDefault(ctx context.Context, orgID *string) error

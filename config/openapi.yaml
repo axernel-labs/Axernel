@@ -1195,6 +1195,38 @@ paths:
           $ref: '#/components/responses/NotFound'
         '500':
           $ref: '#/components/responses/InternalError'
+    put:
+      tags: [ComputeProviders]
+      operationId: renameComputeProvider
+      summary: Rename an organisation-owned compute provider
+      description: >-
+        Only the name can change, and it must be unique within the organisation.
+        Platform providers are not found through this path.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RenameComputeProviderRequest'
+      responses:
+        '200':
+          description: Renamed compute provider.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ComputeProvider'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/AlreadyExists'
+        '500':
+          $ref: '#/components/responses/InternalError'
   /api/v1/projects/{projectId}/sessions:
     parameters:
       - $ref: '#/components/parameters/ProjectId'
@@ -3688,6 +3720,14 @@ components:
           additionalProperties:
             type: string
           description: Provider credentials. Omit for local Docker.
+    RenameComputeProviderRequest:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
     ComputeProvider:
       type: object
       additionalProperties: false

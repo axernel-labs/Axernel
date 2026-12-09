@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
+import { http } from 'msw'
 import { setupServer } from 'msw/node'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { computeProviderHandlers, previewComputeProviders } from '@/preview/handlers/compute-providers'
-import { PREVIEW_ORG_ID } from '@/preview/respond'
-import { ComputeProviderType } from './contract'
-import { createComputeProvider, listAllComputeProviders } from './compute-providers'
+import { PREVIEW_COMPUTE_PROVIDER_ID, PREVIEW_ORG_ID, refused } from '@/preview/respond'
+import { APIErrorCode, ComputeProviderType } from './contract'
+import { createComputeProvider, listAllComputeProviders, renameComputeProvider } from './compute-providers'
 import { setCurrentOrganisationId } from './scope'
 
 const server = setupServer()
@@ -29,5 +30,15 @@ describe('compute provider list', () => {
       configuration: { docker: { host: 'unix:///var/run/docker.sock' } },
     })
     expect(await names()).toEqual(['Local Docker', 'Team Docker'])
+  })
+})
+
+describe('compute provider rename', () => {
+  it('explains a name the platform says is taken', async () => {
+    server.use(http.put('*/compute-providers/:providerId', () => refused(409, APIErrorCode.already_exists, 'Resource already exists.')))
+
+    await expect(renameComputeProvider(PREVIEW_COMPUTE_PROVIDER_ID, 'Team Docker')).rejects.toThrow(
+      'A compute provider named Team Docker already exists in this organisation. Pick another name.',
+    )
   })
 })

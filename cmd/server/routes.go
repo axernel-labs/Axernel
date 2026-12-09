@@ -223,6 +223,7 @@ func newRouter(env *environment.Env) *mux.Router {
 	computeProviders.HandleFunc("", computeProviderHandler.Create).Methods(http.MethodPost)
 	computeProviders.HandleFunc("", computeProviderHandler.List).Methods(http.MethodGet)
 	computeProviders.HandleFunc("/{providerId}", computeProviderHandler.Get).Methods(http.MethodGet)
+	computeProviders.HandleFunc("/{providerId}", computeProviderHandler.Rename).Methods(http.MethodPut)
 
 	models := apiRouter.
 		PathPrefix("/organisations/{orgId}/configured-models").

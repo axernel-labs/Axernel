@@ -652,7 +652,11 @@ export interface paths {
         };
         /** Get an organization-owned compute provider */
         get: operations["getComputeProvider"];
-        put?: never;
+        /**
+         * Rename an organisation-owned compute provider
+         * @description Only the name can change, and it must be unique within the organisation. Platform providers are not found through this path.
+         */
+        put: operations["renameComputeProvider"];
         post?: never;
         delete?: never;
         options?: never;
@@ -1899,6 +1903,9 @@ export interface components {
             credentials?: {
                 [key: string]: string;
             };
+        };
+        RenameComputeProviderRequest: {
+            name: string;
         };
         ComputeProvider: {
             /** Format: uuid */
@@ -4391,6 +4398,40 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    renameComputeProvider: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization the caller is authorized to manage. */
+                orgId: components["parameters"]["OrganisationId"];
+                providerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RenameComputeProviderRequest"];
+            };
+        };
+        responses: {
+            /** @description Renamed compute provider. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ComputeProvider"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["AlreadyExists"];
             500: components["responses"]["InternalError"];
         };
     };

@@ -1,9 +1,10 @@
 import { http, HttpResponse, type HttpHandler } from 'msw'
 import { ComputeProviderType, type components } from '@/api/contract'
-import { found, newId, NOW, now, pageOf, PREVIEW_COMPUTE_PROVIDER_ID, PREVIEW_ORG_ID } from '../respond'
+import { found, newId, notFound, NOW, now, pageOf, PREVIEW_COMPUTE_PROVIDER_ID, PREVIEW_ORG_ID } from '../respond'
 
 type ComputeProvider = components['schemas']['ComputeProvider']
 type CreateComputeProviderRequest = components['schemas']['CreateComputeProviderRequest']
+type RenameComputeProviderRequest = components['schemas']['RenameComputeProviderRequest']
 
 export const previewComputeProviders = (): ComputeProvider[] => [
   {
@@ -26,5 +27,12 @@ export function computeProviderHandlers(providers = previewComputeProviders()): 
       return HttpResponse.json(provider, { status: 201 })
     }),
     http.get(`${base}/:providerId`, ({ params }) => found(providers, params.providerId)),
+    http.put(`${base}/:providerId`, async ({ params, request }) => {
+      const provider = providers.find((item) => item.id === params.providerId && item.orgId === params.orgId)
+      if (!provider || provider.deletionTimestamp) return notFound()
+      const { name } = (await request.json()) as RenameComputeProviderRequest
+      Object.assign(provider, { name, updatedAt: now() })
+      return HttpResponse.json(provider)
+    }),
   ]
 }

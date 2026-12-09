@@ -71,6 +71,27 @@ func (s *computeProviderStore) List(
 	return paginate[models.ComputeProvider](query, params)
 }
 
+func (s *computeProviderStore) UpdateName(
+	ctx context.Context,
+	orgID string,
+	providerID string,
+	name string,
+) (*models.ComputeProvider, error) {
+	var provider models.ComputeProvider
+	result := s.sessionFactory.New(ctx).
+		Model(&provider).
+		Clauses(clause.Returning{}).
+		Where("id = ? AND org_id = ? AND deletion_timestamp IS NULL", providerID, orgID).
+		Update("name", name)
+	if result.Error != nil {
+		return nil, translateDatabaseError("update compute provider name", result.Error)
+	}
+	if result.RowsAffected == 0 {
+		return nil, translateDatabaseError("update compute provider name", gorm.ErrRecordNotFound)
+	}
+	return &provider, nil
+}
+
 func (s *computeProviderStore) GetPlatformProviderByName(
 	ctx context.Context,
 	name string,

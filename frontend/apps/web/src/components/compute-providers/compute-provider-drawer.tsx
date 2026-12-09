@@ -1,28 +1,36 @@
 import { useEffect, useState } from 'react'
 import { getComputeProvider, type ComputeProvider } from '@/api/compute-providers'
 import { absoluteAge, AlertBanner, DetailList, DetailRow } from '@/components/branded'
-import { Drawer, DrawerBody, DrawerContent, DrawerHeader } from '@/components/ui/drawer'
+import { Button } from '@/components/ui/button'
+import { Drawer, DrawerActions, DrawerBody, DrawerContent, DrawerFooter, DrawerHeader } from '@/components/ui/drawer'
 import { Skeleton } from '@/components/ui/skeleton'
 import { idleLabel, lifetimeLabel, TYPE_LABEL } from './labels'
 
 type Loaded = { status: 'loading' } | { status: 'ready'; provider: ComputeProvider } | { status: 'error'; message: string }
 
-/** One compute provider, read afresh from the platform by id. */
+/** One compute provider, read afresh from the platform by id. `revision`
+ *  reloads it after a rename. */
 export function ComputeProviderDrawer({
   providerId,
+  revision,
   onClose,
+  onRename,
 }: {
   providerId: string | null
+  revision: number
   onClose: () => void
+  onRename: (provider: ComputeProvider) => void
 }) {
   return (
     <Drawer open={providerId !== null} onOpenChange={(open) => !open && onClose()}>
-      <DrawerContent size="form">{providerId && <ProviderDetail key={providerId} providerId={providerId} />}</DrawerContent>
+      <DrawerContent size="form">
+        {providerId && <ProviderDetail key={`${providerId}:${revision}`} providerId={providerId} onRename={onRename} />}
+      </DrawerContent>
     </Drawer>
   )
 }
 
-function ProviderDetail({ providerId }: { providerId: string }) {
+function ProviderDetail({ providerId, onRename }: { providerId: string; onRename: (provider: ComputeProvider) => void }) {
   const [loaded, setLoaded] = useState<Loaded>({ status: 'loading' })
 
   useEffect(() => {
@@ -92,6 +100,15 @@ function ProviderDetail({ providerId }: { providerId: string }) {
         </DetailList>
         <p className="text-meta text-fg-muted">Credentials are stored by the platform and never shown.</p>
       </DrawerBody>
+      {!provider.deletionTimestamp && (
+        <DrawerFooter>
+          <DrawerActions>
+            <Button variant="outline" onClick={() => onRename(provider)}>
+              Rename
+            </Button>
+          </DrawerActions>
+        </DrawerFooter>
+      )}
     </>
   )
 }
