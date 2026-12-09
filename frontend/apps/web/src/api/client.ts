@@ -9,7 +9,7 @@ const REFRESH_PATH = '/api/v1/auth/refresh'
 // never reached it (a network failure), which a screen needs to tell apart
 // from a 401. `code` separates outcomes that share a status, such as
 // `secret_in_use` and `conflict` on a 409. It is a plain string: the known
-// values are `APIErrorCode`, and the server may add more (`request_too_large`).
+// values are `APIErrorCode`, and a newer server may send one this build lacks.
 export class PlatformRequestError extends Error {
   constructor(
     message: string,

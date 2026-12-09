@@ -1,8 +1,10 @@
-import type { components, SessionState } from './contract'
+import { APIErrorCode, type components, type SessionState } from './contract'
 import { platformFetch } from './client'
 import { newestPageNumbers } from '@/calc/recent-pages'
+import { CLOSE_BLOCKED_WHILE_RUNNING } from '@/calc/session-state'
 import { mapBounded } from '@/lib/map-bounded'
 import { fetchAllPages, MAX_PAGE_SIZE, pageQuery, type Page } from './pagination'
+import { withRefusals } from './refusals'
 import { getCurrentProjectId, projectPath, seg } from './scope'
 
 export type Session = components['schemas']['Session']
@@ -58,7 +60,9 @@ export async function getSessionUsage(sessionId: string): Promise<SessionUsage> 
 
 /** New runs are refused afterwards with 409 `session_closed`. */
 export async function closeSession(sessionId: string): Promise<Session> {
-  return platformFetch<Session>(`${sessionsPath()}/${seg(sessionId)}/close`, { method: 'POST' })
+  return withRefusals(platformFetch<Session>(`${sessionsPath()}/${seg(sessionId)}/close`, { method: 'POST' }), {
+    [APIErrorCode.session_has_unfinished_run]: CLOSE_BLOCKED_WHILE_RUNNING,
+  })
 }
 
 // Overview and Usage both read the newest sessions and then one request per

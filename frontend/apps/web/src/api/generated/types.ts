@@ -6328,7 +6328,13 @@ export enum APIErrorCode {
     model_provider_retired = "model_provider_retired",
     configured_model_in_use = "configured_model_in_use",
     configured_model_retired = "configured_model_retired",
-    secret_in_use = "secret_in_use"
+    secret_in_use = "secret_in_use",
+    session_closed = "session_closed",
+    session_has_unfinished_run = "session_has_unfinished_run",
+    input_required = "input_required",
+    input_request_superseded = "input_request_superseded",
+    request_too_large = "request_too_large",
+    database_unavailable = "database_unavailable"
 }
 export enum ModelAPIFormat {
     openai_chat_completions = "openai-chat-completions",

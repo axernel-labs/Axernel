@@ -7,7 +7,8 @@ import { listAllEnvironments } from '@/api/environments'
 import { listAllFiles, uploadFile, type PlatformFile } from '@/api/files'
 import { cancelRun, createRun, listAllRuns, type CreateRunRequest, type Run, type RunQuestion } from '@/api/runs'
 import { closeSession, getSession, getSessionUsage, type Session, type SessionUsage } from '@/api/sessions'
-import { isNotFound } from '@/api/refusals'
+import { APIErrorCode } from '@/api/contract'
+import { isNotFound, refusedWith } from '@/api/refusals'
 import { orderRunsOldestFirst } from '@/calc/run-order'
 import { isTerminalPhase } from '@/calc/run-phase'
 import { composerState } from '@/calc/session-state'
@@ -18,11 +19,14 @@ import { RunEntry } from '@/components/sessions/run-entry'
 import { SessionFacts } from '@/components/sessions/session-facts'
 import { SessionHeader } from '@/components/sessions/session-header'
 import { Button } from '@/components/ui/button'
+import { toast } from '@/components/ui/use-toast'
 import { useBreadcrumb } from '@/hooks/use-breadcrumb'
 import { useIdempotentSend } from '@/hooks/use-idempotent-send'
 import { useRunActivity } from '@/hooks/use-run-activity'
 
 const USAGE_POLL_MS = 5000
+
+const SESSION_MOVED_ON = [APIErrorCode.session_closed, APIErrorCode.input_required, APIErrorCode.input_request_superseded]
 
 type History = { session: Session; runs: Run[]; usage: SessionUsage | null }
 
@@ -175,6 +179,8 @@ export function SessionPage() {
     try {
       await send({ projectId: session.projectId, sessionId: session.id, input })
     } catch (error) {
+      // The read below swaps the composer that would show this, so say it here.
+      if (SESSION_MOVED_ON.some((code) => refusedWith(error, code))) toast({ title: (error as Error).message })
       await reload()
       throw error
     }

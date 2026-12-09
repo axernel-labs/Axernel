@@ -4823,6 +4823,12 @@ components:
             - configured_model_in_use
             - configured_model_retired
             - secret_in_use
+            - session_closed
+            - session_has_unfinished_run
+            - input_required
+            - input_request_superseded
+            - request_too_large
+            - database_unavailable
         message:
           type: string
           description: Client-safe explanation

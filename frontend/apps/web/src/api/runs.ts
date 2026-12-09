@@ -1,6 +1,7 @@
-import type { components } from './contract'
+import { APIErrorCode, type components } from './contract'
 import { platformFetch } from './client'
 import { fetchAllPages, MAX_PAGE_SIZE, pageQuery, type Page } from './pagination'
+import { withRefusals, type Refusals } from './refusals'
 import { projectPath, seg } from './scope'
 import { sessionsPath } from './sessions'
 import { streamEvents, type StreamOptions, type StreamStop } from './sse/stream'
@@ -11,6 +12,14 @@ export type AuditRecord = components['schemas']['AuditRecord']
 export type CreateRunRequest = components['schemas']['CreateRunRequest']
 export type RunQuestion = components['schemas']['RunQuestion']
 export type AttachmentInput = components['schemas']['AttachmentInput']
+
+// Each one means the session moved on, in another tab or by the agent,
+// since the page last read it.
+const RUN_REFUSALS: Refusals = {
+  [APIErrorCode.session_closed]: 'This session was closed, so the run was not started.',
+  [APIErrorCode.input_required]: 'The agent asked a question in the meantime. Answer it to continue.',
+  [APIErrorCode.input_request_superseded]: 'The agent is no longer waiting for these answers, so they were not sent.',
+}
 
 function runsPath(sessionId: string): string {
   return `${sessionsPath()}/${seg(sessionId)}/runs`
@@ -24,11 +33,14 @@ function runsPath(sessionId: string): string {
  * while a session is being created must not send its first run elsewhere.
  */
 export async function createRun(session: { projectId: string; sessionId: string }, input: CreateRunRequest, idempotencyKey: string): Promise<Run> {
-  return platformFetch<Run>(`${projectPath(session.projectId)}/sessions/${seg(session.sessionId)}/runs`, {
-    method: 'POST',
-    headers: { 'Idempotency-Key': idempotencyKey },
-    body: JSON.stringify(input),
-  })
+  return withRefusals(
+    platformFetch<Run>(`${projectPath(session.projectId)}/sessions/${seg(session.sessionId)}/runs`, {
+      method: 'POST',
+      headers: { 'Idempotency-Key': idempotencyKey },
+      body: JSON.stringify(input),
+    }),
+    RUN_REFUSALS,
+  )
 }
 
 export async function listRuns(sessionId: string, page = 1, pageSize = MAX_PAGE_SIZE): Promise<Page<Run>> {
