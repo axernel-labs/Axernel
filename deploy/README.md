@@ -11,13 +11,16 @@ Runs Axernel on one machine with Docker Compose: PostgreSQL, the Bifrost model g
 
 Agent runs use the published image `quay.io/axernel-labs/axernel`, pinned by digest in `deploy/config/environments.yaml`. Docker pulls it when the backend starts, so there is nothing to build.
 
-After changing the supervisor or the runner, publish a new image for both architectures from the repository root. Maintainers push to `quay.io/axernel-labs/axernel`; anyone else uses their own public `<registry>/<name>:<tag>`:
+After changing the supervisor or the runner, commit, then publish a new image for both architectures from the repository root. Maintainers push to `quay.io/axernel-labs/axernel`; anyone else uses their own public `<registry>/<name>:<tag>`:
 
 ```sh
 docker buildx build --platform linux/amd64,linux/arm64 -f supervisor/Dockerfile \
-  -t quay.io/axernel-labs/axernel:sandbox-dev --push .
-docker buildx imagetools inspect quay.io/axernel-labs/axernel:sandbox-dev   # prints the digest
+  -t quay.io/axernel-labs/axernel:sandbox-dev \
+  -t quay.io/axernel-labs/axernel:sandbox-$(git rev-parse --short HEAD) --push .
+docker buildx imagetools inspect quay.io/axernel-labs/axernel:sandbox-$(git rev-parse --short HEAD)   # prints the digest
 ```
+
+The second tag names the commit, so each published image keeps a tag of its own. Quay removes images that no tag points to, so without it the pinned digest would stop pulling some time after the next push to `sandbox-dev`.
 
 A build for both architectures needs Docker Desktop's containerd image store, or a builder created with `docker buildx create --use`.
 
