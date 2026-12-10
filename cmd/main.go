@@ -26,12 +26,18 @@ func main() {
 		SilenceUsage:  true,
 		SilenceErrors: true,
 	}
+	organisation := organisationcmd.NewOrganisationCommand()
+	organisation.AddCommand(clientcmd.NewCurrentOrganisationCommand())
+
 	root.AddCommand(
 		migratecmd.NewMigrateCommand(),
-		organisationcmd.NewOrganisationCommand(),
+		organisation,
+		clientcmd.NewProjectCommand(),
+		clientcmd.NewAgentCommand(),
 		clientcmd.NewLoginCommand(),
 		server.NewServeCommand(),
 	)
+	root.AddCommand(clientcmd.NewCatalogCommands()...)
 
 	err := root.ExecuteContext(ctx)
 	stop()
