@@ -1,9 +1,10 @@
 import { http, HttpResponse, type HttpHandler } from 'msw'
-import { ProjectRole, type components } from '@/api/contract'
-import { found, newId, notFound, NOW, now, pageOf, PREVIEW_ORG_ID, PREVIEW_PROJECT_ID, PREVIEW_USER_ID } from '../respond'
+import { APIErrorCode, ProjectRole, type components } from '@/api/contract'
+import { found, newId, notFound, NOW, now, pageOf, PREVIEW_ORG_ID, PREVIEW_PROJECT_ID, PREVIEW_USER_ID, refused } from '../respond'
 
 type Project = components['schemas']['Project']
 type ProjectMember = components['schemas']['ProjectMember']
+type OrganisationMember = components['schemas']['OrganisationMember']
 type CreateProjectRequest = components['schemas']['CreateProjectRequest']
 type AddProjectMemberRequest = components['schemas']['AddProjectMemberRequest']
 type ChangeProjectMemberRoleRequest = components['schemas']['ChangeProjectMemberRoleRequest']
@@ -18,7 +19,11 @@ export const previewProjectMembers = (): ProjectMember[] => [
 ]
 
 // `projects` grows as the preview creates them; it lives as long as the tab's JS does.
-export function projectHandlers(projects = previewProjects(), members = previewProjectMembers()): HttpHandler[] {
+export function projectHandlers(
+  organisationMembers: OrganisationMember[],
+  projects = previewProjects(),
+  members = previewProjectMembers(),
+): HttpHandler[] {
   return [
     http.get('/api/v1/organisations/:orgId/projects', ({ request }) => pageOf(projects, request)),
     http.post('/api/v1/organisations/:orgId/projects', async ({ params, request }) => {
@@ -37,7 +42,13 @@ export function projectHandlers(projects = previewProjects(), members = previewP
     http.get('/api/v1/projects/:projectId/members', ({ request }) => pageOf(members, request)),
     http.post('/api/v1/projects/:projectId/members', async ({ request }) => {
       const input = (await request.json()) as AddProjectMemberRequest
-      const member: ProjectMember = { userId: input.userId, name: 'New member', email: 'member@example.com', role: input.role, joinedAt: now() }
+      const email = input.email.trim().toLowerCase()
+      const account = organisationMembers.find((candidate) => candidate.email.toLowerCase() === email)
+      if (!account) return refused(404, APIErrorCode.not_found, 'No member of this organisation has that email.')
+      if (members.some((member) => member.userId === account.userId)) {
+        return refused(409, APIErrorCode.already_exists, 'This account already has a role in the project.')
+      }
+      const member: ProjectMember = { ...account, role: input.role, joinedAt: now() }
       members.push(member)
       return HttpResponse.json(member, { status: 201 })
     }),

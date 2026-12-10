@@ -3396,9 +3396,9 @@ components:
     AddProjectMemberRequest:
       type: object
       additionalProperties: false
-      required: [userId, role]
+      required: [email, role]
       properties:
-        userId:
+        email:
           type: string
           format: uuid
         role:
@@ -3563,7 +3563,7 @@ components:
       properties:
         id:
           type: string
-          format: uuid
+          format: email
         version:
           type: integer
           minimum: 1

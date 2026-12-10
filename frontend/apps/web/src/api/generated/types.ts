@@ -1668,8 +1668,8 @@ export interface components {
             items: components["schemas"]["ProjectMember"][];
         };
         AddProjectMemberRequest: {
-            /** Format: uuid */
-            userId: string;
+            /** Format: email */
+            email: string;
             role: components["schemas"]["ProjectRole"];
         };
         ChangeProjectMemberRoleRequest: {

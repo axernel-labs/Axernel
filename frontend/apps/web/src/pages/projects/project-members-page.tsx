@@ -1,8 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import type { ProjectRole } from '@/api/contract'
-import { listAllOrganisationMembers, type OrganisationMember } from '@/api/organisations'
-import { unlessForbidden } from '@/api/refusals'
 import {
   addProjectMember,
   changeProjectMemberRole,
@@ -25,8 +23,7 @@ import { projectPath } from '@/lib/routes'
 
 const ROLES = roleOptions(PROJECT_ROLE_LABELS, PROJECT_ROLE_HINTS)
 
-// `organisationMembers` is null when this account may not list the organisation's members, so it has no one to pick.
-type Loaded = { status: 'loading' } | { status: 'error' } | { status: 'ready'; project: Project; members: ProjectMember[]; organisationMembers: OrganisationMember[] | null }
+type Loaded = { status: 'loading' } | { status: 'error' } | { status: 'ready'; project: Project; members: ProjectMember[] }
 
 /** `/projects/:projectId/members`: who has a role in one project of the
  *  organisation, which need not be the current project. */
@@ -43,9 +40,9 @@ export function ProjectMembersPage() {
 
   const reload = useCallback(() => {
     const read = ++latestRead.current
-    Promise.all([getProject(projectId!), listAllProjectMembers(projectId!), unlessForbidden(listAllOrganisationMembers())]).then(
-      ([project, members, organisationMembers]) => {
-        if (read === latestRead.current) setLoaded({ status: 'ready', project, members, organisationMembers })
+    Promise.all([getProject(projectId!), listAllProjectMembers(projectId!)]).then(
+      ([project, members]) => {
+        if (read === latestRead.current) setLoaded({ status: 'ready', project, members })
       },
       () => {
         if (read === latestRead.current) setLoaded({ status: 'error' })
@@ -66,8 +63,7 @@ export function ProjectMembersPage() {
 
   const project = loaded.status === 'ready' ? loaded.project : null
   const members = loaded.status === 'ready' ? loaded.members : []
-  const candidates = loaded.status === 'ready' ? (loaded.organisationMembers ?? []).filter((candidate) => !members.some((member) => member.userId === candidate.userId)) : []
-  const canAdd = loaded.status === 'ready' && loaded.organisationMembers !== null
+  const canAdd = loaded.status === 'ready'
 
   async function add(input: AddProjectMemberRequest) {
     const added = await addProjectMember(projectId!, input)
@@ -118,7 +114,7 @@ export function ProjectMembersPage() {
         onRemove={(member) => void remove(member as ProjectMember)}
         onReload={reload}
       />
-      <AddProjectMemberDialog open={adding} candidates={candidates} onOpenChange={setAdding} onSubmit={add} />
+      <AddProjectMemberDialog open={adding} onOpenChange={setAdding} onSubmit={add} />
     </>
   )
 }

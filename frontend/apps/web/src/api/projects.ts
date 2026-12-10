@@ -19,7 +19,7 @@ function projectById(projectId: string): string {
 
 const MEMBER_REFUSALS: Refusals = {
   [APIErrorCode.already_exists]: 'This account already has a role in the project.',
-  [APIErrorCode.not_found]: 'This account is not a member of the organisation any more.',
+  [APIErrorCode.not_found]: 'No member of the organisation has that email. An organisation admin can add them to the organisation first.',
 }
 
 export function listAllProjectMembers(projectId: string): Promise<ProjectMember[]> {

@@ -8,7 +8,7 @@ import { environmentHandlers } from './handlers/environments'
 import { fileHandlers } from './handlers/files'
 import { mcpHandlers } from './handlers/mcp'
 import { modelProviderHandlers } from './handlers/model-providers'
-import { organisationHandlers } from './handlers/organisations'
+import { organisationHandlers, previewOrganisation, previewOrganisationMembers } from './handlers/organisations'
 import { projectHandlers } from './handlers/projects'
 import { runHandlers } from './handlers/runs'
 import { secretHandlers } from './handlers/secrets'
@@ -19,8 +19,10 @@ import { userHandlers } from './handlers/users'
 /** Every resource the preview stands in for, signed-in state excluded. Each
  *  feature extends its own resource's file. */
 export function resourceHandlers(): RequestHandler[] {
+  const organisationMembers = previewOrganisationMembers()
   return [
-    ...userHandlers(), ...organisationHandlers(), ...projectHandlers(), ...agentHandlers(), ...environmentHandlers(), ...sessionHandlers(),
+    ...userHandlers(), ...organisationHandlers(previewOrganisation(), organisationMembers), ...projectHandlers(organisationMembers),
+    ...agentHandlers(), ...environmentHandlers(), ...sessionHandlers(),
     ...runHandlers(), ...artifactHandlers(), ...secretHandlers(), ...fileHandlers(), ...skillBundleHandlers(), ...mcpHandlers(),
     ...modelProviderHandlers(), ...configuredModelHandlers(), ...computeProviderHandlers(),
   ]
