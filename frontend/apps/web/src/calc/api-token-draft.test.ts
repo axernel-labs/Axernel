@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { apiTokenProblems, groupGrants, initialAPITokenDraft, NEVER, tokenState, toCreateAPIToken } from './api-token-draft'
+import { apiTokenProblems, groupGrants, initialAPITokenDraft, initialAPITokenScope, NEVER, tokenScopeProblems, tokenState, toCreateAPIToken } from './api-token-draft'
 
 const NOW = new Date('2026-12-08T12:00:00Z')
 
@@ -31,6 +31,22 @@ describe('toCreateAPIToken', () => {
 
   it('sends no expiry for a token that never expires', () => {
     expect(toCreateAPIToken({ ...initialAPITokenDraft(), name: 'CI', expiry: NEVER }, NOW)).not.toHaveProperty('expiresAt')
+  })
+
+  it('keeps the selected projects without project grants, since they limit which projects the token lists', () => {
+    expect(toCreateAPIToken({ ...initialAPITokenDraft(), name: 'CI', projectIds: ['evals'], organisationGrants: ['projects:list'] }, NOW).projectIds).toEqual(['evals'])
+  })
+})
+
+describe('CLI approval scope', () => {
+  it('requires a project when a project grant is selected', () => {
+    expect(tokenScopeProblems({ ...initialAPITokenScope(), projectGrants: ['agents:create'] }))
+      .toEqual(['choose the projects the project grants apply to'])
+  })
+
+  it('allows an organisation grant with selected projects', () => {
+    expect(tokenScopeProblems({ ...initialAPITokenScope(), projectIds: ['evals'], organisationGrants: ['projects:list'] }))
+      .toEqual([])
   })
 })
 

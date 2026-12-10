@@ -26,16 +26,26 @@ export const EXPIRY_OPTIONS: { value: Expiry; label: string }[] = [
   { value: NEVER, label: 'Never' },
 ]
 
-export type APITokenDraft = { name: string; expiry: Expiry; projectIds: string[]; projectGrants: string[]; organisationGrants: string[] }
+export type APITokenScope = Pick<CreateAPITokenRequest, 'projectIds' | 'projectGrants' | 'organisationGrants'>
+export type APITokenDraft = APITokenScope & { name: string; expiry: Expiry }
+
+export function initialAPITokenScope(): APITokenScope {
+  return { projectIds: [], projectGrants: [], organisationGrants: [] }
+}
 
 export function initialAPITokenDraft(): APITokenDraft {
-  return { name: '', expiry: '90', projectIds: [], projectGrants: [], organisationGrants: [] }
+  return { name: '', expiry: '90', ...initialAPITokenScope() }
 }
 
 /** Everything still missing, all at once (§9). Empty when the draft can be sent. */
 export function apiTokenProblems(draft: APITokenDraft): string[] {
+  const problems = tokenScopeProblems(draft)
+  if (!draft.name.trim()) problems.unshift('enter a name')
+  return problems
+}
+
+export function tokenScopeProblems(draft: APITokenScope): string[] {
   const problems: string[] = []
-  if (!draft.name.trim()) problems.push('enter a name')
   if (draft.projectGrants.length === 0 && draft.organisationGrants.length === 0) problems.push('choose at least one grant')
   if (draft.projectGrants.length > 0 && draft.projectIds.length === 0) problems.push('choose the projects the project grants apply to')
   return problems
@@ -47,8 +57,8 @@ export function toCreateAPIToken(draft: APITokenDraft, now: Date): CreateAPIToke
   return {
     name: draft.name.trim(),
     ...(draft.expiry === NEVER ? {} : { expiresAt: new Date(now.getTime() + Number(draft.expiry) * DAY_MS).toISOString() }),
-    // Project grants mean nothing without projects, and projects nothing without them.
-    projectIds: draft.projectGrants.length ? draft.projectIds : [],
+    // The projects also limit which projects the token can list.
+    projectIds: draft.projectIds,
     projectGrants: draft.projectIds.length ? draft.projectGrants : [],
     organisationGrants: draft.organisationGrants,
   }

@@ -92,6 +92,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/cli/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start a CLI login */
+        post: operations["startCLILogin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/cli/exchange": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Collect the token for an approved CLI login */
+        post: operations["collectCLILogin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/github": {
         parameters: {
             query?: never;
@@ -160,6 +194,40 @@ export interface paths {
         put?: never;
         /** Change the signed-in user's password and sign out every session */
         post: operations["changeCurrentUserPassword"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/current/cli-logins/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Approve a pending CLI login using a signed-in session */
+        post: operations["approveCLILogin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/current/cli-logins/decline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Decline a pending CLI login using a signed-in session */
+        post: operations["declineCLILogin"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1520,6 +1588,41 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        ApproveCLILoginRequest: {
+            userCode: string;
+            scope: components["schemas"]["CLILoginScope"];
+        };
+        CLILoginScope: {
+            /** Format: uuid */
+            organisationId: string;
+            projectIds: string[];
+            projectGrants: components["schemas"]["APITokenGrant"][];
+            organisationGrants: components["schemas"]["APITokenGrant"][];
+        };
+        DeclineCLILoginRequest: {
+            userCode: string;
+        };
+        CLILoginStartResponse: {
+            /** @description Short code to enter in the browser. */
+            userCode: string;
+            /** @description Private code the CLI uses to exchange the approval. */
+            deviceCode: string;
+            /** @description Path on this server to open in the browser. */
+            verificationPath: string;
+            /**
+             * Format: int32
+             * @description Seconds until the login request expires.
+             */
+            expiresIn: number;
+            /**
+             * Format: int32
+             * @description Minimum seconds between exchange requests.
+             */
+            pollInterval: number;
+        };
+        CollectCLILoginRequest: {
+            deviceCode: string;
+        };
         SignupRequest: {
             name: string;
             /** Format: email */
@@ -3210,6 +3313,62 @@ export interface operations {
             500: components["responses"]["InternalError"];
         };
     };
+    startCLILogin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A pending CLI login was created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CLILoginStartResponse"];
+                };
+            };
+            500: components["responses"]["InternalError"];
+        };
+    };
+    collectCLILogin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CollectCLILoginRequest"];
+            };
+        };
+        responses: {
+            /** @description The token was issued and the CLI login was consumed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreatedAPIToken"];
+                };
+            };
+            /** @description Approval is pending. Retry after the poll interval from the start response. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
     startGitHubSignIn: {
         parameters: {
             query?: {
@@ -3306,6 +3465,60 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    approveCLILogin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApproveCLILoginRequest"];
+            };
+        };
+        responses: {
+            /** @description The CLI login was approved. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    declineCLILogin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeclineCLILoginRequest"];
+            };
+        };
+        responses: {
+            /** @description The CLI login was declined. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
             500: components["responses"]["InternalError"];
         };
     };

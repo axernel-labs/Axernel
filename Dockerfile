@@ -18,6 +18,7 @@ COPY cmd ./cmd
 COPY config ./config
 COPY internal ./internal
 COPY pkg ./pkg
+COPY sdk ./sdk
 COPY supervisor ./supervisor
 COPY --from=web-builder /src/pkg/web/dist ./pkg/web/dist
 RUN CGO_ENABLED=0 go build -trimpath -o /out/axernel ./cmd

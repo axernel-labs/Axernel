@@ -10,7 +10,7 @@ import { type SignInDraft, initialSignInState, signInProblem, signInReducer } fr
 const EMAIL_ID = 'sign-in-email'
 const PASSWORD_ID = 'sign-in-password'
 
-export function SignInForm({ signupOffered, onSubmit }: { signupOffered: boolean; onSubmit: (draft: SignInDraft) => Promise<void> }) {
+export function SignInForm({ signupOffered, returnTo, onSubmit }: { signupOffered: boolean; returnTo?: string; onSubmit: (draft: SignInDraft) => Promise<void> }) {
   const [state, dispatch] = useReducer(signInReducer, initialSignInState)
   const failure = state.submit.status === 'failed' ? state.submit.message : null
 
@@ -57,7 +57,7 @@ export function SignInForm({ signupOffered, onSubmit }: { signupOffered: boolean
       </Button>
       {signupOffered && (
         <p className="text-center text-body text-fg-2">
-          Don&apos;t have an account? <Link to={ROUTES.signUp} className="text-foreground underline">Sign up</Link>
+          Don&apos;t have an account? <Link to={ROUTES.signUp} state={{ from: returnTo }} className="text-foreground underline">Sign up</Link>
         </p>
       )}
     </form>

@@ -22,8 +22,9 @@ export function SignInPage() {
       {/* A screen that signed the person out on purpose, such as a password change, says why. */}
       {state?.notice && <AlertBanner tone="info">{state.notice}</AlertBanner>}
       {githubError && <AlertBanner tone="danger">{githubSignInError(githubError)}</AlertBanner>}
-      <GithubSignIn offered={config?.githubSignInEnabled ?? false} />
+      <GithubSignIn offered={config?.githubSignInEnabled ?? false} returnTo={from === ROUTES.cliApprove ? ROUTES.cliAuthCallback : ROUTES.authCallback} />
       <SignInForm
+        returnTo={from}
         signupOffered={config?.signupEnabled ?? false}
         onSubmit={async (draft) => {
           await signIn(draft)

@@ -72,6 +72,10 @@ func newRouter(env *environment.Env) *mux.Router {
 		SecureCookies:         env.Name != environment.DevelopmentEnvironment,
 		Logger:                env.Logger,
 	})
+	cliLoginHandler := handlers.NewCLILoginHandler(handlers.CLILoginHandlerSpec{
+		CLILoginService: env.Services.CLILoginService,
+		Logger:          env.Logger,
+	})
 
 	configHandler := handlers.NewConfigHandler(handlers.ConfigHandlerSpec{
 		GitHubSignInEnabled: env.Config.GitHubSignIn.Enabled(),
@@ -156,10 +160,14 @@ func newRouter(env *environment.Env) *mux.Router {
 	authentication.HandleFunc("/logout", authenticationHandler.Logout).Methods(http.MethodPost)
 	authentication.HandleFunc("/github", authenticationHandler.StartGitHubSignIn).Methods(http.MethodGet)
 	authentication.HandleFunc("/github/callback", authenticationHandler.CompleteGitHubSignIn).Methods(http.MethodGet)
+	authentication.HandleFunc("/cli/start", cliLoginHandler.Start).Methods(http.MethodPost)
+	authentication.HandleFunc("/cli/exchange", cliLoginHandler.Collect).Methods(http.MethodPost)
 
 	currentUser := apiRouter.PathPrefix("/users/current").Subrouter()
 	currentUser.HandleFunc("", userHandler.GetCurrent).Methods(http.MethodGet)
 	currentUser.HandleFunc("/password", userHandler.ChangePassword).Methods(http.MethodPost)
+	currentUser.HandleFunc("/cli-logins/approve", cliLoginHandler.Approve).Methods(http.MethodPost)
+	currentUser.HandleFunc("/cli-logins/decline", cliLoginHandler.Decline).Methods(http.MethodPost)
 	currentUser.HandleFunc("/organisations", organisationHandler.ListCurrentUserOrganisations).Methods(http.MethodGet)
 
 	apiRouter.HandleFunc("/api-token-grants", apiTokenHandler.ListGrantable).Methods(http.MethodGet)

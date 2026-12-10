@@ -26,13 +26,13 @@ export function listAllProjectMembers(projectId: string): Promise<ProjectMember[
   return fetchAllPages((page, pageSize) => listProjectMembers(projectId, page, pageSize))
 }
 
-/** The current organisation's projects. */
-export async function listProjects(page = 1, pageSize = MAX_PAGE_SIZE): Promise<Page<Project>> {
-  return platformFetch<Page<Project>>(`${organisationPath()}/projects?${pageQuery(page, pageSize)}`)
+/** Projects for the current organisation, or the one named. */
+export async function listProjects(page = 1, pageSize = MAX_PAGE_SIZE, orgId?: string): Promise<Page<Project>> {
+  return platformFetch<Page<Project>>(`${organisationPath(orgId)}/projects?${pageQuery(page, pageSize)}`)
 }
 
-export function listAllProjects(): Promise<Project[]> {
-  return fetchAllPages(listProjects)
+export function listAllProjects(orgId?: string): Promise<Project[]> {
+  return fetchAllPages((page, pageSize) => listProjects(page, pageSize, orgId))
 }
 
 export async function createProject(input: CreateProjectRequest): Promise<Project> {

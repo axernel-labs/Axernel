@@ -1,52 +1,14 @@
 import { type FormEvent, useState } from 'react'
 import type { Project } from '@/api/projects'
 import type { APITokenGrants, CreatedAPIToken } from '@/api/users'
-import { apiTokenProblems, EXPIRY_OPTIONS, groupGrants, initialAPITokenDraft, toggled, type APITokenDraft, type Expiry } from '@/calc/api-token-draft'
-import { FieldError, FieldShell, FormSection } from '@/components/branded'
+import { apiTokenProblems, EXPIRY_OPTIONS, initialAPITokenDraft, type APITokenDraft, type Expiry } from '@/calc/api-token-draft'
+import { FieldError, FieldShell } from '@/components/branded'
 import { Button } from '@/components/ui/button'
-import { Checkbox } from '@/components/ui/checkbox'
 import { Drawer, DrawerActions, DrawerBody, DrawerContent, DrawerFooter, DrawerHeader } from '@/components/ui/drawer'
 import { Input } from '@/components/ui/input'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { CopyWell } from '@/components/shared/copy-well'
-
-function CheckRow({ id, label, checked, onChange, mono }: { id: string; label: string; checked: boolean; onChange: (checked: boolean) => void; mono?: boolean }) {
-  return (
-    <label htmlFor={id} className="flex min-h-7 cursor-pointer items-center gap-2 text-body text-foreground">
-      <Checkbox id={id} checked={checked} onCheckedChange={onChange} />
-      <span className={mono ? 'font-mono text-meta' : undefined}>{label}</span>
-    </label>
-  )
-}
-
-function GrantPicker({ scope, grants, chosen, onChange }: { scope: string; grants: string[]; chosen: string[]; onChange: (grants: string[]) => void }) {
-  return (
-    <div className="flex flex-col gap-3">
-      {groupGrants(grants).map((group) => {
-        const all = group.grants.every(({ grant }) => chosen.includes(grant))
-        const some = group.grants.some(({ grant }) => chosen.includes(grant))
-        return (
-          <div key={group.resource} className="flex flex-col gap-1">
-            <label className="flex cursor-pointer items-center gap-2 text-body font-medium text-foreground">
-              <Checkbox
-                checked={all}
-                indeterminate={some && !all}
-                aria-label={`Every ${group.label.toLowerCase()} grant`}
-                onCheckedChange={(on) => onChange(group.grants.reduce((list, { grant }) => toggled(list, grant, on), chosen))}
-              />
-              {group.label}
-            </label>
-            <div className="flex flex-wrap gap-x-4 pl-6">
-              {group.grants.map(({ grant, action }) => (
-                <CheckRow key={grant} id={`${scope}-${grant}`} label={action} checked={chosen.includes(grant)} onChange={(on) => onChange(toggled(chosen, grant, on))} />
-              ))}
-            </div>
-          </div>
-        )
-      })}
-    </div>
-  )
-}
+import { TokenScopeFields } from './token-scope-fields'
 
 /**
  * A new API token, then its secret, once. The drawer stays open on the
@@ -145,29 +107,7 @@ function TokenForm({
         <FieldShell label="Expires" required>
           <SegmentedControl fill options={EXPIRY_OPTIONS} value={draft.expiry} onValueChange={(expiry: Expiry) => change({ expiry })} aria-label="Expires" />
         </FieldShell>
-        <FormSection label="Projects" description="The projects its project grants apply to.">
-          {projects.map((project) => (
-            <CheckRow
-              key={project.id}
-              id={`token-project-${project.id}`}
-              label={project.name}
-              checked={draft.projectIds.includes(project.id)}
-              onChange={(on) => change({ projectIds: toggled(draft.projectIds, project.id, on) })}
-            />
-          ))}
-        </FormSection>
-        {grants === null ? (
-          <p className="text-meta text-fg-muted">Loading the grants a token can carry…</p>
-        ) : (
-          <>
-            <FormSection label="Project grants" description="What it may do inside the chosen projects. Your own project role still applies.">
-              <GrantPicker scope="project" grants={grants.projectGrants} chosen={draft.projectGrants} onChange={(projectGrants) => change({ projectGrants })} />
-            </FormSection>
-            <FormSection label="Organisation grants" description="What it may do across the organisation. Your own organisation role still applies.">
-              <GrantPicker scope="organisation" grants={grants.organisationGrants} chosen={draft.organisationGrants} onChange={(organisationGrants) => change({ organisationGrants })} />
-            </FormSection>
-          </>
-        )}
+        <TokenScopeFields projects={projects} grants={grants} draft={draft} onChange={change} />
       </DrawerBody>
       <DrawerFooter>
         {failure && <FieldError className="mt-0">{failure}</FieldError>}

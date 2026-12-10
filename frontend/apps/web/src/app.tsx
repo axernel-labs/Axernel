@@ -16,6 +16,7 @@ import { AgentDetailPage } from '@/pages/agents/agent-detail-page'
 import { AgentEditorPage } from '@/pages/agents/agent-editor-page'
 import { AgentsListPage } from '@/pages/agents/agents-list-page'
 import { AuthCallbackPage } from '@/pages/auth/auth-callback-page'
+import { CLIApprovalPage } from '@/pages/auth/cli-approval-page'
 import { SignInPage } from '@/pages/auth/sign-in-page'
 import { SignUpPage } from '@/pages/auth/sign-up-page'
 import { ComputeProvidersPage } from '@/pages/compute-providers/compute-providers-page'
@@ -60,6 +61,8 @@ export function App() {
               <Route path={ROUTES.signUp} element={<SignUpPage />} />
               <Route path={ROUTES.login} element={<LoginRedirect />} />
               <Route path={ROUTES.authCallback} element={<AuthCallbackPage />} />
+              <Route path={ROUTES.cliAuthCallback} element={<AuthCallbackPage destination={ROUTES.cliApprove} />} />
+              <Route path={ROUTES.cliApprove} element={<AccountGate><CLIApprovalPage /></AccountGate>} />
               <Route
                 element={
                   <AccountGate>

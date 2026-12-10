@@ -57,8 +57,7 @@ export function setCurrentProjectId(id: string): void {
 
 /** `/api/v1/organisations/{orgId}` for the current organisation. Screens that
  *  call it sit behind the organisation gate, so a missing one is a bug. */
-export function organisationPath(): string {
-  const orgId = getCurrentOrganisationId()
+export function organisationPath(orgId = getCurrentOrganisationId()): string {
   if (!orgId) throw new Error('No organisation is selected')
   return `/api/v1/organisations/${encodeURIComponent(orgId)}`
 }

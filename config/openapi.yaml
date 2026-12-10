@@ -151,6 +151,50 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '500':
           $ref: '#/components/responses/InternalError'
+  /api/v1/auth/cli/start:
+    post:
+      tags: [Authentication]
+      operationId: startCLILogin
+      summary: Start a CLI login
+      security: []
+      responses:
+        '201':
+          description: A pending CLI login was created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CLILoginStartResponse'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/auth/cli/exchange:
+    post:
+      tags: [Authentication]
+      operationId: collectCLILogin
+      summary: Collect the token for an approved CLI login
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CollectCLILoginRequest'
+      responses:
+        '200':
+          description: The token was issued and the CLI login was consumed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreatedAPIToken'
+        '202':
+          description: Approval is pending. Retry after the poll interval from the start response.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
   /api/v1/auth/github:
     get:
       tags: [Authentication]
@@ -256,6 +300,54 @@ paths:
           $ref: '#/components/responses/Unauthenticated'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/users/current/cli-logins/approve:
+    post:
+      tags: [Authentication]
+      operationId: approveCLILogin
+      summary: Approve a pending CLI login using a signed-in session
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ApproveCLILoginRequest'
+      responses:
+        '204':
+          description: The CLI login was approved.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/users/current/cli-logins/decline:
+    post:
+      tags: [Authentication]
+      operationId: declineCLILogin
+      summary: Decline a pending CLI login using a signed-in session
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeclineCLILoginRequest'
+      responses:
+        '204':
+          description: The CLI login was declined.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
         '500':
           $ref: '#/components/responses/InternalError'
   /api/v1/users/current/organisations:
@@ -3064,6 +3156,78 @@ components:
             code: internal_error
             message: An internal error occurred.
   schemas:
+    ApproveCLILoginRequest:
+      type: object
+      additionalProperties: false
+      required: [userCode, scope]
+      properties:
+        userCode:
+          type: string
+          minLength: 1
+          maxLength: 32
+        scope:
+          $ref: '#/components/schemas/CLILoginScope'
+    CLILoginScope:
+      type: object
+      additionalProperties: false
+      required: [organisationId, projectIds, projectGrants, organisationGrants]
+      properties:
+        organisationId:
+          type: string
+          format: uuid
+        projectIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+        projectGrants:
+          type: array
+          items:
+            $ref: '#/components/schemas/APITokenGrant'
+        organisationGrants:
+          type: array
+          items:
+            $ref: '#/components/schemas/APITokenGrant'
+    DeclineCLILoginRequest:
+      type: object
+      additionalProperties: false
+      required: [userCode]
+      properties:
+        userCode:
+          type: string
+          minLength: 1
+          maxLength: 32
+    CLILoginStartResponse:
+      type: object
+      additionalProperties: false
+      required: [userCode, deviceCode, verificationPath, expiresIn, pollInterval]
+      properties:
+        userCode:
+          type: string
+          description: Short code to enter in the browser.
+        deviceCode:
+          type: string
+          description: Private code the CLI uses to exchange the approval.
+        verificationPath:
+          type: string
+          description: Path on this server to open in the browser.
+        expiresIn:
+          type: integer
+          format: int32
+          description: Seconds until the login request expires.
+        pollInterval:
+          type: integer
+          format: int32
+          description: Minimum seconds between exchange requests.
+    CollectCLILoginRequest:
+      type: object
+      additionalProperties: false
+      required: [deviceCode]
+      properties:
+        deviceCode:
+          type: string
+          minLength: 1
+          maxLength: 128
     SignupRequest:
       type: object
       additionalProperties: false
@@ -3400,7 +3564,7 @@ components:
       properties:
         email:
           type: string
-          format: uuid
+          format: email
         role:
           $ref: '#/components/schemas/ProjectRole'
     ChangeProjectMemberRoleRequest:
@@ -3563,7 +3727,7 @@ components:
       properties:
         id:
           type: string
-          format: email
+          format: uuid
         version:
           type: integer
           minimum: 1

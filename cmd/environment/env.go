@@ -188,6 +188,9 @@ func (e *environmentImpl) initializeServices(encryption services.EncryptionServi
 	})
 	userStore := pgstore.NewUserStore(pgstore.UserStoreSpec{SessionFactory: e.DBSession})
 	refreshTokenStore := pgstore.NewRefreshTokenStore(pgstore.RefreshTokenStoreSpec{SessionFactory: e.DBSession})
+	cliLoginAttemptStore := pgstore.NewCLILoginAttemptStore(pgstore.CLILoginAttemptStoreSpec{
+		SessionFactory: e.DBSession,
+	})
 	organisationStore := pgstore.NewOrganisationStore(pgstore.OrganisationStoreSpec{SessionFactory: e.DBSession})
 	projectStore := pgstore.NewProjectStore(pgstore.ProjectStoreSpec{SessionFactory: e.DBSession})
 	organisationMembershipStore := pgstore.NewOrganisationMembershipStore(
@@ -258,16 +261,24 @@ func (e *environmentImpl) initializeServices(encryption services.EncryptionServi
 	e.APITokenAuthenticator = auth.NewAPITokenAuthenticator(
 		pgstore.NewAPITokenResolver(pgstore.APITokenResolverSpec{SessionFactory: e.DBSession}),
 	)
+	apiTokenValidator := apitokenvalidator.NewAPITokenValidator(apitokenvalidator.APITokenValidatorSpec{
+		OrganisationResolver: organisationResolver,
+		PermissionService:    permissionService,
+	})
 	apiTokenService := services.NewAPITokenService(services.APITokenServiceSpec{
 		APITokens:               apiTokenStore,
 		Organisations:           organisationStore,
 		OrganisationMemberships: organisationMembershipStore,
 		AtomicExecutor:          atomicExecutor,
-		Validator: apitokenvalidator.NewAPITokenValidator(apitokenvalidator.APITokenValidatorSpec{
-			OrganisationResolver: organisationResolver,
-			PermissionService:    permissionService,
-		}),
+		Validator:               apiTokenValidator,
+		PermissionService:       permissionService,
+	})
+	cliLoginService := services.NewCLILoginService(services.CLILoginServiceSpec{
+		Attempts:          cliLoginAttemptStore,
 		PermissionService: permissionService,
+		TokenValidator:    apiTokenValidator,
+		APITokens:         apiTokenService,
+		AtomicExecutor:    atomicExecutor,
 	})
 	userService := services.NewUserService(services.UserServiceSpec{
 		Users:          userStore,
@@ -617,6 +628,7 @@ func (e *environmentImpl) initializeServices(encryption services.EncryptionServi
 		ComputeProviderService:           computeProviderService,
 		MembershipWriter:                 membershipWriter,
 		AuthenticationService:            authenticationService,
+		CLILoginService:                  cliLoginService,
 		OrganisationService:              organisationService,
 		ProjectService:                   projectService,
 		OrganisationMemberService:        organisationMemberService,

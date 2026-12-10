@@ -12,7 +12,7 @@ const NAME_ID = 'sign-up-name'
 const EMAIL_ID = 'sign-up-email'
 const PASSWORD_ID = 'sign-up-password'
 
-export function SignUpForm({ onSubmit }: { onSubmit: (draft: SignUpDraft) => Promise<void> }) {
+export function SignUpForm({ returnTo, onSubmit }: { returnTo?: string; onSubmit: (draft: SignUpDraft) => Promise<void> }) {
   const [state, dispatch] = useReducer(signUpReducer, initialSignUpState)
   const failure = state.submit.status === 'failed' ? state.submit.message : null
 
@@ -76,7 +76,7 @@ export function SignUpForm({ onSubmit }: { onSubmit: (draft: SignUpDraft) => Pro
         Create account
       </Button>
       <p className="text-center text-body text-fg-2">
-        Already have an account? <Link to={ROUTES.signIn} className="text-foreground underline">Sign in</Link>
+        Already have an account? <Link to={ROUTES.signIn} state={{ from: returnTo }} className="text-foreground underline">Sign in</Link>
       </p>
     </form>
   )

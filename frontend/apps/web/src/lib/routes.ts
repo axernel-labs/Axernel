@@ -3,6 +3,8 @@ export const ROUTES = {
   signUp: '/sign-up',
   /** Where GitHub sign-in returns to with the cookies set. */
   authCallback: '/auth/callback',
+  cliApprove: '/cli/approve',
+  cliAuthCallback: '/auth/callback/cli',
   /** Where the platform sends a failed GitHub sign-in, with `auth_error`. */
   login: '/login',
 

@@ -11,7 +11,7 @@ import (
 type PermissionService interface {
 	Check(ctx context.Context, scope Scope, resourceID string, permission Permission) error
 	ListAccess(ctx context.Context, scope Scope, resource Resource) (ResourceAccess, error)
-	RoleAllows(ctx context.Context, scope Scope, permission Permission) (bool, error)
+	RoleAllowsForPrincipal(ctx context.Context, principal Principal, scope Scope, permission Permission) (bool, error)
 	RequireSystemAccess(ctx context.Context) error
 }
 
@@ -77,16 +77,17 @@ func (s *permissionService) ListAccess(ctx context.Context, scope Scope, resourc
 	return s.resolveAccess(ctx, scope, Permission{Resource: resource, Action: actionList})
 }
 
-func (s *permissionService) RoleAllows(ctx context.Context, scope Scope, permission Permission) (bool, error) {
-	identity, err := RequireUser(ctx)
-	if err != nil {
-		return false, err
+func (s *permissionService) RoleAllowsForPrincipal(
+	ctx context.Context, principal Principal, scope Scope, permission Permission,
+) (bool, error) {
+	if !principal.isValid() {
+		return false, apperrors.Unauthenticated("Invalid principal.")
 	}
 	organisationID, err := s.organisationIDForScope(ctx, scope)
 	if err != nil {
 		return false, err
 	}
-	return s.roleAllows(identity.Principal, scope, organisationID, permission)
+	return s.roleAllows(principal, scope, organisationID, permission)
 }
 
 func (s *permissionService) RequireSystemAccess(ctx context.Context) error {
