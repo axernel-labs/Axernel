@@ -147,6 +147,10 @@ const (
 	RunReasonCancellationRecorded = "CancellationRecorded"
 )
 
+func (s RunStatus) HasExecutionStarted() bool {
+	return meta.IsStatusConditionTrue(s.Conditions, RunExecutionStartedCondition)
+}
+
 func (s RunStatus) IsCompleted() bool {
 	return meta.IsStatusConditionTrue(s.Conditions, RunCompletedCondition)
 }
