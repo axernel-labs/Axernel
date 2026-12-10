@@ -16,6 +16,7 @@ const (
 	RunFailureSupervisorExecution             = "supervisor_execution_failed"
 	RunFailureSupervisorInterrupted           = "supervisor_execution_interrupted"
 	RunFailureProviderLifetimeExceeded        = "provider_lifetime_exceeded"
+	RunFailureArtifactUnavailable             = "artifact_unavailable"
 )
 
 const (
@@ -61,6 +62,14 @@ func ModelGatewayAccessInvalid(message string) *TerminalRunError {
 	return &TerminalRunError{
 		Code:    RunFailureModelGatewayAccess,
 		Message: message,
+	}
+}
+
+func ArtifactUnavailable(name string, fileName string, cause error) *TerminalRunError {
+	return &TerminalRunError{
+		Code:    RunFailureArtifactUnavailable,
+		Message: fmt.Sprintf("Artifact %q (%s) is missing from the sandbox, a symlink, or not a regular file.", name, fileName),
+		Cause:   cause,
 	}
 }
 

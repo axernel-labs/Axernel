@@ -233,6 +233,9 @@ func (p *Provider) Download(
 	response, err := p.client.CopyFromContainer(ctx, ownedContainer.ID, client.CopyFromContainerOptions{
 		SourcePath: sourcePath,
 	})
+	if errdefs.IsNotFound(err) {
+		return 0, fmt.Errorf("download file %q: %w", sourcePath, compute.ErrFileUnavailable)
+	}
 	if err != nil {
 		return 0, fmt.Errorf("download file %q: %w", sourcePath, err)
 	}
@@ -575,7 +578,7 @@ func copyDownloadedFile(archiveContent io.Reader, destination io.Writer) (int64,
 		return 0, fmt.Errorf("read downloaded file header: %w", err)
 	}
 	if !header.FileInfo().Mode().IsRegular() {
-		return 0, fmt.Errorf("download source %q must be a regular file", header.Name)
+		return 0, fmt.Errorf("download source %q: %w", header.Name, compute.ErrFileUnavailable)
 	}
 
 	bytesWritten, err := io.Copy(destination, archive)

@@ -38,6 +38,8 @@ chmod "$mode" "$temporary"
 mv -fT -- "$temporary" "$destination"
 `
 
+const fileUnavailableExitCode = 3
+
 const readRegularFileScript = `
 set -eu
 
@@ -45,7 +47,7 @@ source="$1"
 
 if [ ! -f "$source" ] || [ "$(readlink -f -- "$source")" != "$source" ]; then
 	echo "$source is not a regular file" >&2
-	exit 1
+	exit 3
 fi
 exec cat -- "$source"
 `
@@ -104,6 +106,9 @@ func Download(
 	})
 	if err != nil {
 		return output.written, fmt.Errorf("download file %q: %w", sourcePath, err)
+	}
+	if result.ExitCode == fileUnavailableExitCode {
+		return output.written, fmt.Errorf("download file %q: %w", sourcePath, compute.ErrFileUnavailable)
 	}
 	if result.ExitCode != 0 {
 		return output.written, fmt.Errorf(
