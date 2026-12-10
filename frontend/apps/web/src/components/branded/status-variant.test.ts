@@ -22,6 +22,12 @@ describe('statusVariant', () => {
     expect(['Synced', 'SyncPending', 'SyncFailed', 'SyncRejected'].map((reason) => statusVariant('modelProvider', reason))).toEqual(['ready', 'pending', 'error', 'error'])
   })
 
+  it('reads a model provider key accepted as ready, rejected as an error, waiting in the warn tier and unchecked as neutral', () => {
+    expect(
+      ['CredentialsAccepted', 'CredentialsRejected', 'CredentialsCheckRetrying', 'CredentialsUnchecked', 'CredentialsPending'].map((reason) => statusVariant('modelProviderCredentials', reason)),
+    ).toEqual(['ready', 'error', 'pending', 'neutral', 'pending'])
+  })
+
   it('reads an MCP authorization that listed tools as ready, one waiting on consent or a check in the warn tier and a failed one as an error', () => {
     expect(
       ['DiscoverySucceeded', 'VerificationPending', 'AwaitingConsent', 'ConsentExpired', 'ConsentFailed', 'DiscoveryFailed'].map((reason) => statusVariant('mcpAuthorization', reason)),

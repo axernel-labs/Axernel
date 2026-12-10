@@ -26,7 +26,8 @@ type CreateProviderRequest struct {
 }
 
 type ProviderNetworkConfig struct {
-	BaseURL string `json:"base_url"`
+	BaseURL             string `json:"base_url"`
+	AllowPrivateNetwork bool   `json:"allow_private_network"`
 }
 
 type CustomProviderConfig struct {

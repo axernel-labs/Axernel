@@ -14,6 +14,7 @@ import (
 	"github.com/Stackdome/Axernel-Strands/internal/db"
 	"github.com/Stackdome/Axernel-Strands/internal/github"
 	"github.com/Stackdome/Axernel-Strands/internal/mcpclient"
+	"github.com/Stackdome/Axernel-Strands/internal/modelcredentials"
 	"github.com/Stackdome/Axernel-Strands/internal/services"
 	"github.com/Stackdome/Axernel-Strands/internal/stores/pgstore"
 	agentvalidator "github.com/Stackdome/Axernel-Strands/internal/validator/agent"
@@ -387,6 +388,10 @@ func (e *environmentImpl) initializeServices(encryption services.EncryptionServi
 			PoliciesStore:  policyStore,
 			SecretService:  secretService,
 			Gateway:        e.BifrostClient,
+			CredentialChecker: modelcredentials.NewChecker(modelcredentials.CheckerSpec{
+				AllowPrivateNetwork: e.Config.ModelProviderAllowPrivateNetwork,
+			}),
+			AllowPrivateNetwork: e.Config.ModelProviderAllowPrivateNetwork,
 		})
 	}
 

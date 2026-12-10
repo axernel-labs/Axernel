@@ -33,6 +33,7 @@ Fill in `deploy/.env`:
 | `BIFROST_ADMIN_PASSWORD` | `openssl rand -hex 24` |
 | `AXERNEL_PUBLIC_URL` | Base URL people use to open Axernel. Set it to the public HTTPS address in production. Compose defaults to `http://127.0.0.1:8000` for local use. Hosted providers that fetch client metadata need a reachable HTTPS URL. For a provider with a pre-registered OAuth client, register `<AXERNEL_PUBLIC_URL>/api/oauth/callback` as its redirect URI. Include the scheme (`https://`): Bifrost ignores an invalid value and falls back to its own private address, which providers cannot reach. |
 | `OPENROUTER_API_KEY` | Your OpenRouter key |
+| `MODEL_PROVIDER_ALLOW_PRIVATE_NETWORK` | Optional, default `true`: model providers may use a private network address, such as a model server at `http://host.docker.internal:8000/v1`. Any organisation admin can then point a provider at an internal address, so set it to `false` on a shared deployment. It applies to providers synced after it changes: retire any provider already at a private address |
 | `BIFROST_GATEWAY_URL` | Optional. Leave empty unless sandboxes run outside this machine (see [Run sandboxes on Modal](#run-sandboxes-on-modal)) |
 
 Keep `ENCRYPTION_KEY`: stored secrets cannot be read without it.

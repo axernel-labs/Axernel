@@ -6,6 +6,7 @@ import {
 } from '@/api/configured-models'
 import { createModelProvider, listAllModelProviders, renameModelProvider, retireModelProvider, rotateModelProviderApiKey, type ModelProvider } from '@/api/model-providers'
 import { toNewModelProvider, type ModelProviderDraft } from '@/calc/model-provider-draft'
+import { awaitingProviderChecks } from '@/calc/resource-condition'
 import { unlessForbidden } from '@/api/refusals'
 import { EmptyState, PageHeader, useConfirm } from '@/components/branded'
 import { ConfiguredModelDialog } from '@/components/model-providers/configured-model-dialog'
@@ -24,6 +25,10 @@ const MODELS_TAB = 'models'
 // `null` is closed, `'new'` is creating, a provider is editing that one.
 type ProviderTarget = null | 'new' | ModelProvider
 
+// The gateway takes a provider, and the platform checks its key, within seconds of it being saved.
+const PROVIDER_REFRESH_MS = 2000
+const PROVIDER_REFRESH_LIMIT = 15
+
 const failureMessage = (error: unknown, fallback: string) => (error instanceof Error ? error.message : fallback)
 
 export function ModelProvidersPage() {
@@ -37,9 +42,11 @@ export function ModelProvidersPage() {
   const [providerTarget, setProviderTarget] = useState<ProviderTarget>(null)
   const [creatingModel, setCreatingModel] = useState(false)
   const [pricingTarget, setPricingTarget] = useState<ConfiguredModel | null>(null)
+  const [providerRefreshes, setProviderRefreshes] = useState(0)
 
   const reload = useCallback(() => {
     setStatus('loading')
+    setProviderRefreshes(0)
     Promise.all([unlessForbidden(listAllModelProviders()), listAllConfiguredModels()]).then(
       ([providerList, modelList]) => {
         setProviders(providerList)
@@ -52,6 +59,27 @@ export function ModelProvidersPage() {
 
   // `OrganisationGate` remounts this page when the organisation changes.
   useEffect(reload, [reload])
+
+  const awaitingChecks = providers !== null && awaitingProviderChecks(providers)
+
+  useEffect(() => {
+    if (!awaitingChecks || providerRefreshes >= PROVIDER_REFRESH_LIMIT) return
+    let current = true
+    const timer = window.setTimeout(() => {
+      void unlessForbidden(listAllModelProviders()).then(
+        (providerList) => {
+          if (!current) return
+          setProviders(providerList)
+          setProviderRefreshes((count) => count + 1)
+        },
+        () => current && setProviderRefreshes(PROVIDER_REFRESH_LIMIT),
+      )
+    }, PROVIDER_REFRESH_MS)
+    return () => {
+      current = false
+      window.clearTimeout(timer)
+    }
+  }, [awaitingChecks, providerRefreshes])
 
   async function submitProvider(draft: ModelProviderDraft) {
     if (providerTarget === 'new') {

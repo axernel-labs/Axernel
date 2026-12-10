@@ -13,6 +13,7 @@ import (
 const (
 	ModelProviderWorkerName   = "model-providers"
 	PeriodicReconcileInterval = 15 * time.Minute
+	credentialsRetryInterval  = time.Minute
 )
 
 type ModelProviderOperand struct {
@@ -22,6 +23,7 @@ type ModelProviderOperand struct {
 type ModelProvidersStore interface {
 	Get(ctx context.Context, providerID string) (*models.ModelProvider, error)
 	ListUnsynchronizedIDs(ctx context.Context) ([]string, error)
+	ListUncheckedCredentialIDs(ctx context.Context) ([]string, error)
 	ListRetiringIDs(ctx context.Context) ([]string, error)
 }
 
@@ -35,6 +37,7 @@ const (
 
 type ModelGateway interface {
 	InternalSynchronizeProvider(ctx context.Context, providerID string) (SyncOutcome, error)
+	InternalCheckProviderCredentials(ctx context.Context, providerID string) (retry bool, err error)
 	InternalRemoveProvider(ctx context.Context, providerID string) error
 }
 
@@ -86,6 +89,12 @@ func (w *ModelProviderWorker) GetInput(ctx context.Context) ([]worker.Operand, e
 			return nil, err
 		}
 		providerIDs = append(providerIDs, unsynchronizedIDs...)
+
+		uncheckedIDs, err := w.providersStore.ListUncheckedCredentialIDs(ctx)
+		if err != nil {
+			return nil, err
+		}
+		providerIDs = append(providerIDs, uncheckedIDs...)
 	}
 
 	operands := make([]worker.Operand, 0, len(providerIDs))
@@ -109,8 +118,10 @@ func (w *ModelProviderWorker) Execute(ctx context.Context, operand worker.Operan
 		return worker.Result{}, nil
 	case provider.IsRetired():
 		return worker.Result{}, w.removeRetiredProvider(ctx, providerID)
-	case !w.gatewayEnabled, provider.IsGatewaySynced():
+	case !w.gatewayEnabled, provider.IsGatewaySynced() && provider.HasCredentialsResult():
 		return worker.Result{}, nil
+	case provider.IsGatewaySynced():
+		return w.checkCredentials(ctx, providerID)
 	}
 
 	outcome, err := w.gateway.InternalSynchronizeProvider(ctx, providerID)
@@ -128,10 +139,21 @@ func (w *ModelProviderWorker) Execute(ctx context.Context, operand worker.Operan
 		return worker.Result{}, nil
 	case SyncOutcomeSynced:
 		log.Info(ctx, "model provider synchronized")
-		return worker.Result{}, nil
+		return w.checkCredentials(ctx, providerID)
 	default:
 		return worker.Result{}, fmt.Errorf("synchronize model provider %s: unexpected outcome %q", providerID, outcome)
 	}
+}
+
+func (w *ModelProviderWorker) checkCredentials(ctx context.Context, providerID string) (worker.Result, error) {
+	retry, err := w.gateway.InternalCheckProviderCredentials(ctx, providerID)
+	if err != nil {
+		return worker.Result{}, fmt.Errorf("check model provider %s credentials: %w", providerID, err)
+	}
+	if retry {
+		return worker.Result{RequeueAfter: credentialsRetryInterval}, nil
+	}
+	return worker.Result{}, nil
 }
 
 func (w *ModelProviderWorker) removeRetiredProvider(ctx context.Context, providerID string) error {

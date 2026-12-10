@@ -12,7 +12,7 @@ import { RunStatusPhase, SessionState } from "@/api/contract";
 
 export type StatusVariant = "ready" | "pending" | "error" | "info" | "neutral";
 
-export type StatusDomain = "session" | "run" | "modelProvider" | "mcpAuthorization";
+export type StatusDomain = "session" | "run" | "modelProvider" | "modelProviderCredentials" | "mcpAuthorization";
 
 // Idle is ready for the next run; requires_action waits on someone (warn
 // tier); closed is inert. A session never fails, only its runs do.
@@ -44,6 +44,15 @@ const MODEL_PROVIDER: Record<string, StatusVariant> = {
   SyncRejected: "error",
 };
 
+// A model provider's CredentialsVerified reason (`internal/models/model_provider.go`), and the console's own pending word.
+const MODEL_PROVIDER_CREDENTIALS: Record<string, StatusVariant> = {
+  CredentialsAccepted: "ready",
+  CredentialsRejected: "error",
+  CredentialsCheckRetrying: "pending",
+  CredentialsUnchecked: "neutral",
+  CredentialsPending: "pending",
+};
+
 // An MCP authorization's Ready reason (`internal/models/mcp_authorization.go`).
 const MCP_AUTHORIZATION: Record<string, StatusVariant> = {
   DiscoverySucceeded: "ready",
@@ -58,6 +67,7 @@ const DOMAINS: Record<StatusDomain, Record<string, StatusVariant>> = {
   session: SESSION,
   run: RUN,
   modelProvider: MODEL_PROVIDER,
+  modelProviderCredentials: MODEL_PROVIDER_CREDENTIALS,
   mcpAuthorization: MCP_AUTHORIZATION,
 };
 

@@ -1,15 +1,15 @@
 import { absoluteAge, DataListActions, DataListCell, DataListHeader, DataListName, DataListRow, DataListSkeleton, EmptyState, relativeAge, StatusText, type SkeletonBar } from '@/components/branded'
 import { Button } from '@/components/ui/button'
 import type { ModelProvider } from '@/api/model-providers'
-import { modelProviderSync } from '@/calc/resource-condition'
+import { modelProviderCredentials, modelProviderSync, SYNCED } from '@/calc/resource-condition'
 import { API_FORMAT_LABEL, isPlatformOwned, ownerLabel } from './labels'
 
 export type ListStatus = 'loading' | 'ready' | 'error'
 
-const COLUMNS = 'minmax(180px,260px) 110px 100px 170px minmax(160px,1fr) 100px 130px'
-const LABELS = ['Name', 'Status', 'Owner', 'API format', 'Base URL', 'Updated', '']
+const COLUMNS = 'minmax(180px,260px) 110px 190px 100px 170px minmax(160px,1fr) 100px 130px'
+const LABELS = ['Name', 'Status', 'API key', 'Owner', 'API format', 'Base URL', 'Updated', '']
 
-const SKELETON_SHAPE: SkeletonBar[] = [{ w: 140, h: 4 }, { w: 60, h: 3 }, { w: 70, h: 3 }, { w: 120, h: 3 }, { w: 180, h: 3 }, { w: 60, h: 3 }, null]
+const SKELETON_SHAPE: SkeletonBar[] = [{ w: 140, h: 4 }, { w: 60, h: 3 }, { w: 120, h: 3 }, { w: 70, h: 3 }, { w: 120, h: 3 }, { w: 180, h: 3 }, { w: 60, h: 3 }, null]
 
 export function ModelProviderList({
   status,
@@ -54,12 +54,20 @@ export function ModelProviderList({
       <DataListHeader columns={COLUMNS} labels={LABELS} />
       {providers.map((provider) => {
         const sync = modelProviderSync(provider)
+        const credentials = modelProviderCredentials(provider)
         return (
           <DataListRow key={provider.id} columns={COLUMNS}>
             <DataListName name={provider.name} />
             <DataListCell title={sync.message}>
               <StatusText domain="modelProvider" state={sync.reason} />
             </DataListCell>
+            {sync.reason === SYNCED ? (
+              <DataListCell title={credentials.message}>
+                <StatusText domain="modelProviderCredentials" state={credentials.reason} />
+              </DataListCell>
+            ) : (
+              <DataListCell />
+            )}
             <DataListCell className="text-fg-2">{ownerLabel(provider)}</DataListCell>
             <DataListCell>{API_FORMAT_LABEL[provider.apiFormat]}</DataListCell>
             <DataListCell mono title={provider.baseUrl}>{provider.baseUrl}</DataListCell>

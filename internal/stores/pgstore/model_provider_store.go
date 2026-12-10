@@ -197,7 +197,7 @@ func (s *modelProviderStore) UpdateGenerationAndStatus(
 	return nil
 }
 
-func (s *modelProviderStore) RecordGatewaySyncStatus(
+func (s *modelProviderStore) RecordStatus(
 	ctx context.Context,
 	providerID string,
 	generation int64,
@@ -212,7 +212,7 @@ func (s *modelProviderStore) RecordGatewaySyncStatus(
 		Updates(&models.ModelProvider{Status: status})
 	if result.Error != nil {
 		return false, translateDatabaseError(
-			"update model provider synchronization status",
+			"update model provider status",
 			result.Error,
 		)
 	}
@@ -244,6 +244,47 @@ func (s *modelProviderStore) ListUnsynchronizedIDs(ctx context.Context) ([]strin
 		Error
 	if err != nil {
 		return nil, translateDatabaseError("list unsynchronized model providers", err)
+	}
+
+	return providerIDs, nil
+}
+
+func (s *modelProviderStore) ListUncheckedCredentialIDs(ctx context.Context) ([]string, error) {
+	database := s.sessionFactory.New(ctx)
+
+	synchronizedCondition := database.
+		Table(`
+			jsonb_array_elements(
+				COALESCE(model_providers.status->'conditions', '[]'::jsonb)
+			) AS condition
+		`).
+		Select("1").
+		Where("condition->>'type' = ?", models.ModelProviderGatewaySyncedCondition).
+		Where("condition->>'status' = ?", metav1.ConditionTrue).
+		Where("condition->>'observedGeneration' = model_providers.generation::text")
+
+	checkedCondition := database.
+		Table(`
+			jsonb_array_elements(
+				COALESCE(model_providers.status->'conditions', '[]'::jsonb)
+			) AS condition
+		`).
+		Select("1").
+		Where("condition->>'type' = ?", models.ModelProviderCredentialsVerifiedCondition).
+		Where("condition->>'reason' <> ?", models.ModelProviderReasonCredentialsCheckRetrying).
+		Where("condition->>'observedGeneration' = model_providers.generation::text")
+
+	var providerIDs []string
+	err := database.
+		Model(&models.ModelProvider{}).
+		Where("deletion_timestamp IS NULL").
+		Where("EXISTS (?)", synchronizedCondition).
+		Where("NOT EXISTS (?)", checkedCondition).
+		Order("id ASC").
+		Pluck("id", &providerIDs).
+		Error
+	if err != nil {
+		return nil, translateDatabaseError("list model providers with unchecked credentials", err)
 	}
 
 	return providerIDs, nil
