@@ -34,5 +34,6 @@ export function computeProviderHandlers(providers = previewComputeProviders()): 
       Object.assign(provider, { name, updatedAt: now() })
       return HttpResponse.json(provider)
     }),
+    http.put(`${base}/:providerId/credentials`, ({ params }) => found(providers, params.providerId)),
   ]
 }

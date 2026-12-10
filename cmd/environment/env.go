@@ -10,6 +10,7 @@ import (
 	"github.com/Stackdome/Axernel-Strands/internal/auth"
 	"github.com/Stackdome/Axernel-Strands/internal/auth/casbin"
 	"github.com/Stackdome/Axernel-Strands/internal/auth/policy"
+	"github.com/Stackdome/Axernel-Strands/internal/compute"
 	"github.com/Stackdome/Axernel-Strands/internal/config"
 	"github.com/Stackdome/Axernel-Strands/internal/db"
 	"github.com/Stackdome/Axernel-Strands/internal/github"
@@ -441,9 +442,10 @@ func (e *environmentImpl) initializeServices(encryption services.EncryptionServi
 	computeProviderService := services.NewComputeProviderService(services.ComputeProviderServiceSpec{
 		PermissionService:    permissionService,
 		ComputeProviderStore: computeProviderStore,
+		ComputeInstanceStore: computeInstanceStore,
 		SecretService:        secretService,
 		AtomicExecutor:       atomicExecutor,
-		CredentialVerifier:   services.StubComputeProviderCredentialVerifier{},
+		CredentialVerifier:   compute.CredentialVerifier{},
 	})
 
 	computeProviderOperationsService := services.NewComputeProviderOperationsService(

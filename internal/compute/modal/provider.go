@@ -98,6 +98,20 @@ func (p *Provider) PreloadImage(ctx context.Context, image string) error {
 	return nil
 }
 
+func (p *Provider) VerifyAccess(ctx context.Context) error {
+	_, err := p.client.Apps.FromName(ctx, p.appName, nil)
+	switch {
+	case err == nil:
+		return nil
+	case isNotFound(err):
+		return fmt.Errorf("look up Modal app %q: %w: %w", p.appName, compute.ErrAppNotFound, err)
+	case status.Code(err) == codes.Unauthenticated, status.Code(err) == codes.PermissionDenied:
+		return fmt.Errorf("look up Modal app %q: %w: %w", p.appName, compute.ErrCredentialsRefused, err)
+	default:
+		return fmt.Errorf("look up Modal app %q: %w", p.appName, err)
+	}
+}
+
 func (p *Provider) createSandbox(ctx context.Context, request compute.CreateRequest) (*sdk.Sandbox, error) {
 	app, err := p.app(ctx)
 	if err != nil {

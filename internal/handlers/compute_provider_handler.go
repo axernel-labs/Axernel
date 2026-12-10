@@ -124,3 +124,30 @@ func (h *computeProviderHandler) Rename(w http.ResponseWriter, r *http.Request) 
 		h.logger.Error(ctx, "write compute provider response: %v", err)
 	}
 }
+
+func (h *computeProviderHandler) RotateCredentials(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	params := mux.Vars(r)
+
+	var request api.RotateComputeProviderCredentialsRequest
+	if err := decodeRequest(r, &request); err != nil {
+		WriteError(ctx, w, h.logger, err)
+		return
+	}
+
+	provider, err := h.providerService.RotateCredentialsForOrganisation(
+		ctx,
+		params["orgId"],
+		params["providerId"],
+		converters.RotateComputeProviderCredentials(request),
+	)
+	if err != nil {
+		WriteError(ctx, w, h.logger, err)
+		return
+	}
+
+	response := presenters.PresentComputeProvider(*provider)
+	if err := writeJSON(w, http.StatusOK, response); err != nil {
+		h.logger.Error(ctx, "write compute provider response: %v", err)
+	}
+}

@@ -7,6 +7,7 @@ import { organisationPath, seg } from './scope'
 export type ComputeProvider = components['schemas']['ComputeProvider']
 export type CreateComputeProviderRequest = components['schemas']['CreateComputeProviderRequest']
 type RenameComputeProviderRequest = components['schemas']['RenameComputeProviderRequest']
+type RotateComputeProviderCredentialsRequest = components['schemas']['RotateComputeProviderCredentialsRequest']
 
 function providersPath(): string {
   return `${organisationPath()}/compute-providers`
@@ -42,4 +43,10 @@ export async function renameComputeProvider(providerId: string, name: string): P
     platformFetch<ComputeProvider>(`${providersPath()}/${seg(providerId)}`, { method: 'PUT', body: JSON.stringify(input) }),
     { [APIErrorCode.already_exists]: duplicateNameMessage(name) },
   )
+}
+
+/** The platform checks Modal credentials with Modal before it saves them. */
+export async function rotateComputeProviderCredentials(providerId: string, credentials: Record<string, string>): Promise<ComputeProvider> {
+  const input: RotateComputeProviderCredentialsRequest = { credentials }
+  return platformFetch<ComputeProvider>(`${providersPath()}/${seg(providerId)}/credentials`, { method: 'PUT', body: JSON.stringify(input) })
 }

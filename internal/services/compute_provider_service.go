@@ -2,6 +2,7 @@ package services
 
 import (
 	"context"
+	"errors"
 	"strings"
 
 	"github.com/Stackdome/Axernel-Strands/internal/auth"
@@ -9,6 +10,7 @@ import (
 	"github.com/Stackdome/Axernel-Strands/internal/models"
 	"github.com/Stackdome/Axernel-Strands/internal/stores"
 	"github.com/Stackdome/Axernel-Strands/internal/validator/computeprovider"
+	"github.com/Stackdome/Axernel-Strands/pkg/compute"
 	apiequality "k8s.io/apimachinery/pkg/api/equality"
 )
 
@@ -37,6 +39,12 @@ type ComputeProviderService interface {
 		params stores.ListParams,
 	) (*stores.PaginatedResult[models.ComputeProvider], error)
 	RenameForOrganisation(ctx context.Context, orgID, providerID, name string) (*models.ComputeProvider, error)
+	RotateCredentialsForOrganisation(
+		ctx context.Context,
+		orgID string,
+		providerID string,
+		credentials models.SecretData,
+	) (*models.ComputeProvider, error)
 	GetForPlatform(ctx context.Context, providerID string) (*models.ComputeProvider, error)
 	SetDefaultForOrganisation(ctx context.Context, orgID string, providerID string) error
 	SetDefaultForPlatform(ctx context.Context, providerID string) error
@@ -46,6 +54,7 @@ type ComputeProviderService interface {
 type ComputeProviderServiceSpec struct {
 	PermissionService    auth.PermissionService
 	ComputeProviderStore stores.ComputeProviderStore
+	ComputeInstanceStore stores.ComputeInstanceStore
 	SecretService        SecretService
 	AtomicExecutor       stores.AtomicExecutor
 	CredentialVerifier   ComputeProviderCredentialVerifier
@@ -54,6 +63,7 @@ type ComputeProviderServiceSpec struct {
 type computeProviderService struct {
 	permissions        auth.PermissionService
 	providersStore     stores.ComputeProviderStore
+	instancesStore     stores.ComputeInstanceStore
 	secrets            SecretService
 	atomicExecutor     stores.AtomicExecutor
 	credentialVerifier ComputeProviderCredentialVerifier
@@ -63,6 +73,7 @@ func NewComputeProviderService(spec ComputeProviderServiceSpec) ComputeProviderS
 	return &computeProviderService{
 		permissions:        spec.PermissionService,
 		providersStore:     spec.ComputeProviderStore,
+		instancesStore:     spec.ComputeInstanceStore,
 		secrets:            spec.SecretService,
 		atomicExecutor:     spec.AtomicExecutor,
 		credentialVerifier: spec.CredentialVerifier,
@@ -275,6 +286,72 @@ func (s *computeProviderService) RenameForOrganisation(
 	return provider, err
 }
 
+func (s *computeProviderService) RotateCredentialsForOrganisation(
+	ctx context.Context,
+	orgID string,
+	providerID string,
+	credentials models.SecretData,
+) (*models.ComputeProvider, error) {
+	if strings.TrimSpace(orgID) == "" {
+		return nil, apperrors.InvalidRequest("Organisation ID is required.")
+	}
+	if err := s.permissions.Check(
+		ctx,
+		auth.OrganisationScope(orgID),
+		providerID,
+		auth.ComputeProviderWrite,
+	); err != nil {
+		return nil, err
+	}
+
+	provider, err := s.providersStore.Get(ctx, providerID)
+	if err != nil {
+		return nil, apperrors.WithNotFoundMessage(err, "Compute provider not found.")
+	}
+	if !provider.IsOwnedByOrganisation(orgID) || provider.DeletionTimestamp != nil {
+		return nil, apperrors.NotFound("Compute provider not found.")
+	}
+	if provider.CredentialSecretID == nil {
+		return nil, apperrors.InvalidRequest("This compute provider does not use credentials.")
+	}
+	if err := computeprovider.ValidateCredentials(provider.Type, credentials); err != nil {
+		return nil, err
+	}
+	if err := s.verifyCredentials(ctx, provider, credentials); err != nil {
+		return nil, err
+	}
+	if err := s.secrets.UpdateInternal(ctx, provider.OrgID, *provider.CredentialSecretID, credentials); err != nil {
+		return nil, err
+	}
+	return provider, nil
+}
+
+func (s *computeProviderService) verifyCredentials(
+	ctx context.Context,
+	provider *models.ComputeProvider,
+	credentials models.SecretData,
+) error {
+	verificationErr := s.credentialVerifier.Verify(ctx, *provider, credentials)
+	switch {
+	case verificationErr == nil:
+		return nil
+	case errors.Is(verificationErr, compute.ErrCredentialsRefused):
+		return apperrors.ComputeProviderCredentialsRefused(verificationErr)
+	case !errors.Is(verificationErr, compute.ErrAppNotFound):
+		return apperrors.ComputeProviderUnavailable(verificationErr)
+	}
+
+	// The app is created on first use, so a missing one is wrong only if sandboxes are already running in it.
+	inUse, err := s.instancesStore.HasLiveForProvider(ctx, provider.ID)
+	if err != nil {
+		return err
+	}
+	if inUse {
+		return apperrors.ComputeProviderInUse(verificationErr)
+	}
+	return nil
+}
+
 func (s *computeProviderService) GetForPlatform(
 	ctx context.Context,
 	providerID string,
@@ -354,7 +431,7 @@ func (s *computeProviderService) updatePlatformProvider(
 	}
 
 	if changed {
-		if err := s.credentialVerifier.Verify(ctx, *provider, input.Credentials); err != nil {
+		if err := s.verifyCredentials(ctx, provider, input.Credentials); err != nil {
 			return nil, err
 		}
 		if err := s.secrets.UpdateInternal(ctx, provider.OrgID, *provider.CredentialSecretID, input.Credentials); err != nil {

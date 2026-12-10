@@ -147,6 +147,7 @@ func errorStatusCode(code apperrors.Code) int {
 		apperrors.CodeMCPAuthorizationAlreadyConnected,
 		apperrors.CodeMCPAuthorizationChanged,
 		apperrors.CodeMCPOAuthConsentAlreadyGranted,
+		apperrors.CodeComputeProviderInUse,
 		apperrors.CodeModelProviderInUse,
 		apperrors.CodeConfiguredModelInUse,
 		apperrors.CodeInputRequired,
@@ -155,7 +156,9 @@ func errorStatusCode(code apperrors.Code) int {
 		apperrors.CodeSessionHasUnfinishedRun,
 		apperrors.CodeSecretInUse:
 		return http.StatusConflict
-	case apperrors.CodeOAuthProviderFailed, apperrors.CodeMCPDiscoveryFailed:
+	case apperrors.CodeOAuthProviderFailed,
+		apperrors.CodeMCPDiscoveryFailed,
+		apperrors.CodeComputeProviderUnavailable:
 		return http.StatusBadGateway
 	case apperrors.CodeStreamSourceLost:
 		return http.StatusGone

@@ -4,7 +4,7 @@ import { absoluteAge, AlertBanner, DetailList, DetailRow } from '@/components/br
 import { Button } from '@/components/ui/button'
 import { Drawer, DrawerActions, DrawerBody, DrawerContent, DrawerFooter, DrawerHeader } from '@/components/ui/drawer'
 import { Skeleton } from '@/components/ui/skeleton'
-import { idleLabel, lifetimeLabel, TYPE_LABEL } from './labels'
+import { CREDENTIAL_FIELDS, idleLabel, lifetimeLabel, TYPE_LABEL } from './labels'
 
 type Loaded = { status: 'loading' } | { status: 'ready'; provider: ComputeProvider } | { status: 'error'; message: string }
 
@@ -15,22 +15,34 @@ export function ComputeProviderDrawer({
   revision,
   onClose,
   onRename,
+  onChangeCredentials,
 }: {
   providerId: string | null
   revision: number
   onClose: () => void
   onRename: (provider: ComputeProvider) => void
+  onChangeCredentials: (provider: ComputeProvider) => void
 }) {
   return (
     <Drawer open={providerId !== null} onOpenChange={(open) => !open && onClose()}>
       <DrawerContent size="form">
-        {providerId && <ProviderDetail key={`${providerId}:${revision}`} providerId={providerId} onRename={onRename} />}
+        {providerId && (
+          <ProviderDetail key={`${providerId}:${revision}`} providerId={providerId} onRename={onRename} onChangeCredentials={onChangeCredentials} />
+        )}
       </DrawerContent>
     </Drawer>
   )
 }
 
-function ProviderDetail({ providerId, onRename }: { providerId: string; onRename: (provider: ComputeProvider) => void }) {
+function ProviderDetail({
+  providerId,
+  onRename,
+  onChangeCredentials,
+}: {
+  providerId: string
+  onRename: (provider: ComputeProvider) => void
+  onChangeCredentials: (provider: ComputeProvider) => void
+}) {
   const [loaded, setLoaded] = useState<Loaded>({ status: 'loading' })
 
   useEffect(() => {
@@ -103,6 +115,11 @@ function ProviderDetail({ providerId, onRename }: { providerId: string; onRename
       {!provider.deletionTimestamp && (
         <DrawerFooter>
           <DrawerActions>
+            {CREDENTIAL_FIELDS[provider.type].length > 0 && (
+              <Button variant="outline" onClick={() => onChangeCredentials(provider)}>
+                Change credentials
+              </Button>
+            )}
             <Button variant="outline" onClick={() => onRename(provider)}>
               Rename
             </Button>

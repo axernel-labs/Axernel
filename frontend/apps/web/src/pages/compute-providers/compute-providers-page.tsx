@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useState } from 'react'
 import {
-  createComputeProvider, listAllComputeProviders, renameComputeProvider, type ComputeProvider, type CreateComputeProviderRequest,
+  createComputeProvider, listAllComputeProviders, renameComputeProvider, rotateComputeProviderCredentials, type ComputeProvider,
+  type CreateComputeProviderRequest,
 } from '@/api/compute-providers'
 import { PageHeader } from '@/components/branded'
+import { ChangeCredentialsDialog } from '@/components/compute-providers/change-credentials-dialog'
 import { ComputeProviderDialog } from '@/components/compute-providers/compute-provider-dialog'
 import { ComputeProviderDrawer } from '@/components/compute-providers/compute-provider-drawer'
 import { ComputeProviderList, type ListStatus } from '@/components/compute-providers/compute-provider-list'
@@ -16,6 +18,7 @@ export function ComputeProvidersPage() {
   const [creating, setCreating] = useState(false)
   const [openId, setOpenId] = useState<string | null>(null)
   const [renaming, setRenaming] = useState<ComputeProvider | null>(null)
+  const [changingCredentials, setChangingCredentials] = useState<ComputeProvider | null>(null)
   const [revision, setRevision] = useState(0)
 
   const reload = useCallback(() => {
@@ -48,6 +51,12 @@ export function ComputeProvidersPage() {
     reload()
   }
 
+  async function changeCredentials(provider: ComputeProvider, credentials: Record<string, string>) {
+    await rotateComputeProviderCredentials(provider.id, credentials)
+    toast({ title: `Changed the credentials of ${provider.name}`, variant: 'success' })
+    setChangingCredentials(null)
+  }
+
   return (
     <>
       <PageHeader actions={<Button onClick={() => setCreating(true)}>New compute provider</Button>} />
@@ -59,8 +68,19 @@ export function ComputeProvidersPage() {
         onReload={reload}
       />
       <ComputeProviderDialog open={creating} onOpenChange={setCreating} onSubmit={create} />
-      <ComputeProviderDrawer providerId={openId} revision={revision} onClose={() => setOpenId(null)} onRename={setRenaming} />
+      <ComputeProviderDrawer
+        providerId={openId}
+        revision={revision}
+        onClose={() => setOpenId(null)}
+        onRename={setRenaming}
+        onChangeCredentials={setChangingCredentials}
+      />
       <RenameComputeProviderDialog provider={renaming} onOpenChange={(open) => !open && setRenaming(null)} onSubmit={rename} />
+      <ChangeCredentialsDialog
+        provider={changingCredentials}
+        onOpenChange={(open) => !open && setChangingCredentials(null)}
+        onSubmit={changeCredentials}
+      />
     </>
   )
 }

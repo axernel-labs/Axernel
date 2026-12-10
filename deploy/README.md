@@ -165,6 +165,18 @@ curl -b cookies.txt -H 'Content-Type: application/json' \
 
 Set `environment` explicitly. If it is empty, the Modal client falls back to `MODAL_ENVIRONMENT` or `~/.modal.toml` on the backend host.
 
+To change the token later, for example to rotate it, replace it in place:
+
+```sh
+curl -b cookies.txt -X PUT -H 'Content-Type: application/json' \
+  -d '{"credentials": {"tokenId": "<token id>", "tokenSecret": "<token secret>"}}' \
+  http://127.0.0.1:8000/api/v1/organisations/<organisation id>/compute-providers/<modal provider id>/credentials
+```
+
+Use a token from the same Modal workspace, and revoke the old one only after this succeeds. The backend checks the token with Modal before saving it, and running sandboxes keep running.
+
+For a Modal provider seeded in `deploy/config/compute-providers.yaml`, change the token in `deploy/.env` (in the variables named under `credentialEnvironmentVariables`) and run `docker compose -f deploy/compose.yaml up -d`. The backend checks a changed token when it starts, and does not start if Modal refuses it or cannot be reached.
+
 `preloadImages` has Modal build each environment's image when the environment is saved, so the first session does not wait for the build (about a minute for the sandbox image).
 
 ### 4. Use it

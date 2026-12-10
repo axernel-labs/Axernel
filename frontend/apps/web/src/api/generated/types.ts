@@ -769,6 +769,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/organisations/{orgId}/compute-providers/{providerId}/credentials": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization the caller is authorized to manage. */
+                orgId: components["parameters"]["OrganisationId"];
+                providerId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Rotate an organisation-owned compute provider's credentials
+         * @description Modal credentials are checked with Modal before they are saved. Running sandboxes keep running, so the credentials must belong to the same Modal workspace.
+         */
+        put: operations["rotateComputeProviderCredentials"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{projectId}/sessions": {
         parameters: {
             query?: never;
@@ -2046,6 +2070,12 @@ export interface components {
         };
         RenameComputeProviderRequest: {
             name: string;
+        };
+        RotateComputeProviderCredentialsRequest: {
+            /** @description Replacement credentials; never returned by this API. */
+            credentials: {
+                [key: string]: string;
+            };
         };
         /** @enum {string} */
         ComputeProviderOwner: ComputeProviderOwner;
@@ -4752,6 +4782,49 @@ export interface operations {
             500: components["responses"]["InternalError"];
         };
     };
+    rotateComputeProviderCredentials: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization the caller is authorized to manage. */
+                orgId: components["parameters"]["OrganisationId"];
+                providerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RotateComputeProviderCredentialsRequest"];
+            };
+        };
+        responses: {
+            /** @description Credentials saved. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ComputeProvider"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description The credentials cannot reach the provider's running sandboxes (compute_provider_in_use). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            500: components["responses"]["InternalError"];
+            502: components["responses"]["BadGateway"];
+        };
+    };
     listSessions: {
         parameters: {
             query?: {
@@ -6648,6 +6721,8 @@ export enum APIErrorCode {
     mcp_authorization_changed = "mcp_authorization_changed",
     mcp_oauth_consent_already_granted = "mcp_oauth_consent_already_granted",
     mcp_discovery_failed = "mcp_discovery_failed",
+    compute_provider_in_use = "compute_provider_in_use",
+    compute_provider_unavailable = "compute_provider_unavailable",
     model_provider_in_use = "model_provider_in_use",
     model_provider_retired = "model_provider_retired",
     configured_model_in_use = "configured_model_in_use",

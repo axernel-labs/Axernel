@@ -8,6 +8,21 @@ export const TYPE_LABEL: Record<ComputeProviderType, string> = {
   [ComputeProviderType.opensandbox]: 'OpenSandbox',
 }
 
+type CredentialField = { key: string; label: string; missing: string; hint?: string }
+
+/** What each type signs in with. Docker takes no credentials. */
+export const CREDENTIAL_FIELDS: Record<ComputeProviderType, CredentialField[]> = {
+  [ComputeProviderType.docker]: [],
+  [ComputeProviderType.modal]: [
+    { key: 'tokenId', label: 'Token id', missing: 'a token id' },
+    {
+      key: 'tokenSecret', label: 'Token secret', missing: 'a token secret',
+      hint: 'From the same Modal workspace, so running sandboxes stay reachable',
+    },
+  ],
+  [ComputeProviderType.opensandbox]: [{ key: 'apiKey', label: 'API key', missing: 'an API key' }],
+}
+
 /** The one address that says where its sandboxes run. */
 export function whereItRuns(provider: ComputeProvider): string {
   const { docker, modal, opensandbox } = provider.configuration

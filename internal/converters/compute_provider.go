@@ -20,6 +20,10 @@ func ConvertCreateComputeProviderRequest(
 	}
 }
 
+func RotateComputeProviderCredentials(request api.RotateComputeProviderCredentialsRequest) models.SecretData {
+	return models.SecretData(request.Credentials)
+}
+
 func convertComputeProviderConfiguration(
 	configuration api.ComputeProviderConfiguration,
 ) models.ComputeProviderConfiguration {

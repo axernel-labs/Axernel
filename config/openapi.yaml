@@ -1354,6 +1354,53 @@ paths:
           $ref: '#/components/responses/AlreadyExists'
         '500':
           $ref: '#/components/responses/InternalError'
+  /api/v1/organisations/{orgId}/compute-providers/{providerId}/credentials:
+    parameters:
+      - $ref: '#/components/parameters/OrganisationId'
+      - name: providerId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    put:
+      tags: [ComputeProviders]
+      operationId: rotateComputeProviderCredentials
+      summary: Rotate an organisation-owned compute provider's credentials
+      description: >-
+        Modal credentials are checked with Modal before they are saved. Running sandboxes keep running,
+        so the credentials must belong to the same Modal workspace.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RotateComputeProviderCredentialsRequest'
+      responses:
+        '200':
+          description: Credentials saved.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ComputeProvider'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: The credentials cannot reach the provider's running sandboxes (compute_provider_in_use).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '502':
+          $ref: '#/components/responses/BadGateway'
   /api/v1/projects/{projectId}/sessions:
     parameters:
       - $ref: '#/components/parameters/ProjectId'
@@ -3941,6 +3988,17 @@ components:
         name:
           type: string
           minLength: 1
+    RotateComputeProviderCredentialsRequest:
+      type: object
+      additionalProperties: false
+      required: [credentials]
+      properties:
+        credentials:
+          type: object
+          minProperties: 1
+          additionalProperties:
+            type: string
+          description: Replacement credentials; never returned by this API.
     ComputeProviderOwner:
       type: string
       enum: [platform, organisation]
@@ -5039,6 +5097,8 @@ components:
             - mcp_authorization_changed
             - mcp_oauth_consent_already_granted
             - mcp_discovery_failed
+            - compute_provider_in_use
+            - compute_provider_unavailable
             - model_provider_in_use
             - model_provider_retired
             - configured_model_in_use

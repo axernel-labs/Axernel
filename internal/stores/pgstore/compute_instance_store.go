@@ -120,6 +120,26 @@ func (s *computeInstanceStore) ListReconcilableIDs(ctx context.Context) ([]strin
 	return instanceIDs, nil
 }
 
+func (s *computeInstanceStore) HasLiveForProvider(ctx context.Context, providerID string) (bool, error) {
+	var exists bool
+	err := s.sessionFactory.New(ctx).Raw(`
+		SELECT EXISTS (
+			SELECT 1
+			FROM compute_instances
+			WHERE provider_id = ?
+				AND COALESCE(status->>'providerResourceId', '') <> ''
+				AND COALESCE(status->>'phase', '') <> ?
+		)
+	`,
+		providerID,
+		models.ComputeInstanceGone,
+	).Scan(&exists).Error
+	if err != nil {
+		return false, translateDatabaseError("find live compute instances for provider", err)
+	}
+	return exists, nil
+}
+
 func (s *computeInstanceStore) ClaimForRun(
 	ctx context.Context,
 	instanceID string,
