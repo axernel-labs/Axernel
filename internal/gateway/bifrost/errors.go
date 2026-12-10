@@ -43,6 +43,11 @@ func IsRejected(err error) bool {
 	return hasStatusCode(err, http.StatusBadRequest) || hasStatusCode(err, http.StatusUnprocessableEntity)
 }
 
+func IsServerError(err error) bool {
+	var apiError *APIError
+	return errors.As(err, &apiError) && apiError.StatusCode >= http.StatusInternalServerError
+}
+
 func hasStatusCode(err error, statusCode int) bool {
 	var apiError *APIError
 	return errors.As(err, &apiError) && apiError.StatusCode == statusCode

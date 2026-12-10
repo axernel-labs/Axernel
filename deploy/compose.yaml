@@ -21,6 +21,7 @@ services:
       DB_PASSWORD: ${DB_PASSWORD}
       BIFROST_ADMIN_USERNAME: admin
       BIFROST_ADMIN_PASSWORD: ${BIFROST_ADMIN_PASSWORD}
+      AXERNEL_PUBLIC_URL: ${AXERNEL_PUBLIC_URL:-http://127.0.0.1:8000}
     volumes:
       - ./bifrost/config.json:/app/data/config.json:ro
     networks: [default, sandboxes]

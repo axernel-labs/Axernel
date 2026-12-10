@@ -2,6 +2,7 @@ package services
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
@@ -28,6 +29,9 @@ type MCPAuthorizationConnectResult struct {
 }
 
 type MCPOAuthGateway interface {
+	GetMCPOAuthClientMetadata(ctx context.Context) (json.RawMessage, error)
+	ForwardMCPOAuthCallback(ctx context.Context, rawQuery string) (bifrost.MCPOAuthCallbackResult, error)
+
 	CancelPendingAuthorization(
 		ctx context.Context,
 		oauthConfigID string,
@@ -65,6 +69,9 @@ type headerVerificationSnapshot struct {
 }
 
 type MCPAuthorizationService interface {
+	GetOAuthClientMetadata(ctx context.Context) (json.RawMessage, error)
+	ForwardOAuthCallback(ctx context.Context, rawQuery string) (bifrost.MCPOAuthCallbackResult, error)
+
 	Delete(ctx context.Context, projectID string, authorizationID string) (completed bool, err error)
 
 	Create(
@@ -377,6 +384,20 @@ func (s *mcpAuthorizationService) deleteAuthorizationSecretAndSoftDelete(
 	})
 }
 
+func (s *mcpAuthorizationService) GetOAuthClientMetadata(ctx context.Context) (json.RawMessage, error) {
+	if !s.gatewayEnabled {
+		return nil, apperrors.NotFound("MCP OAuth is not available.")
+	}
+	return s.oauthGateway.GetMCPOAuthClientMetadata(ctx)
+}
+
+func (s *mcpAuthorizationService) ForwardOAuthCallback(ctx context.Context, rawQuery string) (bifrost.MCPOAuthCallbackResult, error) {
+	if !s.gatewayEnabled {
+		return "", apperrors.NotFound("MCP OAuth is not available.")
+	}
+	return s.oauthGateway.ForwardMCPOAuthCallback(ctx, rawQuery)
+}
+
 func (s *mcpAuthorizationService) Connect(
 	ctx context.Context,
 	projectID string,
@@ -412,11 +433,7 @@ func (s *mcpAuthorizationService) Connect(
 
 	pendingFlow := mcpAuth.Status.OAuthFlow
 	if pendingFlow != nil {
-		if time.Now().Before(pendingFlow.ExpiresAt) {
-			return oauthConnectResult(pendingFlow), nil
-		}
-
-		if err := s.checkExpiredOAuthFlowCanBeReplaced(ctx, pendingFlow); err != nil {
+		if err := s.checkOAuthFlowCanBeReplaced(ctx, pendingFlow); err != nil {
 			return nil, err
 		}
 	}
@@ -432,6 +449,9 @@ func (s *mcpAuthorizationService) Connect(
 		AllowedTools:     []string{"*"},
 		Configuration:    configuration,
 	})
+	if bifrost.IsRejected(err) || bifrost.IsServerError(err) {
+		return nil, apperrors.MCPOAuthStartFailed(err)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -959,11 +979,14 @@ func (s *mcpAuthorizationService) resolveOAuthClientConfiguration(
 	return configuration, nil
 }
 
-func (s *mcpAuthorizationService) checkExpiredOAuthFlowCanBeReplaced(
+func (s *mcpAuthorizationService) checkOAuthFlowCanBeReplaced(
 	ctx context.Context,
 	flow *models.MCPAuthorizationOAuthFlow,
 ) error {
 	status, err := s.oauthGateway.GetMCPOAuthStatus(ctx, flow.OAuthConfigID)
+	if bifrost.IsNotFound(err) {
+		return nil
+	}
 	if err != nil {
 		return err
 	}

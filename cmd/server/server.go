@@ -22,6 +22,8 @@ const (
 var publicPaths = []string{
 	"^/api/v1/auth/",
 	"^/api/v1/config$",
+	`^/api/oauth/client-metadata\.json$`,
+	"^/api/oauth/callback$",
 }
 
 type apiServer struct {

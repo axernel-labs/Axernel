@@ -6,9 +6,16 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"time"
+)
+
+const (
+	mcpOAuthClientMetadataPath  = "/api/oauth/client-metadata.json"
+	mcpOAuthCallbackPath        = "/api/oauth/callback"
+	mcpOAuthCallbackSuccessPath = "/workspace/mcp-registry/oauth-callback"
 )
 
 type StartMCPOAuthRequest struct {
@@ -41,9 +48,64 @@ const (
 	MCPOAuthFailed     MCPOAuthStatus = "failed"
 )
 
+type MCPOAuthCallbackResult string
+
+const (
+	MCPOAuthCallbackSucceeded MCPOAuthCallbackResult = "succeeded"
+	MCPOAuthCallbackFailed    MCPOAuthCallbackResult = "failed"
+)
+
 type MCPOAuthStatusResponse struct {
 	OAuthConfigID string         `json:"id"`
 	Status        MCPOAuthStatus `json:"status"`
+}
+
+func (c *Client) GetMCPOAuthClientMetadata(ctx context.Context) (json.RawMessage, error) {
+	var document json.RawMessage
+	err := c.requestJSON(ctx, http.MethodGet, mcpOAuthClientMetadataPath, nil, &document)
+	return document, err
+}
+
+// The query carries the authorization code and state, so no error returned here may include the request URL.
+func (c *Client) ForwardMCPOAuthCallback(ctx context.Context, rawQuery string) (MCPOAuthCallbackResult, error) {
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, c.adminURL+mcpOAuthCallbackPath+"?"+rawQuery, nil)
+	if err != nil {
+		return "", errors.New("create Bifrost OAuth callback request")
+	}
+	response, err := c.withoutRedirects().Do(request)
+	if err != nil {
+		var urlError *url.Error
+		if errors.As(err, &urlError) {
+			err = urlError.Err
+		}
+		return "", fmt.Errorf("forward OAuth callback to Bifrost: %w", err)
+	}
+	defer func() {
+		_, _ = io.Copy(io.Discard, response.Body)
+		_ = response.Body.Close()
+	}()
+
+	if response.StatusCode != http.StatusFound {
+		return "", decodeAPIError(http.MethodGet, mcpOAuthCallbackPath, response)
+	}
+	return mcpOAuthCallbackResult(response), nil
+}
+
+func mcpOAuthCallbackResult(response *http.Response) MCPOAuthCallbackResult {
+	location, err := response.Location()
+	if err != nil {
+		return MCPOAuthCallbackFailed
+	}
+	if location.Path == mcpOAuthCallbackSuccessPath && location.Query().Get("status") == "success" {
+		return MCPOAuthCallbackSucceeded
+	}
+	return MCPOAuthCallbackFailed
+}
+
+func (c *Client) withoutRedirects() *http.Client {
+	client := *c.httpClient
+	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	return &client
 }
 
 func (c *Client) StartMCPOAuth(

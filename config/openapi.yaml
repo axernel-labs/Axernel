@@ -33,6 +33,40 @@ tags:
   - name: SkillBundles
   - name: Secrets
 paths:
+  /api/oauth/client-metadata.json:
+    get:
+      tags: [MCPAuthorizations]
+      operationId: getMCPOAuthClientMetadata
+      summary: Get the OAuth client metadata published by the MCP gateway
+      security: []
+      responses:
+        '200':
+          description: The gateway's OAuth client metadata document.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/oauth/callback:
+    get:
+      tags: [MCPAuthorizations]
+      operationId: completeMCPOAuthCallback
+      summary: Finish MCP OAuth consent
+      description: >-
+        Where the MCP server's authorization server sends the browser after consent. The gateway exchanges the
+        code; the browser is redirected to the console's consent page. Call verify to finish connecting.
+      security: []
+      responses:
+        '302':
+          description: Redirect to `/mcp-consent` with `result` set to `granted`, `failed` or `unavailable`.
+          headers:
+            Location:
+              schema:
+                type: string
   /api/v1/config:
     get:
       tags: [Configuration]
@@ -2457,7 +2491,8 @@ paths:
       tags: [MCPAuthorizations]
       operationId: connectMCPAuthorization
       summary: Start OAuth authorization
-      description: Returns a consent URL. Call verify after granting access.
+      description: >-
+        Starts a new consent flow and returns its URL, replacing an unfinished one. Call verify after granting access.
       responses:
         '200':
           description: OAuth consent URL and expiry.
@@ -2479,6 +2514,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/APIError'
+        '502':
+          $ref: '#/components/responses/BadGateway'
         '500':
           $ref: '#/components/responses/InternalError'
   /api/v1/projects/{projectId}/mcp-authorizations/{authorizationId}/verify:
@@ -3146,6 +3183,15 @@ components:
           example:
             code: already_exists
             message: Resource already exists.
+    BadGateway:
+      description: An upstream service refused or failed the request.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/APIError'
+          example:
+            code: oauth_provider_failed
+            message: The MCP server's authorization server refused the connection. Check the endpoint URL and OAuth settings.
     InternalError:
       description: An unexpected internal failure occurred.
       content:

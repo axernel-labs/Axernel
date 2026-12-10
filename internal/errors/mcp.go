@@ -65,3 +65,11 @@ func MCPAuthorizationInUse(authorizationID string) *Error {
 		Message: fmt.Sprintf("MCP authorization %q is used by an unfinished run.", authorizationID),
 	}
 }
+
+func MCPOAuthStartFailed(cause error) *Error {
+	return &Error{
+		Code:    CodeOAuthProviderFailed,
+		Message: "The MCP server's authorization server refused the connection. Check the endpoint URL and OAuth settings.",
+		Cause:   cause,
+	}
+}

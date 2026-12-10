@@ -31,6 +31,7 @@ Fill in `deploy/.env`:
 | `ENCRYPTION_KEY` | `openssl rand -hex 32` (must be 64 hex characters) |
 | `JWT_SECRET` | `openssl rand -hex 32` |
 | `BIFROST_ADMIN_PASSWORD` | `openssl rand -hex 24` |
+| `AXERNEL_PUBLIC_URL` | Base URL people use to open Axernel. Set it to the public HTTPS address in production. Compose defaults to `http://127.0.0.1:8000` for local use. Hosted providers that fetch client metadata need a reachable HTTPS URL. For a provider with a pre-registered OAuth client, register `<AXERNEL_PUBLIC_URL>/api/oauth/callback` as its redirect URI. Include the scheme (`https://`): Bifrost ignores an invalid value and falls back to its own private address, which providers cannot reach. |
 | `OPENROUTER_API_KEY` | Your OpenRouter key |
 | `BIFROST_GATEWAY_URL` | Optional. Leave empty unless sandboxes run outside this machine (see [Run sandboxes on Modal](#run-sandboxes-on-modal)) |
 

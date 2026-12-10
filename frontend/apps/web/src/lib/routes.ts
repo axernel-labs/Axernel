@@ -5,6 +5,8 @@ export const ROUTES = {
   authCallback: '/auth/callback',
   cliApprove: '/cli/approve',
   cliAuthCallback: '/auth/callback/cli',
+  /** Where the MCP OAuth callback sends the browser, with `result`. */
+  mcpConsent: '/mcp-consent',
   /** Where the platform sends a failed GitHub sign-in, with `auth_error`. */
   login: '/login',
 

@@ -4,6 +4,43 @@
  */
 
 export interface paths {
+    "/api/oauth/client-metadata.json": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get the OAuth client metadata published by the MCP gateway */
+        get: operations["getMCPOAuthClientMetadata"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/oauth/callback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Finish MCP OAuth consent
+         * @description Where the MCP server's authorization server sends the browser after consent. The gateway exchanges the code; the browser is redirected to the console's consent page. Call verify to finish connecting.
+         */
+        get: operations["completeMCPOAuthCallback"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/config": {
         parameters: {
             query?: never;
@@ -1326,7 +1363,7 @@ export interface paths {
         put?: never;
         /**
          * Start OAuth authorization
-         * @description Returns a consent URL. Call verify after granting access.
+         * @description Starts a new consent flow and returns its URL, replacing an unfinished one. Call verify after granting access.
          */
         post: operations["connectMCPAuthorization"];
         delete?: never;
@@ -3139,6 +3176,21 @@ export interface components {
                 "application/json": components["schemas"]["APIError"];
             };
         };
+        /** @description An upstream service refused or failed the request. */
+        BadGateway: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                /**
+                 * @example {
+                 *       "code": "oauth_provider_failed",
+                 *       "message": "The MCP server's authorization server refused the connection. Check the endpoint URL and OAuth settings."
+                 *     }
+                 */
+                "application/json": components["schemas"]["APIError"];
+            };
+        };
         /** @description An unexpected internal failure occurred. */
         InternalError: {
             headers: {
@@ -3186,6 +3238,49 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    getMCPOAuthClientMetadata: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The gateway's OAuth client metadata document. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    completeMCPOAuthCallback: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Redirect to `/mcp-consent` with `result` set to `granted`, `failed` or `unavailable`. */
+            302: {
+                headers: {
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     getAppConfig: {
         parameters: {
             query?: never;
@@ -5905,6 +6000,7 @@ export interface operations {
                 };
             };
             500: components["responses"]["InternalError"];
+            502: components["responses"]["BadGateway"];
         };
     };
     verifyMCPAuthorization: {

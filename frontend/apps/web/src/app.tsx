@@ -25,6 +25,7 @@ import { EnvironmentEditorPage } from '@/pages/environments/environment-editor-p
 import { EnvironmentsListPage } from '@/pages/environments/environments-list-page'
 import { FilesPage } from '@/pages/files/files-page'
 import { MCPConnectionsPage } from '@/pages/mcp-connections/mcp-connections-page'
+import { MCPConsentPage } from '@/pages/mcp-connections/mcp-consent-page'
 import { ModelProvidersPage } from '@/pages/model-providers/model-providers-page'
 import { NotFoundPage } from '@/pages/not-found-page'
 import { OrganisationMembersPage } from '@/pages/organisation/organisation-members-page'
@@ -63,6 +64,7 @@ export function App() {
               <Route path={ROUTES.authCallback} element={<AuthCallbackPage />} />
               <Route path={ROUTES.cliAuthCallback} element={<AuthCallbackPage destination={ROUTES.cliApprove} />} />
               <Route path={ROUTES.cliApprove} element={<AccountGate><CLIApprovalPage /></AccountGate>} />
+              <Route path={ROUTES.mcpConsent} element={<MCPConsentPage />} />
               <Route
                 element={
                   <AccountGate>

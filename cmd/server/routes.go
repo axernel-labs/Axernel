@@ -326,6 +326,8 @@ func newRouter(env *environment.Env) *mux.Router {
 	})
 	router.HandleFunc("/healthz", healthHandler.Live).Methods(http.MethodGet)
 	router.HandleFunc("/readyz", healthHandler.Ready).Methods(http.MethodGet)
+	router.HandleFunc("/api/oauth/client-metadata.json", mcpAuthorizationHandler.GetClientMetadata).Methods(http.MethodGet)
+	router.HandleFunc("/api/oauth/callback", mcpAuthorizationHandler.ForwardOAuthCallback).Methods(http.MethodGet)
 	registerWebConsole(router)
 
 	return router
