@@ -2575,6 +2575,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '502':
+          $ref: '#/components/responses/BadGateway'
         '500':
           $ref: '#/components/responses/InternalError'
   /api/v1/organisations/{orgId}/mcp-connections:
@@ -5035,6 +5037,7 @@ components:
             - mcp_authorization_already_connected
             - mcp_authorization_changed
             - mcp_oauth_consent_already_granted
+            - mcp_discovery_failed
             - model_provider_in_use
             - model_provider_retired
             - configured_model_in_use

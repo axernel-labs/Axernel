@@ -3,6 +3,7 @@ package services
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -687,11 +688,12 @@ func (s *mcpAuthorizationService) verifyHeaderAuthorization(
 		discoveryInput,
 	)
 
+	var discoveryFailure *apperrors.Error
 	switch {
 	case discoveryErr == nil:
 		setVerificationSucceeded(authorization)
-	case apperrors.IsCode(discoveryErr, apperrors.CodeMCPDiscoveryFailed):
-		setVerificationFailed(authorization)
+	case errors.As(discoveryErr, &discoveryFailure) && discoveryFailure.Code == apperrors.CodeMCPDiscoveryFailed:
+		setVerificationFailed(authorization, discoveryFailure.Message)
 	default:
 		return nil, discoveryErr
 	}
@@ -1094,7 +1096,7 @@ func setVerificationSucceeded(authorization *models.MCPAuthorization) {
 	)
 }
 
-func setVerificationFailed(authorization *models.MCPAuthorization) {
+func setVerificationFailed(authorization *models.MCPAuthorization, reason string) {
 	meta.SetStatusCondition(
 		&authorization.Status.Conditions,
 		metav1.Condition{
@@ -1102,7 +1104,7 @@ func setVerificationFailed(authorization *models.MCPAuthorization) {
 			ObservedGeneration: authorization.Revision,
 			Status:             metav1.ConditionFalse,
 			Reason:             models.MCPAuthorizationReasonDiscoveryFailed,
-			Message:            "Unable to verify credentials through MCP tool discovery.",
+			Message:            reason,
 		},
 	)
 }

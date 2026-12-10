@@ -52,6 +52,22 @@ func MCPDiscoveryFailed(cause error) *Error {
 	}
 }
 
+func MCPCredentialsRefused(cause error) *Error {
+	return &Error{
+		Code:    CodeMCPDiscoveryFailed,
+		Message: "The MCP server refused the credentials.",
+		Cause:   cause,
+	}
+}
+
+func MCPAuthorizationRequired(cause error) *Error {
+	return &Error{
+		Code:    CodeMCPDiscoveryFailed,
+		Message: "The MCP server requires authorization.",
+		Cause:   cause,
+	}
+}
+
 func MCPAuthorizationDeleting(authorizationID string) *Error {
 	return &Error{
 		Code:    CodeMCPAuthorizationDeleting,

@@ -6063,6 +6063,7 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             500: components["responses"]["InternalError"];
+            502: components["responses"]["BadGateway"];
         };
     };
     listMCPConnections: {
@@ -6643,6 +6644,7 @@ export enum APIErrorCode {
     mcp_authorization_already_connected = "mcp_authorization_already_connected",
     mcp_authorization_changed = "mcp_authorization_changed",
     mcp_oauth_consent_already_granted = "mcp_oauth_consent_already_granted",
+    mcp_discovery_failed = "mcp_discovery_failed",
     model_provider_in_use = "model_provider_in_use",
     model_provider_retired = "model_provider_retired",
     configured_model_in_use = "configured_model_in_use",

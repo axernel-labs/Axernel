@@ -140,7 +140,7 @@ func errorStatusCode(code apperrors.Code) int {
 		apperrors.CodeSessionHasUnfinishedRun,
 		apperrors.CodeSecretInUse:
 		return http.StatusConflict
-	case apperrors.CodeOAuthProviderFailed:
+	case apperrors.CodeOAuthProviderFailed, apperrors.CodeMCPDiscoveryFailed:
 		return http.StatusBadGateway
 	case apperrors.CodeStreamSourceLost:
 		return http.StatusGone
