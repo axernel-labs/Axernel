@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { ComputeProviderType } from '@/api/contract'
 import {
   computeProviderProblem, DOCKER_HOST_NOT_UNIX, emptyComputeProviderDraft, IDLE_NOT_BELOW_LIFETIME, LIFETIME_NOT_WHOLE, MODAL_LIFETIME_TOO_LONG,
-  toCreateComputeProvider, type ComputeProviderDraft,
+  preloadsImages, toCreateComputeProvider, type ComputeProviderDraft,
 } from './compute-provider-draft'
 
 const docker = (patch: Partial<ComputeProviderDraft> = {}): ComputeProviderDraft => ({
@@ -50,10 +50,21 @@ describe('toCreateComputeProvider', () => {
     })
   })
 
-  it('sends Modal its app and its token pair, and leaves blank limits to the platform', () => {
+  it('sends Modal its app, its token pair and image preloading, and leaves blank limits to the platform', () => {
     expect(toCreateComputeProvider(modal({ modalEnvironment: 'main', preloadImages: true }))).toEqual({
       name: 'modal-prod', type: ComputeProviderType.modal, configuration: { modal: { appName: 'axernel', environment: 'main' } },
-      credentials: { tokenId: 'ak-1', tokenSecret: 'as-1' }, preloadImages: false,
+      credentials: { tokenId: 'ak-1', tokenSecret: 'as-1' }, preloadImages: true,
     })
+  })
+})
+
+describe('preloadsImages', () => {
+  it.each([
+    [ComputeProviderType.docker, true],
+    [ComputeProviderType.modal, true],
+    [ComputeProviderType.opensandbox, false],
+    ['', false],
+  ])('for %s, returns %s', (type, expected) => {
+    expect(preloadsImages(type)).toBe(expected)
   })
 })

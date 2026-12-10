@@ -118,7 +118,7 @@ func (w *ImagePreloadWorker) reconcilePreload(
 	preload *models.ImagePreload,
 	provider *models.ComputeProvider,
 ) (reconcileErr error) {
-	preloader, err := w.preloaders.New(provider)
+	preloader, err := w.preloaders.New(ctx, provider)
 	if err != nil {
 		return w.recordFailure(ctx, preload, err)
 	}

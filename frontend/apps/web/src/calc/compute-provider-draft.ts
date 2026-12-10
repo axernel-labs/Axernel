@@ -89,8 +89,13 @@ function configuration(draft: ComputeProviderDraft): Pick<CreateComputeProviderR
   }
 }
 
+/** Docker pulls an environment's image ahead of time and Modal builds it; other types start from the image as it is. */
+export function preloadsImages(type: ComputeProviderDraft['type']): boolean {
+  return type === ComputeProviderType.docker || type === ComputeProviderType.modal
+}
+
 /** Blank limits are left out: no lifetime limit, and the platform's own idle
- *  default (Modal: 10 minutes). Only Docker preloads images. */
+ *  default (Modal: 10 minutes). */
 export function toCreateComputeProvider(draft: ComputeProviderDraft): CreateComputeProviderRequest {
   const lifetime = wholeNumber(draft.maxLifetimeMinutes, 1)
   const idle = wholeNumber(draft.idleTimeoutMinutes, 0)
@@ -98,7 +103,7 @@ export function toCreateComputeProvider(draft: ComputeProviderDraft): CreateComp
     name: draft.name.trim(),
     type: draft.type as ComputeProviderType,
     ...configuration(draft),
-    preloadImages: draft.type === ComputeProviderType.docker && draft.preloadImages,
+    preloadImages: preloadsImages(draft.type) && draft.preloadImages,
     ...(lifetime !== null ? { maxLifetimeMinutes: lifetime } : {}),
     ...(idle !== null ? { idleTimeoutMinutes: idle } : {}),
   }

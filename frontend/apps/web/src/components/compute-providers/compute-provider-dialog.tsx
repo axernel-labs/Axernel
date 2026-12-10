@@ -10,7 +10,7 @@ import { Label } from '@/components/ui/label'
 import { PasswordInput } from '@/components/ui/password-input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import {
-  computeProviderProblem, emptyComputeProviderDraft, MODAL_DEFAULT_IDLE_TIMEOUT_MINUTES, MODAL_MAX_LIFETIME_MINUTES, toCreateComputeProvider,
+  computeProviderProblem, emptyComputeProviderDraft, MODAL_DEFAULT_IDLE_TIMEOUT_MINUTES, MODAL_MAX_LIFETIME_MINUTES, preloadsImages, toCreateComputeProvider,
   type ComputeProviderDraft,
 } from '@/calc/compute-provider-draft'
 import { TYPE_LABEL } from './labels'
@@ -77,10 +77,6 @@ function ComputeProviderForm({ onSubmit, onCancel }: { onSubmit: (input: CreateC
           <FieldShell label="Network" htmlFor="compute-provider-dockerNetwork" hint="Sandboxes are reached by container name on it">
             <Input className="font-mono" placeholder="axernel-sandboxes" {...text('dockerNetwork')} />
           </FieldShell>
-          <Label className="flex items-center gap-2 text-body">
-            <Checkbox checked={draft.preloadImages} onCheckedChange={(preloadImages) => setDraft({ ...draft, preloadImages })} />
-            Preload environment images
-          </Label>
         </>
       )}
       {isModal && (
@@ -102,6 +98,12 @@ function ComputeProviderForm({ onSubmit, onCancel }: { onSubmit: (input: CreateC
             </FieldShell>
           </FieldGrid>
         </>
+      )}
+      {preloadsImages(draft.type) && (
+        <Label className="flex items-center gap-2 text-body">
+          <Checkbox checked={draft.preloadImages} onCheckedChange={(preloadImages) => setDraft({ ...draft, preloadImages })} />
+          Preload environment images
+        </Label>
       )}
       {draft.type === ComputeProviderType.opensandbox && (
         <>

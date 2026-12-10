@@ -63,6 +63,10 @@ func NewProvider(spec ProviderSpec) (*Provider, error) {
 }
 
 func (p *Provider) PreloadImage(ctx context.Context, image string) error {
+	return p.ensureImageAvailable(ctx, image)
+}
+
+func (p *Provider) pullImage(ctx context.Context, image string) error {
 	response, err := p.client.ImagePull(ctx, image, client.ImagePullOptions{})
 	if err != nil {
 		return fmt.Errorf("start pulling image %q: %w", image, err)
@@ -316,7 +320,7 @@ func (p *Provider) ensureImageAvailable(ctx context.Context, image string) error
 	_, err := p.client.ImageInspect(ctx, image)
 	switch {
 	case errdefs.IsNotFound(err):
-		return p.PreloadImage(ctx, image)
+		return p.pullImage(ctx, image)
 	case err != nil:
 		return fmt.Errorf("inspect image %q: %w", image, err)
 	default:

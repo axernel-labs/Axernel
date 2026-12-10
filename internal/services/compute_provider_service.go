@@ -190,8 +190,8 @@ func validateComputeProviderInput(input CreateComputeProviderInput) error {
 	if err := computeprovider.ValidateLifetime(input.Type, input.MaxLifetimeMinutes); err != nil {
 		return err
 	}
-	if input.PreloadImages && input.Type != models.ComputeProviderDocker {
-		return apperrors.InvalidRequest("Image preloading is currently supported only for Docker providers.")
+	if input.PreloadImages && input.Type != models.ComputeProviderDocker && input.Type != models.ComputeProviderModal {
+		return apperrors.InvalidRequest("Image preloading is supported only for Docker and Modal providers.")
 	}
 	return computeprovider.ValidateCredentials(input.Type, input.Credentials)
 }

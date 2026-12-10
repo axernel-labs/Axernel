@@ -7,15 +7,23 @@ Runs Axernel on one machine with Docker Compose: PostgreSQL, the Bifrost model g
 - Docker with Compose v2: Docker Desktop, OrbStack, or Docker Engine on Linux.
 - An [OpenRouter](https://openrouter.ai) API key.
 
-## 1. Build the sandbox image
+## 1. The sandbox image
 
-Agent runs use this image. From the repository root:
+Agent runs use the published image `quay.io/axernel-labs/axernel`, pinned by digest in `deploy/config/environments.yaml`. Docker pulls it when the backend starts, so there is nothing to build.
+
+After changing the supervisor or the runner, publish a new image for both architectures from the repository root. Maintainers push to `quay.io/axernel-labs/axernel`; anyone else uses their own public `<registry>/<name>:<tag>`:
 
 ```sh
-docker build -f supervisor/Dockerfile -t axernel-sandbox:local .
+docker buildx build --platform linux/amd64,linux/arm64 -f supervisor/Dockerfile \
+  -t quay.io/axernel-labs/axernel:sandbox-dev --push .
+docker buildx imagetools inspect quay.io/axernel-labs/axernel:sandbox-dev   # prints the digest
 ```
 
-Rebuild it whenever you update the repository. `docker compose up --build` rebuilds only the backend, and a backend newer than the sandbox image can send run fields the old supervisor rejects. Existing sandboxes keep their image until they are replaced.
+A build for both architectures needs Docker Desktop's containerd image store, or a builder created with `docker buildx create --use`.
+
+Put the digest (`Digest: sha256:…`) in `deploy/config/environments.yaml` and restart the backend: it saves a new version of the `default` environment. Agents keep the environment version they were saved with until you pick the environment again in the agent's form, and existing sandboxes keep their image until they are replaced. A backend newer than the sandbox image can send run fields the old supervisor rejects, so publish the image with backend changes that need it.
+
+Agents saved before `default` used the published image still run on `axernel-sandbox:local`. Pick the `default` environment again in each agent's form to move it.
 
 ## 2. Set secrets
 
@@ -88,7 +96,7 @@ curl -b cookies.txt http://127.0.0.1:8000/api/v1/users/current/organisations
 
 ## What is configured
 
-- `deploy/config/` seeds the platform at backend start: the `default` environment (`axernel-sandbox:local`), the Docker compute provider and the OpenRouter model `deepseek/deepseek-v4.1-flash`.
+- `deploy/config/` seeds the platform at backend start: the `default` environment (the published sandbox image, by digest), the Docker compute provider (it preloads environment images) and the OpenRouter model `deepseek/deepseek-v4.1-flash`.
 - PostgreSQL holds two databases: `axernel` for the backend and `bifrost` for the gateway.
 - Sandboxes join the `axernel-sandboxes` network with the backend and Bifrost. PostgreSQL is not on it.
 - Only the backend is published, on `127.0.0.1:8000`.
@@ -110,14 +118,15 @@ Sessions can run their sandboxes on [Modal](https://modal.com) instead of the lo
 
 ### 1. Publish the sandbox image
 
-Modal pulls images from a registry, so `axernel-sandbox:local` cannot be used. Build the image for `linux/amd64` and push it to a **public** repository (private registries are not supported yet):
+The `default` environment's image already works on Modal. To use your own build, push it to a **public** repository (private registries are not supported yet); Modal needs `linux/amd64`:
 
 ```sh
 docker build --platform linux/amd64 -f supervisor/Dockerfile -t <registry>/<name>:<tag> .
 docker push <registry>/<name>:<tag>
 ```
 
-Push again whenever you update the repository.
+Push again whenever you update the repository. `docker push` ends with the image's digest (`digest: sha256:…`).
+Use the image by that digest, `<registry>/<name>@sha256:…`, in the environment. Modal caches an image by its tag, so after you push again under the same tag, new sandboxes can keep running the old image.
 
 ### 2. Make the model gateway reachable
 
@@ -145,6 +154,7 @@ curl -b cookies.txt -H 'Content-Type: application/json' \
         "name": "modal",
         "type": "modal",
         "configuration": {"modal": {"appName": "axernel", "environment": "main"}},
+        "preloadImages": true,
         "credentials": {"tokenId": "<token id>", "tokenSecret": "<token secret>"}
       }' \
   http://127.0.0.1:8000/api/v1/organisations/<organisation id>/compute-providers
@@ -152,15 +162,19 @@ curl -b cookies.txt -H 'Content-Type: application/json' \
 
 Set `environment` explicitly. If it is empty, the Modal client falls back to `MODAL_ENVIRONMENT` or `~/.modal.toml` on the backend host.
 
+`preloadImages` has Modal build each environment's image when the environment is saved, so the first session does not wait for the build (about a minute for the sandbox image).
+
 ### 4. Use it
 
-Create a project environment with the pushed image:
+Create a project environment with the pushed image, by digest:
 
 ```sh
 curl -b cookies.txt -H 'Content-Type: application/json' \
-  -d '{"name": "modal", "spec": {"image": "<registry>/<name>:<tag>", "resources": {"cpu": 1, "memoryMiB": 1024}}}' \
+  -d '{"name": "modal", "spec": {"image": "<registry>/<name>@sha256:<digest>", "resources": {"cpu": 1, "memoryMiB": 1024}}}' \
   http://127.0.0.1:8000/api/v1/projects/<project id>/environments
 ```
+
+After pushing a new image, save a new version of the environment with the new digest.
 
 Agents that use this environment run on Modal when their session is created with `"computeProviderId": "<modal provider id>"`.
 

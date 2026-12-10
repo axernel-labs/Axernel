@@ -19,6 +19,7 @@ const (
 )
 
 var _ compute.Provider = (*Provider)(nil)
+var _ compute.ImagePreloader = (*Provider)(nil)
 
 type ProviderSpec struct {
 	AppName     string
@@ -86,10 +87,21 @@ func (p *Provider) Delete(ctx context.Context, reference compute.InstanceReferen
 	return nil
 }
 
-func (p *Provider) createSandbox(ctx context.Context, request compute.CreateRequest) (*sdk.Sandbox, error) {
-	app, err := p.client.Apps.FromName(ctx, p.appName, &sdk.AppFromNameParams{CreateIfMissing: true})
+func (p *Provider) PreloadImage(ctx context.Context, image string) error {
+	app, err := p.app(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("look up Modal app %q: %w", p.appName, err)
+		return err
+	}
+	if _, err := p.client.Images.FromRegistry(image, nil).Build(ctx, app, nil); err != nil {
+		return fmt.Errorf("build Modal image %q: %w", image, err)
+	}
+	return nil
+}
+
+func (p *Provider) createSandbox(ctx context.Context, request compute.CreateRequest) (*sdk.Sandbox, error) {
+	app, err := p.app(ctx)
+	if err != nil {
+		return nil, err
 	}
 
 	image, err := p.buildImage(ctx, app, request)
@@ -115,6 +127,14 @@ func (p *Provider) createSandbox(ctx context.Context, request compute.CreateRequ
 		return nil, fmt.Errorf("create Modal sandbox for instance %s: %w", request.InstanceID, err)
 	}
 	return sandbox, nil
+}
+
+func (p *Provider) app(ctx context.Context) (*sdk.App, error) {
+	app, err := p.client.Apps.FromName(ctx, p.appName, &sdk.AppFromNameParams{CreateIfMissing: true})
+	if err != nil {
+		return nil, fmt.Errorf("look up Modal app %q: %w", p.appName, err)
+	}
+	return app, nil
 }
 
 func (p *Provider) buildImage(ctx context.Context, app *sdk.App, request compute.CreateRequest) (*sdk.Image, error) {

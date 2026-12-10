@@ -106,7 +106,7 @@ export function EnvironmentForm({
                 disabled={submitting}
               />
             </FieldShell>
-            <FieldShell label="Image" htmlFor="environment-image" required error={touched.image ? problems.image : undefined} hint="A container image the compute provider can pull.">
+            <FieldShell label="Image" htmlFor="environment-image" required error={touched.image ? problems.image : undefined} hint="A container image the compute provider can pull. Use a digest (image@sha256:…) so a pushed update is picked up: a tag can stay cached.">
               <Input
                 id="environment-image"
                 className="font-mono"

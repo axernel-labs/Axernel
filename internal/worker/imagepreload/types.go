@@ -12,7 +12,7 @@ type ImagePreloadDiscovery interface {
 }
 
 type ImagePreloaders interface {
-	New(provider *models.ComputeProvider) (compute.ImagePreloader, error)
+	New(ctx context.Context, provider *models.ComputeProvider) (compute.ImagePreloader, error)
 }
 
 type ImagePreloadOperand struct {
