@@ -66,7 +66,7 @@ export function ModelProviderList({
                 <StatusText domain="modelProviderCredentials" state={credentials.reason} />
               </DataListCell>
             ) : (
-              <DataListCell />
+              <DataListCell>{null}</DataListCell>
             )}
             <DataListCell className="text-fg-2">{ownerLabel(provider)}</DataListCell>
             <DataListCell>{API_FORMAT_LABEL[provider.apiFormat]}</DataListCell>

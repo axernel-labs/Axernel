@@ -59,7 +59,7 @@ describe('toCreateComputeProvider', () => {
 })
 
 describe('preloadsImages', () => {
-  it.each([
+  it.each<[ComputeProviderType | '', boolean]>([
     [ComputeProviderType.docker, true],
     [ComputeProviderType.modal, true],
     [ComputeProviderType.opensandbox, false],
