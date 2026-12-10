@@ -9,6 +9,9 @@ const POLL_INTERVAL_MS = 2500
 /** How long to wait before asking again for a stream the sandbox has not
  *  opened yet, or reopening one the platform closed while the run went on. */
 const STREAM_RETRY_MS = 1500
+/** The platform records a milestone on its next look at the sandbox, about once
+ *  a second, so a read sent as the event arrives can still find the old phase. */
+const MILESTONE_POLL_DELAY_MS = 1200
 
 const MILESTONES: string[] = [RunEventType.session_ready, RunEventType.execution_started, RunEventType.execution_finished]
 
@@ -44,6 +47,7 @@ export function useRunActivity(sessionId: string, fallback: Run) {
     const controller = new AbortController()
     let pollTimer: ReturnType<typeof setInterval> | undefined
     let retryTimer: ReturnType<typeof setTimeout> | undefined
+    let milestoneTimer: ReturnType<typeof setTimeout> | undefined
     // Tracked here rather than read back through `setConnection`'s updater:
     // StrictMode calls an updater twice, which would schedule a retry twice.
     let connection: ConnectionState = live ? WAITING : CONNECTED
@@ -88,8 +92,12 @@ export function useRunActivity(sessionId: string, fallback: Run) {
       setActivity(next)
       setRawEvents((before) => [...before, event])
       if (event.type === RunEventType.execution_finished) finished = true
-      // A milestone moves the run's phase; read it now rather than on the next tick.
-      if (live && MILESTONES.includes(event.type)) poll()
+      // A milestone moves the run's phase: read it now, and again once the platform has had time to record it.
+      if (live && MILESTONES.includes(event.type)) {
+        poll()
+        clearTimeout(milestoneTimer)
+        milestoneTimer = setTimeout(poll, MILESTONE_POLL_DELAY_MS)
+      }
     }
 
     function retry(delay: number) {
@@ -135,6 +143,7 @@ export function useRunActivity(sessionId: string, fallback: Run) {
       controller.abort()
       stopPolling()
       if (retryTimer) clearTimeout(retryTimer)
+      clearTimeout(milestoneTimer)
     }
   }, [sessionId, runId, live])
 
