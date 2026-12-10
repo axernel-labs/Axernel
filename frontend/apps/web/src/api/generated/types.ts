@@ -4606,7 +4606,10 @@ export interface operations {
             /** @description Artifact content. */
             200: {
                 headers: {
-                    /** @example attachment */
+                    /**
+                     * @description The artifact's file name, without its folders.
+                     * @example attachment; filename=notes.md
+                     */
                     "Content-Disposition"?: string;
                     "Content-Length"?: number;
                     [name: string]: unknown;

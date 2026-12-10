@@ -1,6 +1,7 @@
 package models
 
 import (
+	"path"
 	"time"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -15,6 +16,10 @@ type Artifact struct {
 	StorageKey                  string         `gorm:"not null"`
 	Status                      ArtifactStatus `gorm:"type:jsonb;serializer:json;not null"`
 	CreatedAt                   time.Time
+}
+
+func (a Artifact) FileName() string {
+	return path.Base(a.SourcePathInComputeInstance)
 }
 
 type ArtifactStatus struct {

@@ -1216,9 +1216,10 @@ paths:
           description: Artifact content.
           headers:
             Content-Disposition:
+              description: The artifact's file name, without its folders.
               schema:
                 type: string
-              example: attachment
+              example: attachment; filename=notes.md
             Content-Length:
               schema:
                 type: integer

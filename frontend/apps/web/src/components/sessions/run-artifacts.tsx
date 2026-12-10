@@ -16,7 +16,7 @@ const PHASE_TONE: Record<string, string> = {
 }
 
 /** The file a download saves as: the agent's declared file name, without the
- *  folders it sits in, since the platform's download names none. */
+ *  folders it sits in, the same name the platform's download sends. */
 function downloadName(name: string, requirements: AgentArtifactRequirement[]): string {
   return requirements.find((requirement) => requirement.name === name)?.fileName.split('/').pop() ?? name
 }

@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"io"
+	"mime"
 	"net/http"
 	"strconv"
 
@@ -64,7 +65,11 @@ func (h *artifactHandler) Download(w http.ResponseWriter, r *http.Request) {
 		mediaType = "application/octet-stream"
 	}
 	w.Header().Set("Content-Type", mediaType)
-	w.Header().Set("Content-Disposition", "attachment")
+	w.Header().Set("Content-Disposition", mime.FormatMediaType(
+		"attachment",
+		map[string]string{"filename": artifact.FileName()},
+	))
+	w.Header().Set("X-Content-Type-Options", "nosniff")
 	if artifact.Status.SizeBytes != nil {
 		w.Header().Set("Content-Length", strconv.FormatInt(*artifact.Status.SizeBytes, 10))
 	}
