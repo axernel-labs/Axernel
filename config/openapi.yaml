@@ -180,7 +180,7 @@ paths:
               $ref: '#/components/schemas/RefreshTokenRequest'
       responses:
         '204':
-          description: Signed out. Succeeds even if the refresh token was already revoked.
+          description: Signed out. Succeeds even if no refresh token is sent or it was already revoked.
         '400':
           $ref: '#/components/responses/BadRequest'
         '500':
@@ -3444,7 +3444,7 @@ components:
       properties:
         refreshToken:
           type: string
-          description: Required unless the axernel_refresh_token cookie is sent.
+          description: Required for refresh unless the axernel_refresh_token cookie is sent. Optional for logout.
     OrganisationRole:
       type: string
       enum: [admin, member]

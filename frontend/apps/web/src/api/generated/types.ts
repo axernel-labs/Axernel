@@ -1730,7 +1730,7 @@ export interface components {
             newPassword: string;
         };
         RefreshTokenRequest: {
-            /** @description Required unless the axernel_refresh_token cookie is sent. */
+            /** @description Required for refresh unless the axernel_refresh_token cookie is sent. Optional for logout. */
             refreshToken?: string;
         };
         /** @enum {string} */
@@ -3397,7 +3397,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Signed out. Succeeds even if the refresh token was already revoked. */
+            /** @description Signed out. Succeeds even if no refresh token is sent or it was already revoked. */
             204: {
                 headers: {
                     [name: string]: unknown;

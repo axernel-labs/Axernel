@@ -93,15 +93,17 @@ func (h *authenticationHandler) Refresh(w http.ResponseWriter, r *http.Request) 
 
 func (h *authenticationHandler) Logout(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	refreshToken, err := refreshTokenFromRequest(r)
+	refreshToken, err := optionalRefreshTokenFromRequest(r)
 	if err != nil {
 		WriteError(ctx, w, h.logger, err)
 		return
 	}
 
-	if err := h.authenticationService.Logout(ctx, refreshToken); err != nil {
-		WriteError(ctx, w, h.logger, err)
-		return
+	if refreshToken != "" {
+		if err := h.authenticationService.Logout(ctx, refreshToken); err != nil {
+			WriteError(ctx, w, h.logger, err)
+			return
+		}
 	}
 	h.sessionCookies.clear(w)
 	w.WriteHeader(http.StatusNoContent)
@@ -177,15 +179,23 @@ func (h *authenticationHandler) writeSignedInUser(
 }
 
 func refreshTokenFromRequest(r *http.Request) (string, error) {
+	refreshToken, err := optionalRefreshTokenFromRequest(r)
+	if err != nil {
+		return "", err
+	}
+	if refreshToken == "" {
+		return "", apperrors.InvalidRequest("Refresh token is required.")
+	}
+	return refreshToken, nil
+}
+
+func optionalRefreshTokenFromRequest(r *http.Request) (string, error) {
 	if cookie, err := r.Cookie(RefreshTokenCookieName); err == nil && cookie.Value != "" {
 		return cookie.Value, nil
 	}
 	var request api.RefreshTokenRequest
-	if err := decodeRequest(r, &request); err != nil {
+	if err := decodeOptionalRequest(r, &request); err != nil {
 		return "", err
-	}
-	if request.GetRefreshToken() == "" {
-		return "", apperrors.InvalidRequest("Refresh token is required.")
 	}
 	return request.GetRefreshToken(), nil
 }

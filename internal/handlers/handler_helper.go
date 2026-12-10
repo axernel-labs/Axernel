@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -20,6 +21,20 @@ func decodeRequest(r *http.Request, destination any) error {
 		return apperrors.InvalidRequest("Unable to read request body.")
 	}
 
+	if err := json.Unmarshal(body, destination); err != nil {
+		return apperrors.InvalidRequest("Invalid JSON request body.")
+	}
+	return nil
+}
+
+func decodeOptionalRequest(r *http.Request, destination any) error {
+	body, err := io.ReadAll(r.Body)
+	if err != nil {
+		return apperrors.InvalidRequest("Unable to read request body.")
+	}
+	if len(bytes.TrimSpace(body)) == 0 {
+		return nil
+	}
 	if err := json.Unmarshal(body, destination); err != nil {
 		return apperrors.InvalidRequest("Invalid JSON request body.")
 	}
