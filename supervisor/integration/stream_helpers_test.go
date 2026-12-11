@@ -3,7 +3,7 @@
 package integration
 
 import (
-	"github.com/Stackdome/Axernel-Strands/supervisor/sdk"
+	"github.com/axernel-labs/axernel/supervisor/sdk"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 )

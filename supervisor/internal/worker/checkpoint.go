@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/Stackdome/Axernel-Strands/supervisor/internal/models"
+	"github.com/axernel-labs/axernel/supervisor/internal/models"
 )
 
 func (w *RunWorker) reconcileCheckpoint(ctx context.Context, run models.Run) error {

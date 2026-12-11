@@ -9,7 +9,7 @@ import (
 	"net/url"
 	"strings"
 
-	api "github.com/Stackdome/Axernel-Strands/apis/supervisor"
+	api "github.com/axernel-labs/axernel/apis/supervisor"
 )
 
 type ClientSpec struct {

@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	api "github.com/Stackdome/Axernel-Strands/apis/supervisor"
-	"github.com/Stackdome/Axernel-Strands/supervisor/sdk"
+	api "github.com/axernel-labs/axernel/apis/supervisor"
+	"github.com/axernel-labs/axernel/supervisor/sdk"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 )

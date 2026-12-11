@@ -1,12 +1,12 @@
 package presenters
 
 import (
-	api "github.com/Stackdome/Axernel-Strands/apis/backend"
-	"github.com/Stackdome/Axernel-Strands/internal/auth"
-	"github.com/Stackdome/Axernel-Strands/internal/auth/policy"
-	"github.com/Stackdome/Axernel-Strands/internal/models"
-	"github.com/Stackdome/Axernel-Strands/internal/services"
-	"github.com/Stackdome/Axernel-Strands/internal/stores"
+	api "github.com/axernel-labs/axernel/apis/backend"
+	"github.com/axernel-labs/axernel/internal/auth"
+	"github.com/axernel-labs/axernel/internal/auth/policy"
+	"github.com/axernel-labs/axernel/internal/models"
+	"github.com/axernel-labs/axernel/internal/services"
+	"github.com/axernel-labs/axernel/internal/stores"
 )
 
 func PresentAPIToken(token models.APIToken) api.APIToken {

@@ -9,9 +9,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Stackdome/Axernel-Strands/internal/db"
-	"github.com/Stackdome/Axernel-Strands/pkg/logger"
-	"github.com/Stackdome/Axernel-Strands/pkg/worker"
+	"github.com/axernel-labs/axernel/internal/db"
+	"github.com/axernel-labs/axernel/pkg/logger"
+	"github.com/axernel-labs/axernel/pkg/worker"
 )
 
 type WorkerManagerSpec struct {

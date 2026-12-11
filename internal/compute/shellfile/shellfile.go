@@ -10,7 +10,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/Stackdome/Axernel-Strands/pkg/compute"
+	"github.com/axernel-labs/axernel/pkg/compute"
 	"github.com/google/uuid"
 )
 

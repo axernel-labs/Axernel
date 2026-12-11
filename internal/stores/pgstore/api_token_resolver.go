@@ -4,9 +4,9 @@ import (
 	"context"
 	"time"
 
-	"github.com/Stackdome/Axernel-Strands/internal/auth"
-	"github.com/Stackdome/Axernel-Strands/internal/db"
-	"github.com/Stackdome/Axernel-Strands/internal/models"
+	"github.com/axernel-labs/axernel/internal/auth"
+	"github.com/axernel-labs/axernel/internal/db"
+	"github.com/axernel-labs/axernel/internal/models"
 )
 
 type APITokenResolverSpec struct {

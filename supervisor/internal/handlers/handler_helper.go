@@ -6,9 +6,9 @@ import (
 	"net/http"
 	"os"
 
-	api "github.com/Stackdome/Axernel-Strands/apis/supervisor"
-	"github.com/Stackdome/Axernel-Strands/supervisor/internal/services"
-	"github.com/Stackdome/Axernel-Strands/supervisor/internal/stores"
+	api "github.com/axernel-labs/axernel/apis/supervisor"
+	"github.com/axernel-labs/axernel/supervisor/internal/services"
+	"github.com/axernel-labs/axernel/supervisor/internal/stores"
 )
 
 func writeRunError(w http.ResponseWriter, err error) {

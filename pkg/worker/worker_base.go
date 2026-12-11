@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/Stackdome/Axernel-Strands/pkg/logger"
+	"github.com/axernel-labs/axernel/pkg/logger"
 	"k8s.io/client-go/util/workqueue"
 )
 

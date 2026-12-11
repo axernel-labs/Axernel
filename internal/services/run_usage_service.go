@@ -5,12 +5,12 @@ import (
 	"fmt"
 	"time"
 
-	apperrors "github.com/Stackdome/Axernel-Strands/internal/errors"
-	"github.com/Stackdome/Axernel-Strands/internal/gateway/bifrost"
-	"github.com/Stackdome/Axernel-Strands/internal/models"
-	"github.com/Stackdome/Axernel-Strands/internal/stores"
-	"github.com/Stackdome/Axernel-Strands/internal/worker/runusage"
-	"github.com/Stackdome/Axernel-Strands/pkg/worker"
+	apperrors "github.com/axernel-labs/axernel/internal/errors"
+	"github.com/axernel-labs/axernel/internal/gateway/bifrost"
+	"github.com/axernel-labs/axernel/internal/models"
+	"github.com/axernel-labs/axernel/internal/stores"
+	"github.com/axernel-labs/axernel/internal/worker/runusage"
+	"github.com/axernel-labs/axernel/pkg/worker"
 )
 
 type RunUsageService interface {

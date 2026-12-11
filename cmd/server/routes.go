@@ -4,9 +4,9 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/Stackdome/Axernel-Strands/cmd/environment"
-	"github.com/Stackdome/Axernel-Strands/internal/handlers"
-	"github.com/Stackdome/Axernel-Strands/pkg/web"
+	"github.com/axernel-labs/axernel/cmd/environment"
+	"github.com/axernel-labs/axernel/internal/handlers"
+	"github.com/axernel-labs/axernel/pkg/web"
 	"github.com/gorilla/mux"
 )
 

@@ -9,10 +9,10 @@ import (
 	"net/http"
 	"strconv"
 
-	api "github.com/Stackdome/Axernel-Strands/apis/backend"
-	apperrors "github.com/Stackdome/Axernel-Strands/internal/errors"
-	"github.com/Stackdome/Axernel-Strands/internal/stores"
-	"github.com/Stackdome/Axernel-Strands/pkg/logger"
+	api "github.com/axernel-labs/axernel/apis/backend"
+	apperrors "github.com/axernel-labs/axernel/internal/errors"
+	"github.com/axernel-labs/axernel/internal/stores"
+	"github.com/axernel-labs/axernel/pkg/logger"
 	"github.com/google/uuid"
 )
 

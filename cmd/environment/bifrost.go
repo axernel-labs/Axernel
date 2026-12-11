@@ -4,7 +4,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/Stackdome/Axernel-Strands/internal/gateway/bifrost"
+	"github.com/axernel-labs/axernel/internal/gateway/bifrost"
 )
 
 const bifrostAdminRequestTimeout = 30 * time.Second

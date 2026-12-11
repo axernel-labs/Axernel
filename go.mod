@@ -1,4 +1,4 @@
-module github.com/Stackdome/Axernel-Strands
+module github.com/axernel-labs/axernel
 
 go 1.27.1
 

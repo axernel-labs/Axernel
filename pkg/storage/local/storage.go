@@ -8,7 +8,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/Stackdome/Axernel-Strands/pkg/storage"
+	"github.com/axernel-labs/axernel/pkg/storage"
 	"github.com/google/uuid"
 )
 

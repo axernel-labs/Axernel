@@ -14,9 +14,9 @@ import (
 	reflect "reflect"
 	time "time"
 
-	auth "github.com/Stackdome/Axernel-Strands/internal/auth"
-	models "github.com/Stackdome/Axernel-Strands/internal/models"
-	stores "github.com/Stackdome/Axernel-Strands/internal/stores"
+	auth "github.com/axernel-labs/axernel/internal/auth"
+	models "github.com/axernel-labs/axernel/internal/models"
+	stores "github.com/axernel-labs/axernel/internal/stores"
 	gomock "go.uber.org/mock/gomock"
 )
 

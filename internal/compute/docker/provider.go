@@ -14,8 +14,8 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/Stackdome/Axernel-Strands/internal/compute/shellfile"
-	"github.com/Stackdome/Axernel-Strands/pkg/compute"
+	"github.com/axernel-labs/axernel/internal/compute/shellfile"
+	"github.com/axernel-labs/axernel/pkg/compute"
 	"github.com/containerd/errdefs"
 	"github.com/moby/moby/api/pkg/stdcopy"
 	"github.com/moby/moby/api/types/container"

@@ -10,8 +10,8 @@ import (
 	"testing"
 	"testing/iotest"
 
-	"github.com/Stackdome/Axernel-Strands/pkg/storage"
-	"github.com/Stackdome/Axernel-Strands/pkg/storage/local"
+	"github.com/axernel-labs/axernel/pkg/storage"
+	"github.com/axernel-labs/axernel/pkg/storage/local"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 )

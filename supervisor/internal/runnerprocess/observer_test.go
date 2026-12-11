@@ -11,10 +11,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Stackdome/Axernel-Strands/pkg/logger"
-	"github.com/Stackdome/Axernel-Strands/supervisor/internal/models"
-	"github.com/Stackdome/Axernel-Strands/supervisor/internal/runnerprocess"
-	"github.com/Stackdome/Axernel-Strands/supervisor/internal/stores/sqlite"
+	"github.com/axernel-labs/axernel/pkg/logger"
+	"github.com/axernel-labs/axernel/supervisor/internal/models"
+	"github.com/axernel-labs/axernel/supervisor/internal/runnerprocess"
+	"github.com/axernel-labs/axernel/supervisor/internal/stores/sqlite"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 )

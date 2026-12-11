@@ -4,8 +4,8 @@ import (
 	"context"
 	"errors"
 
-	"github.com/Stackdome/Axernel-Strands/cmd/environment"
-	"github.com/Stackdome/Axernel-Strands/internal/db"
+	"github.com/axernel-labs/axernel/cmd/environment"
+	"github.com/axernel-labs/axernel/internal/db"
 	"github.com/spf13/cobra"
 )
 

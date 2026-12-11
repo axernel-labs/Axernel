@@ -8,10 +8,10 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/Stackdome/Axernel-Strands/cmd/environment"
-	contract "github.com/Stackdome/Axernel-Strands/config"
-	"github.com/Stackdome/Axernel-Strands/internal/auth"
-	"github.com/Stackdome/Axernel-Strands/pkg/logger"
+	"github.com/axernel-labs/axernel/cmd/environment"
+	contract "github.com/axernel-labs/axernel/config"
+	"github.com/axernel-labs/axernel/internal/auth"
+	"github.com/axernel-labs/axernel/pkg/logger"
 )
 
 const (

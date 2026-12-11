@@ -13,7 +13,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/Stackdome/Axernel-Strands/internal/models"
+	"github.com/axernel-labs/axernel/internal/models"
 )
 
 type Outcome string

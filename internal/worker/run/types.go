@@ -5,11 +5,11 @@ import (
 	"io"
 	"time"
 
-	supervisor "github.com/Stackdome/Axernel-Strands/apis/supervisor"
+	supervisor "github.com/axernel-labs/axernel/apis/supervisor"
 
-	"github.com/Stackdome/Axernel-Strands/internal/models"
-	"github.com/Stackdome/Axernel-Strands/pkg/compute"
-	"github.com/Stackdome/Axernel-Strands/pkg/worker"
+	"github.com/axernel-labs/axernel/internal/models"
+	"github.com/axernel-labs/axernel/pkg/compute"
+	"github.com/axernel-labs/axernel/pkg/worker"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 

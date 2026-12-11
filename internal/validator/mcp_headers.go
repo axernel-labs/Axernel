@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	apperrors "github.com/Stackdome/Axernel-Strands/internal/errors"
+	apperrors "github.com/axernel-labs/axernel/internal/errors"
 	"golang.org/x/net/http/httpguts"
 )
 

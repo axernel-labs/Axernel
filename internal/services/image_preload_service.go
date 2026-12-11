@@ -3,9 +3,9 @@ package services
 import (
 	"context"
 
-	"github.com/Stackdome/Axernel-Strands/internal/stores"
-	"github.com/Stackdome/Axernel-Strands/internal/worker/imagepreload"
-	"github.com/Stackdome/Axernel-Strands/pkg/worker"
+	"github.com/axernel-labs/axernel/internal/stores"
+	"github.com/axernel-labs/axernel/internal/worker/imagepreload"
+	"github.com/axernel-labs/axernel/pkg/worker"
 )
 
 type ImagePreloadEnqueuer interface {

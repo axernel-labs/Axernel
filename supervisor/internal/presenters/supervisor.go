@@ -1,6 +1,6 @@
 package presenters
 
-import api "github.com/Stackdome/Axernel-Strands/apis/supervisor"
+import api "github.com/axernel-labs/axernel/apis/supervisor"
 
 const (
 	supervisorReady = "ready"

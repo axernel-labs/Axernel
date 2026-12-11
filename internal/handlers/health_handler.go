@@ -5,8 +5,8 @@ import (
 	"net/http"
 	"time"
 
-	apperrors "github.com/Stackdome/Axernel-Strands/internal/errors"
-	"github.com/Stackdome/Axernel-Strands/pkg/logger"
+	apperrors "github.com/axernel-labs/axernel/internal/errors"
+	"github.com/axernel-labs/axernel/pkg/logger"
 )
 
 const readinessTimeout = 2 * time.Second

@@ -5,7 +5,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/Stackdome/Axernel-Strands/supervisor/internal/models"
+	"github.com/axernel-labs/axernel/supervisor/internal/models"
 )
 
 var ErrCancellationRequested = errors.New("run cancellation requested")

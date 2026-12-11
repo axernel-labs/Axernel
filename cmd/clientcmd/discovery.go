@@ -4,9 +4,9 @@ import (
 	"context"
 	"errors"
 
-	api "github.com/Stackdome/Axernel-Strands/apis/backend"
-	"github.com/Stackdome/Axernel-Strands/cmd/internal/output"
-	sdk "github.com/Stackdome/Axernel-Strands/sdk/go"
+	api "github.com/axernel-labs/axernel/apis/backend"
+	"github.com/axernel-labs/axernel/cmd/internal/output"
+	sdk "github.com/axernel-labs/axernel/sdk/go"
 	"github.com/spf13/cobra"
 )
 

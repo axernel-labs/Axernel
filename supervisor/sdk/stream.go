@@ -6,7 +6,7 @@ import (
 	"io"
 	"iter"
 
-	api "github.com/Stackdome/Axernel-Strands/apis/supervisor"
+	api "github.com/axernel-labs/axernel/apis/supervisor"
 	"github.com/tmaxmax/go-sse"
 )
 

@@ -3,7 +3,7 @@ package db
 import (
 	"fmt"
 
-	"github.com/Stackdome/Axernel-Strands/internal/db/migrations"
+	"github.com/axernel-labs/axernel/internal/db/migrations"
 	"github.com/go-gormigrate/gormigrate/v2"
 	"gorm.io/gorm"
 )

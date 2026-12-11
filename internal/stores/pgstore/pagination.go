@@ -1,7 +1,7 @@
 package pgstore
 
 import (
-	"github.com/Stackdome/Axernel-Strands/internal/stores"
+	"github.com/axernel-labs/axernel/internal/stores"
 	"gorm.io/gorm"
 )
 

@@ -5,10 +5,10 @@ import (
 	"errors"
 	"time"
 
-	"github.com/Stackdome/Axernel-Strands/supervisor/internal/models"
-	"github.com/Stackdome/Axernel-Strands/supervisor/internal/runnerprocess"
-	"github.com/Stackdome/Axernel-Strands/supervisor/internal/runoutcome"
-	"github.com/Stackdome/Axernel-Strands/supervisor/internal/strandsrequest"
+	"github.com/axernel-labs/axernel/supervisor/internal/models"
+	"github.com/axernel-labs/axernel/supervisor/internal/runnerprocess"
+	"github.com/axernel-labs/axernel/supervisor/internal/runoutcome"
+	"github.com/axernel-labs/axernel/supervisor/internal/strandsrequest"
 )
 
 var errRunnerProtocol = errors.New("runner protocol failure")

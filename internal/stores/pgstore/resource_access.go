@@ -1,7 +1,7 @@
 package pgstore
 
 import (
-	"github.com/Stackdome/Axernel-Strands/internal/auth"
+	"github.com/axernel-labs/axernel/internal/auth"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )

@@ -3,8 +3,8 @@ package agent
 import (
 	"fmt"
 
-	apperrors "github.com/Stackdome/Axernel-Strands/internal/errors"
-	"github.com/Stackdome/Axernel-Strands/internal/models"
+	apperrors "github.com/axernel-labs/axernel/internal/errors"
+	"github.com/axernel-labs/axernel/internal/models"
 )
 
 func (v *agentValidator) ValidateModelSettings(

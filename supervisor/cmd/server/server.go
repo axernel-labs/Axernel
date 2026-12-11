@@ -7,7 +7,7 @@ import (
 	"net"
 	"net/http"
 
-	"github.com/Stackdome/Axernel-Strands/supervisor/internal/services"
+	"github.com/axernel-labs/axernel/supervisor/internal/services"
 )
 
 type ServerSpec struct {

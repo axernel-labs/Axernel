@@ -4,7 +4,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/Stackdome/Axernel-Strands/internal/services"
+	"github.com/axernel-labs/axernel/internal/services"
 )
 
 const (

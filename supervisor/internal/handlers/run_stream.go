@@ -6,11 +6,11 @@ import (
 	"strconv"
 	"strings"
 
-	api "github.com/Stackdome/Axernel-Strands/apis/supervisor"
-	"github.com/Stackdome/Axernel-Strands/pkg/sse"
-	"github.com/Stackdome/Axernel-Strands/supervisor/internal/models"
-	"github.com/Stackdome/Axernel-Strands/supervisor/internal/presenters"
-	"github.com/Stackdome/Axernel-Strands/supervisor/internal/services"
+	api "github.com/axernel-labs/axernel/apis/supervisor"
+	"github.com/axernel-labs/axernel/pkg/sse"
+	"github.com/axernel-labs/axernel/supervisor/internal/models"
+	"github.com/axernel-labs/axernel/supervisor/internal/presenters"
+	"github.com/axernel-labs/axernel/supervisor/internal/services"
 )
 
 type RunStreamHandlerSpec struct {

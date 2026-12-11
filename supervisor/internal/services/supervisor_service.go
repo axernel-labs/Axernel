@@ -3,7 +3,7 @@ package services
 import (
 	"context"
 
-	"github.com/Stackdome/Axernel-Strands/supervisor/internal/stores"
+	"github.com/axernel-labs/axernel/supervisor/internal/stores"
 )
 
 type SupervisorService interface {

@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/Stackdome/Axernel-Strands/supervisor/internal/services"
+	"github.com/axernel-labs/axernel/supervisor/internal/services"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 

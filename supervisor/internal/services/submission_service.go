@@ -5,9 +5,9 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/Stackdome/Axernel-Strands/supervisor/internal/artifacts"
-	"github.com/Stackdome/Axernel-Strands/supervisor/internal/models"
-	"github.com/Stackdome/Axernel-Strands/supervisor/internal/stores"
+	"github.com/axernel-labs/axernel/supervisor/internal/artifacts"
+	"github.com/axernel-labs/axernel/supervisor/internal/models"
+	"github.com/axernel-labs/axernel/supervisor/internal/stores"
 )
 
 const MaxSubmissionAttempts = 20

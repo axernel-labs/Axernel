@@ -13,7 +13,7 @@ import (
 	context "context"
 	reflect "reflect"
 
-	auth "github.com/Stackdome/Axernel-Strands/internal/auth"
+	auth "github.com/axernel-labs/axernel/internal/auth"
 	gomock "go.uber.org/mock/gomock"
 )
 

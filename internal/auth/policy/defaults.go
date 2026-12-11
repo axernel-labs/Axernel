@@ -6,7 +6,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/Stackdome/Axernel-Strands/internal/auth"
+	"github.com/axernel-labs/axernel/internal/auth"
 )
 
 const defaultsVersion = 9

@@ -5,11 +5,11 @@ import (
 	"net/http"
 	"strconv"
 
-	api "github.com/Stackdome/Axernel-Strands/apis/supervisor"
-	"github.com/Stackdome/Axernel-Strands/supervisor/internal/converters"
-	"github.com/Stackdome/Axernel-Strands/supervisor/internal/presenters"
-	"github.com/Stackdome/Axernel-Strands/supervisor/internal/services"
-	"github.com/Stackdome/Axernel-Strands/supervisor/internal/submissionmcp"
+	api "github.com/axernel-labs/axernel/apis/supervisor"
+	"github.com/axernel-labs/axernel/supervisor/internal/converters"
+	"github.com/axernel-labs/axernel/supervisor/internal/presenters"
+	"github.com/axernel-labs/axernel/supervisor/internal/services"
+	"github.com/axernel-labs/axernel/supervisor/internal/submissionmcp"
 )
 
 const SubmissionRunAttemptHeader = "X-Axernel-Run-Attempt"

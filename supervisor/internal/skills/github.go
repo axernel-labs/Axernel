@@ -9,7 +9,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/Stackdome/Axernel-Strands/supervisor/internal/models"
+	"github.com/axernel-labs/axernel/supervisor/internal/models"
 	"github.com/go-git/go-git/v5/plumbing/transport"
 	"github.com/google/go-github/v84/github"
 )

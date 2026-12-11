@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Stackdome/Axernel-Strands/internal/auth"
+	"github.com/axernel-labs/axernel/internal/auth"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 )

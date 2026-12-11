@@ -6,7 +6,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	apperrors "github.com/Stackdome/Axernel-Strands/internal/errors"
+	apperrors "github.com/axernel-labs/axernel/internal/errors"
 )
 
 func ValidateName(name string) error {

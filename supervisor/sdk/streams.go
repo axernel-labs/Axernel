@@ -9,7 +9,7 @@ import (
 	"net/url"
 	"strconv"
 
-	api "github.com/Stackdome/Axernel-Strands/apis/supervisor"
+	api "github.com/axernel-labs/axernel/apis/supervisor"
 )
 
 // StreamEvents opens UI events after the given supervisor sequence. Zero starts at the beginning.

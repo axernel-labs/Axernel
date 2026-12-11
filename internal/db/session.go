@@ -8,7 +8,7 @@ import (
 	"os"
 	"time"
 
-	"github.com/Stackdome/Axernel-Strands/internal/config"
+	"github.com/axernel-labs/axernel/internal/config"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 	gormlogger "gorm.io/gorm/logger"

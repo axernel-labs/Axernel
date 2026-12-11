@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	api "github.com/Stackdome/Axernel-Strands/apis/supervisor"
+	api "github.com/axernel-labs/axernel/apis/supervisor"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"

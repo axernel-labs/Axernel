@@ -3,7 +3,7 @@ package auth
 import (
 	"context"
 
-	apperrors "github.com/Stackdome/Axernel-Strands/internal/errors"
+	apperrors "github.com/axernel-labs/axernel/internal/errors"
 )
 
 type AuthMethod string

@@ -1,9 +1,9 @@
 package converters
 
 import (
-	api "github.com/Stackdome/Axernel-Strands/apis/backend"
-	"github.com/Stackdome/Axernel-Strands/internal/auth"
-	"github.com/Stackdome/Axernel-Strands/internal/services"
+	api "github.com/axernel-labs/axernel/apis/backend"
+	"github.com/axernel-labs/axernel/internal/auth"
+	"github.com/axernel-labs/axernel/internal/services"
 )
 
 func ConvertCreateAPITokenRequest(request api.CreateAPITokenRequest) (services.CreateAPITokenInput, error) {

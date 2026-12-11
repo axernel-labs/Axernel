@@ -5,11 +5,11 @@ import (
 	"fmt"
 	"text/tabwriter"
 
-	"github.com/Stackdome/Axernel-Strands/cmd/environment"
-	"github.com/Stackdome/Axernel-Strands/internal/auth"
-	"github.com/Stackdome/Axernel-Strands/internal/services"
-	"github.com/Stackdome/Axernel-Strands/internal/stores"
-	"github.com/Stackdome/Axernel-Strands/internal/stores/pgstore"
+	"github.com/axernel-labs/axernel/cmd/environment"
+	"github.com/axernel-labs/axernel/internal/auth"
+	"github.com/axernel-labs/axernel/internal/services"
+	"github.com/axernel-labs/axernel/internal/stores"
+	"github.com/axernel-labs/axernel/internal/stores/pgstore"
 	"github.com/spf13/cobra"
 )
 

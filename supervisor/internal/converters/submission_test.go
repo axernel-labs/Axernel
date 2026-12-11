@@ -4,9 +4,9 @@ import (
 	"encoding/json"
 	"testing"
 
-	api "github.com/Stackdome/Axernel-Strands/apis/supervisor"
-	"github.com/Stackdome/Axernel-Strands/supervisor/internal/converters"
-	"github.com/Stackdome/Axernel-Strands/supervisor/internal/models"
+	api "github.com/axernel-labs/axernel/apis/supervisor"
+	"github.com/axernel-labs/axernel/supervisor/internal/converters"
+	"github.com/axernel-labs/axernel/supervisor/internal/models"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 )

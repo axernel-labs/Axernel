@@ -7,10 +7,10 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 
-	api "github.com/Stackdome/Axernel-Strands/apis/supervisor"
-	"github.com/Stackdome/Axernel-Strands/supervisor/internal/models"
-	"github.com/Stackdome/Axernel-Strands/supervisor/internal/services"
-	"github.com/Stackdome/Axernel-Strands/supervisor/internal/stores/sqlite"
+	api "github.com/axernel-labs/axernel/apis/supervisor"
+	"github.com/axernel-labs/axernel/supervisor/internal/models"
+	"github.com/axernel-labs/axernel/supervisor/internal/services"
+	"github.com/axernel-labs/axernel/supervisor/internal/stores/sqlite"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 )
