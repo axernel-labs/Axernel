@@ -7,26 +7,35 @@ Runs Axernel on one machine with Docker Compose: PostgreSQL, the Bifrost model g
 - Docker with Compose v2: Docker Desktop, OrbStack, or Docker Engine on Linux.
 - An [OpenRouter](https://openrouter.ai) API key.
 
-## 1. The sandbox image
+## 1. The images
 
-Agent runs use the published image `quay.io/axernel-labs/axernel`, pinned by digest in `deploy/config/environments.yaml`. Docker pulls it when the backend starts, so there is nothing to build.
+Nothing has to be built. Compose pulls two published images, for `linux/amd64` and `linux/arm64`:
 
-After changing the supervisor or the runner, commit, then publish a new image for both architectures from the repository root. Maintainers push to `quay.io/axernel-labs/axernel`; anyone else uses their own public `<registry>/<name>:<tag>`:
+| Image | What it is | Set in |
+|---|---|---|
+| `quay.io/axernel-labs/axernel` | The backend, with the web console | `AXERNEL_VERSION` in `deploy/.env`; the default is in `deploy/compose.yaml` |
+| `quay.io/axernel-labs/axernel-sb` | The supervisor and the Strands runner that agent runs start | Pinned by digest in `deploy/config/environments.yaml` |
+
+To run the backend from this checkout instead, add the build file to every `up`:
 
 ```sh
-docker buildx build --platform linux/amd64,linux/arm64 -f supervisor/Dockerfile \
-  -t quay.io/axernel-labs/axernel:sandbox-dev \
-  -t quay.io/axernel-labs/axernel:sandbox-$(git rev-parse --short HEAD) --push .
-docker buildx imagetools inspect quay.io/axernel-labs/axernel:sandbox-$(git rev-parse --short HEAD)   # prints the digest
+docker compose -f deploy/compose.yaml -f deploy/compose.build.yaml up -d --build
 ```
 
-The second tag names the commit, so each published image keeps a tag of its own. Quay removes images that no tag points to, so without it the pinned digest would stop pulling some time after the next push to `sandbox-dev`.
+After changing the supervisor or the runner, commit, then publish a new sandbox image from the repository root. Maintainers push to `quay.io/axernel-labs/axernel-sb`; anyone else uses their own public `<registry>/<name>:<tag>`:
+
+```sh
+TAG=sha-$(git rev-parse --short HEAD)
+docker buildx build --platform linux/amd64,linux/arm64 -f supervisor/Dockerfile \
+  -t quay.io/axernel-labs/axernel-sb:$TAG --push .
+docker buildx imagetools inspect quay.io/axernel-labs/axernel-sb:$TAG   # prints the digest
+```
+
+Each image keeps a tag of its own, because Quay removes images that no tag points to and the pinned digest would stop pulling.
 
 A build for both architectures needs Docker Desktop's containerd image store, or a builder created with `docker buildx create --use`.
 
 Put the digest (`Digest: sha256:…`) in `deploy/config/environments.yaml` and restart the backend: it saves a new version of the `default` environment. Agents keep the environment version they were saved with until you pick the environment again in the agent's form, and existing sandboxes keep their image until they are replaced. A backend newer than the sandbox image can send run fields the old supervisor rejects, so publish the image with backend changes that need it.
-
-Agents saved before `default` used the published image still run on `axernel-sandbox:local`. Pick the `default` environment again in each agent's form to move it.
 
 ## 2. Set secrets
 
@@ -52,7 +61,7 @@ Keep `ENCRYPTION_KEY`: stored secrets cannot be read without it.
 ## 3. Start
 
 ```sh
-docker compose -f deploy/compose.yaml up -d --build
+docker compose -f deploy/compose.yaml up -d
 ```
 
 The backend migrates the database, then listens on `http://127.0.0.1:8000`. `GET /healthz` returns `200` while the process serves requests; `GET /readyz` returns `200` when the database answers and `503` otherwise. Neither needs a sign-in.

@@ -19,6 +19,8 @@ COPY runners/strands-python/scripts/build-executable.sh ./scripts/build-executab
 RUN uv sync --frozen --no-dev --group build && ./scripts/build-executable.sh
 
 FROM debian:bookworm-slim
+LABEL org.opencontainers.image.source="https://github.com/axernel-labs/Axernel" \
+      org.opencontainers.image.licenses="Apache-2.0"
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates util-linux \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd --gid 10001 runner \

@@ -1,0 +1,4 @@
+services:
+  backend:
+    build: ..
+    image: axernel-backend:local
