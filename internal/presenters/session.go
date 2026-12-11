@@ -1,9 +1,9 @@
 package presenters
 
 import (
-	api "github.com/Stackdome/Axernel-Strands/apis/backend"
-	"github.com/Stackdome/Axernel-Strands/internal/services"
-	"github.com/Stackdome/Axernel-Strands/internal/stores"
+	api "github.com/axernel-labs/axernel/apis/backend"
+	"github.com/axernel-labs/axernel/internal/services"
+	"github.com/axernel-labs/axernel/internal/stores"
 )
 
 func PresentSession(sessionWithActivity services.SessionWithActivity) api.Session {

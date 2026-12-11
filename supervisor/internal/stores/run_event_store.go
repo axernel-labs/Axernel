@@ -3,7 +3,7 @@ package stores
 import (
 	"context"
 
-	"github.com/Stackdome/Axernel-Strands/supervisor/internal/models"
+	"github.com/axernel-labs/axernel/supervisor/internal/models"
 )
 
 // RunEventStore owns the runner events saved for each run.

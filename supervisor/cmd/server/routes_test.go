@@ -12,9 +12,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Stackdome/Axernel-Strands/pkg/worker"
-	"github.com/Stackdome/Axernel-Strands/supervisor/internal/services"
-	"github.com/Stackdome/Axernel-Strands/supervisor/internal/stores/sqlite"
+	"github.com/axernel-labs/axernel/pkg/worker"
+	"github.com/axernel-labs/axernel/supervisor/internal/services"
+	"github.com/axernel-labs/axernel/supervisor/internal/stores/sqlite"
 )
 
 type routeEnqueuer struct{}

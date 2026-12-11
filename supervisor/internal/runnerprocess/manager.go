@@ -10,10 +10,10 @@ import (
 	"slices"
 	"sync"
 
-	"github.com/Stackdome/Axernel-Strands/pkg/logger"
-	"github.com/Stackdome/Axernel-Strands/supervisor/internal/config"
-	"github.com/Stackdome/Axernel-Strands/supervisor/internal/models"
-	"github.com/Stackdome/Axernel-Strands/supervisor/internal/strandsrequest"
+	"github.com/axernel-labs/axernel/pkg/logger"
+	"github.com/axernel-labs/axernel/supervisor/internal/config"
+	"github.com/axernel-labs/axernel/supervisor/internal/models"
+	"github.com/axernel-labs/axernel/supervisor/internal/strandsrequest"
 )
 
 type ProcessObserver interface {

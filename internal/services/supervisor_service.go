@@ -8,12 +8,12 @@ import (
 	"strings"
 	"time"
 
-	supervisor "github.com/Stackdome/Axernel-Strands/apis/supervisor"
-	"github.com/Stackdome/Axernel-Strands/internal/auth"
-	"github.com/Stackdome/Axernel-Strands/internal/models"
-	"github.com/Stackdome/Axernel-Strands/internal/stores"
-	"github.com/Stackdome/Axernel-Strands/pkg/compute"
-	"github.com/Stackdome/Axernel-Strands/supervisor/sdk"
+	supervisor "github.com/axernel-labs/axernel/apis/supervisor"
+	"github.com/axernel-labs/axernel/internal/auth"
+	"github.com/axernel-labs/axernel/internal/models"
+	"github.com/axernel-labs/axernel/internal/stores"
+	"github.com/axernel-labs/axernel/pkg/compute"
+	"github.com/axernel-labs/axernel/supervisor/sdk"
 )
 
 const supervisorReadinessTimeout = 3 * time.Second

@@ -3,8 +3,8 @@ package validator
 import (
 	"fmt"
 
-	apperrors "github.com/Stackdome/Axernel-Strands/internal/errors"
-	"github.com/Stackdome/Axernel-Strands/internal/stores"
+	apperrors "github.com/axernel-labs/axernel/internal/errors"
+	"github.com/axernel-labs/axernel/internal/stores"
 )
 
 func ParseSessionSort(value string) (stores.SessionSort, error) {

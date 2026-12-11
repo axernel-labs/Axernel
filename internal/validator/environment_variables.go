@@ -5,7 +5,7 @@ import (
 	"regexp"
 	"strings"
 
-	apperrors "github.com/Stackdome/Axernel-Strands/internal/errors"
+	apperrors "github.com/axernel-labs/axernel/internal/errors"
 )
 
 const reservedVariablePrefix = "AXERNEL_"

@@ -10,7 +10,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/Stackdome/Axernel-Strands/supervisor/internal/models"
+	"github.com/axernel-labs/axernel/supervisor/internal/models"
 )
 
 var ErrInvalidAttachment = errors.New("invalid attachment")

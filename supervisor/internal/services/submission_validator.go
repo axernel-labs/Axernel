@@ -7,8 +7,8 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/Stackdome/Axernel-Strands/supervisor/internal/artifacts"
-	"github.com/Stackdome/Axernel-Strands/supervisor/internal/models"
+	"github.com/axernel-labs/axernel/supervisor/internal/artifacts"
+	"github.com/axernel-labs/axernel/supervisor/internal/models"
 	"github.com/santhosh-tekuri/jsonschema/v6"
 )
 

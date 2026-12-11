@@ -4,13 +4,13 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/Stackdome/Axernel-Strands/internal/config"
-	"github.com/Stackdome/Axernel-Strands/pkg/storage"
-	localstorage "github.com/Stackdome/Axernel-Strands/pkg/storage/local"
-	s3storage "github.com/Stackdome/Axernel-Strands/pkg/storage/s3"
 	"github.com/aws/aws-sdk-go-v2/aws"
 	awsconfig "github.com/aws/aws-sdk-go-v2/config"
 	awss3 "github.com/aws/aws-sdk-go-v2/service/s3"
+	"github.com/axernel-labs/axernel/internal/config"
+	"github.com/axernel-labs/axernel/pkg/storage"
+	localstorage "github.com/axernel-labs/axernel/pkg/storage/local"
+	s3storage "github.com/axernel-labs/axernel/pkg/storage/s3"
 )
 
 func (e *environmentImpl) initializeStorage(ctx context.Context) error {

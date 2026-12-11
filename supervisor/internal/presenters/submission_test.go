@@ -3,8 +3,8 @@ package presenters_test
 import (
 	"encoding/json"
 
-	"github.com/Stackdome/Axernel-Strands/supervisor/internal/models"
-	"github.com/Stackdome/Axernel-Strands/supervisor/internal/presenters"
+	"github.com/axernel-labs/axernel/supervisor/internal/models"
+	"github.com/axernel-labs/axernel/supervisor/internal/presenters"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 )

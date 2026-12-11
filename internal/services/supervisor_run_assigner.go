@@ -9,12 +9,12 @@ import (
 	"net/url"
 	"time"
 
-	supervisor "github.com/Stackdome/Axernel-Strands/apis/supervisor"
-	"github.com/Stackdome/Axernel-Strands/internal/auth"
-	apperrors "github.com/Stackdome/Axernel-Strands/internal/errors"
-	"github.com/Stackdome/Axernel-Strands/internal/models"
-	"github.com/Stackdome/Axernel-Strands/internal/stores"
-	runworker "github.com/Stackdome/Axernel-Strands/internal/worker/run"
+	supervisor "github.com/axernel-labs/axernel/apis/supervisor"
+	"github.com/axernel-labs/axernel/internal/auth"
+	apperrors "github.com/axernel-labs/axernel/internal/errors"
+	"github.com/axernel-labs/axernel/internal/models"
+	"github.com/axernel-labs/axernel/internal/stores"
+	runworker "github.com/axernel-labs/axernel/internal/worker/run"
 	"github.com/samber/lo"
 )
 

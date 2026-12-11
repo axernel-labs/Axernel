@@ -4,8 +4,8 @@ import (
 	"encoding/json"
 	"fmt"
 
-	contract "github.com/Stackdome/Axernel-Strands/supervisor"
-	"github.com/Stackdome/Axernel-Strands/supervisor/internal/models"
+	contract "github.com/axernel-labs/axernel/supervisor"
+	"github.com/axernel-labs/axernel/supervisor/internal/models"
 	"github.com/getkin/kin-openapi/openapi3"
 )
 

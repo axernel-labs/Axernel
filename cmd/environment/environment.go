@@ -3,16 +3,16 @@ package environment
 import (
 	"context"
 
-	"github.com/Stackdome/Axernel-Strands/internal/auth"
-	"github.com/Stackdome/Axernel-Strands/internal/auth/casbin"
-	"github.com/Stackdome/Axernel-Strands/internal/config"
-	"github.com/Stackdome/Axernel-Strands/internal/db"
-	"github.com/Stackdome/Axernel-Strands/internal/gateway/bifrost"
-	"github.com/Stackdome/Axernel-Strands/internal/services"
-	runworker "github.com/Stackdome/Axernel-Strands/internal/worker/run"
-	"github.com/Stackdome/Axernel-Strands/pkg/logger"
-	"github.com/Stackdome/Axernel-Strands/pkg/storage"
-	"github.com/Stackdome/Axernel-Strands/pkg/worker/workermanager"
+	"github.com/axernel-labs/axernel/internal/auth"
+	"github.com/axernel-labs/axernel/internal/auth/casbin"
+	"github.com/axernel-labs/axernel/internal/config"
+	"github.com/axernel-labs/axernel/internal/db"
+	"github.com/axernel-labs/axernel/internal/gateway/bifrost"
+	"github.com/axernel-labs/axernel/internal/services"
+	runworker "github.com/axernel-labs/axernel/internal/worker/run"
+	"github.com/axernel-labs/axernel/pkg/logger"
+	"github.com/axernel-labs/axernel/pkg/storage"
+	"github.com/axernel-labs/axernel/pkg/worker/workermanager"
 )
 
 type EnvImpl interface {

@@ -12,7 +12,7 @@ import (
 	"runtime"
 	"time"
 
-	"github.com/Stackdome/Axernel-Strands/supervisor/internal/runnerprocess"
+	"github.com/axernel-labs/axernel/supervisor/internal/runnerprocess"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 )

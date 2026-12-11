@@ -4,11 +4,11 @@ import (
 	"encoding/json"
 	"net/http"
 
-	api "github.com/Stackdome/Axernel-Strands/apis/supervisor"
-	"github.com/Stackdome/Axernel-Strands/supervisor/internal/converters"
-	"github.com/Stackdome/Axernel-Strands/supervisor/internal/models"
-	"github.com/Stackdome/Axernel-Strands/supervisor/internal/presenters"
-	"github.com/Stackdome/Axernel-Strands/supervisor/internal/services"
+	api "github.com/axernel-labs/axernel/apis/supervisor"
+	"github.com/axernel-labs/axernel/supervisor/internal/converters"
+	"github.com/axernel-labs/axernel/supervisor/internal/models"
+	"github.com/axernel-labs/axernel/supervisor/internal/presenters"
+	"github.com/axernel-labs/axernel/supervisor/internal/services"
 )
 
 type RunHandler struct {

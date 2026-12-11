@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/json"
 
-	"github.com/Stackdome/Axernel-Strands/internal/models"
+	"github.com/axernel-labs/axernel/internal/models"
 )
 
 type RunInput struct {

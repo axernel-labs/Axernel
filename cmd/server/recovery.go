@@ -5,8 +5,8 @@ import (
 	"net/http"
 	"runtime/debug"
 
-	"github.com/Stackdome/Axernel-Strands/internal/handlers"
-	"github.com/Stackdome/Axernel-Strands/pkg/logger"
+	"github.com/axernel-labs/axernel/internal/handlers"
+	"github.com/axernel-labs/axernel/pkg/logger"
 )
 
 func recoverPanics(next http.Handler, log logger.Logger) http.Handler {

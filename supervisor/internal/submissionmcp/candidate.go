@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"github.com/Stackdome/Axernel-Strands/supervisor/internal/models"
+	"github.com/axernel-labs/axernel/supervisor/internal/models"
 )
 
 type toolArguments struct {

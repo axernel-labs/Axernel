@@ -5,11 +5,11 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/Stackdome/Axernel-Strands/cmd/environment"
-	"github.com/Stackdome/Axernel-Strands/internal/services"
-	"github.com/Stackdome/Axernel-Strands/internal/stores/pgstore"
-	modelusagepolicyvalidator "github.com/Stackdome/Axernel-Strands/internal/validator/modelusagepolicy"
-	"github.com/Stackdome/Axernel-Strands/pkg/worker"
+	"github.com/axernel-labs/axernel/cmd/environment"
+	"github.com/axernel-labs/axernel/internal/services"
+	"github.com/axernel-labs/axernel/internal/stores/pgstore"
+	modelusagepolicyvalidator "github.com/axernel-labs/axernel/internal/validator/modelusagepolicy"
+	"github.com/axernel-labs/axernel/pkg/worker"
 	"github.com/spf13/cobra"
 )
 

@@ -7,8 +7,8 @@ import (
 	"io"
 	"net/http"
 
-	"github.com/Stackdome/Axernel-Strands/internal/compute/shellfile"
-	"github.com/Stackdome/Axernel-Strands/pkg/compute"
+	"github.com/axernel-labs/axernel/internal/compute/shellfile"
+	"github.com/axernel-labs/axernel/pkg/compute"
 	sdk "github.com/modal-labs/modal-client/go"
 	"golang.org/x/sync/errgroup"
 )

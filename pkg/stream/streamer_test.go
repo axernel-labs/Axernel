@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Stackdome/Axernel-Strands/pkg/stream"
+	"github.com/axernel-labs/axernel/pkg/stream"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 )

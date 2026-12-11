@@ -6,8 +6,8 @@ import (
 	"encoding/json"
 	"errors"
 
-	"github.com/Stackdome/Axernel-Strands/supervisor/internal/models"
-	"github.com/Stackdome/Axernel-Strands/supervisor/internal/stores"
+	"github.com/axernel-labs/axernel/supervisor/internal/models"
+	"github.com/axernel-labs/axernel/supervisor/internal/stores"
 )
 
 type RunSubmissionStore struct {

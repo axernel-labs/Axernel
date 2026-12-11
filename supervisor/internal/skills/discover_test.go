@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/Stackdome/Axernel-Strands/supervisor/internal/skills"
+	"github.com/axernel-labs/axernel/supervisor/internal/skills"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 )

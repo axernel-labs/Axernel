@@ -3,11 +3,11 @@ package handlers
 import (
 	"net/http"
 
-	api "github.com/Stackdome/Axernel-Strands/apis/backend"
-	"github.com/Stackdome/Axernel-Strands/internal/converters"
-	"github.com/Stackdome/Axernel-Strands/internal/presenters"
-	"github.com/Stackdome/Axernel-Strands/internal/services"
-	"github.com/Stackdome/Axernel-Strands/pkg/logger"
+	api "github.com/axernel-labs/axernel/apis/backend"
+	"github.com/axernel-labs/axernel/internal/converters"
+	"github.com/axernel-labs/axernel/internal/presenters"
+	"github.com/axernel-labs/axernel/internal/services"
+	"github.com/axernel-labs/axernel/pkg/logger"
 )
 
 type CLILoginHandlerSpec struct {

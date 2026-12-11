@@ -1,10 +1,10 @@
 package converters
 
 import (
-	api "github.com/Stackdome/Axernel-Strands/apis/backend"
-	"github.com/Stackdome/Axernel-Strands/internal/models"
-	"github.com/Stackdome/Axernel-Strands/internal/services"
-	"github.com/Stackdome/Axernel-Strands/internal/validator"
+	api "github.com/axernel-labs/axernel/apis/backend"
+	"github.com/axernel-labs/axernel/internal/models"
+	"github.com/axernel-labs/axernel/internal/services"
+	"github.com/axernel-labs/axernel/internal/validator"
 )
 
 func ConvertCreateSkillBundleRequest(request api.CreateSkillBundleRequest) services.CreateSkillBundleInput {

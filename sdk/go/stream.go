@@ -6,8 +6,8 @@ import (
 	"io"
 	"iter"
 
-	api "github.com/Stackdome/Axernel-Strands/apis/backend"
-	"github.com/Stackdome/Axernel-Strands/pkg/sse"
+	api "github.com/axernel-labs/axernel/apis/backend"
+	"github.com/axernel-labs/axernel/pkg/sse"
 	gosse "github.com/tmaxmax/go-sse"
 )
 

@@ -4,10 +4,10 @@ import (
 	"context"
 	"strings"
 
-	"github.com/Stackdome/Axernel-Strands/internal/auth"
-	apperrors "github.com/Stackdome/Axernel-Strands/internal/errors"
-	"github.com/Stackdome/Axernel-Strands/internal/models"
-	"github.com/Stackdome/Axernel-Strands/internal/stores"
+	"github.com/axernel-labs/axernel/internal/auth"
+	apperrors "github.com/axernel-labs/axernel/internal/errors"
+	"github.com/axernel-labs/axernel/internal/models"
+	"github.com/axernel-labs/axernel/internal/stores"
 )
 
 type OrganisationMemberService interface {

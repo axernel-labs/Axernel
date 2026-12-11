@@ -5,10 +5,10 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/Stackdome/Axernel-Strands/internal/auth"
-	apperrors "github.com/Stackdome/Axernel-Strands/internal/errors"
-	"github.com/Stackdome/Axernel-Strands/internal/handlers"
-	"github.com/Stackdome/Axernel-Strands/pkg/logger"
+	"github.com/axernel-labs/axernel/internal/auth"
+	apperrors "github.com/axernel-labs/axernel/internal/errors"
+	"github.com/axernel-labs/axernel/internal/handlers"
+	"github.com/axernel-labs/axernel/pkg/logger"
 )
 
 func withoutAuthentication(next http.Handler) http.Handler {

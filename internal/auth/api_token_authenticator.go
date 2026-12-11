@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	apperrors "github.com/Stackdome/Axernel-Strands/internal/errors"
+	apperrors "github.com/axernel-labs/axernel/internal/errors"
 )
 
 type ActiveAPIToken struct {

@@ -5,7 +5,7 @@ import (
 	"errors"
 	"fmt"
 
-	apperrors "github.com/Stackdome/Axernel-Strands/internal/errors"
+	apperrors "github.com/axernel-labs/axernel/internal/errors"
 	"github.com/jackc/pgx/v5/pgconn"
 	"gorm.io/gorm"
 )

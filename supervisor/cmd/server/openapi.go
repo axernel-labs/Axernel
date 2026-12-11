@@ -4,7 +4,7 @@ import (
 	"context"
 	"net/http"
 
-	contract "github.com/Stackdome/Axernel-Strands/supervisor"
+	contract "github.com/axernel-labs/axernel/supervisor"
 	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/getkin/kin-openapi/openapi3filter"
 	"github.com/getkin/kin-openapi/routers"

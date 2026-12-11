@@ -6,9 +6,9 @@ import (
 	"os/signal"
 	"syscall"
 
-	"github.com/Stackdome/Axernel-Strands/pkg/logger"
-	"github.com/Stackdome/Axernel-Strands/supervisor/internal/checkpoints"
-	"github.com/Stackdome/Axernel-Strands/supervisor/internal/config"
+	"github.com/axernel-labs/axernel/pkg/logger"
+	"github.com/axernel-labs/axernel/supervisor/internal/checkpoints"
+	"github.com/axernel-labs/axernel/supervisor/internal/config"
 	"github.com/spf13/cobra"
 )
 

@@ -10,8 +10,8 @@ import (
 	"slices"
 	"strconv"
 
-	"github.com/Stackdome/Axernel-Strands/supervisor/internal/config"
-	"github.com/Stackdome/Axernel-Strands/supervisor/internal/models"
+	"github.com/axernel-labs/axernel/supervisor/internal/config"
+	"github.com/axernel-labs/axernel/supervisor/internal/models"
 )
 
 const (

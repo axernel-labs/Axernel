@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/Stackdome/Axernel-Strands/internal/models"
-	"github.com/Stackdome/Axernel-Strands/pkg/compute"
+	"github.com/axernel-labs/axernel/internal/models"
+	"github.com/axernel-labs/axernel/pkg/compute"
 	sdk "github.com/modal-labs/modal-client/go"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"

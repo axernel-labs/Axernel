@@ -9,11 +9,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Stackdome/Axernel-Strands/pkg/worker"
-	"github.com/Stackdome/Axernel-Strands/supervisor/internal/artifacts"
-	"github.com/Stackdome/Axernel-Strands/supervisor/internal/models"
-	"github.com/Stackdome/Axernel-Strands/supervisor/internal/stores"
-	runworker "github.com/Stackdome/Axernel-Strands/supervisor/internal/worker"
+	"github.com/axernel-labs/axernel/pkg/worker"
+	"github.com/axernel-labs/axernel/supervisor/internal/artifacts"
+	"github.com/axernel-labs/axernel/supervisor/internal/models"
+	"github.com/axernel-labs/axernel/supervisor/internal/stores"
+	runworker "github.com/axernel-labs/axernel/supervisor/internal/worker"
 )
 
 var ErrInvalidAssignment = errors.New("invalid run assignment")

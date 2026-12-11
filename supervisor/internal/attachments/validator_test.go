@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Stackdome/Axernel-Strands/supervisor/internal/attachments"
-	"github.com/Stackdome/Axernel-Strands/supervisor/internal/models"
+	"github.com/axernel-labs/axernel/supervisor/internal/attachments"
+	"github.com/axernel-labs/axernel/supervisor/internal/models"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 )

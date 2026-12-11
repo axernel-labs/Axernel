@@ -7,14 +7,14 @@ import (
 	"maps"
 	"time"
 
-	"github.com/Stackdome/Axernel-Strands/internal/auth"
-	"github.com/Stackdome/Axernel-Strands/internal/compute/clientpool"
-	"github.com/Stackdome/Axernel-Strands/internal/compute/docker"
-	"github.com/Stackdome/Axernel-Strands/internal/compute/modal"
-	apperrors "github.com/Stackdome/Axernel-Strands/internal/errors"
-	"github.com/Stackdome/Axernel-Strands/internal/models"
-	"github.com/Stackdome/Axernel-Strands/internal/stores"
-	"github.com/Stackdome/Axernel-Strands/pkg/compute"
+	"github.com/axernel-labs/axernel/internal/auth"
+	"github.com/axernel-labs/axernel/internal/compute/clientpool"
+	"github.com/axernel-labs/axernel/internal/compute/docker"
+	"github.com/axernel-labs/axernel/internal/compute/modal"
+	apperrors "github.com/axernel-labs/axernel/internal/errors"
+	"github.com/axernel-labs/axernel/internal/models"
+	"github.com/axernel-labs/axernel/internal/stores"
+	"github.com/axernel-labs/axernel/pkg/compute"
 )
 
 const (

@@ -6,15 +6,15 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/Stackdome/Axernel-Strands/pkg/logger"
-	"github.com/Stackdome/Axernel-Strands/pkg/worker"
-	"github.com/Stackdome/Axernel-Strands/supervisor/internal/attachments"
-	"github.com/Stackdome/Axernel-Strands/supervisor/internal/models"
-	"github.com/Stackdome/Axernel-Strands/supervisor/internal/runnerprocess"
-	"github.com/Stackdome/Axernel-Strands/supervisor/internal/runoutcome"
-	"github.com/Stackdome/Axernel-Strands/supervisor/internal/skills"
-	"github.com/Stackdome/Axernel-Strands/supervisor/internal/stores"
-	"github.com/Stackdome/Axernel-Strands/supervisor/internal/strandsrequest"
+	"github.com/axernel-labs/axernel/pkg/logger"
+	"github.com/axernel-labs/axernel/pkg/worker"
+	"github.com/axernel-labs/axernel/supervisor/internal/attachments"
+	"github.com/axernel-labs/axernel/supervisor/internal/models"
+	"github.com/axernel-labs/axernel/supervisor/internal/runnerprocess"
+	"github.com/axernel-labs/axernel/supervisor/internal/runoutcome"
+	"github.com/axernel-labs/axernel/supervisor/internal/skills"
+	"github.com/axernel-labs/axernel/supervisor/internal/stores"
+	"github.com/axernel-labs/axernel/supervisor/internal/strandsrequest"
 )
 
 const maxRunAttempts = 5

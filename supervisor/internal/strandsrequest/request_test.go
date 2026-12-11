@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Stackdome/Axernel-Strands/supervisor/internal/config"
-	"github.com/Stackdome/Axernel-Strands/supervisor/internal/models"
-	"github.com/Stackdome/Axernel-Strands/supervisor/internal/strandsrequest"
+	"github.com/axernel-labs/axernel/supervisor/internal/config"
+	"github.com/axernel-labs/axernel/supervisor/internal/models"
+	"github.com/axernel-labs/axernel/supervisor/internal/strandsrequest"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 )

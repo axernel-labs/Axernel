@@ -7,11 +7,11 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/Stackdome/Axernel-Strands/cmd/clientcmd"
-	"github.com/Stackdome/Axernel-Strands/cmd/migratecmd"
-	"github.com/Stackdome/Axernel-Strands/cmd/organisationcmd"
-	"github.com/Stackdome/Axernel-Strands/cmd/server"
-	"github.com/Stackdome/Axernel-Strands/pkg/logger"
+	"github.com/axernel-labs/axernel/cmd/clientcmd"
+	"github.com/axernel-labs/axernel/cmd/migratecmd"
+	"github.com/axernel-labs/axernel/cmd/organisationcmd"
+	"github.com/axernel-labs/axernel/cmd/server"
+	"github.com/axernel-labs/axernel/pkg/logger"
 	"github.com/spf13/cobra"
 )
 

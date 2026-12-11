@@ -4,9 +4,9 @@ import (
 	"context"
 	"testing"
 
-	"github.com/Stackdome/Axernel-Strands/internal/auth"
-	"github.com/Stackdome/Axernel-Strands/internal/auth/policy"
-	apperrors "github.com/Stackdome/Axernel-Strands/internal/errors"
+	"github.com/axernel-labs/axernel/internal/auth"
+	"github.com/axernel-labs/axernel/internal/auth/policy"
+	apperrors "github.com/axernel-labs/axernel/internal/errors"
 	casbinlib "github.com/casbin/casbin/v2"
 	"github.com/casbin/casbin/v2/model"
 	. "github.com/onsi/ginkgo/v2"

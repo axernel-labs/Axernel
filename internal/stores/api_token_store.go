@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/Stackdome/Axernel-Strands/internal/models"
+	"github.com/axernel-labs/axernel/internal/models"
 )
 
 type APITokenStore interface {

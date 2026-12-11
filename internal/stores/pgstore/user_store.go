@@ -3,10 +3,10 @@ package pgstore
 import (
 	"context"
 
-	"github.com/Stackdome/Axernel-Strands/internal/db"
-	apperrors "github.com/Stackdome/Axernel-Strands/internal/errors"
-	"github.com/Stackdome/Axernel-Strands/internal/models"
-	"github.com/Stackdome/Axernel-Strands/internal/stores"
+	"github.com/axernel-labs/axernel/internal/db"
+	apperrors "github.com/axernel-labs/axernel/internal/errors"
+	"github.com/axernel-labs/axernel/internal/models"
+	"github.com/axernel-labs/axernel/internal/stores"
 )
 
 type UserStoreSpec struct {

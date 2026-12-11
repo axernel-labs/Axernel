@@ -4,9 +4,9 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/Stackdome/Axernel-Strands/internal/config"
-	"github.com/Stackdome/Axernel-Strands/internal/models"
-	"github.com/Stackdome/Axernel-Strands/internal/services"
+	"github.com/axernel-labs/axernel/internal/config"
+	"github.com/axernel-labs/axernel/internal/models"
+	"github.com/axernel-labs/axernel/internal/services"
 )
 
 func (e *environmentImpl) seedPlatformEnvironments(ctx context.Context) error {

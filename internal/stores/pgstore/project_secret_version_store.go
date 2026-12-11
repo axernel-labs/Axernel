@@ -3,9 +3,9 @@ package pgstore
 import (
 	"context"
 
-	"github.com/Stackdome/Axernel-Strands/internal/db"
-	"github.com/Stackdome/Axernel-Strands/internal/models"
-	"github.com/Stackdome/Axernel-Strands/internal/stores"
+	"github.com/axernel-labs/axernel/internal/db"
+	"github.com/axernel-labs/axernel/internal/models"
+	"github.com/axernel-labs/axernel/internal/stores"
 )
 
 type ProjectSecretVersionStoreSpec struct {

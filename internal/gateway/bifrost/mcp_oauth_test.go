@@ -6,7 +6,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/Stackdome/Axernel-Strands/internal/gateway/bifrost"
+	"github.com/axernel-labs/axernel/internal/gateway/bifrost"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 )

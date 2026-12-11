@@ -3,7 +3,7 @@ package server
 import (
 	"net/http"
 
-	"github.com/Stackdome/Axernel-Strands/supervisor/internal/handlers"
+	"github.com/axernel-labs/axernel/supervisor/internal/handlers"
 )
 
 const (

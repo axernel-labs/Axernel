@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Stackdome/Axernel-Strands/internal/db"
-	"github.com/Stackdome/Axernel-Strands/pkg/logger"
-	"github.com/Stackdome/Axernel-Strands/pkg/worker"
+	"github.com/axernel-labs/axernel/internal/db"
+	"github.com/axernel-labs/axernel/pkg/logger"
+	"github.com/axernel-labs/axernel/pkg/worker"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 )

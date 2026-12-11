@@ -4,9 +4,9 @@ import (
 	"encoding/json"
 	"fmt"
 
-	api "github.com/Stackdome/Axernel-Strands/apis/supervisor"
-	"github.com/Stackdome/Axernel-Strands/supervisor/internal/models"
-	"github.com/Stackdome/Axernel-Strands/supervisor/internal/services"
+	api "github.com/axernel-labs/axernel/apis/supervisor"
+	"github.com/axernel-labs/axernel/supervisor/internal/models"
+	"github.com/axernel-labs/axernel/supervisor/internal/services"
 )
 
 func PresentSubmissionState(run models.Run, submission *models.AcceptedSubmission) (api.SubmissionState, error) {

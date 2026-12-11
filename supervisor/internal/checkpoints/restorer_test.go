@@ -9,7 +9,7 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/Stackdome/Axernel-Strands/supervisor/internal/checkpoints"
+	"github.com/axernel-labs/axernel/supervisor/internal/checkpoints"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 )

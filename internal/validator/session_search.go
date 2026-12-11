@@ -4,7 +4,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	apperrors "github.com/Stackdome/Axernel-Strands/internal/errors"
+	apperrors "github.com/axernel-labs/axernel/internal/errors"
 )
 
 func ParseSessionSearch(value string) (string, error) {

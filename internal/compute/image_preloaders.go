@@ -4,10 +4,10 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/Stackdome/Axernel-Strands/internal/compute/docker"
-	"github.com/Stackdome/Axernel-Strands/internal/compute/modal"
-	"github.com/Stackdome/Axernel-Strands/internal/models"
-	computeapi "github.com/Stackdome/Axernel-Strands/pkg/compute"
+	"github.com/axernel-labs/axernel/internal/compute/docker"
+	"github.com/axernel-labs/axernel/internal/compute/modal"
+	"github.com/axernel-labs/axernel/internal/models"
+	computeapi "github.com/axernel-labs/axernel/pkg/compute"
 )
 
 type CredentialResolver interface {

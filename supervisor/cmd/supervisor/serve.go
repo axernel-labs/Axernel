@@ -8,7 +8,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/Stackdome/Axernel-Strands/supervisor/internal/config"
+	"github.com/axernel-labs/axernel/supervisor/internal/config"
 	"github.com/spf13/cobra"
 )
 

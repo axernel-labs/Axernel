@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Stackdome/Axernel-Strands/supervisor/internal/artifacts"
-	"github.com/Stackdome/Axernel-Strands/supervisor/internal/models"
-	"github.com/Stackdome/Axernel-Strands/supervisor/internal/services"
+	"github.com/axernel-labs/axernel/supervisor/internal/artifacts"
+	"github.com/axernel-labs/axernel/supervisor/internal/models"
+	"github.com/axernel-labs/axernel/supervisor/internal/services"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 )

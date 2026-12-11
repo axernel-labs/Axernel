@@ -6,8 +6,8 @@ import (
 	"os"
 	"strings"
 
-	"github.com/Stackdome/Axernel-Strands/internal/auth"
-	"github.com/Stackdome/Axernel-Strands/internal/models"
+	"github.com/axernel-labs/axernel/internal/auth"
+	"github.com/axernel-labs/axernel/internal/models"
 )
 
 func (e *environmentImpl) seedPlatformResources(ctx context.Context) error {

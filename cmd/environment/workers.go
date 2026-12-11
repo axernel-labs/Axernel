@@ -3,15 +3,15 @@ package environment
 import (
 	"fmt"
 
-	"github.com/Stackdome/Axernel-Strands/internal/compute"
-	"github.com/Stackdome/Axernel-Strands/internal/stores/pgstore"
-	"github.com/Stackdome/Axernel-Strands/internal/worker/computeinstance"
-	"github.com/Stackdome/Axernel-Strands/internal/worker/imagepreload"
-	"github.com/Stackdome/Axernel-Strands/internal/worker/modelprovider"
-	"github.com/Stackdome/Axernel-Strands/internal/worker/modelusagepolicy"
-	runworker "github.com/Stackdome/Axernel-Strands/internal/worker/run"
-	"github.com/Stackdome/Axernel-Strands/internal/worker/runusage"
-	"github.com/Stackdome/Axernel-Strands/pkg/worker/workermanager"
+	"github.com/axernel-labs/axernel/internal/compute"
+	"github.com/axernel-labs/axernel/internal/stores/pgstore"
+	"github.com/axernel-labs/axernel/internal/worker/computeinstance"
+	"github.com/axernel-labs/axernel/internal/worker/imagepreload"
+	"github.com/axernel-labs/axernel/internal/worker/modelprovider"
+	"github.com/axernel-labs/axernel/internal/worker/modelusagepolicy"
+	runworker "github.com/axernel-labs/axernel/internal/worker/run"
+	"github.com/axernel-labs/axernel/internal/worker/runusage"
+	"github.com/axernel-labs/axernel/pkg/worker/workermanager"
 )
 
 const maxConcurrentReconciles = 5

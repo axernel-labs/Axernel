@@ -5,10 +5,10 @@ import (
 	"encoding/json"
 	"time"
 
-	supervisor "github.com/Stackdome/Axernel-Strands/apis/supervisor"
-	apperrors "github.com/Stackdome/Axernel-Strands/internal/errors"
-	"github.com/Stackdome/Axernel-Strands/internal/models"
-	"github.com/Stackdome/Axernel-Strands/internal/stores"
+	supervisor "github.com/axernel-labs/axernel/apis/supervisor"
+	apperrors "github.com/axernel-labs/axernel/internal/errors"
+	"github.com/axernel-labs/axernel/internal/models"
+	"github.com/axernel-labs/axernel/internal/stores"
 	"k8s.io/apimachinery/pkg/api/meta"
 )
 

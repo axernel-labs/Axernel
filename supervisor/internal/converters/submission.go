@@ -4,8 +4,8 @@ import (
 	"encoding/json"
 	"errors"
 
-	api "github.com/Stackdome/Axernel-Strands/apis/supervisor"
-	"github.com/Stackdome/Axernel-Strands/supervisor/internal/models"
+	api "github.com/axernel-labs/axernel/apis/supervisor"
+	"github.com/axernel-labs/axernel/supervisor/internal/models"
 )
 
 var ErrInvalidSubmissionCandidate = errors.New("invalid submission candidate")

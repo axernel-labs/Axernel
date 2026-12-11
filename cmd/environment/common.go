@@ -3,7 +3,7 @@ package environment
 import (
 	"fmt"
 
-	"github.com/Stackdome/Axernel-Strands/internal/config"
+	"github.com/axernel-labs/axernel/internal/config"
 )
 
 const (

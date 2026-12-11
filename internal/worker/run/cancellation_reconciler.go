@@ -4,10 +4,10 @@ import (
 	"context"
 	"fmt"
 
-	supervisor "github.com/Stackdome/Axernel-Strands/apis/supervisor"
-	"github.com/Stackdome/Axernel-Strands/internal/models"
-	"github.com/Stackdome/Axernel-Strands/pkg/compute"
-	"github.com/Stackdome/Axernel-Strands/pkg/worker"
+	supervisor "github.com/axernel-labs/axernel/apis/supervisor"
+	"github.com/axernel-labs/axernel/internal/models"
+	"github.com/axernel-labs/axernel/pkg/compute"
+	"github.com/axernel-labs/axernel/pkg/worker"
 )
 
 func (w *RunWorker) reconcileCancelledRun(ctx context.Context, run *models.Run, session *models.Session) (worker.Result, error) {

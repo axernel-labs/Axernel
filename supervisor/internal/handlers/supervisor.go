@@ -3,10 +3,10 @@ package handlers
 import (
 	"net/http"
 
-	api "github.com/Stackdome/Axernel-Strands/apis/supervisor"
+	api "github.com/axernel-labs/axernel/apis/supervisor"
 
-	"github.com/Stackdome/Axernel-Strands/supervisor/internal/presenters"
-	"github.com/Stackdome/Axernel-Strands/supervisor/internal/services"
+	"github.com/axernel-labs/axernel/supervisor/internal/presenters"
+	"github.com/axernel-labs/axernel/supervisor/internal/services"
 )
 
 type SupervisorHandler struct {

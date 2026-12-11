@@ -13,7 +13,7 @@ import (
 	"net/url"
 	"strings"
 
-	api "github.com/Stackdome/Axernel-Strands/apis/backend"
+	api "github.com/axernel-labs/axernel/apis/backend"
 )
 
 type FileUpload struct {

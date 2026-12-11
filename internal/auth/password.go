@@ -5,7 +5,7 @@ import (
 	"errors"
 	"fmt"
 
-	apperrors "github.com/Stackdome/Axernel-Strands/internal/errors"
+	apperrors "github.com/axernel-labs/axernel/internal/errors"
 	"golang.org/x/crypto/bcrypt"
 )
 

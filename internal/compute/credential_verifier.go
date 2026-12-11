@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/Stackdome/Axernel-Strands/internal/compute/modal"
-	"github.com/Stackdome/Axernel-Strands/internal/models"
+	"github.com/axernel-labs/axernel/internal/compute/modal"
+	"github.com/axernel-labs/axernel/internal/models"
 )
 
 const credentialVerificationTimeout = 10 * time.Second
