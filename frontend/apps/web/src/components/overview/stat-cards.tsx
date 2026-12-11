@@ -1,8 +1,8 @@
 import type { ReactNode } from 'react'
 import { CircleCheck, DollarSign, Play } from 'lucide-react'
-import { costFigure, percent, type OverviewActivity, type RunOutcomes } from '@/calc/overview-stats'
+import { newestSessions, percent, type OverviewActivity, type RunOutcomes } from '@/calc/overview-stats'
 import { countOf } from '@/calc/count-of'
-import { formatCompact } from '@/calc/usage-totals'
+import { costCoverage, formatCompact, formatCost, totalTokens, usageGaps } from '@/calc/usage-totals'
 import { Card } from '@/components/ui/card'
 import { cn } from '@/lib/utils'
 
@@ -23,29 +23,29 @@ function StatCard({ label, value, exact, note, icon, tone }: { label: string; va
   )
 }
 
-function completedNote({ completed, finished, failed }: RunOutcomes): string {
-  if (finished === 0) return 'No run has finished yet'
-  const counted = `${completed.toLocaleString('en-US')} of ${countOf(finished, 'finished run')}`
+function completedNote({ completed, finished, failed }: RunOutcomes, sessionsCovered: number): string {
+  if (finished === 0) return `No run has finished in ${newestSessions(sessionsCovered)}`
+  const counted = `${completed.toLocaleString('en-US')} of ${countOf(finished, 'finished run')} in ${newestSessions(sessionsCovered)}`
   return failed === 0 ? counted : `${counted} · ${failed.toLocaleString('en-US')} failed`
 }
 
 /**
- * The three figures the page opens on. Runs and cost cover the chosen period;
- * the completed rate covers every sampled run, whatever the period.
+ * The three figures the page opens on. Runs and cost cover the whole project
+ * over the chosen period; the completed rate covers every sampled run,
+ * whatever the period, so it names the sessions it read.
  */
-export function StatCards({ totals, outcomes }: { totals: OverviewActivity['totals']; outcomes: RunOutcomes }) {
-  const cost = costFigure(totals)
+export function StatCards({ activity: { runs, totals }, outcomes, sessionsCovered }: { activity: OverviewActivity; outcomes: RunOutcomes; sessionsCovered: number }) {
   return (
     <dl className="grid grid-cols-3 gap-4">
       <StatCard
         label="Runs"
-        value={formatCompact(totals.runs)}
-        exact={totals.runs.toLocaleString('en-US')}
-        note={`in ${countOf(totals.sessions, 'session')} · ${formatCompact(totals.tokens)} tokens`}
+        value={formatCompact(runs)}
+        exact={runs.toLocaleString('en-US')}
+        note={`in ${countOf(totals.sessions, 'session')} · ${formatCompact(totalTokens(totals))} tokens`}
         icon={<Play />}
       />
-      <StatCard label="Completed" value={outcomes.successRate === null ? '-' : percent(outcomes.successRate)} note={completedNote(outcomes)} icon={<CircleCheck />} tone="success" />
-      <StatCard label="Estimated cost" value={cost.amount} note={cost.note} icon={<DollarSign />} />
+      <StatCard label="Completed" value={outcomes.successRate === null ? '-' : percent(outcomes.successRate)} note={completedNote(outcomes, sessionsCovered)} icon={<CircleCheck />} tone="success" />
+      <StatCard label="Estimated cost" value={formatCost(totals)} note={[costCoverage(totals), ...usageGaps(totals)].join(' · ')} icon={<DollarSign />} />
     </dl>
   )
 }

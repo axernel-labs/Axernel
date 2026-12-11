@@ -1,9 +1,13 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import type { UsageRow } from '@/calc/usage-totals'
+import type { ProjectUsage } from '@/api/usage'
 import { UsageByAgent } from './usage-by-agent'
 
-const row = (key: string, label: string, inputTokens: number, unpricedSessions = 0): UsageRow => ({
-  key, label, sessions: 3, recordedRuns: 5, pendingRuns: 0, unavailableRuns: 0, inputTokens, cacheReadInputTokens: 0, outputTokens: 400, requests: 9, failedRequests: 0, costUsd: 0.0123, unpricedSessions,
+const agent = (agentId: string, inputTokens: number, unpricedRuns = 0): ProjectUsage['byAgent'][number] => ({
+  agentId,
+  usage: {
+    sessions: 3, recordedRuns: 5, pendingRuns: 0, unavailableRuns: 0, unpricedRuns, inputTokens, cacheReadInputTokens: 0, cacheWriteInputTokens: 0,
+    outputTokens: 400, reasoningOutputTokens: 0, requests: 9, failedRequests: 0, costUsd: '0.0123',
+  },
 })
 
 const meta = {
@@ -11,7 +15,11 @@ const meta = {
   component: UsageByAgent,
   tags: ['ai-generated'],
   decorators: [(Story) => <div className="w-[280px]"><Story /></div>],
-  args: { rows: [row('a', 'Release notes', 42_000), row('b', 'Triage', 9_000, 1)], totalTokens: 51_800 },
+  args: {
+    agents: [agent('a', 42_000), agent('b', 9_000, 1)],
+    agentNames: new Map([['a', 'Release notes'], ['b', 'Triage']]),
+    periodTokens: 51_800,
+  },
 } satisfies Meta<typeof UsageByAgent>
 
 export default meta

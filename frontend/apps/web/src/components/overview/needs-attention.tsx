@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom'
 import { TriangleAlert } from 'lucide-react'
-import type { AttentionItem } from '@/calc/overview-stats'
+import { newestSessions, type AttentionItem } from '@/calc/overview-stats'
 import { countOf } from '@/calc/count-of'
 import { absoluteAge, relativeAge } from '@/components/branded'
 import { Card } from '@/components/ui/card'
@@ -50,9 +50,7 @@ export function NeedsAttention({ items, sessionsCovered }: { items: AttentionIte
           ))}
         </ul>
       )}
-      <p className="mt-auto text-meta text-fg-muted">
-        {sessionsCovered === 0 ? 'No session has a run yet.' : `Failed runs from the ${countOf(sessionsCovered, 'most recent session')}.`}
-      </p>
+      <p className="mt-auto text-meta text-fg-muted">Failed runs from {newestSessions(sessionsCovered)}.</p>
     </Card>
   )
 }

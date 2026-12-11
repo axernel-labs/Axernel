@@ -1,13 +1,13 @@
 import { Link } from 'react-router-dom'
 import { ChevronRight } from 'lucide-react'
-import { percent, type AgentShare } from '@/calc/overview-stats'
+import { percent, type ActivityPeriod, type AgentShare } from '@/calc/overview-stats'
 import { agentPath } from '@/lib/routes'
 import { OverviewCard } from './overview-card'
 
 const COLUMNS = 'grid grid-cols-[minmax(0,1fr)_48px_80px_48px_16px] items-center gap-4'
 
 /** The agents that ran most in the period, each with its share of the runs. */
-export function TopAgents({ agents, period }: { agents: AgentShare[]; period: number }) {
+export function TopAgents({ agents, period }: { agents: AgentShare[]; period: ActivityPeriod }) {
   return (
     <OverviewCard title="Agents" sub={`Last ${period} days`}>
       {agents.length === 0 ? (

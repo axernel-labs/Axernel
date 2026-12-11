@@ -36,5 +36,5 @@ export const AllQuiet: Story = {
   },
 }
 
-/** Thirty bars keep a visible width and the labels stay five. */
+/** Thirty bars keep a visible width and at most five labels. */
 export const ThirtyDays: Story = { args: { bars: bars([...RUNS, ...RUNS, 1, 3]) } }

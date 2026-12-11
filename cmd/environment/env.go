@@ -221,7 +221,11 @@ func (e *environmentImpl) initializeServices(encryption services.EncryptionServi
 		OrganisationMemberships: organisationMembershipStore,
 		PermissionService:       permissionService,
 	})
+	runUsageStore := pgstore.NewRunUsageStore(pgstore.RunUsageStoreSpec{
+		SessionFactory: e.DBSession,
+	})
 	projectService := services.NewProjectService(services.ProjectServiceSpec{
+		RunUsage:          runUsageStore,
 		Projects:          projectStore,
 		PermissionService: permissionService,
 	})
@@ -338,7 +342,6 @@ func (e *environmentImpl) initializeServices(encryption services.EncryptionServi
 		},
 	)
 	runStore := pgstore.NewRunStore(pgstore.RunStoreSpec{SessionFactory: e.DBSession})
-	runUsageStore := pgstore.NewRunUsageStore(pgstore.RunUsageStoreSpec{SessionFactory: e.DBSession})
 	mcpAuthorizationService := services.NewMCPAuthorizationService(services.MCPAuthorizationServiceSpec{
 		PermissionService:    permissionService,
 		AuthorizationsStore:  mcpAuthorizationsStore,

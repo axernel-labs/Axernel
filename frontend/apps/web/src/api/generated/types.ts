@@ -838,6 +838,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{projectId}/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project containing the resource. */
+                projectId: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Get a project's model usage
+         * @description Requires usage:read on the project. All sections use the same filters. The response includes session names, so a token with usage:read can see them without sessions:list.
+         */
+        get: operations["getProjectUsage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{projectId}/sessions/{sessionId}/usage": {
         parameters: {
             query?: never;
@@ -3026,6 +3049,82 @@ export interface components {
         SecretVersionList: components["schemas"]["Pagination"] & {
             items: components["schemas"]["SecretVersion"][];
         };
+        ProjectUsage: {
+            totals: components["schemas"]["ProjectUsageTotals"];
+            /** @description Days with matching runs, oldest first. */
+            byDay: components["schemas"]["ProjectUsageDay"][];
+            /** @description Agents ordered by input plus output tokens, highest first. */
+            byAgent: components["schemas"]["ProjectUsageAgent"][];
+            /** @description Sessions ordered by input plus output tokens, highest first. Session ID breaks ties. */
+            sessions: components["schemas"]["ProjectUsageSession"][];
+        };
+        /** @description Usage summed over recorded runs. Runs still being measured are counted in pendingRuns and are not in the totals yet. */
+        ProjectUsageTotals: {
+            /**
+             * Format: int64
+             * @description Distinct sessions with matching runs.
+             */
+            sessions: number;
+            /** Format: int64 */
+            recordedRuns: number;
+            /** Format: int64 */
+            pendingRuns: number;
+            /**
+             * Format: int64
+             * @description Runs whose usage cannot be measured, for example with direct model access.
+             */
+            unavailableRuns: number;
+            /**
+             * Format: int64
+             * @description Recorded runs with unknown cost.
+             */
+            unpricedRuns: number;
+            /**
+             * Format: int64
+             * @description Input tokens, including cached ones.
+             */
+            inputTokens: number;
+            /** Format: int64 */
+            cacheReadInputTokens: number;
+            /** Format: int64 */
+            cacheWriteInputTokens: number;
+            /**
+             * Format: int64
+             * @description Output tokens, including reasoning ones.
+             */
+            outputTokens: number;
+            /** Format: int64 */
+            reasoningOutputTokens: number;
+            /** Format: int64 */
+            requests: number;
+            /** Format: int64 */
+            failedRequests: number;
+            /** @description Sum of known costs for matching recorded runs, in US dollars. */
+            costUsd: string;
+        };
+        ProjectUsageDay: {
+            /** Format: date */
+            day: string;
+            usage: components["schemas"]["ProjectUsageTotals"];
+        };
+        ProjectUsageAgent: {
+            /** Format: uuid */
+            agentId: string;
+            usage: components["schemas"]["ProjectUsageTotals"];
+        };
+        ProjectUsageSession: {
+            /** Format: uuid */
+            sessionId: string;
+            name: string;
+            /** Format: uuid */
+            agentId: string;
+            /**
+             * Format: date-time
+             * @description When the session was created.
+             */
+            createdAt: string;
+            usage: components["schemas"]["ProjectUsageTotals"];
+        };
         /** @description Model usage of the session's runs, summed over recorded runs. Runs still being measured are counted in pendingRuns and are not in the totals yet. */
         SessionUsage: {
             /** Format: int64 */
@@ -4922,6 +5021,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Session"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    getProjectUsage: {
+        parameters: {
+            query?: {
+                /** @description Include runs that started on or after this UTC date. A run with no recorded start counts from when it was assigned. */
+                from?: string;
+                /** @description Include runs that started before this UTC date. Must be later than from when both are supplied. */
+                to?: string;
+                /** @description Include runs from sessions belonging to this agent. */
+                agentId?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Project containing the resource. */
+                projectId: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Usage across all matching runs. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectUsage"];
                 };
             };
             400: components["responses"]["BadRequest"];

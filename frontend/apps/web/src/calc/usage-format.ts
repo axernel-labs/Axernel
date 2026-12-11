@@ -18,9 +18,6 @@ export function formatCost(costUsd: string | undefined): string | null {
   return costUsd === undefined ? null : formatUsd(Number(costUsd))
 }
 
-/** What a cost figure says when no run in it has recorded usage. */
-export const NO_RECORDED_USAGE = 'No run has recorded usage yet'
-
 const UNAVAILABLE_REASON: Record<string, string> = {
   [RunUsageUnavailableReason.RUN_USAGE_UNAVAILABLE_REASON_DIRECT_MODEL_ACCESS]: 'the run called the model directly',
 }

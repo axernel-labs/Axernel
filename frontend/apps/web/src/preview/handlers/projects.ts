@@ -1,10 +1,13 @@
 import { http, HttpResponse, type HttpHandler } from 'msw'
 import { APIErrorCode, ProjectRole, type components } from '@/api/contract'
-import { found, newId, notFound, NOW, now, pageOf, PREVIEW_ORG_ID, PREVIEW_PROJECT_ID, PREVIEW_USER_ID, refused } from '../respond'
+import {
+  found, newId, notFound, NOW, now, pageOf, PREVIEW_AGENT_ID, PREVIEW_ORG_ID, PREVIEW_PROJECT_ID, PREVIEW_SESSION_ID, PREVIEW_USER_ID, refused,
+} from '../respond'
 
 type Project = components['schemas']['Project']
 type ProjectMember = components['schemas']['ProjectMember']
 type OrganisationMember = components['schemas']['OrganisationMember']
+type ProjectUsage = components['schemas']['ProjectUsage']
 type CreateProjectRequest = components['schemas']['CreateProjectRequest']
 type AddProjectMemberRequest = components['schemas']['AddProjectMemberRequest']
 type ChangeProjectMemberRoleRequest = components['schemas']['ChangeProjectMemberRoleRequest']
@@ -17,6 +20,19 @@ export const previewProjects = (): Project[] => [
 export const previewProjectMembers = (): ProjectMember[] => [
   { userId: PREVIEW_USER_ID, name: 'Ada Lovelace', email: 'ada@example.com', role: ProjectRole.PROJECT_ROLE_ADMIN, joinedAt: NOW },
 ]
+
+export const previewProjectUsage = (): ProjectUsage => {
+  const usage: ProjectUsage['totals'] = {
+    sessions: 1, recordedRuns: 1, pendingRuns: 0, unavailableRuns: 0, unpricedRuns: 0, inputTokens: 18200, cacheReadInputTokens: 4000,
+    cacheWriteInputTokens: 0, outputTokens: 2100, reasoningOutputTokens: 600, requests: 7, failedRequests: 0, costUsd: '0.0861',
+  }
+  return {
+    totals: usage,
+    byDay: [{ day: now().slice(0, 10), usage }],
+    byAgent: [{ agentId: PREVIEW_AGENT_ID, usage }],
+    sessions: [{ sessionId: PREVIEW_SESSION_ID, name: 'Release 4.2 notes', agentId: PREVIEW_AGENT_ID, createdAt: NOW, usage }],
+  }
+}
 
 // `projects` grows as the preview creates them; it lives as long as the tab's JS does.
 export function projectHandlers(
@@ -33,6 +49,7 @@ export function projectHandlers(
       return HttpResponse.json(project, { status: 201 })
     }),
     http.get('/api/v1/projects/:projectId', ({ params }) => found(projects, params.projectId)),
+    http.get('/api/v1/projects/:projectId/usage', () => HttpResponse.json(previewProjectUsage())),
     http.put('/api/v1/projects/:projectId', async ({ params, request }) => {
       const project = projects.find((candidate) => candidate.id === params.projectId)
       if (!project) return notFound()

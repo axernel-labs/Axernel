@@ -9,7 +9,7 @@ import (
 	"github.com/Stackdome/Axernel-Strands/internal/auth"
 )
 
-const defaultsVersion = 8
+const defaultsVersion = 9
 
 type RolePermissions struct {
 	Role        auth.RoleID
@@ -81,6 +81,7 @@ func defaultOrganisationRoles() []RolePermissions {
 func defaultProjectRoles() []RolePermissions {
 	viewer := []auth.Permission{
 		auth.ProjectRead,
+		auth.UsageRead,
 		auth.AgentList, auth.AgentRead,
 		auth.SessionList, auth.SessionRead,
 		auth.RunList, auth.RunRead,
@@ -94,7 +95,6 @@ func defaultProjectRoles() []RolePermissions {
 		auth.SessionCreate, auth.SessionClose,
 		auth.RunCreate, auth.RunCancel,
 		auth.FileCreate, auth.FileDownload, auth.FileAttach,
-		auth.UsageRead,
 		auth.MCPConnectionExecute,
 		auth.MCPAuthorizationExecute,
 	})

@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { RunStatusPhase, RunUsageState, SessionState } from '@/api/contract'
+import { RunStatusPhase, SessionState } from '@/api/contract'
 import type { Run } from '@/api/runs'
 import type { Session } from '@/api/sessions'
-import { attentionItems, busiestDay, costFigure, overviewActivity, runOutcomes, sessionMix, type RunSample } from './overview-stats'
+import type { ProjectUsage, UsageTotals } from '@/api/usage'
+import { attentionItems, busiestDay, overviewActivity, runOutcomes, sessionMix, type RunSample } from './overview-stats'
 
 const NOW = new Date('2026-12-08T12:00:00Z')
 
@@ -10,46 +11,42 @@ function session(id: string, overrides: Partial<Session> = {}): Session {
   return { id, name: `Session ${id}`, agentId: 'agent-a', state: SessionState.SESSION_STATE_IDLE, requiredActions: [], updatedAt: '2026-12-08T10:00:00Z', ...overrides } as Session
 }
 
-function sample(id: string, createdAt: string, phase = RunStatusPhase.Completed, usage?: Run['usage'], owner = session('s1')): RunSample {
-  const run = { id, sessionId: owner.id, createdAt, updatedAt: createdAt, status: { phase }, usage } as Run
+function sample(id: string, createdAt: string, phase = RunStatusPhase.Completed): RunSample {
+  const owner = session('s1')
+  const run = { id, sessionId: owner.id, createdAt, updatedAt: createdAt, status: { phase } } as Run
   return { run, session: owner }
 }
 
-const recorded = (costUsd?: string): Run['usage'] => ({
-  state: RunUsageState.RUN_USAGE_STATE_RECORDED,
-  inputTokens: 100,
-  outputTokens: 20,
-  cacheReadInputTokens: 0,
-  cacheWriteInputTokens: 0,
-  reasoningOutputTokens: 0,
-  requests: 1,
-  failedRequests: 0,
-  costUsd,
-})
+function usage(overrides: Partial<UsageTotals> = {}): UsageTotals {
+  return {
+    sessions: 1, recordedRuns: 1, pendingRuns: 0, unavailableRuns: 0, unpricedRuns: 0, inputTokens: 100, cacheReadInputTokens: 0, cacheWriteInputTokens: 0,
+    outputTokens: 20, reasoningOutputTokens: 0, requests: 1, failedRequests: 0, costUsd: '0.01', ...overrides,
+  }
+}
+
+function report(overrides: Partial<ProjectUsage> = {}): ProjectUsage {
+  return { totals: usage(), byDay: [], byAgent: [], sessions: [], ...overrides }
+}
 
 describe('overviewActivity', () => {
-  it('puts each run on the UTC day it was created and keeps quiet days', () => {
-    const activity = overviewActivity([sample('r1', '2026-12-08T01:00:00Z'), sample('r2', '2026-12-06T01:00:00Z')], new Map(), NOW, 7)
+  it('counts every run of the project, measured or not', () => {
+    const activity = overviewActivity(report({ totals: usage({ recordedRuns: 3, pendingRuns: 2, unavailableRuns: 1 }) }), new Map(), NOW, '7')
 
-    expect(activity.days.map((day) => day.runs)).toEqual([0, 0, 0, 0, 1, 0, 1])
+    expect(activity.runs).toBe(6)
   })
 
-  it('counts tokens only from recorded usage', () => {
-    const activity = overviewActivity([sample('r1', '2026-12-08T01:00:00Z', RunStatusPhase.Completed, recorded('0.01')), sample('r2', '2026-12-08T02:00:00Z')], new Map(), NOW, 7)
+  it('charts every day of the period, quiet days included', () => {
+    const byDay = [{ day: '2026-12-06', usage: usage({ recordedRuns: 2 }) }, { day: '2026-12-08', usage: usage({ pendingRuns: 1 }) }]
+    const activity = overviewActivity(report({ byDay }), new Map(), NOW, '7')
 
-    expect(activity.totals).toMatchObject({ runs: 2, tokens: 120, recordedRuns: 1, pricedRuns: 1 })
+    expect(activity.days.map((day) => day.runs)).toEqual([0, 0, 0, 0, 2, 0, 2])
   })
 
-  it('ranks agents by runs, under their names', () => {
-    const other = session('s2', { agentId: 'agent-b' })
-    const activity = overviewActivity(
-      [sample('r1', '2026-12-08T01:00:00Z'), sample('r2', '2026-12-08T01:00:00Z', RunStatusPhase.Completed, undefined, other), sample('r3', '2026-12-08T01:00:00Z', RunStatusPhase.Completed, undefined, other)],
-      new Map([['agent-b', 'Triage']]),
-      NOW,
-      7,
-    )
+  it('ranks agents by runs, not tokens, under their names', () => {
+    const byAgent = [{ agentId: 'agent-a', usage: usage({ inputTokens: 9000 }) }, { agentId: 'agent-b', usage: usage({ recordedRuns: 3 }) }]
+    const activity = overviewActivity(report({ totals: usage({ recordedRuns: 4 }), byAgent }), new Map([['agent-b', 'Triage']]), NOW, '7')
 
-    expect(activity.topAgents[0]).toMatchObject({ name: 'Triage', runs: 2 })
+    expect(activity.topAgents[0]).toMatchObject({ name: 'Triage', runs: 3, share: 0.75 })
   })
 })
 
@@ -75,13 +72,6 @@ it('leaves empty states out of the session mix, in the enum order', () => {
   })
 
   expect(mix.map((entry) => entry.label)).toEqual(['Idle', 'Requires action'])
-})
-
-it.each([
-  ['nothing recorded', { runs: 2, sessions: 1, tokens: 0, costUsd: 0, recordedRuns: 0, pricedRuns: 0 }, '-'],
-  ['every run priced', { runs: 2, sessions: 1, tokens: 0, costUsd: 0.5, recordedRuns: 2, pricedRuns: 2 }, '$0.5000'],
-])('shows the cost with %s', (_, totals, amount) => {
-  expect(costFigure(totals).amount).toBe(amount)
 })
 
 it('names no busiest day when nothing ran', () => {

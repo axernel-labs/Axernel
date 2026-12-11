@@ -190,6 +190,7 @@ func newRouter(env *environment.Env) *mux.Router {
 	organisationMembers.HandleFunc("/{userId}", organisationMemberHandler.Remove).Methods(http.MethodDelete)
 
 	apiRouter.HandleFunc("/projects/{projectId}", projectHandler.Get).Methods(http.MethodGet)
+	apiRouter.HandleFunc("/projects/{projectId}/usage", projectHandler.GetUsage).Methods(http.MethodGet)
 	apiRouter.HandleFunc("/projects/{projectId}", projectHandler.Update).Methods(http.MethodPut)
 
 	projectMembers := apiRouter.PathPrefix("/projects/{projectId}/members").Subrouter()

@@ -10,7 +10,7 @@ export type SeriesBar = {
 };
 
 const AXIS_STEPS = 3;
-const X_LABELS = 5;
+const MAX_X_LABELS = 5;
 const COMPACT = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 });
 
 /** The smallest of 1, 2, 3, 5 times a power of ten that fits the peak in `AXIS_STEPS` steps. */
@@ -46,7 +46,8 @@ export function BarSeries({
   const peak = Math.max(...bars.map((bar) => bar.value));
   const step = axisStep(peak);
   const top = step * AXIS_STEPS;
-  const labelled = [...new Set(Array.from({ length: X_LABELS }, (_, index) => Math.floor((index * (bars.length - 1)) / (X_LABELS - 1))))];
+  // Counted back from the last bar, so the newest step is always named.
+  const labelEvery = Math.max(1, Math.ceil((bars.length - 1) / (MAX_X_LABELS - 1)));
 
   return (
     <figure data-slot="bar-series" className={cn("grid min-w-0 grid-cols-[auto_minmax(0,1fr)] gap-x-2", className)}>
@@ -71,9 +72,11 @@ export function BarSeries({
         ))}
         {peak === 0 && <span className="absolute inset-0 flex items-center justify-center text-meta text-fg-muted">{emptyLabel}</span>}
       </div>
-      <div aria-hidden className="col-start-2 flex justify-between pt-2 text-column tabular-nums text-fg-muted">
-        {labelled.map((index) => (
-          <span key={index}>{bars[index]?.label}</span>
+      <div aria-hidden className="col-start-2 flex pt-2 text-column tabular-nums text-fg-muted">
+        {bars.map((bar, index) => (
+          <span key={bar.key} className="flex min-w-0 flex-1 justify-center whitespace-nowrap">
+            {(bars.length - 1 - index) % labelEvery === 0 && bar.label}
+          </span>
         ))}
       </div>
       <table className="sr-only">

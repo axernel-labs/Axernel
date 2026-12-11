@@ -16,12 +16,12 @@ func TestDefaultPolicies(t *testing.T) {
 
 var _ = Describe("Default role policies", func() {
 	It("emits exactly the permissions in the agreed role matrix", func() {
-		viewer := `projects:read agents:list agents:read sessions:list sessions:read
+		viewer := `projects:read usage:read agents:list agents:read sessions:list sessions:read
 			runs:list runs:read files:list files:read artifacts:read artifacts:download
 			agent_environments:list agent_environments:read secrets:list secrets:read
 			mcp_authorizations:list mcp_authorizations:read`
 		runner := viewer + ` sessions:create sessions:close runs:create runs:write
-			files:create files:download files:attach usage:read mcp_connections:execute mcp_authorizations:execute`
+			files:create files:download files:attach mcp_connections:execute mcp_authorizations:execute`
 		editor := runner + ` agents:create agents:write agent_environments:create agent_environments:write
 			secrets:execute`
 		projectAdmin := editor + ` projects:write runs:read_audit

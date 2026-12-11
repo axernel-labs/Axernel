@@ -2,7 +2,6 @@ import { APIErrorCode, type components, type SessionState } from './contract'
 import { platformFetch } from './client'
 import { newestPageNumbers } from '@/calc/recent-pages'
 import { CLOSE_BLOCKED_WHILE_RUNNING } from '@/calc/session-state'
-import { mapBounded } from '@/lib/map-bounded'
 import { fetchAllPages, MAX_PAGE_SIZE, pageQuery, type Page } from './pagination'
 import { withRefusals } from './refusals'
 import { getCurrentProjectId, projectPath, seg } from './scope'
@@ -65,9 +64,6 @@ export async function closeSession(sessionId: string): Promise<Session> {
   })
 }
 
-// Overview and Usage both read the newest sessions and then one request per
-// session, so both stay bounded however large the project grows.
-
 /** The newest `limit` sessions, newest first, and how many the project has.
  *  The API lists oldest first, so the newest live on the last pages. */
 export async function listRecentSessions(limit: number, filter: SessionFilter = {}): Promise<{ sessions: Session[]; total: number }> {
@@ -75,9 +71,4 @@ export async function listRecentSessions(limit: number, filter: SessionFilter = 
   const rest = await Promise.all(newestPageNumbers(first.totalPages, MAX_PAGE_SIZE, limit).map((page) => listSessions(filter, page, MAX_PAGE_SIZE)))
   const all = [first, ...rest].flatMap((page) => page.items)
   return { sessions: all.slice(-limit).reverse(), total: first.total }
-}
-
-/** Each session with its usage. */
-export function listSessionUsage(sessions: Session[]): Promise<{ session: Session; usage: SessionUsage }[]> {
-  return mapBounded(sessions, async (session) => ({ session, usage: await getSessionUsage(session.id) }))
 }

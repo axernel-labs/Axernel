@@ -1,83 +1,37 @@
-import { RunStatusPhase, RunUsageState, SessionState } from '@/api/contract'
+import { RunStatusPhase, SessionState } from '@/api/contract'
 import type { Run } from '@/api/runs'
 import type { Session } from '@/api/sessions'
-import { countOf } from './count-of'
-import { formatUsd, NO_RECORDED_USAGE } from './usage-format'
+import type { ProjectUsage, UsageTotals } from '@/api/usage'
+import { runCount, totalTokens, usageDays } from './usage-totals'
 
-const DAY_MS = 24 * 60 * 60 * 1000
-export const ACTIVITY_PERIODS = [7, 14, 30] as const
+export const ACTIVITY_PERIODS = ['7', '14', '30'] as const
 export type ActivityPeriod = (typeof ACTIVITY_PERIODS)[number]
-export const DEFAULT_PERIOD: ActivityPeriod = 14
+export const DEFAULT_PERIOD: ActivityPeriod = '14'
 const TOP_AGENTS = 5
 const ATTENTION_ITEMS = 6
 
 /** A run and the session it belongs to: the session names it and its agent. */
 export type RunSample = { run: Run; session: Session }
 
-type PeriodTotals = { runs: number; sessions: number; tokens: number; costUsd: number; recordedRuns: number; pricedRuns: number }
-
 /** `day` is `YYYY-MM-DD`, UTC. */
 export type ActivityDay = { day: string; runs: number; tokens: number; sessions: number }
 
 export type AgentShare = { agentId: string; name: string; runs: number; tokens: number; /** Of the period's runs, 0 to 1. */ share: number }
 
-export type OverviewActivity = { days: ActivityDay[]; totals: PeriodTotals; topAgents: AgentShare[] }
+export type OverviewActivity = { runs: number; totals: UsageTotals; days: ActivityDay[]; topAgents: AgentShare[] }
 
-function runTokens(run: Run): number {
-  return run.usage?.state === RunUsageState.RUN_USAGE_STATE_RECORDED ? run.usage.inputTokens + run.usage.outputTokens : 0
-}
-
-function utcDay(time: number): number {
-  return Math.floor(time / DAY_MS)
-}
-
-/**
- * What the sampled runs did over the last `period` UTC days, today included,
- * each on the day it was created. A run's tokens and cost count once its
- * usage is recorded.
- */
-export function overviewActivity(samples: RunSample[], agentNames: Map<string, string>, now: Date, period: number): OverviewActivity {
-  const today = utcDay(now.getTime())
-  const days = Array.from({ length: period }, (_, index) => ({
-    day: new Date((today - period + 1 + index) * DAY_MS).toISOString().slice(0, 10),
-    runs: 0,
-    tokens: 0,
-    sessions: new Set<string>(),
-  }))
-  const byAgent = new Map<string, { runs: number; tokens: number }>()
-  const sessions = new Set<string>()
-  const totals = { runs: 0, tokens: 0, costUsd: 0, recordedRuns: 0, pricedRuns: 0 }
-
-  for (const { run, session } of samples) {
-    const age = today - utcDay(Date.parse(run.createdAt))
-    if (age < 0 || age >= period) continue
-    const tokens = runTokens(run)
-    const recorded = run.usage?.state === RunUsageState.RUN_USAGE_STATE_RECORDED
-    totals.runs += 1
-    totals.tokens += tokens
-    if (recorded) totals.recordedRuns += 1
-    if (recorded && run.usage?.costUsd !== undefined) {
-      totals.pricedRuns += 1
-      totals.costUsd += Number(run.usage.costUsd)
-    }
-    sessions.add(session.id)
-    const agent = byAgent.get(session.agentId) ?? { runs: 0, tokens: 0 }
-    byAgent.set(session.agentId, { runs: agent.runs + 1, tokens: agent.tokens + tokens })
-    const day = days[period - 1 - age]
-    day.runs += 1
-    day.tokens += tokens
-    day.sessions.add(session.id)
-  }
-
-  const topAgents = [...byAgent.entries()]
-    .map(([agentId, agent]) => ({ agentId, name: agentNames.get(agentId) ?? agentId, ...agent, share: agent.runs / totals.runs }))
-    .sort((a, b) => b.runs - a.runs || b.tokens - a.tokens)
-    .slice(0, TOP_AGENTS)
-
+/** What the project's runs did over the period the report covers, today
+ *  included. Tokens and cost count a run once its usage is recorded. */
+export function overviewActivity(report: ProjectUsage, agentNames: Map<string, string>, now: Date, period: ActivityPeriod): OverviewActivity {
+  const runs = runCount(report.totals)
   return {
-    days: days.map((day) => ({ ...day, sessions: day.sessions.size })),
-    totals: { ...totals, sessions: sessions.size },
-    topAgents,
+    runs,
+    totals: report.totals,
+    days: usageDays(report.byDay, period, now).map(({ day, usage }) => ({ day, runs: runCount(usage), tokens: totalTokens(usage), sessions: usage.sessions })),
+    topAgents: report.byAgent
+      .map(({ agentId, usage }) => ({ agentId, name: agentNames.get(agentId) ?? agentId, runs: runCount(usage), tokens: totalTokens(usage), share: runCount(usage) / runs }))
+      .sort((a, b) => b.runs - a.runs || b.tokens - a.tokens)
+      .slice(0, TOP_AGENTS),
   }
 }
 
@@ -145,14 +99,9 @@ export function sessionMix(counts: Record<SessionState, number>): SessionMixEntr
   return Object.values(SessionState).flatMap((state) => (counts[state] > 0 ? [{ state, label: SESSION_STATE_LABELS[state], count: counts[state] }] : []))
 }
 
-/** The cost as a figure and what it is made of: unknown until a recorded
- *  run was priced, and a floor while some were not. */
-export function costFigure(totals: PeriodTotals): { amount: string; note: string } {
-  if (totals.pricedRuns === 0) return { amount: '-', note: totals.recordedRuns === 0 ? NO_RECORDED_USAGE : 'No recorded run was priced' }
-  const unmeasured = totals.runs - totals.pricedRuns
-  const amount = formatUsd(totals.costUsd)
-  if (unmeasured === 0) return { amount, note: 'Every run was priced' }
-  return { amount, note: `at least · ${countOf(unmeasured, 'run')} not priced or still measuring` }
+/** The sessions the page reads run by run, said beside what it found there. */
+export function newestSessions(count: number): string {
+  return count === 1 ? 'the newest session' : `the newest ${count} sessions`
 }
 
 export function percent(ratio: number): string {

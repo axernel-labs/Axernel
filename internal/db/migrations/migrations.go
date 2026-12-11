@@ -65,4 +65,5 @@ var MigrationList = []*gormigrate.Migration{
 	createRunUsagesTable(),
 	createCLILoginAttemptsTable(),
 	freeDeletedMCPAuthorizationNames(),
+	addRunUsageProjectIndex(),
 }

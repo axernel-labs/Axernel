@@ -1500,6 +1500,46 @@ paths:
           $ref: '#/components/responses/NotFound'
         '500':
           $ref: '#/components/responses/InternalError'
+  /api/v1/projects/{projectId}/usage:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+    get:
+      tags: [Projects]
+      operationId: getProjectUsage
+      summary: Get a project's model usage
+      description: >-
+        Requires usage:read on the project. All sections use the same filters. The response includes session names,
+        so a token with usage:read can see them without sessions:list.
+      parameters:
+        - name: from
+          in: query
+          description: Include runs that started on or after this UTC date. A run with no recorded start counts from when it was assigned.
+          schema: { type: string, format: date }
+        - name: to
+          in: query
+          description: Include runs that started before this UTC date. Must be later than from when both are supplied.
+          schema: { type: string, format: date }
+        - name: agentId
+          in: query
+          description: Include runs from sessions belonging to this agent.
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Usage across all matching runs.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectUsage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
   /api/v1/projects/{projectId}/sessions/{sessionId}/usage:
     parameters:
       - $ref: '#/components/parameters/ProjectId'
@@ -5781,6 +5821,93 @@ components:
               type: array
               items:
                 $ref: '#/components/schemas/SecretVersion'
+    ProjectUsage:
+      type: object
+      additionalProperties: false
+      required: [totals, byDay, byAgent, sessions]
+      properties:
+        totals:
+          $ref: '#/components/schemas/ProjectUsageTotals'
+        byDay:
+          type: array
+          description: Days with matching runs, oldest first.
+          items:
+            $ref: '#/components/schemas/ProjectUsageDay'
+        byAgent:
+          type: array
+          description: Agents ordered by input plus output tokens, highest first.
+          items:
+            $ref: '#/components/schemas/ProjectUsageAgent'
+        sessions:
+          type: array
+          maxItems: 50
+          description: Sessions ordered by input plus output tokens, highest first. Session ID breaks ties.
+          items:
+            $ref: '#/components/schemas/ProjectUsageSession'
+    ProjectUsageTotals:
+      type: object
+      description: Usage summed over recorded runs. Runs still being measured are counted in pendingRuns and are not in the totals yet.
+      required:
+        - sessions
+        - recordedRuns
+        - pendingRuns
+        - unavailableRuns
+        - unpricedRuns
+        - inputTokens
+        - cacheReadInputTokens
+        - cacheWriteInputTokens
+        - outputTokens
+        - reasoningOutputTokens
+        - requests
+        - failedRequests
+        - costUsd
+      properties:
+        sessions: { type: integer, format: int64, description: Distinct sessions with matching runs. }
+        recordedRuns: { type: integer, format: int64 }
+        pendingRuns: { type: integer, format: int64 }
+        unavailableRuns: { type: integer, format: int64, description: "Runs whose usage cannot be measured, for example with direct model access." }
+        unpricedRuns: { type: integer, format: int64, description: Recorded runs with unknown cost. }
+        inputTokens: { type: integer, format: int64, description: "Input tokens, including cached ones." }
+        cacheReadInputTokens: { type: integer, format: int64 }
+        cacheWriteInputTokens: { type: integer, format: int64 }
+        outputTokens: { type: integer, format: int64, description: "Output tokens, including reasoning ones." }
+        reasoningOutputTokens: { type: integer, format: int64 }
+        requests: { type: integer, format: int64 }
+        failedRequests: { type: integer, format: int64 }
+        costUsd:
+          type: string
+          pattern: '^[0-9]+(\.[0-9]+)?$'
+          description: Sum of known costs for matching recorded runs, in US dollars.
+    ProjectUsageDay:
+      type: object
+      additionalProperties: false
+      required: [day, usage]
+      properties:
+        day: { type: string, format: date }
+        usage:
+          $ref: '#/components/schemas/ProjectUsageTotals'
+    ProjectUsageAgent:
+      type: object
+      additionalProperties: false
+      required: [agentId, usage]
+      properties:
+        agentId: { type: string, format: uuid }
+        usage:
+          $ref: '#/components/schemas/ProjectUsageTotals'
+    ProjectUsageSession:
+      type: object
+      additionalProperties: false
+      required: [sessionId, name, agentId, createdAt, usage]
+      properties:
+        sessionId: { type: string, format: uuid }
+        name: { type: string }
+        agentId: { type: string, format: uuid }
+        createdAt:
+          type: string
+          format: date-time
+          description: When the session was created.
+        usage:
+          $ref: '#/components/schemas/ProjectUsageTotals'
     SessionUsage:
       type: object
       additionalProperties: false
