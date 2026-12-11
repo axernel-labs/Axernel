@@ -3,11 +3,15 @@ package agent
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"strings"
 
 	apperrors "github.com/Stackdome/Axernel-Strands/internal/errors"
 	"github.com/Stackdome/Axernel-Strands/internal/models"
 	"github.com/santhosh-tekuri/jsonschema/v6"
+	"golang.org/x/text/language"
+	"golang.org/x/text/message"
 )
 
 const (
@@ -52,7 +56,21 @@ func validateSchema(raw json.RawMessage, schemaID string) error {
 func invalidSchema(name string, cause error) error {
 	return &apperrors.Error{
 		Code:    apperrors.CodeInvalidRequest,
-		Message: name + " schema is invalid.",
+		Message: fmt.Sprintf("%s schema is invalid: %s.", name, schemaProblem(cause)),
 		Cause:   cause,
 	}
+}
+
+func schemaProblem(err error) string {
+	var invalid *jsonschema.SchemaValidationError
+	var violation *jsonschema.ValidationError
+	if !errors.As(err, &invalid) || !errors.As(invalid.Err, &violation) {
+		return err.Error()
+	}
+
+	for len(violation.Causes) > 0 {
+		violation = violation.Causes[0]
+	}
+	problem := violation.ErrorKind.LocalizedString(message.NewPrinter(language.English))
+	return fmt.Sprintf("/%s: %s", strings.Join(violation.InstanceLocation, "/"), problem)
 }
