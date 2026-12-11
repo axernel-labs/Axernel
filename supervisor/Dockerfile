@@ -1,4 +1,5 @@
-FROM golang:1.27.1-bookworm AS supervisor-builder
+FROM --platform=$BUILDPLATFORM golang:1.27.1-bookworm AS supervisor-builder
+ARG TARGETARCH
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
@@ -6,7 +7,7 @@ COPY pkg ./pkg
 COPY internal ./internal
 COPY apis/supervisor ./apis/supervisor
 COPY supervisor ./supervisor
-RUN CGO_ENABLED=0 go build -trimpath -o /out/supervisor ./supervisor/cmd/supervisor
+RUN CGO_ENABLED=0 GOARCH=$TARGETARCH go build -trimpath -o /out/supervisor ./supervisor/cmd/supervisor
 
 FROM python:3.13-slim-bookworm AS runner-builder
 WORKDIR /src
