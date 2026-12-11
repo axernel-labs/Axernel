@@ -111,6 +111,27 @@ func (h *skillBundleHandler) List(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+func (h *skillBundleHandler) ListVersions(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	vars := mux.Vars(r)
+
+	params, err := parseListParams(r)
+	if err != nil {
+		WriteError(ctx, w, h.logger, err)
+		return
+	}
+
+	versions, err := h.skillBundleService.ListVersions(ctx, vars["orgId"], vars["bundleId"], params)
+	if err != nil {
+		WriteError(ctx, w, h.logger, err)
+		return
+	}
+
+	if err := writeJSON(w, http.StatusOK, presenters.PresentSkillBundleVersionList(versions)); err != nil {
+		h.logger.Error(ctx, "write skill bundle version list response: %v", err)
+	}
+}
+
 func (h *skillBundleHandler) Update(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	params := mux.Vars(r)

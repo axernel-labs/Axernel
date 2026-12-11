@@ -37,8 +37,16 @@ export async function getSkillBundle(bundleId: string): Promise<SkillBundle> {
 }
 
 /** Saves a new version (a POST, by the API's design). Omitting the
- *  description clears it. The API returns only the current version; there is
- *  no list of earlier ones. */
+ *  description clears it. */
 export async function updateSkillBundle(bundleId: string, input: UpdateSkillBundleRequest): Promise<SkillBundle> {
   return platformFetch<SkillBundle>(`${bundlesPath()}/${seg(bundleId)}`, { method: 'POST', body: JSON.stringify(input) })
+}
+
+export async function listSkillBundleVersions(bundleId: string, page = 1, pageSize = MAX_PAGE_SIZE): Promise<Page<SkillBundleVersion>> {
+  return platformFetch<Page<SkillBundleVersion>>(`${bundlesPath()}/${seg(bundleId)}/versions?${pageQuery(page, pageSize)}`)
+}
+
+/** Every version, oldest first. */
+export function listAllSkillBundleVersions(bundleId: string): Promise<SkillBundleVersion[]> {
+  return fetchAllPages((page, pageSize) => listSkillBundleVersions(bundleId, page, pageSize))
 }

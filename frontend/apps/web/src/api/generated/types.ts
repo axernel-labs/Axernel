@@ -549,6 +549,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/organisations/{orgId}/skill-bundles/{bundleId}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization the caller is authorized to manage. */
+                orgId: components["parameters"]["OrganisationId"];
+                bundleId: components["parameters"]["SkillBundleId"];
+            };
+            cookie?: never;
+        };
+        /** List a skill bundle's versions */
+        get: operations["listSkillBundleVersions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/organisations/{orgId}/files": {
         parameters: {
             query?: never;
@@ -1952,6 +1973,9 @@ export interface components {
         };
         SkillBundleList: components["schemas"]["Pagination"] & {
             items: components["schemas"]["SkillBundle"][];
+        };
+        SkillBundleVersionList: components["schemas"]["Pagination"] & {
+            items: components["schemas"]["SkillBundleVersion"][];
         };
         File: {
             /** Format: uuid */
@@ -4431,6 +4455,40 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             413: components["responses"]["FileTooLarge"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    listSkillBundleVersions: {
+        parameters: {
+            query?: {
+                /** @description One-based page number. Values less than one are treated as one. */
+                page?: components["parameters"]["Page"];
+                /** @description Values less than one use 30. Values above 100 are capped at 100. */
+                page_size?: components["parameters"]["PageSize"];
+            };
+            header?: never;
+            path: {
+                /** @description Organization the caller is authorized to manage. */
+                orgId: components["parameters"]["OrganisationId"];
+                bundleId: components["parameters"]["SkillBundleId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Versions ordered by version number, ascending. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SkillBundleVersionList"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
             500: components["responses"]["InternalError"];
         };
     };

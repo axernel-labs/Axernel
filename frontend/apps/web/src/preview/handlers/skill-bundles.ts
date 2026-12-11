@@ -24,6 +24,7 @@ export const previewSkillBundles = (): SkillBundle[] => [
 
 export function skillBundleHandlers(bundles = previewSkillBundles()): HttpHandler[] {
   const base = '/api/v1/organisations/:orgId/skill-bundles'
+  const versions = new Map(bundles.map((bundle) => [bundle.id, [bundle.currentVersion]]))
   return [
     http.get(base, ({ request }) => pageOf(bundles, request)),
     http.post(base, async ({ params, request }) => {
@@ -34,9 +35,14 @@ export function skillBundleHandlers(bundles = previewSkillBundles()): HttpHandle
         currentVersion: { id: newId(), version: 1, source, createdAt: now() }, createdAt: now(), updatedAt: now(),
       }
       bundles.push(bundle)
+      versions.set(bundle.id, [bundle.currentVersion])
       return HttpResponse.json(bundle, { status: 201 })
     }),
     http.get(`${base}/:bundleId`, ({ params }) => found(bundles, params.bundleId)),
+    http.get(`${base}/:bundleId/versions`, ({ params, request }) => {
+      const saved = versions.get(String(params.bundleId))
+      return saved ? pageOf(saved, request) : notFound()
+    }),
     http.post(`${base}/:bundleId`, async ({ params, request }) => {
       const bundle = bundles.find((candidate) => candidate.id === params.bundleId)
       if (!bundle) return notFound()
@@ -46,6 +52,7 @@ export function skillBundleHandlers(bundles = previewSkillBundles()): HttpHandle
         currentVersion: { id: newId(), version: bundle.currentVersion.version + 1, source: stored(input.source), createdAt: now() },
         updatedAt: now(),
       })
+      versions.get(bundle.id)!.push(bundle.currentVersion)
       return HttpResponse.json(bundle)
     }),
   ]

@@ -309,6 +309,7 @@ func newRouter(env *environment.Env) *mux.Router {
 	skillBundles.HandleFunc("", skillBundleHandler.List).Methods(http.MethodGet)
 	skillBundles.HandleFunc("/{bundleId}", skillBundleHandler.Get).Methods(http.MethodGet)
 	skillBundles.HandleFunc("/{bundleId}", skillBundleHandler.Update).Methods(http.MethodPost)
+	skillBundles.HandleFunc("/{bundleId}/versions", skillBundleHandler.ListVersions).Methods(http.MethodGet)
 
 	organisationFiles := apiRouter.PathPrefix("/organisations/{orgId}/files").Subrouter()
 	organisationFiles.HandleFunc("", fileHandler.Upload).Methods(http.MethodPost)

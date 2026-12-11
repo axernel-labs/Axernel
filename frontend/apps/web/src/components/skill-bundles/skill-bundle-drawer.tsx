@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { fileContentPath } from '@/api/files'
-import { getSkillBundle, type SkillBundle } from '@/api/skill-bundles'
+import { getSkillBundle, listAllSkillBundleVersions, type SkillBundle, type SkillBundleVersion } from '@/api/skill-bundles'
 import { absoluteAge, AlertBanner, DetailList, DetailRow, FormSection, relativeAge } from '@/components/branded'
 import { Button } from '@/components/ui/button'
 import { Drawer, DrawerActions, DrawerBody, DrawerContent, DrawerFooter, DrawerHeader } from '@/components/ui/drawer'
@@ -8,9 +8,9 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { DownloadLink } from '@/components/shared/download-link'
 import { SOURCE_LABEL, storedFileId } from './labels'
 
-type Loaded = { status: 'loading' } | { status: 'ready'; bundle: SkillBundle } | { status: 'error'; message: string }
+type Loaded = { status: 'loading' } | { status: 'ready'; bundle: SkillBundle; versions: SkillBundleVersion[] } | { status: 'error'; message: string }
 
-/** One skill bundle and its current version, read afresh. `revision` reloads
+/** One skill bundle, its current version and the earlier ones, read afresh. `revision` reloads
  *  it after a new version is saved. */
 export function SkillBundleDrawer({
   bundleId,
@@ -25,7 +25,7 @@ export function SkillBundleDrawer({
 }) {
   return (
     <Drawer open={bundleId !== null} onOpenChange={(open) => !open && onClose()}>
-      <DrawerContent size="form">{bundleId && <BundleDetail key={revision} bundleId={bundleId} onNewVersion={onNewVersion} />}</DrawerContent>
+      <DrawerContent size="form">{bundleId && <BundleDetail key={`${bundleId}:${revision}`} bundleId={bundleId} onNewVersion={onNewVersion} />}</DrawerContent>
     </Drawer>
   )
 }
@@ -34,8 +34,8 @@ function BundleDetail({ bundleId, onNewVersion }: { bundleId: string; onNewVersi
   const [loaded, setLoaded] = useState<Loaded>({ status: 'loading' })
 
   useEffect(() => {
-    getSkillBundle(bundleId).then(
-      (bundle) => setLoaded({ status: 'ready', bundle }),
+    Promise.all([getSkillBundle(bundleId), listAllSkillBundleVersions(bundleId)]).then(
+      ([bundle, versions]) => setLoaded({ status: 'ready', bundle, versions }),
       (error: Error) => setLoaded({ status: 'error', message: error.message }),
     )
   }, [bundleId])
@@ -49,52 +49,26 @@ function BundleDetail({ bundleId, onNewVersion }: { bundleId: string; onNewVersi
     )
   }
 
-  const { bundle } = loaded
-  const { version, source, createdAt } = bundle.currentVersion
-  const fileId = storedFileId(source)
+  const { bundle, versions } = loaded
+  const current = bundle.currentVersion
+  // The two reads race: a version saved between them can be newer than `current`.
+  const earlier = versions.filter((saved) => saved.version < current.version).reverse()
   return (
     <>
       <DrawerHeader title={bundle.name} description={bundle.description || undefined} />
       <DrawerBody className="gap-0 p-0">
-        <FormSection label={`Version ${version}`} state="current">
-          <DetailList>
-            <DetailRow label="Source">{SOURCE_LABEL[source.type]}</DetailRow>
-            {source.github && (
-              <>
-                <DetailRow label="Repository">
-                  <span className="truncate font-mono">{source.github.url}</span>
-                </DetailRow>
-                <DetailRow label="Branch or tag">
-                  <span className="font-mono">{source.github.ref}</span>
-                </DetailRow>
-                {source.github.path && (
-                  <DetailRow label="Folder">
-                    <span className="truncate font-mono">{source.github.path}</span>
-                  </DetailRow>
-                )}
-              </>
-            )}
-            {fileId && (
-              <DetailRow label="Stored as">
-                <span className="truncate font-mono text-fg-2">{fileId}</span>
-                <Button asChild variant="ghost" size="sm">
-                  <DownloadLink href={fileContentPath('organisation', fileId)} download>
-                    Download
-                  </DownloadLink>
-                </Button>
-              </DetailRow>
-            )}
-            <DetailRow label="Saved" title={absoluteAge(createdAt) ?? undefined}>
-              {relativeAge(createdAt)}
-            </DetailRow>
+        <FormSection label={`Version ${current.version}`} state="current">
+          <VersionDetail version={current}>
             <DetailRow label="Bundle id">
               <span className="truncate font-mono text-fg-2">{bundle.id}</span>
             </DetailRow>
-          </DetailList>
-          {version > 1 && (
-            <p className="text-meta text-fg-muted">{`Versions 1 to ${version - 1} stay pinned by the agents that use them. The platform does not list them yet.`}</p>
-          )}
+          </VersionDetail>
         </FormSection>
+        {earlier.map((saved) => (
+          <FormSection key={saved.id} label={`Version ${saved.version}`}>
+            <VersionDetail version={saved} />
+          </FormSection>
+        ))}
       </DrawerBody>
       <DrawerFooter>
         <DrawerActions>
@@ -102,5 +76,44 @@ function BundleDetail({ bundleId, onNewVersion }: { bundleId: string; onNewVersi
         </DrawerActions>
       </DrawerFooter>
     </>
+  )
+}
+
+/** Where one version's skills come from and when it was saved. `children` are further rows. */
+function VersionDetail({ version: { source, createdAt }, children }: { version: SkillBundleVersion; children?: ReactNode }) {
+  const fileId = storedFileId(source)
+  return (
+    <DetailList>
+      <DetailRow label="Source">{SOURCE_LABEL[source.type]}</DetailRow>
+      {source.github && (
+        <>
+          <DetailRow label="Repository" title={source.github.url}>
+            <span className="truncate font-mono">{source.github.url}</span>
+          </DetailRow>
+          <DetailRow label="Branch or tag" title={source.github.ref}>
+            <span className="truncate font-mono">{source.github.ref}</span>
+          </DetailRow>
+          {source.github.path && (
+            <DetailRow label="Folder" title={source.github.path}>
+              <span className="truncate font-mono">{source.github.path}</span>
+            </DetailRow>
+          )}
+        </>
+      )}
+      {fileId && (
+        <DetailRow label="Stored as">
+          <span className="truncate font-mono text-fg-2">{fileId}</span>
+          <Button asChild variant="ghost" size="sm">
+            <DownloadLink href={fileContentPath('organisation', fileId)} download>
+              Download
+            </DownloadLink>
+          </Button>
+        </DetailRow>
+      )}
+      <DetailRow label="Saved" title={absoluteAge(createdAt) ?? undefined}>
+        {relativeAge(createdAt)}
+      </DetailRow>
+      {children}
+    </DetailList>
   )
 }

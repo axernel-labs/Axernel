@@ -43,6 +43,23 @@ func PresentSkillBundleList(result *stores.PaginatedResult[models.SkillBundle]) 
 	}, nil
 }
 
+func PresentSkillBundleVersionList(
+	result *stores.PaginatedResult[models.SkillBundleVersion],
+) api.SkillBundleVersionList {
+	items := make([]api.SkillBundleVersion, 0, len(result.Items))
+	for _, version := range result.Items {
+		items = append(items, presentSkillBundleVersion(version))
+	}
+
+	return api.SkillBundleVersionList{
+		Items:      items,
+		Total:      result.Total,
+		Page:       int32(result.Page),
+		PageSize:   int32(result.PageSize),
+		TotalPages: int32(result.TotalPages),
+	}
+}
+
 func presentSkillBundleVersion(version models.SkillBundleVersion) api.SkillBundleVersion {
 	return api.SkillBundleVersion{
 		Id:        version.ID,

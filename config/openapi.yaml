@@ -934,6 +934,34 @@ paths:
           $ref: '#/components/responses/FileTooLarge'
         '500':
           $ref: '#/components/responses/InternalError'
+  /api/v1/organisations/{orgId}/skill-bundles/{bundleId}/versions:
+    parameters:
+      - $ref: '#/components/parameters/OrganisationId'
+      - $ref: '#/components/parameters/SkillBundleId'
+    get:
+      tags: [SkillBundles]
+      operationId: listSkillBundleVersions
+      summary: List a skill bundle's versions
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: Versions ordered by version number, ascending.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SkillBundleVersionList'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
   /api/v1/organisations/{orgId}/files:
     parameters:
       - $ref: '#/components/parameters/OrganisationId'
@@ -3895,6 +3923,16 @@ components:
               type: array
               items:
                 $ref: '#/components/schemas/SkillBundle'
+    SkillBundleVersionList:
+      allOf:
+        - $ref: '#/components/schemas/Pagination'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/SkillBundleVersion'
     File:
       type: object
       required: [id, orgId, name, mediaType, sizeBytes, sha256, createdAt]
