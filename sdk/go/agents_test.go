@@ -1,0 +1,94 @@
+package axernel_test
+
+import (
+	axernel "github.com/axernel-labs/axernel/sdk/go"
+	. "github.com/onsi/ginkgo/v2"
+	. "github.com/onsi/gomega"
+)
+
+var _ = Describe("Agents", func() {
+	It("creates an agent from the names of its model and environment", func(ctx SpecContext) {
+		server := startFakeServer()
+
+		_, err := server.project().Agents.Create(ctx, axernel.AgentParams{Model: "fast-model", Environment: "python"})
+
+		Expect(err).NotTo(HaveOccurred())
+		Expect(server.createAgent.lastBody()).To(And(
+			ContainSubstring(`"configuredModelId":"fast-model-id"`),
+			ContainSubstring(`"environmentVersionId":"python-version-id"`),
+		))
+	})
+
+	It("keeps every other setting when one is updated", func(ctx SpecContext) {
+		server := startFakeServer()
+		agent, err := server.project().Agents.Get(ctx, "agent-1")
+		Expect(err).NotTo(HaveOccurred())
+
+		_, err = agent.Update(ctx, func(settings *axernel.AgentParams) {
+			settings.Instructions = "Answer in French."
+		})
+
+		Expect(err).NotTo(HaveOccurred())
+		Expect(server.updateAgent.lastBody()).To(MatchJSON(updateRequestWithInstructions("Answer in French.")))
+	})
+
+	It("keeps the agent's settings when a copy of them is changed in place", func(ctx SpecContext) {
+		server := startFakeServer()
+		agent, err := server.project().Agents.Get(ctx, "agent-1")
+		Expect(err).NotTo(HaveOccurred())
+
+		agent.Settings().OutputSchema["type"] = "number"
+		_, err = agent.Update(ctx, func(settings *axernel.AgentParams) {
+			settings.Instructions = "Answer in French."
+		})
+
+		Expect(err).NotTo(HaveOccurred())
+		Expect(server.updateAgent.lastBody()).To(MatchJSON(updateRequestWithInstructions("Answer in French.")))
+	})
+
+	It("reports a name that no model has as not found", func(ctx SpecContext) {
+		server := startFakeServer()
+
+		_, err := server.client().Organisation.Models.Find(ctx, "missing")
+
+		Expect(err).To(MatchError(axernel.ErrNotFound))
+	})
+
+	It("refuses a name that two models share", func(ctx SpecContext) {
+		server := startFakeServer()
+		server.listModels.respondWith(twoModelsNamedSame)
+
+		_, err := server.client().Organisation.Models.Find(ctx, "same")
+
+		Expect(err).To(MatchError(`more than one model named "same", use an ID instead: model-1, model-2`))
+	})
+
+	It("looks up the token's organisation only once", func(ctx SpecContext) {
+		server := startFakeServer()
+		organisation := server.client().Organisation
+
+		_, firstErr := organisation.Models.Find(ctx, "fast-model")
+		_, secondErr := organisation.Models.Find(ctx, "fast-model")
+
+		Expect(firstErr).NotTo(HaveOccurred())
+		Expect(secondErr).NotTo(HaveOccurred())
+		Expect(server.listOrganisations.timesCalled()).To(Equal(1))
+	})
+
+	It("describes a Go struct as a JSON Schema", func() {
+		type Answer struct {
+			Text   string `json:"text" jsonschema:"the answer"`
+			Source string `json:"source,omitempty"`
+		}
+
+		Expect(axernel.SchemaOf[Answer]()).To(Equal(axernel.Schema{
+			"type": "object",
+			"properties": map[string]any{
+				"text":   map[string]any{"type": "string", "description": "the answer"},
+				"source": map[string]any{"type": "string"},
+			},
+			"required":             []any{"text"},
+			"additionalProperties": false,
+		}))
+	})
+})

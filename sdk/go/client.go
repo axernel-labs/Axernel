@@ -1,12 +1,9 @@
-package sdk
+package axernel
 
 import (
-	"context"
-	"encoding/json"
-	"fmt"
-	"io"
+	"errors"
 	"net/http"
-	"net/url"
+	"os"
 	"strings"
 
 	api "github.com/axernel-labs/axernel/apis/backend"
@@ -16,98 +13,58 @@ type ClientSpec struct {
 	BaseURL    string
 	Token      string
 	HTTPClient *http.Client
+	// MaxRetries applies to requests that are safe to repeat. Zero means 2; a negative value turns retries off.
+	MaxRetries int
 }
 
 type Client struct {
+	// API is the generated client, for calls this package does not cover.
 	API *api.APIClient
-}
 
-type Error struct {
-	StatusCode int
-	Response   api.APIError
+	Organisation *Organisation
+	Projects     *Projects
 }
 
 func NewClient(spec ClientSpec) *Client {
 	configuration := api.NewConfiguration()
 	configuration.Servers = api.ServerConfigurations{{URL: strings.TrimRight(spec.BaseURL, "/")}}
-	configuration.HTTPClient = spec.HTTPClient
-	if configuration.HTTPClient == nil {
-		configuration.HTTPClient = http.DefaultClient
-	}
+	configuration.HTTPClient = retryingHTTPClient(spec)
 	if spec.Token != "" {
 		configuration.AddDefaultHeader("Authorization", "Bearer "+spec.Token)
 	}
-	return &Client{API: api.NewAPIClient(configuration)}
+	generated := api.NewAPIClient(configuration)
+	organisation := newOrganisation(generated)
+	return &Client{
+		API:          generated,
+		Organisation: organisation,
+		Projects:     &Projects{organisation: organisation},
+	}
 }
 
-func (c *Client) StreamRunEvents(
-	ctx context.Context,
-	projectID string,
-	sessionID string,
-	runID string,
-	cursor string,
-) (*Stream[api.RunEvent], error) {
-	body, err := c.openRunStream(ctx, projectID, sessionID, runID, "events", cursor)
-	if err != nil {
-		return nil, err
+// NewClientFromEnv reads AXERNEL_URL and AXERNEL_API_TOKEN.
+func NewClientFromEnv() (*Client, error) {
+	baseURL, token := os.Getenv("AXERNEL_URL"), os.Getenv("AXERNEL_API_TOKEN")
+	if baseURL == "" || token == "" {
+		return nil, errors.New("set AXERNEL_URL and AXERNEL_API_TOKEN")
 	}
-	return &Stream[api.RunEvent]{body: body}, nil
+	return NewClient(ClientSpec{BaseURL: baseURL, Token: token}), nil
 }
 
-func (c *Client) StreamRunAudit(
-	ctx context.Context,
-	projectID string,
-	sessionID string,
-	runID string,
-	cursor string,
-) (*Stream[api.AuditRecord], error) {
-	body, err := c.openRunStream(ctx, projectID, sessionID, runID, "audit", cursor)
-	if err != nil {
-		return nil, err
+func retryingHTTPClient(spec ClientSpec) *http.Client {
+	httpClient := http.Client{}
+	if spec.HTTPClient != nil {
+		httpClient = *spec.HTTPClient
 	}
-	return &Stream[api.AuditRecord]{body: body}, nil
-}
-
-func (e *Error) Error() string {
-	return e.Response.Code + ": " + e.Response.Message
-}
-
-func (c *Client) openRunStream(
-	ctx context.Context,
-	projectID string,
-	sessionID string,
-	runID string,
-	streamName string,
-	cursor string,
-) (io.ReadCloser, error) {
-	configuration := c.API.GetConfig()
-	endpoint := configuration.Servers[0].URL +
-		"/api/v1/projects/" + url.PathEscape(projectID) +
-		"/sessions/" + url.PathEscape(sessionID) +
-		"/runs/" + url.PathEscape(runID) + "/" + streamName
-	request, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
-	if err != nil {
-		return nil, err
-	}
-	for name, value := range configuration.DefaultHeader {
-		request.Header.Set(name, value)
-	}
-	request.Header.Set("Accept", "text/event-stream")
-	if cursor != "" {
-		request.Header.Set("Last-Event-ID", cursor)
+	if httpClient.Transport == nil {
+		httpClient.Transport = http.DefaultTransport
 	}
 
-	response, err := configuration.HTTPClient.Do(request)
-	if err != nil {
-		return nil, err
+	maxRetries := spec.MaxRetries
+	if maxRetries == 0 {
+		maxRetries = defaultMaxRetries
 	}
-	if response.StatusCode != http.StatusOK {
-		defer func() { _ = response.Body.Close() }()
-		var failure api.APIError
-		if err := json.NewDecoder(response.Body).Decode(&failure); err != nil {
-			return nil, fmt.Errorf("decode HTTP %d stream error: %w", response.StatusCode, err)
-		}
-		return nil, &Error{StatusCode: response.StatusCode, Response: failure}
+	if maxRetries > 0 {
+		httpClient.Transport = &retryTransport{next: httpClient.Transport, maxRetries: maxRetries}
 	}
-	return response.Body, nil
+	return &httpClient
 }

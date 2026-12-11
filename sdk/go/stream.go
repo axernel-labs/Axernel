@@ -1,64 +1,172 @@
-package sdk
+package axernel
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"iter"
+	"net/http"
+	"net/url"
+	"time"
 
 	api "github.com/axernel-labs/axernel/apis/backend"
 	"github.com/axernel-labs/axernel/pkg/sse"
 	gosse "github.com/tmaxmax/go-sse"
 )
 
-const maxStreamEventBytes = 2 << 20
+const (
+	maxStreamMessageBytes = 2 << 20
+	reconnectDelay        = time.Second
+	codeStreamNotReady    = "stream_not_ready"
+	eventStreamMediaType  = "text/event-stream"
+)
 
-type StreamRecord[T any] struct {
-	Cursor string
-	Value  T
+var errInvalidStreamError = errors.New("invalid stream.error payload")
+
+// runStream reads one of a run's streams to its end, reconnecting when the connection is lost.
+type runStream struct {
+	run           *Run
+	name          string
+	lastMessageID string
+	runHadEnded   bool
 }
 
-type Stream[T any] struct {
-	body io.ReadCloser
-}
-
-func (s *Stream[T]) Close() error {
-	return s.body.Close()
-}
-
-func (s *Stream[T]) Events() iter.Seq2[StreamRecord[T], error] {
-	return func(yield func(StreamRecord[T], error) bool) {
-		var zero StreamRecord[T]
-		for frame, err := range gosse.Read(s.body, &gosse.ReadConfig{MaxEventSize: maxStreamEventBytes}) {
+func followStream[Generated, Item any](
+	ctx context.Context, run *Run, name string, convert func(*Generated) *Item,
+) iter.Seq2[*Item, error] {
+	return func(yield func(*Item, error) bool) {
+		stream := &runStream{run: run, name: name}
+		for message, err := range stream.messages(ctx) {
 			if err != nil {
-				yield(zero, err)
-				return
-			}
-			switch frame.Type {
-			case sse.EndEvent:
-				return
-			case sse.ErrorEvent:
-				yield(zero, decodeStreamError(frame.Data))
+				yield(nil, err)
 				return
 			}
 
-			var event T
-			if err := json.Unmarshal([]byte(frame.Data), &event); err != nil {
-				yield(zero, fmt.Errorf("decode %s event: %w", frame.Type, err))
+			var record Generated
+			if err := json.Unmarshal([]byte(message.Data), &record); err != nil {
+				yield(nil, fmt.Errorf("decode %s: %w", message.Type, err))
 				return
 			}
-			if !yield(StreamRecord[T]{Cursor: frame.LastEventID, Value: event}, nil) {
+			if !yield(convert(&record), nil) {
 				return
 			}
 		}
-		yield(zero, io.ErrUnexpectedEOF)
 	}
+}
+
+func (s *runStream) messages(ctx context.Context) iter.Seq2[gosse.Event, error] {
+	return func(yield func(gosse.Event, error) bool) {
+		deliver := func(message gosse.Event) bool {
+			return yield(message, nil)
+		}
+
+		for {
+			err := s.readConnection(ctx, deliver)
+			if err == nil {
+				return
+			}
+
+			reconnect, err := s.waitToReconnect(ctx, err)
+			if err != nil {
+				yield(gosse.Event{}, err)
+				return
+			}
+			if !reconnect {
+				return
+			}
+		}
+	}
+}
+
+func (s *runStream) readConnection(ctx context.Context, deliver func(gosse.Event) bool) error {
+	body, err := s.open(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = body.Close() }()
+
+	for message, err := range gosse.Read(body, &gosse.ReadConfig{MaxEventSize: maxStreamMessageBytes}) {
+		if err != nil {
+			return err
+		}
+		switch message.Type {
+		case sse.EndEvent:
+			return nil
+		case sse.ErrorEvent:
+			return decodeStreamError(message.Data)
+		}
+
+		s.lastMessageID = message.LastEventID
+		if !deliver(message) {
+			return nil
+		}
+	}
+	return io.ErrUnexpectedEOF
+}
+
+func (s *runStream) open(ctx context.Context) (io.ReadCloser, error) {
+	path := "/api/v1/projects/" + url.PathEscape(s.run.runs.projectID) +
+		"/sessions/" + url.PathEscape(s.run.SessionID) +
+		"/runs/" + url.PathEscape(s.run.ID) + "/" + s.name
+	request, err := newRequest(ctx, s.run.runs.api, http.MethodGet, path, nil)
+	if err != nil {
+		return nil, err
+	}
+	request.Header.Set("Accept", eventStreamMediaType)
+	if s.lastMessageID != "" {
+		request.Header.Set("Last-Event-ID", s.lastMessageID)
+	}
+
+	response, err := send(s.run.runs.api, request)
+	if err != nil {
+		return nil, err
+	}
+	return response.Body, nil
+}
+
+// waitToReconnect reports whether to connect again after a failure. Once the run has ended, it allows one more try.
+func (s *runStream) waitToReconnect(ctx context.Context, failure error) (bool, error) {
+	if s.runHadEnded || !temporaryStreamFailure(failure) {
+		return false, failure
+	}
+
+	run, err := s.run.runs.Get(ctx, s.run.ID)
+	if err != nil {
+		return false, err
+	}
+	if run.Ended() && neverStarted(failure) {
+		return false, nil
+	}
+
+	s.runHadEnded = run.Ended()
+	return true, pause(ctx, reconnectDelay)
+}
+
+func temporaryStreamFailure(err error) bool {
+	if errors.Is(err, errInvalidStreamError) {
+		return false
+	}
+
+	var failure *Error
+	if !errors.As(err, &failure) {
+		return true
+	}
+	reportedInsideStream := failure.StatusCode == 0
+	return reportedInsideStream || temporaryStatus(failure.StatusCode)
+}
+
+// neverStarted applies to an ended run: its stream is still not ready, so its agent never started.
+func neverStarted(err error) bool {
+	var failure *Error
+	return errors.As(err, &failure) && failure.Code == codeStreamNotReady
 }
 
 func decodeStreamError(data string) error {
 	var failure api.APIError
 	if err := json.Unmarshal([]byte(data), &failure); err != nil {
-		return fmt.Errorf("decode stream.error: %w", err)
+		return fmt.Errorf("%w: %w", errInvalidStreamError, err)
 	}
-	return &Error{Response: failure}
+	return &Error{Code: failure.Code, Message: failure.Message}
 }
