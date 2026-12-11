@@ -2,11 +2,14 @@ package handlers
 
 import (
 	"net/http"
+	"time"
 
 	api "github.com/Stackdome/Axernel-Strands/apis/backend"
+	apperrors "github.com/Stackdome/Axernel-Strands/internal/errors"
 	"github.com/Stackdome/Axernel-Strands/internal/models"
 	"github.com/Stackdome/Axernel-Strands/internal/presenters"
 	"github.com/Stackdome/Axernel-Strands/internal/services"
+	"github.com/Stackdome/Axernel-Strands/internal/stores"
 	"github.com/Stackdome/Axernel-Strands/pkg/logger"
 	"github.com/gorilla/mux"
 )
@@ -70,6 +73,26 @@ func (h *projectHandler) Get(w http.ResponseWriter, r *http.Request) {
 	h.writeProject(w, r, http.StatusOK, project)
 }
 
+func (h *projectHandler) GetUsage(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	filter, err := parseProjectUsageFilter(r)
+	if err != nil {
+		WriteError(ctx, w, h.logger, err)
+		return
+	}
+
+	projectID := mux.Vars(r)["projectId"]
+	report, err := h.projectService.GetUsage(ctx, projectID, filter)
+	if err != nil {
+		WriteError(ctx, w, h.logger, err)
+		return
+	}
+
+	if err := writeJSON(w, http.StatusOK, presenters.PresentProjectUsage(*report)); err != nil {
+		h.logger.Error(ctx, "write project usage response: %v", err)
+	}
+}
+
 func (h *projectHandler) Update(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	var request api.UpdateProjectRequest
@@ -89,4 +112,41 @@ func (h *projectHandler) writeProject(w http.ResponseWriter, r *http.Request, st
 	if err := writeJSON(w, status, presenters.PresentProject(*project)); err != nil {
 		h.logger.Error(r.Context(), "write project response: %v", err)
 	}
+}
+
+func parseProjectUsageFilter(r *http.Request) (stores.ProjectUsageFilter, error) {
+	var filter stores.ProjectUsageFilter
+
+	from, err := parseUsageDate(r, "from")
+	if err != nil {
+		return filter, err
+	}
+	to, err := parseUsageDate(r, "to")
+	if err != nil {
+		return filter, err
+	}
+	agentID, err := parseUUIDParameter(r, "agentId")
+	if err != nil {
+		return filter, err
+	}
+
+	filter.From = from
+	filter.To = to
+	filter.AgentID = agentID
+	return filter, nil
+}
+
+func parseUsageDate(r *http.Request, name string) (*time.Time, error) {
+	value, err := parseSingleQueryParameter(r, name)
+	if err != nil {
+		return nil, err
+	}
+	if !r.URL.Query().Has(name) {
+		return nil, nil
+	}
+	date, err := time.Parse(time.DateOnly, value)
+	if err != nil {
+		return nil, apperrors.InvalidRequest(name + " must be a date in YYYY-MM-DD format.")
+	}
+	return &date, nil
 }

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/Stackdome/Axernel-Strands/pkg/logger"
+	"github.com/Stackdome/Axernel-Strands/supervisor/internal/artifacts"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/config"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/models"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/strandsrequest"
@@ -98,6 +99,9 @@ var _ = Describe("managing runner processes", func() {
 			}),
 			Skills: skillResolverFunc(func(context.Context, []models.SkillSource, bool) ([]string, error) {
 				return nil, nil
+			}),
+			ArtifactDirectories: artifacts.NewRunDirectories(artifacts.RunDirectoriesSpec{
+				Root: directory, OwnerUID: os.Getuid(), OwnerGID: os.Getgid(),
 			}),
 			RunnerConfig: config.RunnerConfig{
 				RunnerExecutable:  script,

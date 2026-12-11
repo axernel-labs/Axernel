@@ -7,7 +7,6 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/Stackdome/Axernel-Strands/supervisor/internal/artifacts"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/models"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/services"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/stores"
@@ -17,6 +16,7 @@ import (
 )
 
 var _ = Describe("submitting an agent outcome", func() {
+	const runID = "run-1"
 	var ctx context.Context
 	var runStore *sqlite.Store
 	var submissionStore *sqlite.RunSubmissionStore
@@ -27,7 +27,9 @@ var _ = Describe("submitting an agent outcome", func() {
 
 	BeforeEach(func() {
 		ctx = context.Background()
-		directory = GinkgoT().TempDir()
+		artifactRoot := GinkgoT().TempDir()
+		directory = filepath.Join(artifactRoot, runID)
+		Expect(os.Mkdir(directory, 0700)).To(Succeed())
 		var err error
 		runStore, err = sqlite.Open(ctx, filepath.Join(GinkgoT().TempDir(), "supervisor.sqlite"))
 		Expect(err).NotTo(HaveOccurred())
@@ -35,10 +37,10 @@ var _ = Describe("submitting an agent outcome", func() {
 		submissionStore = sqlite.NewRunSubmissionStore(runStore)
 		service = services.NewSubmissionService(services.SubmissionServiceSpec{
 			Runs: runStore, Submissions: submissionStore,
-			Artifacts: artifacts.NewFilesystemVerifier(directory),
+			Artifacts: artifactVerifier(artifactRoot),
 		})
 		run = models.Run{
-			ID: "run-1", Status: models.RunStatus{RunAttempt: 1},
+			ID: runID, Status: models.RunStatus{RunAttempt: 1},
 			Spec: models.RunSpec{
 				Agent: models.AgentSpec{
 					OutputSchema: json.RawMessage(
@@ -104,7 +106,7 @@ var _ = Describe("submitting an agent outcome", func() {
 			path := filepath.Join(directory, "not-a-directory")
 			Expect(os.WriteFile(path, nil, 0600)).To(Succeed())
 			service = services.NewSubmissionService(services.SubmissionServiceSpec{
-				Runs: runStore, Submissions: submissionStore, Artifacts: artifacts.NewFilesystemVerifier(path),
+				Runs: runStore, Submissions: submissionStore, Artifacts: artifactVerifier(path),
 			})
 			accepted, attempt, problems, err := service.Submit(ctx, run.ID, 1, candidate)
 			Expect(err).NotTo(HaveOccurred())
@@ -260,7 +262,7 @@ var _ = Describe("submitting an agent outcome", func() {
 		path := filepath.Join(directory, "not-a-directory")
 		Expect(os.WriteFile(path, nil, 0600)).To(Succeed())
 		service = services.NewSubmissionService(services.SubmissionServiceSpec{
-			Runs: runStore, Submissions: submissionStore, Artifacts: artifacts.NewFilesystemVerifier(path),
+			Runs: runStore, Submissions: submissionStore, Artifacts: artifactVerifier(path),
 		})
 		accepted, attempt, problems, err := service.Submit(ctx, run.ID, 1, result)
 		Expect(err).To(MatchError(ContainSubstring("validate submission for run run-1")))

@@ -21,6 +21,10 @@ func TestServer(t *testing.T) {
 	RunSpecs(t, "Supervisor HTTP Server")
 }
 
+func artifactVerifier(root string) artifacts.ArtifactVerifier {
+	return artifacts.NewFilesystemVerifier(artifacts.NewRunDirectories(artifacts.RunDirectoriesSpec{Root: root}))
+}
+
 var _ = Describe("reading a run awaiting credentials", func() {
 	It("exposes credential changes and a recorded protocol failure", func() {
 		ctx := context.Background()
@@ -57,7 +61,7 @@ var _ = Describe("reading a run awaiting credentials", func() {
 				services.SubmissionServiceSpec{
 					Runs:        store,
 					Submissions: sqlite.NewRunSubmissionStore(store),
-					Artifacts:   artifacts.NewFilesystemVerifier(GinkgoT().TempDir()),
+					Artifacts:   artifactVerifier(GinkgoT().TempDir()),
 				},
 			),
 			APIToken: "backend-token",

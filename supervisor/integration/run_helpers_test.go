@@ -10,6 +10,9 @@ import (
 	. "github.com/onsi/gomega"
 )
 
+// scenarios/result.yaml writes the report into this run's artifact directory.
+const reportRunID = "report"
+
 func reportAssignment(modelURL string) api.AssignRunRequest {
 	assignment := taskAssignment(modelURL, "Create the integration report.")
 	assignment.Spec.Agent.Instructions = "Write the required report and submit its summary."

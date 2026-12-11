@@ -52,6 +52,22 @@ func MCPDiscoveryFailed(cause error) *Error {
 	}
 }
 
+func MCPCredentialsRefused(cause error) *Error {
+	return &Error{
+		Code:    CodeMCPDiscoveryFailed,
+		Message: "The MCP server refused the credentials.",
+		Cause:   cause,
+	}
+}
+
+func MCPAuthorizationRequired(cause error) *Error {
+	return &Error{
+		Code:    CodeMCPDiscoveryFailed,
+		Message: "The MCP server requires authorization.",
+		Cause:   cause,
+	}
+}
+
 func MCPAuthorizationDeleting(authorizationID string) *Error {
 	return &Error{
 		Code:    CodeMCPAuthorizationDeleting,
@@ -63,5 +79,13 @@ func MCPAuthorizationInUse(authorizationID string) *Error {
 	return &Error{
 		Code:    CodeMCPAuthorizationInUse,
 		Message: fmt.Sprintf("MCP authorization %q is used by an unfinished run.", authorizationID),
+	}
+}
+
+func MCPOAuthStartFailed(cause error) *Error {
+	return &Error{
+		Code:    CodeOAuthProviderFailed,
+		Message: "The MCP server's authorization server refused the connection. Check the endpoint URL and OAuth settings.",
+		Cause:   cause,
 	}
 }

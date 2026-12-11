@@ -12,7 +12,17 @@ import (
 type SessionListFilter struct {
 	Metadata map[string]string
 	States   []models.SessionState
+	AgentID  string
+	Search   string
+	Sort     SessionSort
 }
+
+type SessionSort string
+
+const (
+	SessionSortOldest SessionSort = "oldest"
+	SessionSortNewest SessionSort = "newest"
+)
 
 type SessionStore interface {
 	List(

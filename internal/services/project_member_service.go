@@ -2,8 +2,10 @@ package services
 
 import (
 	"context"
+	"strings"
 
 	"github.com/Stackdome/Axernel-Strands/internal/auth"
+	apperrors "github.com/Stackdome/Axernel-Strands/internal/errors"
 	"github.com/Stackdome/Axernel-Strands/internal/models"
 	"github.com/Stackdome/Axernel-Strands/internal/stores"
 )
@@ -12,7 +14,7 @@ type ProjectMemberService interface {
 	List(
 		ctx context.Context, projectID string, params stores.ListParams,
 	) (*stores.PaginatedResult[models.ProjectMembership], error)
-	Add(ctx context.Context, projectID, userID string, role auth.ProjectRole) (*models.ProjectMembership, error)
+	Add(ctx context.Context, projectID, email string, role auth.ProjectRole) (*models.ProjectMembership, error)
 	ChangeRole(ctx context.Context, projectID, userID string, role auth.ProjectRole) (*models.ProjectMembership, error)
 	Remove(ctx context.Context, projectID, userID string) error
 }
@@ -53,7 +55,7 @@ func (s *projectMemberService) List(
 }
 
 func (s *projectMemberService) Add(
-	ctx context.Context, projectID, userID string, role auth.ProjectRole,
+	ctx context.Context, projectID, email string, role auth.ProjectRole,
 ) (*models.ProjectMembership, error) {
 	if err := s.permissions.Check(ctx, auth.ProjectScope(projectID), "", auth.ProjectMembershipCreate); err != nil {
 		return nil, err
@@ -62,13 +64,15 @@ func (s *projectMemberService) Add(
 	if err != nil {
 		return nil, err
 	}
-	membership, err := s.memberships.AddProjectMember(ctx, project.OrgID, project.ID, userID, role)
+	user, err := s.users.GetByEmailInOrganisation(ctx, project.OrgID, strings.ToLower(strings.TrimSpace(email)))
+	if err != nil {
+		return nil, apperrors.WithNotFoundMessage(err, "No member of this organisation has that email.")
+	}
+	membership, err := s.memberships.AddProjectMember(ctx, project.OrgID, project.ID, user.ID, role)
 	if err != nil {
 		return nil, err
 	}
-	if membership.User, err = s.users.Get(ctx, userID); err != nil {
-		return nil, err
-	}
+	membership.User = user
 	return membership, nil
 }
 

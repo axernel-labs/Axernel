@@ -8,9 +8,10 @@ import (
 
 func PresentUser(user models.User) api.User {
 	return api.User{
-		Id:    user.ID,
-		Name:  user.Name,
-		Email: user.Email,
+		Id:          user.ID,
+		Name:        user.Name,
+		Email:       user.Email,
+		HasPassword: user.PasswordHash != nil,
 	}
 }
 

@@ -7,6 +7,7 @@
     "allow_direct_keys": false,
     "mcp_disable_auto_tool_inject": true,
     "mcp_server_auth_mode": "headers",
+    "mcp_external_client_url": "env.AXERNEL_PUBLIC_URL",
     "enable_logging": true,
     "disable_content_logging": true,
     "retain_content_in_object_storage": false,

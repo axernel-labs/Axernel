@@ -53,6 +53,12 @@ type SkillBundleService interface {
 		orgID string,
 		params stores.ListParams,
 	) (*stores.PaginatedResult[models.SkillBundle], error)
+	ListVersions(
+		ctx context.Context,
+		orgID string,
+		bundleID string,
+		params stores.ListParams,
+	) (*stores.PaginatedResult[models.SkillBundleVersion], error)
 	Create(ctx context.Context, orgID string, input CreateSkillBundleInput) (*models.SkillBundle, error)
 }
 
@@ -175,6 +181,20 @@ func (s *skillBundleService) List(
 	}
 
 	return s.bundlesStore.List(ctx, orgID, access, params)
+}
+
+func (s *skillBundleService) ListVersions(
+	ctx context.Context,
+	orgID string,
+	bundleID string,
+	params stores.ListParams,
+) (*stores.PaginatedResult[models.SkillBundleVersion], error) {
+	bundle, err := s.Get(ctx, orgID, bundleID)
+	if err != nil {
+		return nil, err
+	}
+
+	return s.versionsStore.ListForBundle(ctx, bundle.ID, params)
 }
 
 func (s *skillBundleService) Update(

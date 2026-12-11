@@ -3,11 +3,15 @@ package pgstore
 import (
 	"context"
 
+	"github.com/Stackdome/Axernel-Strands/internal/auth"
 	"github.com/Stackdome/Axernel-Strands/internal/db"
 	"github.com/Stackdome/Axernel-Strands/internal/models"
 	"github.com/Stackdome/Axernel-Strands/internal/stores"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
+
+const computeProvidersTable = "compute_providers"
 
 type ComputeProviderStoreSpec struct {
 	SessionFactory db.SessionFactory
@@ -48,6 +52,43 @@ func (s *computeProviderStore) Get(
 		return nil, translateDatabaseError("get compute provider", err)
 	}
 
+	return &provider, nil
+}
+
+func (s *computeProviderStore) List(
+	ctx context.Context,
+	orgID string,
+	access auth.ResourceAccess,
+	params stores.ListParams,
+) (*stores.PaginatedResult[models.ComputeProvider], error) {
+	query := s.sessionFactory.New(ctx).
+		Model(&models.ComputeProvider{}).
+		Where("org_id = ?", orgID).
+		Where("deletion_timestamp IS NULL").
+		Order("created_at ASC, id ASC")
+
+	query = applyResourceAccess(query, clause.Column{Table: computeProvidersTable, Name: resourceIDColumn}, access)
+	return paginate[models.ComputeProvider](query, params)
+}
+
+func (s *computeProviderStore) UpdateName(
+	ctx context.Context,
+	orgID string,
+	providerID string,
+	name string,
+) (*models.ComputeProvider, error) {
+	var provider models.ComputeProvider
+	result := s.sessionFactory.New(ctx).
+		Model(&provider).
+		Clauses(clause.Returning{}).
+		Where("id = ? AND org_id = ? AND deletion_timestamp IS NULL", providerID, orgID).
+		Update("name", name)
+	if result.Error != nil {
+		return nil, translateDatabaseError("update compute provider name", result.Error)
+	}
+	if result.RowsAffected == 0 {
+		return nil, translateDatabaseError("update compute provider name", gorm.ErrRecordNotFound)
+	}
 	return &provider, nil
 }
 

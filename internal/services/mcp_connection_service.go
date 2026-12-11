@@ -2,6 +2,7 @@ package services
 
 import (
 	"context"
+	"errors"
 	"strings"
 
 	"github.com/Stackdome/Axernel-Strands/internal/auth"
@@ -335,7 +336,12 @@ func (s *mcpConnectionService) discoverUpstreamTools(
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
 	}
-	if err != nil {
+	switch {
+	case errors.Is(err, mcpclient.ErrCredentialsRefused) && len(headers) == 0:
+		return nil, apperrors.MCPAuthorizationRequired(err)
+	case errors.Is(err, mcpclient.ErrCredentialsRefused):
+		return nil, apperrors.MCPCredentialsRefused(err)
+	case err != nil:
 		return nil, apperrors.MCPDiscoveryFailed(err)
 	}
 

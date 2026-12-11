@@ -1,3 +1,14 @@
+FROM node:22-bookworm-slim AS web-builder
+WORKDIR /src
+RUN corepack enable
+COPY config/openapi.yaml ./config/openapi.yaml
+COPY supervisor/openapi.yaml ./supervisor/openapi.yaml
+COPY frontend ./frontend
+WORKDIR /src/frontend
+RUN pnpm install --frozen-lockfile \
+    && pnpm --filter @axernel/web run generate:api \
+    && pnpm --filter @axernel/web exec vite build
+
 FROM golang:1.27.1-bookworm AS builder
 WORKDIR /src
 COPY go.mod go.sum ./
@@ -7,7 +18,9 @@ COPY cmd ./cmd
 COPY config ./config
 COPY internal ./internal
 COPY pkg ./pkg
+COPY sdk ./sdk
 COPY supervisor ./supervisor
+COPY --from=web-builder /src/pkg/web/dist ./pkg/web/dist
 RUN CGO_ENABLED=0 go build -trimpath -o /out/axernel ./cmd
 
 FROM debian:bookworm-slim

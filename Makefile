@@ -1,6 +1,11 @@
 MAGE := $(CURDIR)/bin/mage
 
-.PHONY: mage serve migrate generate-supervisor-api generate-backend-api test-supervisor-integration lint-go fmt-go
+.PHONY: frontend mage serve migrate generate-supervisor-api generate-backend-api test-supervisor-integration lint-go fmt-go
+
+frontend:
+	corepack pnpm --dir frontend install --frozen-lockfile
+	corepack pnpm --dir frontend --filter @axernel/web run generate:api
+	corepack pnpm --dir frontend --filter @axernel/web exec vite build
 
 generate-supervisor-api: $(MAGE)
 	"$(MAGE)" generate:supervisorAPI

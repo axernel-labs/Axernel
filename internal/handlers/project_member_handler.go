@@ -52,7 +52,7 @@ func (h *projectMemberHandler) Add(w http.ResponseWriter, r *http.Request) {
 		WriteError(ctx, w, h.logger, err)
 		return
 	}
-	membership, err := h.memberService.Add(ctx, mux.Vars(r)["projectId"], request.UserId, auth.ProjectRole(request.Role))
+	membership, err := h.memberService.Add(ctx, mux.Vars(r)["projectId"], request.Email, auth.ProjectRole(request.Role))
 	if err != nil {
 		WriteError(ctx, w, h.logger, err)
 		return

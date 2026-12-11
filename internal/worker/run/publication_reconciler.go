@@ -11,6 +11,7 @@ import (
 	apperrors "github.com/Stackdome/Axernel-Strands/internal/errors"
 	"github.com/Stackdome/Axernel-Strands/internal/models"
 	"github.com/Stackdome/Axernel-Strands/internal/stores"
+	"github.com/Stackdome/Axernel-Strands/pkg/compute"
 	"github.com/Stackdome/Axernel-Strands/pkg/storage"
 	"golang.org/x/sync/errgroup"
 	"k8s.io/apimachinery/pkg/api/meta"
@@ -86,10 +87,14 @@ func (r *publicationReconciler) publishArtifacts(ctx context.Context, run *model
 				Name:              verified.Name,
 				SourcePathInComputeInstance: path.Join(
 					artifactDirectory,
+					run.ID,
 					verified.FileName,
 				),
 				MediaType: verified.GetMediaType(),
 			})
+			if errors.Is(err, compute.ErrFileUnavailable) {
+				return apperrors.ArtifactUnavailable(verified.Name, verified.FileName, err)
+			}
 			if err != nil {
 				return fmt.Errorf("publish artifact %s for run %s: %w", verified.Name, run.ID, err)
 			}

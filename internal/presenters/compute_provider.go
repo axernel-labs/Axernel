@@ -3,12 +3,14 @@ package presenters
 import (
 	api "github.com/Stackdome/Axernel-Strands/apis/backend"
 	"github.com/Stackdome/Axernel-Strands/internal/models"
+	"github.com/Stackdome/Axernel-Strands/internal/stores"
 )
 
 func PresentComputeProvider(provider models.ComputeProvider) api.ComputeProvider {
 	return api.ComputeProvider{
 		Id:                 provider.ID,
-		OrgId:              *provider.OrgID,
+		Owner:              presentComputeProviderOwner(provider),
+		OrgId:              provider.OrgID,
 		Name:               provider.Name,
 		MaxLifetimeMinutes: provider.MaxLifetimeMinutes,
 		IdleTimeoutMinutes: provider.IdleTimeoutMinutes,
@@ -18,6 +20,28 @@ func PresentComputeProvider(provider models.ComputeProvider) api.ComputeProvider
 		DeletionTimestamp:  provider.DeletionTimestamp,
 		CreatedAt:          provider.CreatedAt,
 		UpdatedAt:          provider.UpdatedAt,
+	}
+}
+
+func presentComputeProviderOwner(provider models.ComputeProvider) api.ComputeProviderOwner {
+	if provider.IsPlatformManaged() {
+		return api.COMPUTE_PROVIDER_OWNER_PLATFORM
+	}
+	return api.COMPUTE_PROVIDER_OWNER_ORGANISATION
+}
+
+func PresentComputeProviderList(result *stores.PaginatedResult[models.ComputeProvider]) api.ComputeProviderList {
+	items := make([]api.ComputeProvider, 0, len(result.Items))
+	for _, provider := range result.Items {
+		items = append(items, PresentComputeProvider(provider))
+	}
+
+	return api.ComputeProviderList{
+		Items:      items,
+		Total:      result.Total,
+		Page:       int32(result.Page),
+		PageSize:   int32(result.PageSize),
+		TotalPages: int32(result.TotalPages),
 	}
 }
 

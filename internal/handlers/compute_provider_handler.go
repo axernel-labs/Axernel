@@ -56,6 +56,28 @@ func (h *computeProviderHandler) Create(
 	}
 }
 
+func (h *computeProviderHandler) List(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	orgID := mux.Vars(r)["orgId"]
+
+	params, err := parseListParams(r)
+	if err != nil {
+		WriteError(ctx, w, h.logger, err)
+		return
+	}
+
+	providers, err := h.providerService.ListForOrganisation(ctx, orgID, params)
+	if err != nil {
+		WriteError(ctx, w, h.logger, err)
+		return
+	}
+
+	response := presenters.PresentComputeProviderList(providers)
+	if err := writeJSON(w, http.StatusOK, response); err != nil {
+		h.logger.Error(ctx, "write compute provider list response: %v", err)
+	}
+}
+
 func (h *computeProviderHandler) Get(
 	w http.ResponseWriter,
 	r *http.Request,
@@ -67,6 +89,57 @@ func (h *computeProviderHandler) Get(
 		ctx,
 		params["orgId"],
 		params["providerId"],
+	)
+	if err != nil {
+		WriteError(ctx, w, h.logger, err)
+		return
+	}
+
+	response := presenters.PresentComputeProvider(*provider)
+	if err := writeJSON(w, http.StatusOK, response); err != nil {
+		h.logger.Error(ctx, "write compute provider response: %v", err)
+	}
+}
+
+func (h *computeProviderHandler) Rename(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	params := mux.Vars(r)
+
+	var request api.RenameComputeProviderRequest
+	if err := decodeRequest(r, &request); err != nil {
+		WriteError(ctx, w, h.logger, err)
+		return
+	}
+
+	provider, err := h.providerService.RenameForOrganisation(
+		ctx, params["orgId"], params["providerId"], request.Name,
+	)
+	if err != nil {
+		WriteError(ctx, w, h.logger, err)
+		return
+	}
+
+	response := presenters.PresentComputeProvider(*provider)
+	if err := writeJSON(w, http.StatusOK, response); err != nil {
+		h.logger.Error(ctx, "write compute provider response: %v", err)
+	}
+}
+
+func (h *computeProviderHandler) RotateCredentials(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	params := mux.Vars(r)
+
+	var request api.RotateComputeProviderCredentialsRequest
+	if err := decodeRequest(r, &request); err != nil {
+		WriteError(ctx, w, h.logger, err)
+		return
+	}
+
+	provider, err := h.providerService.RotateCredentialsForOrganisation(
+		ctx,
+		params["orgId"],
+		params["providerId"],
+		converters.RotateComputeProviderCredentials(request),
 	)
 	if err != nil {
 		WriteError(ctx, w, h.logger, err)

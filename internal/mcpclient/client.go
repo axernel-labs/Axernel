@@ -3,12 +3,16 @@ package mcpclient
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"net/http"
+	"sync/atomic"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
+
+var ErrCredentialsRefused = errors.New("the MCP server refused the credentials")
 
 type Tool struct {
 	Name        string          `json:"name"`
@@ -42,18 +46,19 @@ func (c *Client) DiscoverTools(
 		},
 		nil,
 	)
+	httpClient, transport := c.clientWithHeaders(headers)
 
 	session, err := client.Connect(
 		ctx,
 		&mcp.StreamableClientTransport{
 			Endpoint:             endpointURL,
-			HTTPClient:           c.clientWithHeaders(headers),
+			HTTPClient:           httpClient,
 			DisableStandaloneSSE: true,
 		},
 		nil,
 	)
 	if err != nil {
-		return nil, fmt.Errorf("connect to MCP server: %w", err)
+		return nil, transport.wrapError("connect to MCP server", err)
 	}
 	defer func() { _ = session.Close() }()
 
@@ -61,7 +66,7 @@ func (c *Client) DiscoverTools(
 
 	for discovered, err := range session.Tools(ctx, nil) {
 		if err != nil {
-			return nil, fmt.Errorf("list MCP tools: %w", err)
+			return nil, transport.wrapError("list MCP tools", err)
 		}
 
 		tool, err := convertTool(discovered)
@@ -75,18 +80,19 @@ func (c *Client) DiscoverTools(
 	return tools, nil
 }
 
-func (c *Client) clientWithHeaders(headers map[string]string) *http.Client {
+func (c *Client) clientWithHeaders(headers map[string]string) (*http.Client, *credentialTransport) {
 	client := *c.httpClient
 
-	transport := client.Transport
-	if transport == nil {
-		transport = http.DefaultTransport
+	base := client.Transport
+	if base == nil {
+		base = http.DefaultTransport
 	}
 
-	client.Transport = &headerTransport{
-		base:    transport,
+	transport := &credentialTransport{
+		base:    base,
 		headers: maps.Clone(headers),
 	}
+	client.Transport = transport
 	client.CheckRedirect = func(
 		request *http.Request,
 		previous []*http.Request,
@@ -94,22 +100,34 @@ func (c *Client) clientWithHeaders(headers map[string]string) *http.Client {
 		return http.ErrUseLastResponse
 	}
 
-	return &client
+	return &client, transport
 }
 
-type headerTransport struct {
-	base    http.RoundTripper
-	headers map[string]string
+type credentialTransport struct {
+	base               http.RoundTripper
+	headers            map[string]string
+	credentialsRefused atomic.Bool
 }
 
-func (t *headerTransport) RoundTrip(request *http.Request) (*http.Response, error) {
+func (t *credentialTransport) RoundTrip(request *http.Request) (*http.Response, error) {
 	request = request.Clone(request.Context())
 
 	for name, value := range t.headers {
 		request.Header.Set(name, value)
 	}
 
-	return t.base.RoundTrip(request)
+	response, err := t.base.RoundTrip(request)
+	if err == nil {
+		t.credentialsRefused.Store(response.StatusCode == http.StatusUnauthorized || response.StatusCode == http.StatusForbidden)
+	}
+	return response, err
+}
+
+func (t *credentialTransport) wrapError(operation string, err error) error {
+	if t.credentialsRefused.Load() {
+		return fmt.Errorf("%s: %w: %w", operation, ErrCredentialsRefused, err)
+	}
+	return fmt.Errorf("%s: %w", operation, err)
 }
 
 func convertTool(tool *mcp.Tool) (Tool, error) {

@@ -27,7 +27,7 @@ var _ = Describe("validating submission candidates", func() {
 		validator, err = services.NewSubmissionValidator(json.RawMessage(`{
    "type":"object", "properties":{"summary":{"type":"string"}},
    "required":["summary"], "additionalProperties":false
-  }`), artifacts.NewFilesystemVerifier(GinkgoT().TempDir()))
+  }`), artifactVerifier(GinkgoT().TempDir()))
 		Expect(err).NotTo(HaveOccurred())
 	})
 
@@ -136,7 +136,7 @@ var _ = Describe("compiling a submission output schema", func() {
 		func(schema string) {
 			validator, err := services.NewSubmissionValidator(
 				json.RawMessage(schema),
-				artifacts.NewFilesystemVerifier(GinkgoT().TempDir()),
+				artifactVerifier(GinkgoT().TempDir()),
 			)
 			Expect(err).To(HaveOccurred())
 			Expect(validator).To(BeNil())
@@ -151,7 +151,7 @@ var _ = Describe("compiling a submission output schema", func() {
 		validator, err := services.NewSubmissionValidator(json.RawMessage(`{
    "$defs":{"summary":{"type":"string"}},
    "type":"object", "properties":{"summary":{"$ref":"#/$defs/summary"}}, "required":["summary"]
-  }`), artifacts.NewFilesystemVerifier(GinkgoT().TempDir()))
+  }`), artifactVerifier(GinkgoT().TempDir()))
 		Expect(err).NotTo(HaveOccurred())
 		Expect(
 			validationProblems(
@@ -170,7 +170,7 @@ var _ = Describe("compiling a submission output schema", func() {
 	It("permits null when the schema allows it", func() {
 		validator, err := services.NewSubmissionValidator(
 			json.RawMessage(`{"type":"null"}`),
-			artifacts.NewFilesystemVerifier(GinkgoT().TempDir()),
+			artifactVerifier(GinkgoT().TempDir()),
 		)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(
@@ -182,30 +182,37 @@ var _ = Describe("compiling a submission output schema", func() {
 	})
 })
 
+func artifactVerifier(root string) artifacts.ArtifactVerifier {
+	return artifacts.NewFilesystemVerifier(artifacts.NewRunDirectories(artifacts.RunDirectoriesSpec{Root: root}))
+}
+
 // Content-only cases have no artifact requirements.
 func validationProblems(validator *services.SubmissionValidator, candidate models.SubmissionCandidate) []string {
 	GinkgoHelper()
-	_, problems, err := validator.Validate(candidate, nil)
+	_, problems, err := validator.Validate("run-1", candidate, nil)
 	Expect(err).NotTo(HaveOccurred())
 	return problems
 }
 
 var _ = Describe("validating a result's artifacts", func() {
+	const runID = "run-1"
+
 	It("returns missing-file feedback and then verified metadata after repair", func() {
-		directory := GinkgoT().TempDir()
+		root := GinkgoT().TempDir()
 		validator, err := services.NewSubmissionValidator(
 			json.RawMessage(`{"type":"object"}`),
-			artifacts.NewFilesystemVerifier(directory),
+			artifactVerifier(root),
 		)
 		Expect(err).NotTo(HaveOccurred())
 		requirements := []models.ArtifactRequirement{{Name: "report", FileName: "report.md", Required: true}}
 		candidate := models.SubmissionCandidate{Result: &models.ResultCandidate{Value: json.RawMessage(`{}`)}}
-		verified, problems, err := validator.Validate(candidate, requirements)
+		verified, problems, err := validator.Validate(runID, candidate, requirements)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(verified).To(BeEmpty())
 		Expect(problems).To(Equal([]string{`Required artifact "report" is missing at "report.md".`}))
-		Expect(os.WriteFile(filepath.Join(directory, "report.md"), nil, 0600)).To(Succeed())
-		verified, problems, err = validator.Validate(candidate, requirements)
+		Expect(os.Mkdir(filepath.Join(root, runID), 0700)).To(Succeed())
+		Expect(os.WriteFile(filepath.Join(root, runID, "report.md"), nil, 0600)).To(Succeed())
+		verified, problems, err = validator.Validate(runID, candidate, requirements)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(problems).To(BeEmpty())
 		Expect(verified).To(Equal([]models.VerifiedArtifact{{Name: "report", FileName: "report.md"}}))
@@ -216,17 +223,17 @@ var _ = Describe("validating a result's artifacts", func() {
 		Expect(os.WriteFile(path, nil, 0600)).To(Succeed())
 		validator, err := services.NewSubmissionValidator(
 			json.RawMessage(`{"type":"object"}`),
-			artifacts.NewFilesystemVerifier(path),
+			artifactVerifier(path),
 		)
 		Expect(err).NotTo(HaveOccurred())
 		requirements := []models.ArtifactRequirement{{Name: "report", FileName: "report.md", Required: true}}
 		candidate := models.SubmissionCandidate{Result: &models.ResultCandidate{Value: json.RawMessage(`42`)}}
-		_, problems, err := validator.Validate(candidate, requirements)
+		_, problems, err := validator.Validate(runID, candidate, requirements)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(problems).To(HaveLen(1))
 		Expect(problems[0]).To(ContainSubstring("output schema"))
 		candidate.Result.Value = json.RawMessage(`{}`)
-		_, problems, err = validator.Validate(candidate, requirements)
+		_, problems, err = validator.Validate(runID, candidate, requirements)
 		Expect(err).To(MatchError(ContainSubstring("open artifact directory")))
 		Expect(problems).To(BeEmpty())
 	})

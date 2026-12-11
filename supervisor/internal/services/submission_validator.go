@@ -47,7 +47,11 @@ func NewSubmissionValidator(
 }
 
 // Validate checks content and artifacts. It does not accept or store the submission.
-func (v *SubmissionValidator) Validate(candidate models.SubmissionCandidate, requirements []models.ArtifactRequirement) (
+func (v *SubmissionValidator) Validate(
+	runID string,
+	candidate models.SubmissionCandidate,
+	requirements []models.ArtifactRequirement,
+) (
 	verified []models.VerifiedArtifact,
 	problems []string,
 	err error,
@@ -71,7 +75,7 @@ func (v *SubmissionValidator) Validate(candidate models.SubmissionCandidate, req
 		if problems := v.validateResult(*candidate.Result); len(problems) > 0 {
 			return nil, problems, nil
 		}
-		return v.artifactVerifier.VerifyArtifacts(requirements)
+		return v.artifactVerifier.VerifyArtifacts(runID, requirements)
 	case candidate.NeedsInput != nil:
 		return nil, v.validateQuestions(candidate.NeedsInput.Questions), nil
 	case candidate.UnableToComplete != nil:

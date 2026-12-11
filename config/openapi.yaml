@@ -12,6 +12,7 @@ servers:
 security:
   - BearerAuth: []
 tags:
+  - name: Configuration
   - name: Authentication
   - name: Users
   - name: Organisations
@@ -32,6 +33,55 @@ tags:
   - name: SkillBundles
   - name: Secrets
 paths:
+  /api/oauth/client-metadata.json:
+    get:
+      tags: [MCPAuthorizations]
+      operationId: getMCPOAuthClientMetadata
+      summary: Get the OAuth client metadata published by the MCP gateway
+      security: []
+      responses:
+        '200':
+          description: The gateway's OAuth client metadata document.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/oauth/callback:
+    get:
+      tags: [MCPAuthorizations]
+      operationId: completeMCPOAuthCallback
+      summary: Finish MCP OAuth consent
+      description: >-
+        Where the MCP server's authorization server sends the browser after consent. The gateway exchanges the
+        code; the browser is redirected to the console's consent page. Call verify to finish connecting.
+      security: []
+      responses:
+        '302':
+          description: Redirect to `/mcp-consent` with `result` set to `granted`, `failed` or `unavailable`.
+          headers:
+            Location:
+              schema:
+                type: string
+  /api/v1/config:
+    get:
+      tags: [Configuration]
+      operationId: getAppConfig
+      summary: Get the public configuration the web console reads before sign-in
+      security: []
+      responses:
+        '200':
+          description: Features this server offers.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AppConfig'
+        '500':
+          $ref: '#/components/responses/InternalError'
   /api/v1/auth/signup:
     post:
       tags: [Authentication]
@@ -130,9 +180,53 @@ paths:
               $ref: '#/components/schemas/RefreshTokenRequest'
       responses:
         '204':
-          description: Signed out. Succeeds even if the refresh token was already revoked.
+          description: Signed out. Succeeds even if no refresh token is sent or it was already revoked.
         '400':
           $ref: '#/components/responses/BadRequest'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/auth/cli/start:
+    post:
+      tags: [Authentication]
+      operationId: startCLILogin
+      summary: Start a CLI login
+      security: []
+      responses:
+        '201':
+          description: A pending CLI login was created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CLILoginStartResponse'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/auth/cli/exchange:
+    post:
+      tags: [Authentication]
+      operationId: collectCLILogin
+      summary: Collect the token for an approved CLI login
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CollectCLILoginRequest'
+      responses:
+        '200':
+          description: The token was issued and the CLI login was consumed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreatedAPIToken'
+        '202':
+          description: Approval is pending. Retry after the poll interval from the start response.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
         '500':
           $ref: '#/components/responses/InternalError'
   /api/v1/auth/github:
@@ -240,6 +334,54 @@ paths:
           $ref: '#/components/responses/Unauthenticated'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/users/current/cli-logins/approve:
+    post:
+      tags: [Authentication]
+      operationId: approveCLILogin
+      summary: Approve a pending CLI login using a signed-in session
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ApproveCLILoginRequest'
+      responses:
+        '204':
+          description: The CLI login was approved.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/users/current/cli-logins/decline:
+    post:
+      tags: [Authentication]
+      operationId: declineCLILogin
+      summary: Decline a pending CLI login using a signed-in session
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeclineCLILoginRequest'
+      responses:
+        '204':
+          description: The CLI login was declined.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
         '500':
           $ref: '#/components/responses/InternalError'
   /api/v1/users/current/organisations:
@@ -792,6 +934,34 @@ paths:
           $ref: '#/components/responses/FileTooLarge'
         '500':
           $ref: '#/components/responses/InternalError'
+  /api/v1/organisations/{orgId}/skill-bundles/{bundleId}/versions:
+    parameters:
+      - $ref: '#/components/parameters/OrganisationId'
+      - $ref: '#/components/parameters/SkillBundleId'
+    get:
+      tags: [SkillBundles]
+      operationId: listSkillBundleVersions
+      summary: List a skill bundle's versions
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: Versions ordered by version number, ascending.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SkillBundleVersionList'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
   /api/v1/organisations/{orgId}/files:
     parameters:
       - $ref: '#/components/parameters/OrganisationId'
@@ -1074,9 +1244,10 @@ paths:
           description: Artifact content.
           headers:
             Content-Disposition:
+              description: The artifact's file name, without its folders.
               schema:
                 type: string
-              example: attachment
+              example: attachment; filename=notes.md
             Content-Length:
               schema:
                 type: integer
@@ -1100,6 +1271,28 @@ paths:
   /api/v1/organisations/{orgId}/compute-providers:
     parameters:
       - $ref: '#/components/parameters/OrganisationId'
+    get:
+      tags: [ComputeProviders]
+      operationId: listComputeProviders
+      summary: List active compute providers owned by an organisation
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: Resources ordered by creation time, then ID, ascending.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ComputeProviderList'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
     post:
       tags: [ComputeProviders]
       operationId: createComputeProvider
@@ -1139,7 +1332,7 @@ paths:
     get:
       tags: [ComputeProviders]
       operationId: getComputeProvider
-      summary: Get an organization-owned compute provider
+      summary: Get a compute provider the organisation owns or the platform provides
       responses:
         '200':
           description: Requested compute provider.
@@ -1157,6 +1350,85 @@ paths:
           $ref: '#/components/responses/NotFound'
         '500':
           $ref: '#/components/responses/InternalError'
+    put:
+      tags: [ComputeProviders]
+      operationId: renameComputeProvider
+      summary: Rename an organisation-owned compute provider
+      description: >-
+        Only the name can change, and it must be unique within the organisation.
+        Platform providers are not found through this path.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RenameComputeProviderRequest'
+      responses:
+        '200':
+          description: Renamed compute provider.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ComputeProvider'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/AlreadyExists'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/organisations/{orgId}/compute-providers/{providerId}/credentials:
+    parameters:
+      - $ref: '#/components/parameters/OrganisationId'
+      - name: providerId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    put:
+      tags: [ComputeProviders]
+      operationId: rotateComputeProviderCredentials
+      summary: Rotate an organisation-owned compute provider's credentials
+      description: >-
+        Modal credentials are checked with Modal before they are saved. Running sandboxes keep running,
+        so the credentials must belong to the same Modal workspace.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RotateComputeProviderCredentialsRequest'
+      responses:
+        '200':
+          description: Credentials saved.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ComputeProvider'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: The credentials cannot reach the provider's running sandboxes (compute_provider_in_use).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '502':
+          $ref: '#/components/responses/BadGateway'
   /api/v1/projects/{projectId}/sessions:
     parameters:
       - $ref: '#/components/parameters/ProjectId'
@@ -1210,9 +1482,22 @@ paths:
             items:
               $ref: '#/components/schemas/SessionState'
           example: [idle, requires_action]
+        - name: agentId
+          in: query
+          description: Returns only this agent's sessions.
+          schema: { type: string, format: uuid }
+        - name: search
+          in: query
+          description: Returns sessions whose name contains this text, ignoring case.
+          schema: { type: string }
+        - name: sort
+          in: query
+          description: Order by creation time.
+          schema:
+            $ref: '#/components/schemas/SessionSort'
       responses:
         '200':
-          description: Sessions ordered by creation time, then ID, ascending.
+          description: Sessions ordered by creation time, then ID, oldest first unless sort says otherwise.
           content:
             application/json:
               schema:
@@ -1246,6 +1531,46 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Session'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/projects/{projectId}/usage:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+    get:
+      tags: [Projects]
+      operationId: getProjectUsage
+      summary: Get a project's model usage
+      description: >-
+        Requires usage:read on the project. All sections use the same filters. The response includes session names,
+        so a token with usage:read can see them without sessions:list.
+      parameters:
+        - name: from
+          in: query
+          description: Include runs that started on or after this UTC date. A run with no recorded start counts from when it was assigned.
+          schema: { type: string, format: date }
+        - name: to
+          in: query
+          description: Include runs that started before this UTC date. Must be later than from when both are supplied.
+          schema: { type: string, format: date }
+        - name: agentId
+          in: query
+          description: Include runs from sessions belonging to this agent.
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Usage across all matching runs.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectUsage'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -2295,7 +2620,8 @@ paths:
       tags: [MCPAuthorizations]
       operationId: connectMCPAuthorization
       summary: Start OAuth authorization
-      description: Returns a consent URL. Call verify after granting access.
+      description: >-
+        Starts a new consent flow and returns its URL, replacing an unfinished one. Call verify after granting access.
       responses:
         '200':
           description: OAuth consent URL and expiry.
@@ -2317,6 +2643,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/APIError'
+        '502':
+          $ref: '#/components/responses/BadGateway'
         '500':
           $ref: '#/components/responses/InternalError'
   /api/v1/projects/{projectId}/mcp-authorizations/{authorizationId}/verify:
@@ -2376,6 +2704,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '502':
+          $ref: '#/components/responses/BadGateway'
         '500':
           $ref: '#/components/responses/InternalError'
   /api/v1/organisations/{orgId}/mcp-connections:
@@ -2984,6 +3314,15 @@ components:
           example:
             code: already_exists
             message: Resource already exists.
+    BadGateway:
+      description: An upstream service refused or failed the request.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/APIError'
+          example:
+            code: oauth_provider_failed
+            message: The MCP server's authorization server refused the connection. Check the endpoint URL and OAuth settings.
     InternalError:
       description: An unexpected internal failure occurred.
       content:
@@ -2994,6 +3333,78 @@ components:
             code: internal_error
             message: An internal error occurred.
   schemas:
+    ApproveCLILoginRequest:
+      type: object
+      additionalProperties: false
+      required: [userCode, scope]
+      properties:
+        userCode:
+          type: string
+          minLength: 1
+          maxLength: 32
+        scope:
+          $ref: '#/components/schemas/CLILoginScope'
+    CLILoginScope:
+      type: object
+      additionalProperties: false
+      required: [organisationId, projectIds, projectGrants, organisationGrants]
+      properties:
+        organisationId:
+          type: string
+          format: uuid
+        projectIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+        projectGrants:
+          type: array
+          items:
+            $ref: '#/components/schemas/APITokenGrant'
+        organisationGrants:
+          type: array
+          items:
+            $ref: '#/components/schemas/APITokenGrant'
+    DeclineCLILoginRequest:
+      type: object
+      additionalProperties: false
+      required: [userCode]
+      properties:
+        userCode:
+          type: string
+          minLength: 1
+          maxLength: 32
+    CLILoginStartResponse:
+      type: object
+      additionalProperties: false
+      required: [userCode, deviceCode, verificationPath, expiresIn, pollInterval]
+      properties:
+        userCode:
+          type: string
+          description: Short code to enter in the browser.
+        deviceCode:
+          type: string
+          description: Private code the CLI uses to exchange the approval.
+        verificationPath:
+          type: string
+          description: Path on this server to open in the browser.
+        expiresIn:
+          type: integer
+          format: int32
+          description: Seconds until the login request expires.
+        pollInterval:
+          type: integer
+          format: int32
+          description: Minimum seconds between exchange requests.
+    CollectCLILoginRequest:
+      type: object
+      additionalProperties: false
+      required: [deviceCode]
+      properties:
+        deviceCode:
+          type: string
+          minLength: 1
+          maxLength: 128
     SignupRequest:
       type: object
       additionalProperties: false
@@ -3161,7 +3572,7 @@ components:
       properties:
         refreshToken:
           type: string
-          description: Required unless the axernel_refresh_token cookie is sent.
+          description: Required for refresh unless the axernel_refresh_token cookie is sent. Optional for logout.
     OrganisationRole:
       type: string
       enum: [admin, member]
@@ -3326,11 +3737,11 @@ components:
     AddProjectMemberRequest:
       type: object
       additionalProperties: false
-      required: [userId, role]
+      required: [email, role]
       properties:
-        userId:
+        email:
           type: string
-          format: uuid
+          format: email
         role:
           $ref: '#/components/schemas/ProjectRole'
     ChangeProjectMemberRoleRequest:
@@ -3340,10 +3751,21 @@ components:
       properties:
         role:
           $ref: '#/components/schemas/ProjectRole'
+    AppConfig:
+      type: object
+      additionalProperties: false
+      required: [githubSignInEnabled, signupEnabled]
+      properties:
+        githubSignInEnabled:
+          type: boolean
+          description: True when the server is configured for GitHub sign-in.
+        signupEnabled:
+          type: boolean
+          description: True when anyone may create an account and organisation.
     User:
       type: object
       additionalProperties: false
-      required: [id, name, email]
+      required: [id, name, email, hasPassword]
       properties:
         id:
           type: string
@@ -3353,6 +3775,9 @@ components:
         email:
           type: string
           format: email
+        hasPassword:
+          type: boolean
+          description: False for an account that signs in only with GitHub. Changing the password needs one.
     CreateSkillBundleRequest:
       type: object
       additionalProperties: false
@@ -3498,6 +3923,16 @@ components:
               type: array
               items:
                 $ref: '#/components/schemas/SkillBundle'
+    SkillBundleVersionList:
+      allOf:
+        - $ref: '#/components/schemas/Pagination'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/SkillBundleVersion'
     File:
       type: object
       required: [id, orgId, name, mediaType, sizeBytes, sha256, createdAt]
@@ -3627,7 +4062,7 @@ components:
           type: integer
           format: int32
           minimum: 0
-          description: Default session idle timeout. Zero disables idle deletion; omit for no configured timeout.
+          description: Default session idle timeout. Zero disables idle deletion; omit for no configured timeout. Modal providers default to 10 minutes when maxLifetimeMinutes is unset or above 10.
         configuration:
           $ref: '#/components/schemas/ComputeProviderConfiguration'
         credentials:
@@ -3636,17 +4071,43 @@ components:
           additionalProperties:
             type: string
           description: Provider credentials. Omit for local Docker.
+    RenameComputeProviderRequest:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+    RotateComputeProviderCredentialsRequest:
+      type: object
+      additionalProperties: false
+      required: [credentials]
+      properties:
+        credentials:
+          type: object
+          minProperties: 1
+          additionalProperties:
+            type: string
+          description: Replacement credentials; never returned by this API.
+    ComputeProviderOwner:
+      type: string
+      enum: [platform, organisation]
+      x-enum-varnames: [COMPUTE_PROVIDER_OWNER_PLATFORM, COMPUTE_PROVIDER_OWNER_ORGANISATION]
     ComputeProvider:
       type: object
       additionalProperties: false
-      required: [id, orgId, name, type, preloadImages, configuration, createdAt, updatedAt]
+      required: [id, owner, name, type, preloadImages, configuration, createdAt, updatedAt]
       properties:
         id:
           type: string
           format: uuid
+        owner:
+          $ref: '#/components/schemas/ComputeProviderOwner'
         orgId:
           type: string
           format: uuid
+          description: Present when owner is organisation.
         name:
           type: string
         type:
@@ -3663,7 +4124,7 @@ components:
           type: integer
           format: int32
           minimum: 0
-          description: Default session idle timeout. Zero disables idle deletion; omit for no configured timeout.
+          description: Default session idle timeout. Zero disables idle deletion; omit for no configured timeout. Modal providers default to 10 minutes when maxLifetimeMinutes is unset or above 10.
         configuration:
           $ref: '#/components/schemas/ComputeProviderConfiguration'
         deletionTimestamp:
@@ -4226,6 +4687,10 @@ components:
       enum: [idle, running, requires_action, closed]
       x-enum-varnames: [SESSION_STATE_IDLE, SESSION_STATE_RUNNING, SESSION_STATE_REQUIRES_ACTION, SESSION_STATE_CLOSED]
       description: Known values of Session.state. Session.state is a plain string so that new values do not break older clients.
+    SessionSort:
+      type: string
+      enum: [oldest, newest]
+      x-enum-varnames: [SESSION_SORT_OLDEST, SESSION_SORT_NEWEST]
     SessionRequiredActionType:
       type: string
       enum: [input_request]
@@ -4726,11 +5191,20 @@ components:
             - mcp_authorization_already_connected
             - mcp_authorization_changed
             - mcp_oauth_consent_already_granted
+            - mcp_discovery_failed
+            - compute_provider_in_use
+            - compute_provider_unavailable
             - model_provider_in_use
             - model_provider_retired
             - configured_model_in_use
             - configured_model_retired
             - secret_in_use
+            - session_closed
+            - session_has_unfinished_run
+            - input_required
+            - input_request_superseded
+            - request_too_large
+            - database_unavailable
         message:
           type: string
           description: Client-safe explanation
@@ -5227,6 +5701,16 @@ components:
         totalPages:
           type: integer
           minimum: 0
+    ComputeProviderList:
+      allOf:
+        - $ref: '#/components/schemas/Pagination'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/ComputeProvider'
     ModelProviderList:
       allOf:
         - $ref: '#/components/schemas/Pagination'
@@ -5392,6 +5876,93 @@ components:
               type: array
               items:
                 $ref: '#/components/schemas/SecretVersion'
+    ProjectUsage:
+      type: object
+      additionalProperties: false
+      required: [totals, byDay, byAgent, sessions]
+      properties:
+        totals:
+          $ref: '#/components/schemas/ProjectUsageTotals'
+        byDay:
+          type: array
+          description: Days with matching runs, oldest first.
+          items:
+            $ref: '#/components/schemas/ProjectUsageDay'
+        byAgent:
+          type: array
+          description: Agents ordered by input plus output tokens, highest first.
+          items:
+            $ref: '#/components/schemas/ProjectUsageAgent'
+        sessions:
+          type: array
+          maxItems: 50
+          description: Sessions ordered by input plus output tokens, highest first. Session ID breaks ties.
+          items:
+            $ref: '#/components/schemas/ProjectUsageSession'
+    ProjectUsageTotals:
+      type: object
+      description: Usage summed over recorded runs. Runs still being measured are counted in pendingRuns and are not in the totals yet.
+      required:
+        - sessions
+        - recordedRuns
+        - pendingRuns
+        - unavailableRuns
+        - unpricedRuns
+        - inputTokens
+        - cacheReadInputTokens
+        - cacheWriteInputTokens
+        - outputTokens
+        - reasoningOutputTokens
+        - requests
+        - failedRequests
+        - costUsd
+      properties:
+        sessions: { type: integer, format: int64, description: Distinct sessions with matching runs. }
+        recordedRuns: { type: integer, format: int64 }
+        pendingRuns: { type: integer, format: int64 }
+        unavailableRuns: { type: integer, format: int64, description: "Runs whose usage cannot be measured, for example with direct model access." }
+        unpricedRuns: { type: integer, format: int64, description: Recorded runs with unknown cost. }
+        inputTokens: { type: integer, format: int64, description: "Input tokens, including cached ones." }
+        cacheReadInputTokens: { type: integer, format: int64 }
+        cacheWriteInputTokens: { type: integer, format: int64 }
+        outputTokens: { type: integer, format: int64, description: "Output tokens, including reasoning ones." }
+        reasoningOutputTokens: { type: integer, format: int64 }
+        requests: { type: integer, format: int64 }
+        failedRequests: { type: integer, format: int64 }
+        costUsd:
+          type: string
+          pattern: '^[0-9]+(\.[0-9]+)?$'
+          description: Sum of known costs for matching recorded runs, in US dollars.
+    ProjectUsageDay:
+      type: object
+      additionalProperties: false
+      required: [day, usage]
+      properties:
+        day: { type: string, format: date }
+        usage:
+          $ref: '#/components/schemas/ProjectUsageTotals'
+    ProjectUsageAgent:
+      type: object
+      additionalProperties: false
+      required: [agentId, usage]
+      properties:
+        agentId: { type: string, format: uuid }
+        usage:
+          $ref: '#/components/schemas/ProjectUsageTotals'
+    ProjectUsageSession:
+      type: object
+      additionalProperties: false
+      required: [sessionId, name, agentId, createdAt, usage]
+      properties:
+        sessionId: { type: string, format: uuid }
+        name: { type: string }
+        agentId: { type: string, format: uuid }
+        createdAt:
+          type: string
+          format: date-time
+          description: When the session was created.
+        usage:
+          $ref: '#/components/schemas/ProjectUsageTotals'
     SessionUsage:
       type: object
       additionalProperties: false

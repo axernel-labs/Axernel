@@ -1,0 +1,71 @@
+import { cn } from "@/lib/utils";
+import { EyebrowLabel } from "./eyebrow-label";
+
+interface PanelProps {
+  title?: React.ReactNode;
+  count?: React.ReactNode;
+  action?: React.ReactNode;
+  className?: string;
+  bodyClassName?: string;
+  bare?: boolean;
+  /**
+   * "default": mono caps eyebrow header (legacy).
+   * "soft": sans, sentence-case header.
+   */
+  tone?: "default" | "soft";
+  /** When true, frames the panel with the danger border to flag a section-level validation error. */
+  invalid?: boolean;
+  children: React.ReactNode;
+}
+
+/**
+ * Panel composes a section: optional eyebrow header (title + count + ink action link)
+ * with a hairline divider above the body content.
+ */
+export function Panel({ title, count, action, className, bodyClassName, bare, tone = "default", invalid, children }: PanelProps) {
+  return (
+    <section
+      className={cn(
+        !bare && "rounded-[12px] border bg-secondary",
+        !bare && (invalid ? "border-danger-border" : "border-border-strong"),
+        className,
+      )}
+    >
+      {(title || action) && (
+        <header className={cn(
+          "flex items-center justify-between gap-4 px-5 py-3 border-b border-border-subtle",
+          invalid ? "border-danger-border" : "border-border",
+          bare && "px-0",
+        )}>
+          {tone === "soft" ? (
+            <span className="text-body font-semibold text-foreground">
+              {title}
+              {count !== undefined && count !== null && (
+                <span className="ml-2 text-body font-normal text-muted-foreground">· {count}</span>
+              )}
+            </span>
+          ) : (
+            <EyebrowLabel tone="muted">
+              {title}
+              {count !== undefined && count !== null && (
+                <span className="ml-2 text-muted-foreground/60">· {count}</span>
+              )}
+            </EyebrowLabel>
+          )}
+          {action && (
+            tone === "soft" ? (
+              <span className="text-meta text-fg-2 hover:text-foreground transition-colors">
+                {action}
+              </span>
+            ) : (
+              <span className="font-mono text-label text-fg-2 hover:text-foreground transition-colors">
+                {action}
+              </span>
+            )
+          )}
+        </header>
+      )}
+      <div className={cn(!bare && "px-5 py-4", bodyClassName)}>{children}</div>
+    </section>
+  );
+}

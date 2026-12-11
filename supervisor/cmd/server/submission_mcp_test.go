@@ -7,7 +7,6 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 
-	"github.com/Stackdome/Axernel-Strands/supervisor/internal/artifacts"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/models"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/services"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/stores/sqlite"
@@ -35,7 +34,7 @@ var _ = Describe("submission MCP route", func() {
 		})
 		Expect(err).NotTo(HaveOccurred())
 		service := services.NewSubmissionService(services.SubmissionServiceSpec{
-			Runs: store, Submissions: submissions, Artifacts: artifacts.NewFilesystemVerifier(GinkgoT().TempDir()),
+			Runs: store, Submissions: submissions, Artifacts: artifactVerifier(GinkgoT().TempDir()),
 		})
 		handler, err = NewRunnerServer("127.0.0.1:0", ServerSpec{
 			SupervisorService: services.NewSupervisorService(store),

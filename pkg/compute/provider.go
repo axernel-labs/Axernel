@@ -1,6 +1,9 @@
 package compute
 
-import "context"
+import (
+	"context"
+	"time"
+)
 
 type Provider interface {
 	Create(ctx context.Context, request CreateRequest) (Instance, error)
@@ -16,6 +19,7 @@ type CreateRequest struct {
 	Environment map[string]string
 	Command     []string
 	Ports       []int
+	MaxLifetime time.Duration
 }
 
 type InstanceReference struct {

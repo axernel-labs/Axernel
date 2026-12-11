@@ -37,18 +37,25 @@ func (v *apiTokenValidator) Validate(ctx context.Context, token models.APIToken)
 		return apperrors.InvalidRequest("Token expiry must be in the future.")
 	}
 
-	selectedProjectScopes, err := v.requireSelectedProjects(ctx, token)
+	if token.OwnerUserID == "" {
+		return apperrors.InvalidRequest("Token owner is required.")
+	}
+
+	owner := auth.Principal{Kind: auth.PrincipalKindUser, ID: token.OwnerUserID}
+	selectedProjectScopes, err := v.requireSelectedProjects(ctx, owner, token)
 	if err != nil {
 		return err
 	}
-	if err := v.requireGrantsAllowedIn(ctx, selectedProjectScopes, token.ProjectGrants); err != nil {
+	if err := v.requireGrantsAllowedIn(ctx, owner, selectedProjectScopes, token.ProjectGrants); err != nil {
 		return err
 	}
 	organisationScope := []auth.Scope{auth.OrganisationScope(token.OrgID)}
-	return v.requireGrantsAllowedIn(ctx, organisationScope, token.OrganisationGrants)
+	return v.requireGrantsAllowedIn(ctx, owner, organisationScope, token.OrganisationGrants)
 }
 
-func (v *apiTokenValidator) requireSelectedProjects(ctx context.Context, token models.APIToken) ([]auth.Scope, error) {
+func (v *apiTokenValidator) requireSelectedProjects(
+	ctx context.Context, owner auth.Principal, token models.APIToken,
+) ([]auth.Scope, error) {
 	scopes := make([]auth.Scope, 0, len(token.ProjectScopes))
 	for _, projectID := range token.ScopedProjectIDs() {
 		organisationID, err := v.organisationResolver.OrganisationID(ctx, projectID)
@@ -59,7 +66,7 @@ func (v *apiTokenValidator) requireSelectedProjects(ctx context.Context, token m
 			return nil, apperrors.NotFound("Project was not found.")
 		}
 		projectScope := auth.ProjectScope(projectID)
-		hasRole, err := v.permissions.RoleAllows(ctx, projectScope, auth.ProjectRead)
+		hasRole, err := v.permissions.RoleAllowsForPrincipal(ctx, owner, projectScope, auth.ProjectRead)
 		if err != nil {
 			return nil, err
 		}
@@ -72,10 +79,10 @@ func (v *apiTokenValidator) requireSelectedProjects(ctx context.Context, token m
 }
 
 func (v *apiTokenValidator) requireGrantsAllowedIn(
-	ctx context.Context, scopes []auth.Scope, grants []auth.Permission,
+	ctx context.Context, owner auth.Principal, scopes []auth.Scope, grants []auth.Permission,
 ) error {
 	for _, grant := range grants {
-		allowed, err := v.grantableInAnyScope(ctx, grant, scopes)
+		allowed, err := v.grantableInAnyScope(ctx, owner, grant, scopes)
 		if err != nil {
 			return err
 		}
@@ -87,13 +94,13 @@ func (v *apiTokenValidator) requireGrantsAllowedIn(
 }
 
 func (v *apiTokenValidator) grantableInAnyScope(
-	ctx context.Context, grant auth.Permission, scopes []auth.Scope,
+	ctx context.Context, owner auth.Principal, grant auth.Permission, scopes []auth.Scope,
 ) (bool, error) {
 	if auth.IsCredentialManagement(grant.Resource) {
 		return false, nil
 	}
 	for _, scope := range scopes {
-		allowed, err := v.permissions.RoleAllows(ctx, scope, grant)
+		allowed, err := v.permissions.RoleAllowsForPrincipal(ctx, owner, scope, grant)
 		if err != nil || allowed {
 			return allowed, err
 		}

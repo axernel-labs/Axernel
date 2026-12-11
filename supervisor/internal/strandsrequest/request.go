@@ -37,11 +37,12 @@ type Session struct {
 }
 
 type BuildSpec struct {
-	Run              models.Run
-	Credentials      map[string]string
-	RunnerConfig     config.RunnerConfig
-	Session          Session
-	SkillDirectories []string
+	Run               models.Run
+	Credentials       map[string]string
+	RunnerConfig      config.RunnerConfig
+	Session           Session
+	SkillDirectories  []string
+	ArtifactDirectory string
 }
 
 type Prepared struct {
@@ -166,7 +167,7 @@ func Build(spec BuildSpec) (Prepared, error) {
 			URL: submissionURL,
 		},
 		Artifacts: artifacts{
-			Directory:    spec.RunnerConfig.ArtifactDirectory,
+			Directory:    spec.ArtifactDirectory,
 			Requirements: append([]models.ArtifactRequirement{}, runSpec.Artifacts...),
 		},
 		Input: input,

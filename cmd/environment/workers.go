@@ -108,7 +108,7 @@ func (e *environmentImpl) registerImagePreloadWorker() error {
 			PreloadsStore:  preloadsStore,
 			ProvidersStore: providersStore,
 			Discovery:      e.Services.ImagePreloadService,
-			Preloaders:     compute.NewImagePreloaders(),
+			Preloaders:     compute.NewImagePreloaders(compute.ImagePreloadersSpec{Credentials: e.Services.SecretService}),
 		},
 	)
 

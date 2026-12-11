@@ -88,7 +88,7 @@ func (s *runStreamService) OpenEvents(
 
 	reader, err := s.supervisor.OpenEvents(ctx, instance, runID, afterSequence)
 	if err != nil {
-		return nil, classifyStreamOpenError(ctx, err)
+		return nil, classifyStreamOpenError(ctx, run, err)
 	}
 
 	return &RunStream[supervisor.RunEvent]{
@@ -115,7 +115,7 @@ func (s *runStreamService) OpenAudit(
 
 	reader, err := s.supervisor.OpenAudit(ctx, instance, runID, afterSequence)
 	if err != nil {
-		return nil, classifyStreamOpenError(ctx, err)
+		return nil, classifyStreamOpenError(ctx, run, err)
 	}
 
 	return &RunStream[supervisor.AuditRecord]{
@@ -208,7 +208,7 @@ func parseStreamCursor(value string) (streamCursor, error) {
 	}, nil
 }
 
-func classifyStreamOpenError(ctx context.Context, err error) error {
+func classifyStreamOpenError(ctx context.Context, run *models.Run, err error) error {
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
@@ -216,6 +216,13 @@ func classifyStreamOpenError(ctx context.Context, err error) error {
 	var supervisorError *sdk.Error
 	if errors.As(err, &supervisorError) && supervisorError.StatusCode == http.StatusNotFound {
 		return apperrors.StreamNotReady()
+	}
+
+	// Before execution starts, any failure to open is treated as the sandbox still starting.
+	if !run.Status.HasExecutionStarted() {
+		notReady := apperrors.StreamNotReady()
+		notReady.Cause = err
+		return notReady
 	}
 
 	return apperrors.StreamUnavailable(err)

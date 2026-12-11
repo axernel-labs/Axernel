@@ -67,6 +67,26 @@ func (p ModelProvider) IsGatewaySynced() bool {
 		condition.ObservedGeneration == p.Generation
 }
 
+const ModelProviderCredentialsVerifiedCondition = "CredentialsVerified"
+
+const (
+	ModelProviderReasonCredentialsAccepted      = "CredentialsAccepted"
+	ModelProviderReasonCredentialsRejected      = "CredentialsRejected"
+	ModelProviderReasonCredentialsCheckRetrying = "CredentialsCheckRetrying"
+	ModelProviderReasonCredentialsUnchecked     = "CredentialsUnchecked"
+)
+
+func (p ModelProvider) HasCredentialsResult() bool {
+	condition := meta.FindStatusCondition(
+		p.Status.Conditions,
+		ModelProviderCredentialsVerifiedCondition,
+	)
+
+	return condition != nil &&
+		condition.ObservedGeneration == p.Generation &&
+		condition.Reason != ModelProviderReasonCredentialsCheckRetrying
+}
+
 func (p ModelProvider) IsPlatformManaged() bool {
 	return p.OrgID == nil
 }

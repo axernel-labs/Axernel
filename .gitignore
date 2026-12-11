@@ -1,10 +1,16 @@
 node_modules/
 dist/
+!/pkg/web/dist/
+/pkg/web/dist/*
+!/pkg/web/dist/.gitkeep
 coverage/
 .env
 .env.*
 runners/strands/integration/out/
 /openrouter.key
 /gh.token
+/gh-new.token
+/quay.token
+/modal.token
 
 /bin/

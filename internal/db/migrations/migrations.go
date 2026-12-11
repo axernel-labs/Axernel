@@ -63,4 +63,8 @@ var MigrationList = []*gormigrate.Migration{
 	cascadeMCPHeaderSecrets(),
 	addConfiguredModelModelIDUniqueness(),
 	createRunUsagesTable(),
+	createCLILoginAttemptsTable(),
+	freeDeletedMCPAuthorizationNames(),
+	addRunUsageProjectIndex(),
+	addSessionProjectIndex(),
 }

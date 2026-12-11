@@ -1,0 +1,133 @@
+import { describe, expect, it } from 'vitest'
+import type { Agent } from '@/api/agents'
+import {
+  agentDraftProblems,
+  artifactsProblem,
+  blankAgentDraft,
+  createAgentRequestFromDraft,
+  draftFromAgent,
+  mcpConnectionsProblem,
+  secretsProblem,
+  skillBundlesProblem,
+  updateAgentRequestFromDraft,
+  type AgentDraft,
+} from './agent-draft'
+
+function completeDraft(overrides: Partial<AgentDraft> = {}): AgentDraft {
+  return {
+    ...blankAgentDraft(),
+    name: 'release-notes',
+    configuredModelId: 'model-1',
+    environmentId: 'environment-1',
+    environmentVersionId: 'environment-version-1',
+    instructions: 'Write the release notes.',
+    ...overrides,
+  }
+}
+
+function agent(): Agent {
+  return {
+    id: 'agent-1',
+    projectId: 'project-1',
+    name: 'release-notes',
+    description: 'Drafts release notes.',
+    currentVersion: {
+      id: 'version-1',
+      version: 2,
+      configuredModelId: 'model-1',
+      environmentVersionId: 'environment-version-1',
+      spec: {
+        instructions: 'Write the release notes.',
+        outputSchema: { type: 'object' },
+        modelSettings: { maxOutputTokens: 2048 },
+        limits: { maxSteps: 40, timeoutMinutes: 10 },
+        skillBundles: [{ name: 'changelog', version: 3 }],
+        mcpConnections: [
+          { connectionName: 'github', allowedTools: ['*'] },
+          { connectionName: 'linear', allowedTools: ['search', 'read'] },
+        ],
+        environmentSecrets: [{ variable: 'GITHUB_TOKEN', secretId: 'secret-1', version: 1, key: 'token' }],
+        artifacts: [{ name: 'notes', fileName: 'notes.md', required: true }],
+      },
+      createdAt: '2026-12-01T09:00:00Z',
+    },
+    createdAt: '2026-12-01T09:00:00Z',
+    updatedAt: '2026-12-01T09:00:00Z',
+  }
+}
+
+describe('agentDraftProblems', () => {
+  it('finds nothing wrong with a complete draft', () => {
+    expect(agentDraftProblems(completeDraft())).toEqual({})
+  })
+
+  it('asks for every required field of a blank draft at once', () => {
+    expect(Object.keys(agentDraftProblems(blankAgentDraft()))).toEqual(['name', 'configuredModelId', 'environmentVersionId', 'instructions'])
+  })
+
+  it.each([
+    ['input schema that does not parse', { inputSchemaText: '{' }, 'inputSchema'],
+    ['output schema that is not an object', { outputSchemaText: '[]' }, 'outputSchema'],
+    ['fractional step limit', { maxSteps: 2.5 }, 'maxSteps'],
+    ['zero minute timeout', { timeoutMinutes: 0 }, 'timeoutMinutes'],
+    ['output token override that is not a number', { maxOutputTokensText: 'many' }, 'maxOutputTokens'],
+  ])('refuses an %s', (_, overrides, field) => {
+    expect(agentDraftProblems(completeDraft(overrides))).toHaveProperty(field)
+  })
+
+  it('takes a blank input schema as no input schema', () => {
+    expect(agentDraftProblems(completeDraft({ inputSchemaText: '  ' }))).toEqual({})
+  })
+})
+
+describe('the list problems', () => {
+  it('names a skill bundle listed twice', () => {
+    expect(skillBundlesProblem([{ name: 'changelog', version: 1 }, { name: 'changelog', version: 2 }])).toBe('Skill bundle changelog is listed more than once.')
+  })
+
+  it('asks for tool names when a connection does not allow all of them', () => {
+    expect(mcpConnectionsProblem([{ connectionName: 'github', allTools: false, toolsText: ' ' }])).toBe('List the tools github may use, or allow all of them.')
+  })
+
+  it.each([
+    ['1TOKEN', 'Each variable is letters, digits and underscores, and does not start with a digit.'],
+    ['AXERNEL_TOKEN', 'AXERNEL_TOKEN starts with AXERNEL_, which the platform reserves.'],
+  ])('refuses the variable name %s', (variable, problem) => {
+    expect(secretsProblem([{ variable, secretId: 'secret-1', version: 1, key: 'token' }])).toBe(problem)
+  })
+
+  it('names a file two artifacts both write', () => {
+    expect(
+      artifactsProblem([
+        { name: 'notes', fileName: 'out.md', mediaType: '', required: true },
+        { name: 'summary', fileName: 'out.md', mediaType: '', required: false },
+      ]),
+    ).toBe('File out.md is named by more than one artifact.')
+  })
+})
+
+describe('requests from a draft', () => {
+  it('sends the whole spec back unchanged when nothing was edited', () => {
+    const loaded = agent()
+    const request = updateAgentRequestFromDraft(draftFromAgent(loaded, 'environment-1'), loaded.currentVersion.version)
+    expect(request).toEqual({
+      baseVersion: 2,
+      name: loaded.name,
+      description: loaded.description,
+      configuredModelId: 'model-1',
+      environmentVersionId: 'environment-version-1',
+      spec: loaded.currentVersion.spec,
+    })
+  })
+
+  it('leaves out an input schema and model settings that were left blank', () => {
+    const { spec } = createAgentRequestFromDraft(completeDraft())
+    expect(spec).not.toHaveProperty('inputSchema')
+    expect(spec).not.toHaveProperty('modelSettings')
+  })
+
+  it('splits allowed tools on lines and commas', () => {
+    const { spec } = createAgentRequestFromDraft(completeDraft({ mcpConnections: [{ connectionName: 'linear', allTools: false, toolsText: 'search,\nread\n' }] }))
+    expect(spec.mcpConnections).toEqual([{ connectionName: 'linear', allowedTools: ['search', 'read'] }])
+  })
+})

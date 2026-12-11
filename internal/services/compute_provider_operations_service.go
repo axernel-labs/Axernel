@@ -2,13 +2,16 @@ package services
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"io"
 	"maps"
+	"time"
 
 	"github.com/Stackdome/Axernel-Strands/internal/auth"
+	"github.com/Stackdome/Axernel-Strands/internal/compute/clientpool"
 	"github.com/Stackdome/Axernel-Strands/internal/compute/docker"
+	"github.com/Stackdome/Axernel-Strands/internal/compute/modal"
+	apperrors "github.com/Stackdome/Axernel-Strands/internal/errors"
 	"github.com/Stackdome/Axernel-Strands/internal/models"
 	"github.com/Stackdome/Axernel-Strands/internal/stores"
 	"github.com/Stackdome/Axernel-Strands/pkg/compute"
@@ -48,6 +51,8 @@ type computeProviderOperationsService struct {
 	secrets                  SecretService
 	providersStore           stores.ComputeProviderStore
 	environmentVersionsStore stores.EnvironmentVersionStore
+	dockerProviders          *clientpool.Pool[docker.ProviderSpec, *docker.Provider]
+	modalProviders           *clientpool.Pool[modal.ProviderSpec, *modal.Provider]
 }
 
 type computeProviderClient interface {
@@ -55,7 +60,6 @@ type computeProviderClient interface {
 	compute.FileTransfer
 	compute.EndpointProvider
 	compute.CommandExecutor
-	Close() error
 }
 
 func NewComputeProviderOperationsService(spec ComputeProviderOperationsServiceSpec) ComputeProviderOperationsService {
@@ -65,13 +69,15 @@ func NewComputeProviderOperationsService(spec ComputeProviderOperationsServiceSp
 		secrets:                  spec.SecretService,
 		providersStore:           spec.ProvidersStore,
 		environmentVersionsStore: spec.EnvironmentVersionsStore,
+		dockerProviders:          clientpool.New(docker.NewProvider),
+		modalProviders:           clientpool.New(modal.NewProvider),
 	}
 }
 
 func (s *computeProviderOperationsService) Create(
 	ctx context.Context,
 	instance *models.ComputeInstance,
-) (providerInstance compute.Instance, operationErr error) {
+) (compute.Instance, error) {
 	version, err := s.environmentVersionsStore.Get(ctx, instance.Spec.EnvironmentVersionID)
 	if err != nil {
 		return compute.Instance{}, err
@@ -86,13 +92,10 @@ func (s *computeProviderOperationsService) Create(
 		return compute.Instance{}, err
 	}
 
-	provider, err := s.openProvider(ctx, instance.Spec.ProviderID)
+	provider, err := s.providerClient(ctx, instance.Spec.ProviderID)
 	if err != nil {
 		return compute.Instance{}, err
 	}
-	defer func() {
-		operationErr = errors.Join(operationErr, provider.Close())
-	}()
 
 	command, err := instanceStartupCommand(instance.Spec.StartupMode)
 	if err != nil {
@@ -107,36 +110,36 @@ func (s *computeProviderOperationsService) Create(
 		Environment: environment,
 		Command:     command,
 		Ports:       []int{supervisorPort},
+		MaxLifetime: instanceMaxLifetime(instance),
 	})
+}
+
+func instanceMaxLifetime(instance *models.ComputeInstance) time.Duration {
+	if instance.Spec.MaxLifetimeMinutes == nil {
+		return 0
+	}
+	return time.Duration(*instance.Spec.MaxLifetimeMinutes) * time.Minute
 }
 
 func (s *computeProviderOperationsService) Inspect(
 	ctx context.Context,
 	instance *models.ComputeInstance,
-) (providerInstance compute.Instance, operationErr error) {
-	provider, err := s.openProvider(ctx, instance.Spec.ProviderID)
+) (compute.Instance, error) {
+	provider, err := s.providerClient(ctx, instance.Spec.ProviderID)
 	if err != nil {
 		return compute.Instance{}, err
 	}
-	defer func() {
-		operationErr = errors.Join(operationErr, provider.Close())
-	}()
-
 	return provider.Inspect(ctx, providerInstanceReference(instance))
 }
 
 func (s *computeProviderOperationsService) Delete(
 	ctx context.Context,
 	instance *models.ComputeInstance,
-) (operationErr error) {
-	provider, err := s.openProvider(ctx, instance.Spec.ProviderID)
+) error {
+	provider, err := s.providerClient(ctx, instance.Spec.ProviderID)
 	if err != nil {
 		return err
 	}
-	defer func() {
-		operationErr = errors.Join(operationErr, provider.Close())
-	}()
-
 	return provider.Delete(ctx, providerInstanceReference(instance))
 }
 
@@ -145,19 +148,15 @@ func (s *computeProviderOperationsService) Download(
 	instance *models.ComputeInstance,
 	sourcePath string,
 	destination io.Writer,
-) (bytesWritten int64, operationErr error) {
-	provider, err := s.openProvider(ctx, instance.Spec.ProviderID)
+) (int64, error) {
+	provider, err := s.providerClient(ctx, instance.Spec.ProviderID)
 	if err != nil {
 		return 0, err
 	}
-	defer func() {
-		operationErr = errors.Join(operationErr, provider.Close())
-	}()
-
 	return provider.Download(ctx, providerInstanceReference(instance), sourcePath, destination)
 }
 
-func (s *computeProviderOperationsService) openProvider(
+func (s *computeProviderOperationsService) providerClient(
 	ctx context.Context,
 	providerID string,
 ) (computeProviderClient, error) {
@@ -168,13 +167,42 @@ func (s *computeProviderOperationsService) openProvider(
 
 	switch provider.Type {
 	case models.ComputeProviderDocker:
-		return docker.NewProvider(docker.ProviderSpec{
+		client, err := s.dockerProviders.Get(provider.ID, docker.ProviderSpec{
 			Host:    provider.Configuration.Docker.Host,
 			Network: provider.Configuration.Docker.Network,
 		})
+		if err != nil {
+			return nil, err
+		}
+		return client, nil
+	case models.ComputeProviderModal:
+		return s.modalProviderClient(ctx, provider)
 	default:
 		return nil, fmt.Errorf("compute provider type %q is not implemented", provider.Type)
 	}
+}
+
+func (s *computeProviderOperationsService) modalProviderClient(
+	ctx context.Context,
+	provider *models.ComputeProvider,
+) (computeProviderClient, error) {
+	if provider.CredentialSecretID == nil {
+		return nil, apperrors.Internal("Compute provider credentials are missing.", nil)
+	}
+	credentials, err := s.secrets.ResolveInternalData(ctx, provider.OrgID, *provider.CredentialSecretID)
+	if err != nil {
+		return nil, err
+	}
+	client, err := s.modalProviders.Get(provider.ID, modal.ProviderSpec{
+		AppName:     provider.Configuration.Modal.AppName,
+		Environment: provider.Configuration.Modal.Environment,
+		TokenID:     credentials[models.ModalCredentialTokenID],
+		TokenSecret: credentials[models.ModalCredentialTokenSecret],
+	})
+	if err != nil {
+		return nil, err
+	}
+	return client, nil
 }
 
 func providerInstanceReference(instance *models.ComputeInstance) compute.InstanceReference {
@@ -252,15 +280,11 @@ func (s *computeProviderOperationsService) GetServiceEndpoint(
 	ctx context.Context,
 	instance *models.ComputeInstance,
 	port int,
-) (endpoint compute.Endpoint, operationErr error) {
-	provider, err := s.openProvider(ctx, instance.Spec.ProviderID)
+) (compute.Endpoint, error) {
+	provider, err := s.providerClient(ctx, instance.Spec.ProviderID)
 	if err != nil {
 		return compute.Endpoint{}, err
 	}
-	defer func() {
-		operationErr = errors.Join(operationErr, provider.Close())
-	}()
-
 	return provider.GetServiceEndpoint(ctx, providerInstanceReference(instance), port)
 }
 
@@ -268,15 +292,11 @@ func (s *computeProviderOperationsService) Upload(
 	ctx context.Context,
 	instance *models.ComputeInstance,
 	file compute.UploadFile,
-) (operationErr error) {
-	provider, err := s.openProvider(ctx, instance.Spec.ProviderID)
+) error {
+	provider, err := s.providerClient(ctx, instance.Spec.ProviderID)
 	if err != nil {
 		return err
 	}
-	defer func() {
-		operationErr = errors.Join(operationErr, provider.Close())
-	}()
-
 	return provider.Upload(ctx, providerInstanceReference(instance), file)
 }
 
@@ -284,14 +304,10 @@ func (s *computeProviderOperationsService) Execute(
 	ctx context.Context,
 	instance *models.ComputeInstance,
 	command compute.Command,
-) (result compute.CommandResult, operationErr error) {
-	provider, err := s.openProvider(ctx, instance.Spec.ProviderID)
+) (compute.CommandResult, error) {
+	provider, err := s.providerClient(ctx, instance.Spec.ProviderID)
 	if err != nil {
 		return compute.CommandResult{}, err
 	}
-	defer func() {
-		operationErr = errors.Join(operationErr, provider.Close())
-	}()
-
 	return provider.Execute(ctx, providerInstanceReference(instance), command)
 }

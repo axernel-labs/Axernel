@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"github.com/Stackdome/Axernel-Strands/pkg/worker"
-	"github.com/Stackdome/Axernel-Strands/supervisor/internal/artifacts"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/services"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/stores/sqlite"
 )
@@ -88,7 +87,7 @@ func openRoutes(t *testing.T, path string) (http.Handler, func()) {
 			services.SubmissionServiceSpec{
 				Runs:        store,
 				Submissions: sqlite.NewRunSubmissionStore(store),
-				Artifacts:   artifacts.NewFilesystemVerifier(t.TempDir()),
+				Artifacts:   artifactVerifier(t.TempDir()),
 			},
 		),
 		APIToken: "backend-token",

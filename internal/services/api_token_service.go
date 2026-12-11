@@ -8,6 +8,7 @@ import (
 
 	"github.com/Stackdome/Axernel-Strands/internal/auth"
 	"github.com/Stackdome/Axernel-Strands/internal/auth/policy"
+	apperrors "github.com/Stackdome/Axernel-Strands/internal/errors"
 	"github.com/Stackdome/Axernel-Strands/internal/models"
 	"github.com/Stackdome/Axernel-Strands/internal/stores"
 	"github.com/Stackdome/Axernel-Strands/internal/validator"
@@ -15,6 +16,7 @@ import (
 
 type APITokenService interface {
 	Create(ctx context.Context, organisationID string, input CreateAPITokenInput) (*CreatedAPIToken, error)
+	CreateForCLILogin(ctx context.Context, approval models.CLILoginApproval) (*CreatedAPIToken, error)
 	List(
 		ctx context.Context, organisationID string, params stores.ListParams,
 	) (*stores.PaginatedResult[models.APIToken], error)
@@ -74,14 +76,39 @@ func (s *apiTokenService) Create(
 	if err := s.permissions.Check(ctx, auth.OrganisationScope(organisationID), "", auth.PersonalTokenCreate); err != nil {
 		return nil, err
 	}
+	return s.createForOwner(ctx, organisationID, identity.Principal.ID, input)
+}
 
-	secret := auth.NewAPITokenSecret()
+func (s *apiTokenService) CreateForCLILogin(
+	ctx context.Context, approval models.CLILoginApproval,
+) (*CreatedAPIToken, error) {
+	scope := approval.Scope
+	allowed, err := s.permissions.RoleAllowsForPrincipal(
+		ctx, userPrincipal(approval.UserID), auth.OrganisationScope(scope.OrganisationID), auth.PersonalTokenCreate,
+	)
+	if err != nil {
+		return nil, err
+	}
+	if !allowed {
+		return nil, apperrors.Forbidden("Token owner can no longer create personal API tokens.")
+	}
+	expiresAt := time.Now().UTC().Add(cliLoginTokenLifetime)
+	return s.createForOwner(ctx, scope.OrganisationID, approval.UserID, CreateAPITokenInput{
+		Name:               cliLoginTokenName,
+		ProjectIDs:         scope.ProjectIDs,
+		ProjectGrants:      scope.ProjectGrants,
+		OrganisationGrants: scope.OrganisationGrants,
+		ExpiresAt:          &expiresAt,
+	})
+}
+
+func (s *apiTokenService) createForOwner(
+	ctx context.Context, organisationID, ownerUserID string, input CreateAPITokenInput,
+) (*CreatedAPIToken, error) {
 	token := &models.APIToken{
 		OrgID:              organisationID,
-		OwnerUserID:        identity.Principal.ID,
+		OwnerUserID:        ownerUserID,
 		Name:               strings.TrimSpace(input.Name),
-		SecretHash:         auth.HashAPITokenSecret(secret),
-		DisplayPrefix:      auth.APITokenDisplayPrefix(secret),
 		ProjectGrants:      uniquePermissions(input.ProjectGrants),
 		OrganisationGrants: uniquePermissions(input.OrganisationGrants),
 		ProjectScopes:      projectScopeRows(input.ProjectIDs),
@@ -90,7 +117,11 @@ func (s *apiTokenService) Create(
 	if err := s.validator.Validate(ctx, *token); err != nil {
 		return nil, err
 	}
-	err = s.atomicExecutor.WithTransaction(ctx, func(txCtx context.Context) error {
+	secret := auth.NewAPITokenSecret()
+	token.SecretHash = auth.HashAPITokenSecret(secret)
+	token.DisplayPrefix = auth.APITokenDisplayPrefix(secret)
+
+	err := s.atomicExecutor.WithTransaction(ctx, func(txCtx context.Context) error {
 		if _, err := s.organisations.GetForUpdate(txCtx, organisationID); err != nil {
 			return err
 		}

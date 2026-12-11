@@ -10,6 +10,7 @@ import (
 
 type ModelProviderStore interface {
 	ListUnsynchronizedIDs(ctx context.Context) ([]string, error)
+	ListUncheckedCredentialIDs(ctx context.Context) ([]string, error)
 	ListRetiringIDs(ctx context.Context) ([]string, error)
 	List(
 		ctx context.Context,
@@ -26,7 +27,7 @@ type ModelProviderStore interface {
 	ClearCredentialSecret(ctx context.Context, providerID string) error
 	SoftDelete(ctx context.Context, providerID string, deletedAt time.Time) error
 	UpdateGenerationAndStatus(ctx context.Context, provider *models.ModelProvider) error
-	RecordGatewaySyncStatus(
+	RecordStatus(
 		ctx context.Context,
 		providerID string,
 		generation int64,

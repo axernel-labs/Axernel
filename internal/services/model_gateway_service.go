@@ -12,6 +12,7 @@ import (
 
 	apperrors "github.com/Stackdome/Axernel-Strands/internal/errors"
 	"github.com/Stackdome/Axernel-Strands/internal/gateway/bifrost"
+	"github.com/Stackdome/Axernel-Strands/internal/modelcredentials"
 	"github.com/Stackdome/Axernel-Strands/internal/models"
 	"github.com/Stackdome/Axernel-Strands/internal/stores"
 	"github.com/Stackdome/Axernel-Strands/internal/worker/modelprovider"
@@ -27,6 +28,7 @@ type RegisteredModelProvider struct {
 
 type ModelGatewayService interface {
 	InternalSynchronizeProvider(ctx context.Context, providerID string) (modelprovider.SyncOutcome, error)
+	InternalCheckProviderCredentials(ctx context.Context, providerID string) (retry bool, err error)
 	InternalRemoveProvider(ctx context.Context, providerID string) error
 	InternalSynchronizePolicy(ctx context.Context, policyID string) error
 	InternalEnsureRunVirtualKey(ctx context.Context, input RunVirtualKeyInput) (*bifrost.VirtualKeyResponse, error)
@@ -79,21 +81,30 @@ type ModelGateway interface {
 	DeletePricingOverride(ctx context.Context, overrideID string) error
 }
 
+type ModelCredentialChecker interface {
+	CheckAPIKey(ctx context.Context, format models.ModelAPIFormat, baseURL string, apiKey string) modelcredentials.Result
+}
+
 type ModelGatewayServiceSpec struct {
-	ProvidersStore stores.ModelProviderStore
-	ModelsStore    stores.ConfiguredModelStore
-	PoliciesStore  stores.ModelUsagePolicyStore
-	SecretService  SecretService
-	Gateway        ModelGateway
+	ProvidersStore    stores.ModelProviderStore
+	ModelsStore       stores.ConfiguredModelStore
+	PoliciesStore     stores.ModelUsagePolicyStore
+	SecretService     SecretService
+	Gateway           ModelGateway
+	CredentialChecker ModelCredentialChecker
+	// Lets a provider's base URL be a private network address, such as a model server on the same network.
+	AllowPrivateNetwork bool
 }
 
 type modelGatewayService struct {
-	syncMutex      sync.Mutex
-	providersStore stores.ModelProviderStore
-	modelsStore    stores.ConfiguredModelStore
-	policiesStore  stores.ModelUsagePolicyStore
-	secrets        SecretService
-	gateway        ModelGateway
+	syncMutex           sync.Mutex
+	providersStore      stores.ModelProviderStore
+	modelsStore         stores.ConfiguredModelStore
+	policiesStore       stores.ModelUsagePolicyStore
+	secrets             SecretService
+	gateway             ModelGateway
+	credentials         ModelCredentialChecker
+	allowPrivateNetwork bool
 }
 
 type providerRegistration struct {
@@ -103,11 +114,13 @@ type providerRegistration struct {
 
 func NewModelGatewayService(spec ModelGatewayServiceSpec) ModelGatewayService {
 	return &modelGatewayService{
-		providersStore: spec.ProvidersStore,
-		modelsStore:    spec.ModelsStore,
-		policiesStore:  spec.PoliciesStore,
-		secrets:        spec.SecretService,
-		gateway:        spec.Gateway,
+		providersStore:      spec.ProvidersStore,
+		modelsStore:         spec.ModelsStore,
+		policiesStore:       spec.PoliciesStore,
+		secrets:             spec.SecretService,
+		gateway:             spec.Gateway,
+		credentials:         spec.CredentialChecker,
+		allowPrivateNetwork: spec.AllowPrivateNetwork,
 	}
 }
 
@@ -137,6 +150,50 @@ func (s *modelGatewayService) InternalSynchronizeProvider(
 	default:
 		return modelprovider.SyncOutcomeSynced, nil
 	}
+}
+
+func (s *modelGatewayService) InternalCheckProviderCredentials(ctx context.Context, providerID string) (bool, error) {
+	provider, apiKey, err := s.loadProviderCredentials(ctx, providerID)
+	if err != nil {
+		return false, err
+	}
+	baseURL, err := bifrostProviderBaseURL(provider.BaseURL)
+	if err != nil {
+		return false, err
+	}
+
+	result := s.credentials.CheckAPIKey(ctx, provider.APIFormat, baseURL, apiKey)
+	meta.SetStatusCondition(&provider.Status.Conditions, credentialsCondition(provider.Generation, result))
+	if _, err := s.providersStore.RecordStatus(ctx, provider.ID, provider.Generation, provider.Status); err != nil {
+		return false, err
+	}
+	return result.Outcome == modelcredentials.Retryable, nil
+}
+
+func credentialsCondition(generation int64, result modelcredentials.Result) metav1.Condition {
+	condition := metav1.Condition{
+		Type:               models.ModelProviderCredentialsVerifiedCondition,
+		ObservedGeneration: generation,
+	}
+	switch result.Outcome {
+	case modelcredentials.Accepted:
+		condition.Status = metav1.ConditionTrue
+		condition.Reason = models.ModelProviderReasonCredentialsAccepted
+		condition.Message = "The provider accepted the API key."
+	case modelcredentials.Rejected:
+		condition.Status = metav1.ConditionFalse
+		condition.Reason = models.ModelProviderReasonCredentialsRejected
+		condition.Message = "The provider rejected the API key. Replace it with a valid key."
+	case modelcredentials.Retryable:
+		condition.Status = metav1.ConditionUnknown
+		condition.Reason = models.ModelProviderReasonCredentialsCheckRetrying
+		condition.Message = "Could not check the API key yet: " + result.Detail + ". Retrying."
+	default:
+		condition.Status = metav1.ConditionUnknown
+		condition.Reason = models.ModelProviderReasonCredentialsUnchecked
+		condition.Message = "Could not check the API key: " + result.Detail + "."
+	}
+	return condition
 }
 
 func (s *modelGatewayService) InternalRemoveProvider(ctx context.Context, providerID string) error {
@@ -183,7 +240,7 @@ func (s *modelGatewayService) synchronizeProvider(
 	provider *models.ModelProvider,
 	apiKey string,
 ) (*RegisteredModelProvider, error) {
-	registration, err := buildProviderRegistration(*provider)
+	registration, err := buildProviderRegistration(*provider, s.allowPrivateNetwork)
 	if err != nil {
 		return nil, err
 	}
@@ -399,7 +456,7 @@ func (s *modelGatewayService) recordSynchronizationResult(
 	}
 
 	meta.SetStatusCondition(&provider.Status.Conditions, condition)
-	return s.providersStore.RecordGatewaySyncStatus(ctx, provider.ID, provider.Generation, provider.Status)
+	return s.providersStore.RecordStatus(ctx, provider.ID, provider.Generation, provider.Status)
 }
 
 func (s *modelGatewayService) findProviderKey(
@@ -755,7 +812,7 @@ func providerRegistrationMismatch(providerName string, field string) error {
 	}
 }
 
-func buildProviderRegistration(provider models.ModelProvider) (providerRegistration, error) {
+func buildProviderRegistration(provider models.ModelProvider, allowPrivateNetwork bool) (providerRegistration, error) {
 	baseProvider, err := bifrostBaseProvider(provider.APIFormat)
 	if err != nil {
 		return providerRegistration{}, err
@@ -772,7 +829,8 @@ func buildProviderRegistration(provider models.ModelProvider) (providerRegistrat
 		Provider: bifrost.CreateProviderRequest{
 			ProviderName: providerName,
 			NetworkConfig: bifrost.ProviderNetworkConfig{
-				BaseURL: baseURL,
+				BaseURL:             baseURL,
+				AllowPrivateNetwork: allowPrivateNetwork,
 			},
 			CustomProviderConfig: bifrost.CustomProviderConfig{
 				BaseProviderType: baseProvider,

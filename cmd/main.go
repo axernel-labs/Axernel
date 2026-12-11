@@ -7,6 +7,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/Stackdome/Axernel-Strands/cmd/clientcmd"
 	"github.com/Stackdome/Axernel-Strands/cmd/migratecmd"
 	"github.com/Stackdome/Axernel-Strands/cmd/organisationcmd"
 	"github.com/Stackdome/Axernel-Strands/cmd/server"
@@ -21,15 +22,22 @@ func main() {
 
 	root := &cobra.Command{
 		Use:           "axernel",
-		Short:         "Run the Axernel backend",
+		Short:         "Manage Axernel",
 		SilenceUsage:  true,
 		SilenceErrors: true,
 	}
+	organisation := organisationcmd.NewOrganisationCommand()
+	organisation.AddCommand(clientcmd.NewCurrentOrganisationCommand())
+
 	root.AddCommand(
 		migratecmd.NewMigrateCommand(),
-		organisationcmd.NewOrganisationCommand(),
+		organisation,
+		clientcmd.NewProjectCommand(),
+		clientcmd.NewAgentCommand(),
+		clientcmd.NewLoginCommand(),
 		server.NewServeCommand(),
 	)
+	root.AddCommand(clientcmd.NewCatalogCommands()...)
 
 	err := root.ExecuteContext(ctx)
 	stop()

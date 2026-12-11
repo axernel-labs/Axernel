@@ -1,0 +1,222 @@
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogBody,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogSection,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { releaseStaleBodyLock } from "@/lib/radix-body-lock";
+import { FieldError } from "./field-error";
+
+/**
+ * §10: the friction is proportional to the blast radius.
+ *
+ * One `destructive` variant applied to everything trains people to click
+ * through it, so the gate escalates with the damage. It is also a *legibility*
+ * device: it tells you how bad this is before you do it.
+ *
+ * | Level | Gate | For |
+ * |---|---|---|
+ * | 1 | none, red button live | reversible or cheap |
+ * | 2 | `{ kind: "acknowledge" }` | rebuildable: a secret, a configured model |
+ * | 3 | `{ kind: "retype", name }` | has dependents or data: an agent, an environment, a project |
+ */
+export type ConfirmGate =
+  | { kind: "acknowledge"; label: string }
+  | { kind: "retype"; name: string };
+
+export interface ConfirmOptions {
+  title: string;
+  /** Say what will BREAK, in plain words, such as "All requests using this key
+   *  will start failing", not "This action cannot be undone." */
+  description?: ReactNode;
+  confirmLabel?: string;
+  cancelLabel?: string;
+  variant?: "default" | "destructive";
+  /** Level 2 or 3. Omit for level 1. */
+  gate?: ConfirmGate;
+  /** Runs inside the dialog once the gate is met: `null` closes it and resolves true, a string stays open and shows as the refusal. */
+  onConfirm?: () => Promise<string | null>;
+}
+
+export type ConfirmFn = (opts: ConfirmOptions) => Promise<boolean>;
+
+const ConfirmContext = createContext<ConfirmFn | null>(null);
+
+/**
+ * Promise-based confirmation: `const ok = await confirm({...})`.
+ *
+ * The single app-wide confirm dialog lives in ConfirmProvider, which owns the
+ * modal-transition sequencing that Radix's body pointer-events save/restore
+ * can't survive when layers open or close in the same tick
+ * (radix-ui/primitives#1836; commits 6b560665, 0bbfd378):
+ *
+ * - opening is deferred one tick, so a dropdown/menu closing in the same
+ *   event settles first,
+ * - the promise resolves one tick after the dialog's close flushes, so caller
+ *   follow-up (closing a parent modal, navigating) never shares a tick with
+ *   this dialog's teardown, and
+ * - the lock is re-checked once the layers settle, because a parent modal
+ *   still animating out when this dialog opens outlives that one-tick defer
+ *   and gets its `pointer-events: none` handed back on close.
+ */
+export function useConfirm(): ConfirmFn {
+  return useContext(ConfirmContext) as ConfirmFn;
+}
+
+interface PendingConfirm {
+  opts: ConfirmOptions;
+  resolve: (ok: boolean) => void;
+}
+
+export function ConfirmProvider({ children }: { children: ReactNode }) {
+  const [pending, setPending] = useState<PendingConfirm | null>(null);
+  const [open, setOpen] = useState(false);
+  const pendingRef = useRef<PendingConfirm | null>(null);
+  // Gate state, reset every time a new confirm opens: a ticked box must never
+  // survive into the next dialog.
+  const [acknowledged, setAcknowledged] = useState(false);
+  const [typedName, setTypedName] = useState("");
+  const [running, setRunning] = useState(false);
+  const [refusal, setRefusal] = useState<string | null>(null);
+
+  const gate = pending?.opts.gate;
+  const gateMet =
+    !gate ||
+    (gate.kind === "acknowledge" ? acknowledged : typedName.trim() === gate.name);
+
+  const confirm = useCallback<ConfirmFn>((opts) => {
+    return new Promise<boolean>((resolve) => {
+      setTimeout(() => {
+        // A confirm arriving while one is open supersedes it; the superseded
+        // caller reads a dismissal.
+        pendingRef.current?.resolve(false);
+        const next = { opts, resolve };
+        pendingRef.current = next;
+        setPending(next);
+        setAcknowledged(false);
+        setTypedName("");
+        setRunning(false);
+        setRefusal(null);
+        setOpen(true);
+      }, 0);
+    });
+  }, []);
+
+  // Resolves exactly once per pending confirm: the Action's onClick settles
+  // true, then Radix's own close fires onOpenChange(false) whose settle(false)
+  // no-ops on the cleared ref.
+  const settle = useCallback((ok: boolean) => {
+    const p = pendingRef.current;
+    if (!p) return;
+    pendingRef.current = null;
+    setOpen(false);
+    setTimeout(() => p.resolve(ok), 0);
+    releaseStaleBodyLock();
+  }, []);
+
+  return (
+    <ConfirmContext.Provider value={confirm}>
+      {children}
+      <AlertDialog open={open} onOpenChange={(o) => !o && !running && settle(false)}>
+        <AlertDialogContent>
+          {/* A confirm with no gate has no content band at all: the body is
+              just the header, and the footer still breaks at 32. */}
+          <AlertDialogBody>
+            <AlertDialogHeader>
+              <AlertDialogTitle>{pending?.opts.title}</AlertDialogTitle>
+              {/* Always rendered so Radix's aria-describedby wiring stays valid;
+                  visually hidden when the caller gave no description. */}
+              <AlertDialogDescription className={pending?.opts.description == null ? "sr-only" : undefined}>
+                {pending?.opts.description ?? pending?.opts.title}
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+
+            {gate?.kind === "acknowledge" && (
+              <AlertDialogSection>
+                {/* 8 horizontal: box and sentence are one statement. */}
+                <label className="flex items-start gap-2 text-body text-fg-2">
+                  <Checkbox
+                    checked={acknowledged}
+                    onCheckedChange={(v) => setAcknowledged(v === true)}
+                    className="mt-0.5"
+                  />
+                  <span>{gate.label}</span>
+                </label>
+              </AlertDialogSection>
+            )}
+
+            {gate?.kind === "retype" && (
+              <AlertDialogSection>
+                {/* 4 from label to control, the same pair gap every field in
+                    the product runs. One number per relationship. */}
+                <div className="flex flex-col gap-1">
+                  <label htmlFor="confirm-retype" className="text-body text-fg-2">
+                    Type <span className="font-mono text-foreground">{gate.name}</span> to confirm
+                  </label>
+                  <Input
+                    id="confirm-retype"
+                    value={typedName}
+                    onChange={(e) => setTypedName(e.target.value)}
+                    autoComplete="off"
+                    spellCheck={false}
+                    className="font-mono"
+                  />
+                </div>
+              </AlertDialogSection>
+            )}
+
+            {refusal && <FieldError>{refusal}</FieldError>}
+          </AlertDialogBody>
+
+          <AlertDialogFooter>
+            {/* Red button LAST, after Cancel (§10). */}
+            <AlertDialogCancel disabled={running}>{pending?.opts.cancelLabel ?? "Cancel"}</AlertDialogCancel>
+            <AlertDialogAction
+              variant={pending?.opts.variant}
+              // Rendered DISABLED, not hidden: the cost has to be visible
+              // before it is payable.
+              disabled={!gateMet || running}
+              onClick={(e) => {
+                const onConfirm = pending?.opts.onConfirm;
+                if (!gateMet || running) {
+                  e.preventDefault();
+                  return;
+                }
+                if (!onConfirm) {
+                  settle(true);
+                  return;
+                }
+                e.preventDefault();
+                setRunning(true);
+                setRefusal(null);
+                void onConfirm().then((message) => {
+                  setRunning(false);
+                  if (message === null) settle(true);
+                  else setRefusal(message);
+                });
+              }}
+            >
+              {pending?.opts.confirmLabel ?? "Confirm"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </ConfirmContext.Provider>
+  );
+}

@@ -49,6 +49,20 @@ func (s *userStore) GetByEmail(ctx context.Context, email string) (*models.User,
 	return &user, nil
 }
 
+func (s *userStore) GetByEmailInOrganisation(
+	ctx context.Context, organisationID, email string,
+) (*models.User, error) {
+	var user models.User
+	err := s.sessionFactory.New(ctx).
+		Joins("JOIN organisation_memberships ON organisation_memberships.user_id = users.id").
+		Where("organisation_memberships.organisation_id = ? AND users.email = ?", organisationID, email).
+		Take(&user).Error
+	if err != nil {
+		return nil, translateDatabaseError("get user by email in organisation", err)
+	}
+	return &user, nil
+}
+
 func (s *userStore) UpdatePasswordHash(ctx context.Context, id, passwordHash string) error {
 	database := s.sessionFactory.New(ctx)
 	result := database.Model(&models.User{}).Where("id = ?", id).Update("password_hash", passwordHash)

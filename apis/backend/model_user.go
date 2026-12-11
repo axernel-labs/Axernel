@@ -19,17 +19,20 @@ type User struct {
 	Id    string `json:"id"`
 	Name  string `json:"name"`
 	Email string `json:"email"`
+	// False for an account that signs in only with GitHub. Changing the password needs one.
+	HasPassword bool `json:"hasPassword"`
 }
 
 // NewUser instantiates a new User object
 // This constructor will assign default values to properties that have it defined,
 // and makes sure properties required by API are set, but the set of arguments
 // will change when the set of required properties is changed
-func NewUser(id string, name string, email string) *User {
+func NewUser(id string, name string, email string, hasPassword bool) *User {
 	this := User{}
 	this.Id = id
 	this.Name = name
 	this.Email = email
+	this.HasPassword = hasPassword
 	return &this
 }
 
@@ -113,6 +116,30 @@ func (o *User) SetEmail(v string) {
 	o.Email = v
 }
 
+// GetHasPassword returns the HasPassword field value
+func (o *User) GetHasPassword() bool {
+	if o == nil {
+		var ret bool
+		return ret
+	}
+
+	return o.HasPassword
+}
+
+// GetHasPasswordOk returns a tuple with the HasPassword field value
+// and a boolean to check if the value has been set.
+func (o *User) GetHasPasswordOk() (*bool, bool) {
+	if o == nil {
+		return nil, false
+	}
+	return &o.HasPassword, true
+}
+
+// SetHasPassword sets field value
+func (o *User) SetHasPassword(v bool) {
+	o.HasPassword = v
+}
+
 func (o User) MarshalJSON() ([]byte, error) {
 	toSerialize := map[string]interface{}{}
 	if true {
@@ -123,6 +150,9 @@ func (o User) MarshalJSON() ([]byte, error) {
 	}
 	if true {
 		toSerialize["email"] = o.Email
+	}
+	if true {
+		toSerialize["hasPassword"] = o.HasPassword
 	}
 	return json.Marshal(toSerialize)
 }

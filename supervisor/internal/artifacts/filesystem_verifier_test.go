@@ -17,12 +17,16 @@ func TestArtifacts(t *testing.T) {
 }
 
 var _ = Describe("verifying declared artifact files", func() {
+	const runID = "run-1"
+	var root string
 	var directory string
 	var verifier artifacts.ArtifactVerifier
 	var report models.ArtifactRequirement
 	BeforeEach(func() {
-		directory = GinkgoT().TempDir()
-		verifier = artifacts.NewFilesystemVerifier(directory)
+		root = GinkgoT().TempDir()
+		directory = filepath.Join(root, runID)
+		Expect(os.Mkdir(directory, 0700)).To(Succeed())
+		verifier = artifacts.NewFilesystemVerifier(artifacts.NewRunDirectories(artifacts.RunDirectoriesSpec{Root: root}))
 		report = models.ArtifactRequirement{Name: "report", FileName: "report.md", Required: true}
 	})
 
@@ -34,7 +38,7 @@ var _ = Describe("verifying declared artifact files", func() {
 		for _, name := range []string{report.FileName, "notes.txt", "unlisted.txt"} {
 			Expect(os.WriteFile(filepath.Join(directory, name), []byte("content"), 0600)).To(Succeed())
 		}
-		verified, problems, err := verifier.VerifyArtifacts([]models.ArtifactRequirement{
+		verified, problems, err := verifier.VerifyArtifacts(runID, []models.ArtifactRequirement{
 			report, {Name: "notes", FileName: "notes.txt"}, {Name: "optional", FileName: "missing.txt"},
 		})
 		Expect(err).NotTo(HaveOccurred())
@@ -46,7 +50,7 @@ var _ = Describe("verifying declared artifact files", func() {
 	})
 
 	It("reports missing required files and skips missing optional files", func() {
-		verified, problems, err := verifier.VerifyArtifacts([]models.ArtifactRequirement{
+		verified, problems, err := verifier.VerifyArtifacts(runID, []models.ArtifactRequirement{
 			report, {Name: "notes", FileName: "notes.txt"},
 		})
 		Expect(err).NotTo(HaveOccurred())
@@ -54,25 +58,33 @@ var _ = Describe("verifying declared artifact files", func() {
 		Expect(problems).To(Equal([]string{`Required artifact "report" is missing at "report.md".`}))
 	})
 
-	It("reports missing required files when the artifact directory does not exist", func() {
-		verifier = artifacts.NewFilesystemVerifier(filepath.Join(directory, "missing"))
-		verified, problems, err := verifier.VerifyArtifacts([]models.ArtifactRequirement{report})
+	It("reports missing required files when the run has no artifact directory", func() {
+		verified, problems, err := verifier.VerifyArtifacts("run-without-directory", []models.ArtifactRequirement{report})
 		Expect(err).NotTo(HaveOccurred())
 		Expect(verified).To(BeEmpty())
 		Expect(problems).To(Equal([]string{`Required artifact "report" is missing at "report.md".`}))
 	})
 
 	It("does not require a directory when no artifacts are declared", func() {
-		verifier = artifacts.NewFilesystemVerifier(filepath.Join(directory, "missing"))
-		verified, problems, err := verifier.VerifyArtifacts(nil)
+		verified, problems, err := verifier.VerifyArtifacts("run-without-directory", nil)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(verified).To(BeEmpty())
 		Expect(problems).To(BeEmpty())
 	})
 
+	It("does not count a file an earlier run left in its own directory", func() {
+		earlier := filepath.Join(root, "earlier-run")
+		Expect(os.Mkdir(earlier, 0700)).To(Succeed())
+		Expect(os.WriteFile(filepath.Join(earlier, report.FileName), []byte("earlier"), 0600)).To(Succeed())
+		verified, problems, err := verifier.VerifyArtifacts(runID, []models.ArtifactRequirement{report})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(verified).To(BeEmpty())
+		Expect(problems).To(Equal([]string{`Required artifact "report" is missing at "report.md".`}))
+	})
+
 	It("rejects a directory in place of a regular file", func() {
 		Expect(os.Mkdir(filepath.Join(directory, report.FileName), 0700)).To(Succeed())
-		verified, problems, err := verifier.VerifyArtifacts([]models.ArtifactRequirement{report})
+		verified, problems, err := verifier.VerifyArtifacts(runID, []models.ArtifactRequirement{report})
 		Expect(err).NotTo(HaveOccurred())
 		Expect(verified).To(BeEmpty())
 		Expect(problems).To(Equal([]string{`Artifact "report" at "report.md" must be a regular file.`}))
@@ -81,7 +93,7 @@ var _ = Describe("verifying declared artifact files", func() {
 	DescribeTable("rejects paths outside the configured directory",
 		func(name string) {
 			report.FileName = name
-			verified, problems, err := verifier.VerifyArtifacts([]models.ArtifactRequirement{report})
+			verified, problems, err := verifier.VerifyArtifacts(runID, []models.ArtifactRequirement{report})
 			Expect(err).NotTo(HaveOccurred())
 			Expect(verified).To(BeEmpty())
 			Expect(problems).To(Equal([]string{`Artifact "report" must use a relative path inside the artifact directory.`}))
@@ -94,7 +106,7 @@ var _ = Describe("verifying declared artifact files", func() {
 		outside := filepath.Join(GinkgoT().TempDir(), "report.md")
 		Expect(os.WriteFile(outside, []byte("outside"), 0600)).To(Succeed())
 		Expect(os.Symlink(outside, filepath.Join(directory, report.FileName))).To(Succeed())
-		verified, problems, err := verifier.VerifyArtifacts([]models.ArtifactRequirement{report})
+		verified, problems, err := verifier.VerifyArtifacts(runID, []models.ArtifactRequirement{report})
 		Expect(err).NotTo(HaveOccurred())
 		Expect(verified).To(BeEmpty())
 		Expect(problems).To(HaveLen(1))
@@ -108,7 +120,7 @@ var _ = Describe("verifying declared artifact files", func() {
 		Expect(err).NotTo(HaveOccurred())
 		Expect(os.Symlink(relative, filepath.Join(directory, "reports"))).To(Succeed())
 		report.FileName = "reports/report.md"
-		verified, problems, err := verifier.VerifyArtifacts([]models.ArtifactRequirement{report})
+		verified, problems, err := verifier.VerifyArtifacts(runID, []models.ArtifactRequirement{report})
 		Expect(err).NotTo(HaveOccurred())
 		Expect(verified).To(BeEmpty())
 		Expect(problems).To(HaveLen(1))
@@ -118,7 +130,7 @@ var _ = Describe("verifying declared artifact files", func() {
 	It("allows a relative symlink to a regular file inside the directory", func() {
 		Expect(os.WriteFile(filepath.Join(directory, "actual.md"), nil, 0600)).To(Succeed())
 		Expect(os.Symlink("actual.md", filepath.Join(directory, report.FileName))).To(Succeed())
-		verified, problems, err := verifier.VerifyArtifacts([]models.ArtifactRequirement{report})
+		verified, problems, err := verifier.VerifyArtifacts(runID, []models.ArtifactRequirement{report})
 		Expect(err).NotTo(HaveOccurred())
 		Expect(problems).To(BeEmpty())
 		Expect(verified).To(Equal([]models.VerifiedArtifact{{Name: "report", FileName: "report.md"}}))
@@ -126,7 +138,7 @@ var _ = Describe("verifying declared artifact files", func() {
 
 	It("returns feedback for a symlink loop", func() {
 		Expect(os.Symlink(report.FileName, filepath.Join(directory, report.FileName))).To(Succeed())
-		verified, problems, err := verifier.VerifyArtifacts([]models.ArtifactRequirement{report})
+		verified, problems, err := verifier.VerifyArtifacts(runID, []models.ArtifactRequirement{report})
 		Expect(err).NotTo(HaveOccurred())
 		Expect(verified).To(BeEmpty())
 		Expect(problems).To(HaveLen(1))
@@ -143,18 +155,16 @@ var _ = Describe("verifying declared artifact files", func() {
 		Expect(os.Chmod(private, 0)).To(Succeed())
 		DeferCleanup(func() { Expect(os.Chmod(private, 0700)).To(Succeed()) })
 		report.FileName = "private/report.md"
-		verified, problems, err := verifier.VerifyArtifacts([]models.ArtifactRequirement{report})
+		verified, problems, err := verifier.VerifyArtifacts(runID, []models.ArtifactRequirement{report})
 		Expect(err).NotTo(HaveOccurred())
 		Expect(verified).To(BeEmpty())
 		Expect(problems).To(HaveLen(1))
 		Expect(problems[0]).To(ContainSubstring("permission denied"))
 	})
 
-	It("returns a filesystem error when the configured root is not a directory", func() {
-		path := filepath.Join(directory, "not-a-directory")
-		Expect(os.WriteFile(path, nil, 0600)).To(Succeed())
-		verifier = artifacts.NewFilesystemVerifier(path)
-		_, _, err := verifier.VerifyArtifacts([]models.ArtifactRequirement{report})
+	It("returns a filesystem error when the run's artifact directory is not a directory", func() {
+		Expect(os.WriteFile(filepath.Join(root, "file-run"), nil, 0600)).To(Succeed())
+		_, _, err := verifier.VerifyArtifacts("file-run", []models.ArtifactRequirement{report})
 		Expect(err).To(MatchError(ContainSubstring("open artifact directory")))
 	})
 })

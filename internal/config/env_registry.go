@@ -53,6 +53,13 @@ var (
 		false,
 	)
 
+	EnvModelProviderAllowPrivateNetwork = BoolVar(
+		"MODEL_PROVIDER_ALLOW_PRIVATE_NETWORK",
+		"Allow model provider base URLs on a private network, such as a model server next to the platform",
+		ptr(true),
+		false,
+	)
+
 	EnvBifrostAdminURL      = StringVar("BIFROST_ADMIN_URL", "Bifrost management URL reachable by the backend", nil, false)
 	EnvBifrostGatewayURL    = StringVar("BIFROST_GATEWAY_URL", "Bifrost gateway URL reachable by runners", nil, false)
 	EnvBifrostAdminUsername = StringVar("BIFROST_ADMIN_USERNAME", "Bifrost management username", nil, false)

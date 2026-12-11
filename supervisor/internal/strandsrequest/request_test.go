@@ -97,7 +97,8 @@ var _ = Describe("building a Strands runner request", func() {
 	It("puts the model key only in the child environment", func() {
 		prepared, err := strandsrequest.Build(strandsrequest.BuildSpec{
 			Run: run, Credentials: credentials, RunnerConfig: runnerConfig,
-			Session: strandsrequest.Session{ID: run.Spec.SessionID},
+			Session:           strandsrequest.Session{ID: run.Spec.SessionID},
+			ArtifactDirectory: "/workspace/artifacts/run-1",
 		})
 		Expect(err).NotTo(HaveOccurred())
 
@@ -121,7 +122,7 @@ var _ = Describe("building a Strands runner request", func() {
 			"submission":{
 				"url":"http://127.0.0.1:8080/internal/v1/runs/run-1/attempts/2/mcp"
 			},
-			"artifacts":{"directory":"/workspace/artifacts","requirements":[]},
+			"artifacts":{"directory":"/workspace/artifacts/run-1","requirements":[]},
 			"input":{"data":{"task":"write a note"}},
 			"model":{
 				"baseUrl":"https://model.example/v1",
@@ -133,7 +134,7 @@ var _ = Describe("building a Strands runner request", func() {
 		}`))
 	})
 
-	It("passes artifact requirements and the supervisor-owned directory to the runner", func() {
+	It("passes artifact requirements and the run's own directory to the runner", func() {
 		mediaType := "text/markdown"
 		run.Spec.Artifacts = []models.ArtifactRequirement{
 			{Name: "report", FileName: "report.md", Required: true, MediaType: &mediaType},
@@ -142,7 +143,8 @@ var _ = Describe("building a Strands runner request", func() {
 
 		prepared, err := strandsrequest.Build(strandsrequest.BuildSpec{
 			Run: run, Credentials: credentials, RunnerConfig: runnerConfig,
-			Session: strandsrequest.Session{ID: run.Spec.SessionID},
+			Session:           strandsrequest.Session{ID: run.Spec.SessionID},
+			ArtifactDirectory: "/workspace/artifacts/run-1",
 		})
 		Expect(err).NotTo(HaveOccurred())
 		var value struct {
@@ -150,7 +152,7 @@ var _ = Describe("building a Strands runner request", func() {
 		}
 		Expect(json.Unmarshal(prepared.Request, &value)).To(Succeed())
 		Expect(value.Artifacts).To(MatchJSON(`{
-			"directory":"/workspace/artifacts",
+			"directory":"/workspace/artifacts/run-1",
 			"requirements":[
 				{"name":"report","fileName":"report.md","required":true,"mediaType":"text/markdown"},
 				{"name":"notes","fileName":"notes.txt","required":false}

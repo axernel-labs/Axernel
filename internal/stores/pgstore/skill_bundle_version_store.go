@@ -70,3 +70,17 @@ func (s *skillBundleVersionStore) GetByVersion(
 
 	return &version, nil
 }
+
+func (s *skillBundleVersionStore) ListForBundle(
+	ctx context.Context,
+	bundleID string,
+	params stores.ListParams,
+) (*stores.PaginatedResult[models.SkillBundleVersion], error) {
+	database := s.sessionFactory.New(ctx)
+	query := database.
+		Model(&models.SkillBundleVersion{}).
+		Where("skill_bundle_id = ?", bundleID).
+		Order("version ASC")
+
+	return paginate[models.SkillBundleVersion](query, params)
+}

@@ -7,6 +7,7 @@ import (
 	"github.com/Stackdome/Axernel-Strands/internal/db"
 	"github.com/Stackdome/Axernel-Strands/internal/models"
 	"github.com/Stackdome/Axernel-Strands/internal/stores"
+	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
 
@@ -75,6 +76,119 @@ func (s *runUsageStore) SummarizeForSession(ctx context.Context, sessionID strin
 		return nil, translateDatabaseError("summarize session usage", err)
 	}
 	return &usage, nil
+}
+
+const runUsageStartedAt = "coalesce((runs.status->>'executionStartedAt')::timestamptz, run_usages.created_at)"
+
+func (s *runUsageStore) projectUsageQuery(
+	ctx context.Context, projectID string, filter stores.ProjectUsageFilter,
+) *gorm.DB {
+	query := s.sessionFactory.New(ctx).
+		Model(&models.RunUsage{}).
+		Joins("JOIN runs ON runs.id = run_usages.run_id").
+		Joins("JOIN sessions ON sessions.id = run_usages.session_id").
+		Where("run_usages.project_id = ?", projectID)
+
+	if filter.From != nil {
+		query = query.Where(runUsageStartedAt+" >= ?", *filter.From)
+	}
+	if filter.To != nil {
+		query = query.Where(runUsageStartedAt+" < ?", *filter.To)
+	}
+	if filter.AgentID != "" {
+		query = query.Where("sessions.agent_id = ?", filter.AgentID)
+	}
+
+	return query
+}
+
+const projectUsageColumns = `
+		count(DISTINCT run_usages.session_id) AS sessions,
+		count(*) FILTER (WHERE run_usages.state = 'recorded') AS recorded_runs,
+		count(*) FILTER (WHERE run_usages.state = 'pending') AS pending_runs,
+		count(*) FILTER (WHERE run_usages.state = 'unavailable') AS unavailable_runs,
+		count(*) FILTER (WHERE run_usages.state = 'recorded' AND cost_usd IS NULL) AS unpriced_runs,
+		coalesce(sum(input_tokens) FILTER (WHERE run_usages.state = 'recorded'), 0) AS input_tokens,
+		coalesce(sum(cache_read_input_tokens) FILTER (WHERE run_usages.state = 'recorded'), 0) AS cache_read_input_tokens,
+		coalesce(sum(cache_write_input_tokens) FILTER (WHERE run_usages.state = 'recorded'), 0) AS cache_write_input_tokens,
+		coalesce(sum(output_tokens) FILTER (WHERE run_usages.state = 'recorded'), 0) AS output_tokens,
+		coalesce(sum(reasoning_output_tokens) FILTER (WHERE run_usages.state = 'recorded'), 0) AS reasoning_output_tokens,
+		coalesce(sum(requests) FILTER (WHERE run_usages.state = 'recorded'), 0) AS requests,
+		coalesce(sum(failed_requests) FILTER (WHERE run_usages.state = 'recorded'), 0) AS failed_requests,
+		coalesce(sum(cost_usd) FILTER (WHERE run_usages.state = 'recorded'), 0) AS cost_usd
+`
+
+func (s *runUsageStore) SummarizeForProject(
+	ctx context.Context, projectID string, filter stores.ProjectUsageFilter,
+) (*models.ProjectUsageTotals, error) {
+	var totals models.ProjectUsageTotals
+	err := s.projectUsageQuery(ctx, projectID, filter).
+		Select(projectUsageColumns).
+		Scan(&totals).Error
+	if err != nil {
+		return nil, translateDatabaseError("summarize project usage", err)
+	}
+	return &totals, nil
+}
+
+func (s *runUsageStore) SummarizeForProjectByDay(
+	ctx context.Context, projectID string, filter stores.ProjectUsageFilter,
+) ([]models.ProjectUsageDay, error) {
+	const day = "to_char(" + runUsageStartedAt + " AT TIME ZONE 'UTC', 'YYYY-MM-DD')"
+	var days []models.ProjectUsageDay
+	err := s.projectUsageQuery(ctx, projectID, filter).
+		Select(day + " AS day, " + projectUsageColumns).
+		Group("day").
+		Order("day ASC").
+		Scan(&days).Error
+	if err != nil {
+		return nil, translateDatabaseError("summarize project usage by day", err)
+	}
+	return days, nil
+}
+
+func (s *runUsageStore) SummarizeForProjectByAgent(
+	ctx context.Context, projectID string, filter stores.ProjectUsageFilter,
+) ([]models.ProjectUsageAgent, error) {
+	byAgent := s.projectUsageQuery(ctx, projectID, filter).
+		Select("sessions.agent_id, " + projectUsageColumns).
+		Group("sessions.agent_id")
+
+	var agents []models.ProjectUsageAgent
+	err := s.sessionFactory.New(ctx).
+		Table("(?) AS agent_usage", byAgent).
+		Order("(input_tokens + output_tokens) DESC, agent_id ASC").
+		Scan(&agents).Error
+	if err != nil {
+		return nil, translateDatabaseError("summarize project usage by agent", err)
+	}
+	return agents, nil
+}
+
+const projectUsageSessionLimit = 50
+
+func (s *runUsageStore) TopSessionsByUsage(
+	ctx context.Context, projectID string, filter stores.ProjectUsageFilter,
+) ([]models.ProjectUsageSession, error) {
+	usageBySession := s.projectUsageQuery(ctx, projectID, filter).
+		Select(`
+			sessions.id AS session_id,
+			sessions.name,
+			sessions.agent_id,
+			sessions.created_at,
+		` + projectUsageColumns).
+		Group("sessions.id")
+
+	var sessions []models.ProjectUsageSession
+	err := s.sessionFactory.New(ctx).
+		Table("(?) AS session_usage", usageBySession).
+		Order("(input_tokens + output_tokens) DESC, session_id ASC").
+		Limit(projectUsageSessionLimit).
+		Scan(&sessions).Error
+	if err != nil {
+		return nil, translateDatabaseError("list top sessions by project usage", err)
+	}
+	return sessions, nil
 }
 
 func (s *runUsageStore) Get(ctx context.Context, runID string) (*models.RunUsage, error) {

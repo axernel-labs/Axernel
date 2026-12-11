@@ -1,0 +1,76 @@
+diff --git a/dist/index.js b/dist/index.js
+index c70ff01754da9d28764b37b81d869d9cfe9db729..6dd8bd0fed690ad4a4ea375d603cb8b62bdc7ed0 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -427,21 +427,9 @@ var ToastImpl = /* @__PURE__ */ React.forwardRef(
+       ),
+       /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ToastInteractiveProvider, { scope: __scopeToast, onClose: handleClose, children: ReactDOM.createPortal(
+         /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Collection.ItemSlot, { scope: __scopeToast, children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+-          DismissableLayer.Root,
++          import_react_primitive.Primitive.li,
+           {
+-            asChild: true,
+-            onEscapeKeyDown: (0, import_primitive.composeEventHandlers)(onEscapeKeyDown, (event) => {
+-              const isFocusInToast = getItems().some(
+-                (item) => item.ref.current?.contains(event.target)
+-              );
+-              if (!isFocusInToast) {
+-                handleClose();
+-              }
+-            }),
+-            children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+-              import_react_primitive.Primitive.li,
+-              {
+-                tabIndex: 0,
++            tabIndex: 0,
+                 "data-state": open ? "open" : "closed",
+                 "data-swipe-direction": context.swipeDirection,
+                 ...toastProps,
+@@ -517,8 +505,7 @@ var ToastImpl = /* @__PURE__ */ React.forwardRef(
+                 })
+               }
+             )
+-          }
+-        ) }),
++          }),
+         context.viewport
+       ) })
+     ] });
+diff --git a/dist/index.mjs b/dist/index.mjs
+index 608afbad2dcd62cf2501372be220e84416f8afaf..a398b2bb2bc8def56391ffd216d6d70f2a5ad896 100644
+--- a/dist/index.mjs
++++ b/dist/index.mjs
+@@ -379,21 +379,9 @@ var ToastImpl = /* @__PURE__ */ React.forwardRef(
+       ),
+       /* @__PURE__ */ jsx(ToastInteractiveProvider, { scope: __scopeToast, onClose: handleClose, children: ReactDOM.createPortal(
+         /* @__PURE__ */ jsx(Collection.ItemSlot, { scope: __scopeToast, children: /* @__PURE__ */ jsx(
+-          DismissableLayer.Root,
++          Primitive.li,
+           {
+-            asChild: true,
+-            onEscapeKeyDown: composeEventHandlers(onEscapeKeyDown, (event) => {
+-              const isFocusInToast = getItems().some(
+-                (item) => item.ref.current?.contains(event.target)
+-              );
+-              if (!isFocusInToast) {
+-                handleClose();
+-              }
+-            }),
+-            children: /* @__PURE__ */ jsx(
+-              Primitive.li,
+-              {
+-                tabIndex: 0,
++            tabIndex: 0,
+                 "data-state": open ? "open" : "closed",
+                 "data-swipe-direction": context.swipeDirection,
+                 ...toastProps,
+@@ -469,8 +457,7 @@ var ToastImpl = /* @__PURE__ */ React.forwardRef(
+                 })
+               }
+             )
+-          }
+-        ) }),
++          }),
+         context.viewport
+       ) })
+     ] });

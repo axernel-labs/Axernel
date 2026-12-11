@@ -21,6 +21,7 @@ services:
       DB_PASSWORD: ${DB_PASSWORD}
       BIFROST_ADMIN_USERNAME: admin
       BIFROST_ADMIN_PASSWORD: ${BIFROST_ADMIN_PASSWORD}
+      AXERNEL_PUBLIC_URL: ${AXERNEL_PUBLIC_URL:-http://127.0.0.1:8000}
     volumes:
       - ./bifrost/config.json:/app/data/config.json:ro
     networks: [default, sandboxes]
@@ -41,7 +42,7 @@ services:
       STORAGE_BACKEND: local
       STORAGE_LOCAL_DIRECTORY: /var/lib/axernel/storage
       BIFROST_ADMIN_URL: http://bifrost:8080
-      BIFROST_GATEWAY_URL: http://bifrost:8080
+      BIFROST_GATEWAY_URL: ${BIFROST_GATEWAY_URL:-http://bifrost:8080}
       BIFROST_ADMIN_USERNAME: admin
       PLATFORM_ENVIRONMENTS_FILE: /etc/axernel/environments.yaml
       PLATFORM_COMPUTE_PROVIDERS_FILE: /etc/axernel/compute-providers.yaml

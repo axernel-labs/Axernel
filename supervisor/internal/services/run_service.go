@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/Stackdome/Axernel-Strands/pkg/worker"
+	"github.com/Stackdome/Axernel-Strands/supervisor/internal/artifacts"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/models"
 	"github.com/Stackdome/Axernel-Strands/supervisor/internal/stores"
 	runworker "github.com/Stackdome/Axernel-Strands/supervisor/internal/worker"
@@ -74,7 +75,7 @@ func NewRunService(spec RunServiceSpec) RunService {
 }
 
 func (s *runService) Assign(ctx context.Context, runID string, assignment models.RunAssignment) (models.Run, bool, error) {
-	if strings.TrimSpace(runID) == "" || !credentialsPresent(assignment) {
+	if !artifacts.IsRunDirectoryName(runID) || !credentialsPresent(assignment) {
 		return models.Run{}, false, ErrInvalidAssignment
 	}
 	if assignment.Spec.Input.Reply != nil && assignment.Spec.SessionID == nil {

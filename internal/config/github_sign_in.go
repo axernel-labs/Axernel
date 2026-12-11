@@ -35,7 +35,7 @@ func (c *GitHubSignInConfig) LoadEnvVariables() {
 	}
 }
 
-func (c *GitHubSignInConfig) Requested() bool {
+func (c *GitHubSignInConfig) Enabled() bool {
 	return c.ClientID != "" || c.ClientSecret != "" || c.CallbackURL != ""
 }
 

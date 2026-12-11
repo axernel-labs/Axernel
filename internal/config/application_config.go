@@ -8,22 +8,23 @@ import (
 const minJWTSecretBytes = 32
 
 type ApplicationConfig struct {
-	MaxFileSizeBytes             int64
-	GatewayEnabled               bool
-	SignupDisabled               bool
-	Bifrost                      *BifrostConfig
-	GitHubSignIn                 *GitHubSignInConfig
-	Storage                      *StorageConfig
-	Server                       *ServerConfig
-	Database                     *DatabaseConfig
-	EncryptionKey                string
-	JWTSecret                    string
-	LogLevel                     string
-	LogFormat                    string
-	PolicyRefreshInterval        time.Duration
-	PlatformEnvironmentsFile     *string
-	PlatformComputeProvidersFile *string
-	PlatformModelsFile           *string
+	MaxFileSizeBytes                 int64
+	GatewayEnabled                   bool
+	SignupDisabled                   bool
+	ModelProviderAllowPrivateNetwork bool
+	Bifrost                          *BifrostConfig
+	GitHubSignIn                     *GitHubSignInConfig
+	Storage                          *StorageConfig
+	Server                           *ServerConfig
+	Database                         *DatabaseConfig
+	EncryptionKey                    string
+	JWTSecret                        string
+	LogLevel                         string
+	LogFormat                        string
+	PolicyRefreshInterval            time.Duration
+	PlatformEnvironmentsFile         *string
+	PlatformComputeProvidersFile     *string
+	PlatformModelsFile               *string
 }
 
 func NewApplicationConfig() *ApplicationConfig {
@@ -46,6 +47,9 @@ func (c *ApplicationConfig) LoadEnvVariables() error {
 	}
 	if value, found := EnvSignupDisabled.Lookup(); found {
 		c.SignupDisabled = value
+	}
+	if value, found := EnvModelProviderAllowPrivateNetwork.Lookup(); found {
+		c.ModelProviderAllowPrivateNetwork = value
 	}
 
 	c.Bifrost.LoadEnvVariables()
@@ -91,7 +95,7 @@ func (c *ApplicationConfig) Validate() error {
 			return err
 		}
 	}
-	if c.GitHubSignIn.Requested() {
+	if c.GitHubSignIn.Enabled() {
 		if err := c.GitHubSignIn.Validate(); err != nil {
 			return err
 		}

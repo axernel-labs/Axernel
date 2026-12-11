@@ -2,9 +2,11 @@ package server
 
 import (
 	"net/http"
+	"strings"
 
 	"github.com/Stackdome/Axernel-Strands/cmd/environment"
 	"github.com/Stackdome/Axernel-Strands/internal/handlers"
+	"github.com/Stackdome/Axernel-Strands/pkg/web"
 	"github.com/gorilla/mux"
 )
 
@@ -69,6 +71,16 @@ func newRouter(env *environment.Env) *mux.Router {
 		AuthenticationService: env.Services.AuthenticationService,
 		SecureCookies:         env.Name != environment.DevelopmentEnvironment,
 		Logger:                env.Logger,
+	})
+	cliLoginHandler := handlers.NewCLILoginHandler(handlers.CLILoginHandlerSpec{
+		CLILoginService: env.Services.CLILoginService,
+		Logger:          env.Logger,
+	})
+
+	configHandler := handlers.NewConfigHandler(handlers.ConfigHandlerSpec{
+		GitHubSignInEnabled: env.Config.GitHubSignIn.Enabled(),
+		SignupEnabled:       !env.Config.SignupDisabled,
+		Logger:              env.Logger,
 	})
 
 	organisationHandler := handlers.NewOrganisationHandler(handlers.OrganisationHandlerSpec{
@@ -139,6 +151,8 @@ func newRouter(env *environment.Env) *mux.Router {
 	providers.HandleFunc("/{providerId}", providerHandler.Retire).Methods(http.MethodDelete)
 	providers.HandleFunc("/{providerId}/credentials", providerHandler.RotateCredentials).Methods(http.MethodPut)
 
+	apiRouter.HandleFunc("/config", configHandler.Get).Methods(http.MethodGet)
+
 	authentication := apiRouter.PathPrefix("/auth").Subrouter()
 	authentication.HandleFunc("/signup", authenticationHandler.Signup).Methods(http.MethodPost)
 	authentication.HandleFunc("/login", authenticationHandler.Login).Methods(http.MethodPost)
@@ -146,10 +160,14 @@ func newRouter(env *environment.Env) *mux.Router {
 	authentication.HandleFunc("/logout", authenticationHandler.Logout).Methods(http.MethodPost)
 	authentication.HandleFunc("/github", authenticationHandler.StartGitHubSignIn).Methods(http.MethodGet)
 	authentication.HandleFunc("/github/callback", authenticationHandler.CompleteGitHubSignIn).Methods(http.MethodGet)
+	authentication.HandleFunc("/cli/start", cliLoginHandler.Start).Methods(http.MethodPost)
+	authentication.HandleFunc("/cli/exchange", cliLoginHandler.Collect).Methods(http.MethodPost)
 
 	currentUser := apiRouter.PathPrefix("/users/current").Subrouter()
 	currentUser.HandleFunc("", userHandler.GetCurrent).Methods(http.MethodGet)
 	currentUser.HandleFunc("/password", userHandler.ChangePassword).Methods(http.MethodPost)
+	currentUser.HandleFunc("/cli-logins/approve", cliLoginHandler.Approve).Methods(http.MethodPost)
+	currentUser.HandleFunc("/cli-logins/decline", cliLoginHandler.Decline).Methods(http.MethodPost)
 	currentUser.HandleFunc("/organisations", organisationHandler.ListCurrentUserOrganisations).Methods(http.MethodGet)
 
 	apiRouter.HandleFunc("/api-token-grants", apiTokenHandler.ListGrantable).Methods(http.MethodGet)
@@ -172,6 +190,7 @@ func newRouter(env *environment.Env) *mux.Router {
 	organisationMembers.HandleFunc("/{userId}", organisationMemberHandler.Remove).Methods(http.MethodDelete)
 
 	apiRouter.HandleFunc("/projects/{projectId}", projectHandler.Get).Methods(http.MethodGet)
+	apiRouter.HandleFunc("/projects/{projectId}/usage", projectHandler.GetUsage).Methods(http.MethodGet)
 	apiRouter.HandleFunc("/projects/{projectId}", projectHandler.Update).Methods(http.MethodPut)
 
 	projectMembers := apiRouter.PathPrefix("/projects/{projectId}/members").Subrouter()
@@ -211,7 +230,10 @@ func newRouter(env *environment.Env) *mux.Router {
 		Subrouter()
 
 	computeProviders.HandleFunc("", computeProviderHandler.Create).Methods(http.MethodPost)
+	computeProviders.HandleFunc("", computeProviderHandler.List).Methods(http.MethodGet)
 	computeProviders.HandleFunc("/{providerId}", computeProviderHandler.Get).Methods(http.MethodGet)
+	computeProviders.HandleFunc("/{providerId}", computeProviderHandler.Rename).Methods(http.MethodPut)
+	computeProviders.HandleFunc("/{providerId}/credentials", computeProviderHandler.RotateCredentials).Methods(http.MethodPut)
 
 	models := apiRouter.
 		PathPrefix("/organisations/{orgId}/configured-models").
@@ -287,6 +309,7 @@ func newRouter(env *environment.Env) *mux.Router {
 	skillBundles.HandleFunc("", skillBundleHandler.List).Methods(http.MethodGet)
 	skillBundles.HandleFunc("/{bundleId}", skillBundleHandler.Get).Methods(http.MethodGet)
 	skillBundles.HandleFunc("/{bundleId}", skillBundleHandler.Update).Methods(http.MethodPost)
+	skillBundles.HandleFunc("/{bundleId}/versions", skillBundleHandler.ListVersions).Methods(http.MethodGet)
 
 	organisationFiles := apiRouter.PathPrefix("/organisations/{orgId}/files").Subrouter()
 	organisationFiles.HandleFunc("", fileHandler.Upload).Methods(http.MethodPost)
@@ -306,6 +329,24 @@ func newRouter(env *environment.Env) *mux.Router {
 	})
 	router.HandleFunc("/healthz", healthHandler.Live).Methods(http.MethodGet)
 	router.HandleFunc("/readyz", healthHandler.Ready).Methods(http.MethodGet)
+	router.HandleFunc("/api/oauth/client-metadata.json", mcpAuthorizationHandler.GetClientMetadata).Methods(http.MethodGet)
+	router.HandleFunc("/api/oauth/callback", mcpAuthorizationHandler.ForwardOAuthCallback).Methods(http.MethodGet)
+	registerWebConsole(router)
 
 	return router
+}
+
+func registerWebConsole(router *mux.Router) {
+	router.PathPrefix("/").
+		Methods(http.MethodGet, http.MethodHead).
+		MatcherFunc(func(r *http.Request, _ *mux.RouteMatch) bool { return servesWebConsole(r.URL.Path) }).
+		Handler(web.Handler())
+}
+
+func servesWebConsole(path string) bool {
+	return !isAPIPath(path) && path != "/healthz" && path != "/readyz"
+}
+
+func isAPIPath(path string) bool {
+	return path == "/api" || strings.HasPrefix(path, "/api/")
 }

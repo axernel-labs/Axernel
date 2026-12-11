@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -12,6 +13,7 @@ import (
 	apperrors "github.com/Stackdome/Axernel-Strands/internal/errors"
 	"github.com/Stackdome/Axernel-Strands/internal/stores"
 	"github.com/Stackdome/Axernel-Strands/pkg/logger"
+	"github.com/google/uuid"
 )
 
 func decodeRequest(r *http.Request, destination any) error {
@@ -20,6 +22,20 @@ func decodeRequest(r *http.Request, destination any) error {
 		return apperrors.InvalidRequest("Unable to read request body.")
 	}
 
+	if err := json.Unmarshal(body, destination); err != nil {
+		return apperrors.InvalidRequest("Invalid JSON request body.")
+	}
+	return nil
+}
+
+func decodeOptionalRequest(r *http.Request, destination any) error {
+	body, err := io.ReadAll(r.Body)
+	if err != nil {
+		return apperrors.InvalidRequest("Unable to read request body.")
+	}
+	if len(bytes.TrimSpace(body)) == 0 {
+		return nil
+	}
 	if err := json.Unmarshal(body, destination); err != nil {
 		return apperrors.InvalidRequest("Invalid JSON request body.")
 	}
@@ -37,6 +53,19 @@ func parseSingleQueryParameter(r *http.Request, name string) (string, error) {
 		return "", nil
 	}
 	return values[0], nil
+}
+
+func parseUUIDParameter(r *http.Request, name string) (string, error) {
+	value, err := parseSingleQueryParameter(r, name)
+	if err != nil || value == "" {
+		return "", err
+	}
+
+	id, err := uuid.Parse(value)
+	if err != nil {
+		return "", apperrors.InvalidRequest(name + " must be a UUID.")
+	}
+	return id.String(), nil
 }
 
 func parseListParams(r *http.Request) (stores.ListParams, error) {
@@ -132,6 +161,7 @@ func errorStatusCode(code apperrors.Code) int {
 		apperrors.CodeMCPAuthorizationAlreadyConnected,
 		apperrors.CodeMCPAuthorizationChanged,
 		apperrors.CodeMCPOAuthConsentAlreadyGranted,
+		apperrors.CodeComputeProviderInUse,
 		apperrors.CodeModelProviderInUse,
 		apperrors.CodeConfiguredModelInUse,
 		apperrors.CodeInputRequired,
@@ -140,7 +170,9 @@ func errorStatusCode(code apperrors.Code) int {
 		apperrors.CodeSessionHasUnfinishedRun,
 		apperrors.CodeSecretInUse:
 		return http.StatusConflict
-	case apperrors.CodeOAuthProviderFailed:
+	case apperrors.CodeOAuthProviderFailed,
+		apperrors.CodeMCPDiscoveryFailed,
+		apperrors.CodeComputeProviderUnavailable:
 		return http.StatusBadGateway
 	case apperrors.CodeStreamSourceLost:
 		return http.StatusGone

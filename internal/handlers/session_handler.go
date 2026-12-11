@@ -129,7 +129,31 @@ func (h *sessionHandler) List(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	sessions, err := h.sessionService.List(ctx, projectID, metadataSelector, stateSelector, params)
+	agentID, err := parseUUIDParameter(r, "agentId")
+	if err != nil {
+		WriteError(ctx, w, h.logger, err)
+		return
+	}
+
+	search, err := parseSingleQueryParameter(r, "search")
+	if err != nil {
+		WriteError(ctx, w, h.logger, err)
+		return
+	}
+
+	sort, err := parseSingleQueryParameter(r, "sort")
+	if err != nil {
+		WriteError(ctx, w, h.logger, err)
+		return
+	}
+
+	sessions, err := h.sessionService.List(ctx, projectID, services.ListSessionsInput{
+		MetadataSelector: metadataSelector,
+		StateSelector:    stateSelector,
+		AgentID:          agentID,
+		Search:           search,
+		Sort:             sort,
+	}, params)
 	if err != nil {
 		WriteError(ctx, w, h.logger, err)
 		return

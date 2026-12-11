@@ -64,6 +64,9 @@ var _ = Describe("running an assignment through the supervisor components", func
 		audit := sqlite.NewRunAuditStore(store)
 		supervisorCtx, cancelSupervisor := context.WithCancel(ctx)
 		exitEnqueued := make(chan error, 1)
+		artifactDirectories := artifacts.NewRunDirectories(artifacts.RunDirectoriesSpec{
+			Root: directory, OwnerUID: 10001, OwnerGID: 10001,
+		})
 		processes := runnerprocess.NewManager(supervisorCtx, runnerprocess.ManagerSpec{
 			Attachments: attachments.NewFilesystemValidator(directory),
 			Skills: skills.NewResolver(skills.PrepareSpec{
@@ -73,6 +76,7 @@ var _ = Describe("running an assignment through the supervisor components", func
 					OwnerUID:              10001, OwnerGID: 10001,
 				},
 			}),
+			ArtifactDirectories: artifactDirectories,
 			RunnerConfig: config.RunnerConfig{
 				RunnerExecutable: executable,
 				SessionDirectory: directory, WorkingDirectory: directory, ArtifactDirectory: directory,
@@ -101,7 +105,7 @@ var _ = Describe("running an assignment through the supervisor components", func
 			Events: events, Submissions: submissions,
 		})
 		submissionService := services.NewSubmissionService(services.SubmissionServiceSpec{
-			Runs: store, Submissions: submissions, Artifacts: artifacts.NewFilesystemVerifier(directory),
+			Runs: store, Submissions: submissions, Artifacts: artifacts.NewFilesystemVerifier(artifactDirectories),
 		})
 		w := runworker.NewRunWorker(runworker.RunWorkerSpec{
 			RunsStore: store, Events: events, Service: service,

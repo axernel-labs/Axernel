@@ -16,7 +16,7 @@ import (
 
 // RefreshTokenRequest struct for RefreshTokenRequest
 type RefreshTokenRequest struct {
-	// Required unless the axernel_refresh_token cookie is sent.
+	// Required for refresh unless the axernel_refresh_token cookie is sent. Optional for logout.
 	RefreshToken *string `json:"refreshToken,omitempty"`
 }
 

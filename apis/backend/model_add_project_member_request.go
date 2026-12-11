@@ -16,17 +16,17 @@ import (
 
 // AddProjectMemberRequest struct for AddProjectMemberRequest
 type AddProjectMemberRequest struct {
-	UserId string      `json:"userId"`
-	Role   ProjectRole `json:"role"`
+	Email string      `json:"email"`
+	Role  ProjectRole `json:"role"`
 }
 
 // NewAddProjectMemberRequest instantiates a new AddProjectMemberRequest object
 // This constructor will assign default values to properties that have it defined,
 // and makes sure properties required by API are set, but the set of arguments
 // will change when the set of required properties is changed
-func NewAddProjectMemberRequest(userId string, role ProjectRole) *AddProjectMemberRequest {
+func NewAddProjectMemberRequest(email string, role ProjectRole) *AddProjectMemberRequest {
 	this := AddProjectMemberRequest{}
-	this.UserId = userId
+	this.Email = email
 	this.Role = role
 	return &this
 }
@@ -39,28 +39,28 @@ func NewAddProjectMemberRequestWithDefaults() *AddProjectMemberRequest {
 	return &this
 }
 
-// GetUserId returns the UserId field value
-func (o *AddProjectMemberRequest) GetUserId() string {
+// GetEmail returns the Email field value
+func (o *AddProjectMemberRequest) GetEmail() string {
 	if o == nil {
 		var ret string
 		return ret
 	}
 
-	return o.UserId
+	return o.Email
 }
 
-// GetUserIdOk returns a tuple with the UserId field value
+// GetEmailOk returns a tuple with the Email field value
 // and a boolean to check if the value has been set.
-func (o *AddProjectMemberRequest) GetUserIdOk() (*string, bool) {
+func (o *AddProjectMemberRequest) GetEmailOk() (*string, bool) {
 	if o == nil {
 		return nil, false
 	}
-	return &o.UserId, true
+	return &o.Email, true
 }
 
-// SetUserId sets field value
-func (o *AddProjectMemberRequest) SetUserId(v string) {
-	o.UserId = v
+// SetEmail sets field value
+func (o *AddProjectMemberRequest) SetEmail(v string) {
+	o.Email = v
 }
 
 // GetRole returns the Role field value
@@ -90,7 +90,7 @@ func (o *AddProjectMemberRequest) SetRole(v ProjectRole) {
 func (o AddProjectMemberRequest) MarshalJSON() ([]byte, error) {
 	toSerialize := map[string]interface{}{}
 	if true {
-		toSerialize["userId"] = o.UserId
+		toSerialize["email"] = o.Email
 	}
 	if true {
 		toSerialize["role"] = o.Role

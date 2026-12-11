@@ -10,10 +10,12 @@ import (
 	"github.com/Stackdome/Axernel-Strands/internal/auth"
 	"github.com/Stackdome/Axernel-Strands/internal/auth/casbin"
 	"github.com/Stackdome/Axernel-Strands/internal/auth/policy"
+	"github.com/Stackdome/Axernel-Strands/internal/compute"
 	"github.com/Stackdome/Axernel-Strands/internal/config"
 	"github.com/Stackdome/Axernel-Strands/internal/db"
 	"github.com/Stackdome/Axernel-Strands/internal/github"
 	"github.com/Stackdome/Axernel-Strands/internal/mcpclient"
+	"github.com/Stackdome/Axernel-Strands/internal/modelcredentials"
 	"github.com/Stackdome/Axernel-Strands/internal/services"
 	"github.com/Stackdome/Axernel-Strands/internal/stores/pgstore"
 	agentvalidator "github.com/Stackdome/Axernel-Strands/internal/validator/agent"
@@ -188,6 +190,9 @@ func (e *environmentImpl) initializeServices(encryption services.EncryptionServi
 	})
 	userStore := pgstore.NewUserStore(pgstore.UserStoreSpec{SessionFactory: e.DBSession})
 	refreshTokenStore := pgstore.NewRefreshTokenStore(pgstore.RefreshTokenStoreSpec{SessionFactory: e.DBSession})
+	cliLoginAttemptStore := pgstore.NewCLILoginAttemptStore(pgstore.CLILoginAttemptStoreSpec{
+		SessionFactory: e.DBSession,
+	})
 	organisationStore := pgstore.NewOrganisationStore(pgstore.OrganisationStoreSpec{SessionFactory: e.DBSession})
 	projectStore := pgstore.NewProjectStore(pgstore.ProjectStoreSpec{SessionFactory: e.DBSession})
 	organisationMembershipStore := pgstore.NewOrganisationMembershipStore(
@@ -216,7 +221,11 @@ func (e *environmentImpl) initializeServices(encryption services.EncryptionServi
 		OrganisationMemberships: organisationMembershipStore,
 		PermissionService:       permissionService,
 	})
+	runUsageStore := pgstore.NewRunUsageStore(pgstore.RunUsageStoreSpec{
+		SessionFactory: e.DBSession,
+	})
 	projectService := services.NewProjectService(services.ProjectServiceSpec{
+		RunUsage:          runUsageStore,
 		Projects:          projectStore,
 		PermissionService: permissionService,
 	})
@@ -234,7 +243,7 @@ func (e *environmentImpl) initializeServices(encryption services.EncryptionServi
 		PermissionService:  permissionService,
 	})
 	var gitHubOAuth services.GitHubOAuthClient
-	if e.Config.GitHubSignIn.Requested() {
+	if e.Config.GitHubSignIn.Enabled() {
 		gitHubOAuth = github.NewOAuthClient(github.OAuthClientSpec{
 			ClientID:     e.Config.GitHubSignIn.ClientID,
 			ClientSecret: e.Config.GitHubSignIn.ClientSecret,
@@ -258,16 +267,24 @@ func (e *environmentImpl) initializeServices(encryption services.EncryptionServi
 	e.APITokenAuthenticator = auth.NewAPITokenAuthenticator(
 		pgstore.NewAPITokenResolver(pgstore.APITokenResolverSpec{SessionFactory: e.DBSession}),
 	)
+	apiTokenValidator := apitokenvalidator.NewAPITokenValidator(apitokenvalidator.APITokenValidatorSpec{
+		OrganisationResolver: organisationResolver,
+		PermissionService:    permissionService,
+	})
 	apiTokenService := services.NewAPITokenService(services.APITokenServiceSpec{
 		APITokens:               apiTokenStore,
 		Organisations:           organisationStore,
 		OrganisationMemberships: organisationMembershipStore,
 		AtomicExecutor:          atomicExecutor,
-		Validator: apitokenvalidator.NewAPITokenValidator(apitokenvalidator.APITokenValidatorSpec{
-			OrganisationResolver: organisationResolver,
-			PermissionService:    permissionService,
-		}),
+		Validator:               apiTokenValidator,
+		PermissionService:       permissionService,
+	})
+	cliLoginService := services.NewCLILoginService(services.CLILoginServiceSpec{
+		Attempts:          cliLoginAttemptStore,
 		PermissionService: permissionService,
+		TokenValidator:    apiTokenValidator,
+		APITokens:         apiTokenService,
+		AtomicExecutor:    atomicExecutor,
 	})
 	userService := services.NewUserService(services.UserServiceSpec{
 		Users:          userStore,
@@ -325,7 +342,6 @@ func (e *environmentImpl) initializeServices(encryption services.EncryptionServi
 		},
 	)
 	runStore := pgstore.NewRunStore(pgstore.RunStoreSpec{SessionFactory: e.DBSession})
-	runUsageStore := pgstore.NewRunUsageStore(pgstore.RunUsageStoreSpec{SessionFactory: e.DBSession})
 	mcpAuthorizationService := services.NewMCPAuthorizationService(services.MCPAuthorizationServiceSpec{
 		PermissionService:    permissionService,
 		AuthorizationsStore:  mcpAuthorizationsStore,
@@ -376,6 +392,10 @@ func (e *environmentImpl) initializeServices(encryption services.EncryptionServi
 			PoliciesStore:  policyStore,
 			SecretService:  secretService,
 			Gateway:        e.BifrostClient,
+			CredentialChecker: modelcredentials.NewChecker(modelcredentials.CheckerSpec{
+				AllowPrivateNetwork: e.Config.ModelProviderAllowPrivateNetwork,
+			}),
+			AllowPrivateNetwork: e.Config.ModelProviderAllowPrivateNetwork,
 		})
 	}
 
@@ -425,9 +445,10 @@ func (e *environmentImpl) initializeServices(encryption services.EncryptionServi
 	computeProviderService := services.NewComputeProviderService(services.ComputeProviderServiceSpec{
 		PermissionService:    permissionService,
 		ComputeProviderStore: computeProviderStore,
+		ComputeInstanceStore: computeInstanceStore,
 		SecretService:        secretService,
 		AtomicExecutor:       atomicExecutor,
-		CredentialVerifier:   services.StubComputeProviderCredentialVerifier{},
+		CredentialVerifier:   compute.CredentialVerifier{},
 	})
 
 	computeProviderOperationsService := services.NewComputeProviderOperationsService(
@@ -617,6 +638,7 @@ func (e *environmentImpl) initializeServices(encryption services.EncryptionServi
 		ComputeProviderService:           computeProviderService,
 		MembershipWriter:                 membershipWriter,
 		AuthenticationService:            authenticationService,
+		CLILoginService:                  cliLoginService,
 		OrganisationService:              organisationService,
 		ProjectService:                   projectService,
 		OrganisationMemberService:        organisationMemberService,
