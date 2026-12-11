@@ -1,0 +1,62 @@
+name: Sandbox image
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - supervisor/**
+      - '!supervisor/integration/**'
+      - runners/strands-python/**
+      - '!runners/strands-python/examples/**'
+      - apis/supervisor/**
+      - internal/config/**
+      - internal/db/**
+      - pkg/**
+      - go.mod
+      - go.sum
+  workflow_dispatch:
+
+concurrency: sandbox-image
+
+permissions:
+  contents: write
+  pull-requests: write
+
+env:
+  IMAGE: quay.io/axernel-labs/axernel-sb
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-qemu-action@v4
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          registry: quay.io
+          username: ${{ secrets.QUAY_USERNAME }}
+          password: ${{ secrets.QUAY_PASSWORD }}
+
+      - id: build
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: supervisor/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ env.IMAGE }}:sha-${{ github.sha }}
+
+      - name: Open a pull request that pins the new image
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          branch="sandbox-image-${GITHUB_SHA::7}"
+          git switch -c "$branch"
+          sed -i "s#image: $IMAGE@sha256:.*#image: $IMAGE@$DIGEST#" deploy/config/environments.yaml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "Pin the sandbox image built from ${GITHUB_SHA::7}"
+          git push origin "$branch"
+          gh pr create --base main --head "$branch" --fill
