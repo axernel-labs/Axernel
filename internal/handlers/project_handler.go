@@ -11,7 +11,6 @@ import (
 	"github.com/Stackdome/Axernel-Strands/internal/services"
 	"github.com/Stackdome/Axernel-Strands/internal/stores"
 	"github.com/Stackdome/Axernel-Strands/pkg/logger"
-	"github.com/google/uuid"
 	"github.com/gorilla/mux"
 )
 
@@ -126,20 +125,14 @@ func parseProjectUsageFilter(r *http.Request) (stores.ProjectUsageFilter, error)
 	if err != nil {
 		return filter, err
 	}
-	agentID, err := parseSingleQueryParameter(r, "agentId")
+	agentID, err := parseUUIDParameter(r, "agentId")
 	if err != nil {
 		return filter, err
 	}
 
 	filter.From = from
 	filter.To = to
-	if r.URL.Query().Has("agentId") {
-		id, err := uuid.Parse(agentID)
-		if err != nil {
-			return filter, apperrors.InvalidRequest("agentId must be a UUID.")
-		}
-		filter.AgentID = id.String()
-	}
+	filter.AgentID = agentID
 	return filter, nil
 }
 

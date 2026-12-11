@@ -673,6 +673,9 @@ type ApiListSessionsRequest struct {
 	pageSize         *int32
 	metadataSelector *string
 	state            *[]SessionState
+	agentId          *string
+	search           *string
+	sort             *SessionSort
 }
 
 // One-based page number. Values less than one are treated as one.
@@ -696,6 +699,24 @@ func (r ApiListSessionsRequest) MetadataSelector(metadataSelector string) ApiLis
 // Comma-separated session states. Returns sessions in any of them.
 func (r ApiListSessionsRequest) State(state []SessionState) ApiListSessionsRequest {
 	r.state = &state
+	return r
+}
+
+// Returns only this agent&#39;s sessions.
+func (r ApiListSessionsRequest) AgentId(agentId string) ApiListSessionsRequest {
+	r.agentId = &agentId
+	return r
+}
+
+// Returns sessions whose name contains this text, ignoring case.
+func (r ApiListSessionsRequest) Search(search string) ApiListSessionsRequest {
+	r.search = &search
+	return r
+}
+
+// Order by creation time.
+func (r ApiListSessionsRequest) Sort(sort SessionSort) ApiListSessionsRequest {
+	r.sort = &sort
 	return r
 }
 
@@ -752,6 +773,15 @@ func (a *SessionsApiService) ListSessionsExecute(r ApiListSessionsRequest) (*Ses
 	}
 	if r.state != nil {
 		localVarQueryParams.Add("state", parameterToString(*r.state, "csv"))
+	}
+	if r.agentId != nil {
+		localVarQueryParams.Add("agentId", parameterToString(*r.agentId, ""))
+	}
+	if r.search != nil {
+		localVarQueryParams.Add("search", parameterToString(*r.search, ""))
+	}
+	if r.sort != nil {
+		localVarQueryParams.Add("sort", parameterToString(*r.sort, ""))
 	}
 	// to determine the Content-Type header
 	localVarHTTPContentTypes := []string{}

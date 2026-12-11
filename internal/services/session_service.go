@@ -50,12 +50,19 @@ type SessionWithActivity struct {
 	Activity SessionActivity
 }
 
+type ListSessionsInput struct {
+	MetadataSelector string
+	StateSelector    string
+	AgentID          string
+	Search           string
+	Sort             string
+}
+
 type SessionService interface {
 	List(
 		ctx context.Context,
 		projectID string,
-		metadataSelector string,
-		stateSelector string,
+		input ListSessionsInput,
 		params stores.ListParams,
 	) (*stores.PaginatedResult[SessionWithActivity], error)
 
@@ -236,8 +243,7 @@ func (s *sessionService) Create(
 func (s *sessionService) List(
 	ctx context.Context,
 	projectID string,
-	metadataSelector string,
-	stateSelector string,
+	input ListSessionsInput,
 	params stores.ListParams,
 ) (*stores.PaginatedResult[SessionWithActivity], error) {
 	if strings.TrimSpace(projectID) == "" {
@@ -249,12 +255,22 @@ func (s *sessionService) List(
 		return nil, err
 	}
 
-	metadata, err := validator.ParseSessionMetadataSelector(metadataSelector)
+	metadata, err := validator.ParseSessionMetadataSelector(input.MetadataSelector)
 	if err != nil {
 		return nil, err
 	}
 
-	states, err := validator.ParseSessionStateSelector(stateSelector)
+	states, err := validator.ParseSessionStateSelector(input.StateSelector)
+	if err != nil {
+		return nil, err
+	}
+
+	search, err := validator.ParseSessionSearch(input.Search)
+	if err != nil {
+		return nil, err
+	}
+
+	sort, err := validator.ParseSessionSort(input.Sort)
 	if err != nil {
 		return nil, err
 	}
@@ -262,7 +278,13 @@ func (s *sessionService) List(
 	sessions, err := s.sessionsStore.List(
 		ctx,
 		projectID,
-		stores.SessionListFilter{Metadata: metadata, States: states},
+		stores.SessionListFilter{
+			Metadata: metadata,
+			States:   states,
+			AgentID:  input.AgentID,
+			Search:   search,
+			Sort:     sort,
+		},
 		access,
 		params,
 	)

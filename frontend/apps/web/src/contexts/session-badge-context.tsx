@@ -10,10 +10,10 @@ const SessionBadgeContext = React.createContext<SessionBadgeValue | undefined>(u
 
 /**
  * The Sessions sidebar badge: how many of the current project's sessions are
- * running, as the unfiltered Sessions list last counted them. The list page
- * writes it and the sidebar, rendered once by `AppLayout` above every route,
- * reads it back. It lives above the project gate, so a change of project or
- * organisation clears it rather than show another project's count.
+ * running, as the Sessions list last counted them, whatever its filters. The
+ * list page writes it and the sidebar, rendered once by `AppLayout` above
+ * every route, reads it back. It lives above the project gate, so a change of
+ * project or organisation clears it rather than show another project's count.
  */
 export function SessionBadgeProvider({ children }: { children: React.ReactNode }) {
   const [count, setCount] = React.useState(0)

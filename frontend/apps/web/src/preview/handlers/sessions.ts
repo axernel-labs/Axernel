@@ -1,5 +1,5 @@
 import { http, HttpResponse, type HttpHandler } from 'msw'
-import { SessionState, type components } from '@/api/contract'
+import { SessionSort, SessionState, type components } from '@/api/contract'
 import {
   found, newId, notFound, NOW, now, pageOf, PREVIEW_AGENT_ID, PREVIEW_AGENT_VERSION_ID, PREVIEW_COMPUTE_PROVIDER_ID, PREVIEW_PROJECT_ID,
   PREVIEW_RUN_ID, PREVIEW_SESSION_ID,
@@ -26,8 +26,14 @@ export function sessionHandlers(sessions = previewSessions()): HttpHandler[] {
   const base = '/api/v1/projects/:projectId/sessions'
   return [
     http.get(base, ({ request }) => {
-      const states = new URL(request.url).searchParams.get('state')?.split(',')
-      return pageOf(states ? sessions.filter((session) => states.includes(session.state)) : sessions, request)
+      const params = new URL(request.url).searchParams
+      const states = params.get('state')?.split(',')
+      const agentId = params.get('agentId')
+      const search = params.get('search')?.toLowerCase() ?? ''
+      const matching = sessions.filter(
+        (session) => (!states || states.includes(session.state)) && (!agentId || session.agentId === agentId) && session.name.toLowerCase().includes(search),
+      )
+      return pageOf(params.get('sort') === SessionSort.SESSION_SORT_NEWEST ? matching.reverse() : matching, request)
     }),
     http.post(base, async ({ params, request }) => {
       const input = (await request.json()) as CreateSessionRequest

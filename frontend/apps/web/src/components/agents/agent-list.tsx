@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom'
 import type { Agent } from '@/api/agents'
 import { DataListHeader, DataListSkeleton, EmptyState, SearchGlyph, type SkeletonBar } from '@/components/branded'
+import { Pagination } from '@/components/shared/pagination'
 import { Button } from '@/components/ui/button'
 import { ROUTES } from '@/lib/routes'
 import { AGENT_LIST_COLUMNS, AGENT_LIST_LABELS } from './agent-list-columns'
@@ -18,20 +19,6 @@ const SKELETON_SHAPE: SkeletonBar[] = [
   { w: 120, h: 3 },
   { w: 60, h: 3 },
 ]
-
-function AgentListPagination({ page, totalPages, onPageChange }: { page: number; totalPages: number; onPageChange: (page: number) => void }) {
-  return (
-    <div className="flex items-center justify-end gap-3 pt-3 text-meta text-fg-muted">
-      <Button type="button" variant="ghost" size="sm" disabled={page <= 1} onClick={() => onPageChange(page - 1)}>
-        Previous
-      </Button>
-      <span>{`Page ${page} of ${totalPages}`}</span>
-      <Button type="button" variant="ghost" size="sm" disabled={page >= totalPages} onClick={() => onPageChange(page + 1)}>
-        Next
-      </Button>
-    </div>
-  )
-}
 
 /** The project's agents. `searching` tells an empty search result apart from
  *  a project with no agents, which is the one that offers to create one. */
@@ -99,7 +86,7 @@ export function AgentList({
   }
 
   return (
-    <div className="flex flex-col">
+    <div className="flex flex-1 flex-col">
       <DataListHeader columns={AGENT_LIST_COLUMNS} labels={AGENT_LIST_LABELS} />
       {agents.map((agent) => (
         <AgentRow
@@ -110,7 +97,7 @@ export function AgentList({
           onActivate={() => onRowClick(agent.id)}
         />
       ))}
-      {totalPages > 1 && <AgentListPagination page={page} totalPages={totalPages} onPageChange={onPageChange} />}
+      {totalPages > 1 && <Pagination page={page} totalPages={totalPages} onPageChange={onPageChange} />}
     </div>
   )
 }

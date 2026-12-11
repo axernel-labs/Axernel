@@ -13,6 +13,7 @@ import (
 	apperrors "github.com/Stackdome/Axernel-Strands/internal/errors"
 	"github.com/Stackdome/Axernel-Strands/internal/stores"
 	"github.com/Stackdome/Axernel-Strands/pkg/logger"
+	"github.com/google/uuid"
 )
 
 func decodeRequest(r *http.Request, destination any) error {
@@ -52,6 +53,19 @@ func parseSingleQueryParameter(r *http.Request, name string) (string, error) {
 		return "", nil
 	}
 	return values[0], nil
+}
+
+func parseUUIDParameter(r *http.Request, name string) (string, error) {
+	value, err := parseSingleQueryParameter(r, name)
+	if err != nil || value == "" {
+		return "", err
+	}
+
+	id, err := uuid.Parse(value)
+	if err != nil {
+		return "", apperrors.InvalidRequest(name + " must be a UUID.")
+	}
+	return id.String(), nil
 }
 
 func parseListParams(r *http.Request) (stores.ListParams, error) {

@@ -1,8 +1,7 @@
-import { APIErrorCode, type components, type SessionState } from './contract'
+import { APIErrorCode, type components, type SessionSort, type SessionState } from './contract'
 import { platformFetch } from './client'
-import { newestPageNumbers } from '@/calc/recent-pages'
 import { CLOSE_BLOCKED_WHILE_RUNNING } from '@/calc/session-state'
-import { fetchAllPages, MAX_PAGE_SIZE, pageQuery, type Page } from './pagination'
+import { MAX_PAGE_SIZE, pageQuery, type Page } from './pagination'
 import { withRefusals } from './refusals'
 import { getCurrentProjectId, projectPath, seg } from './scope'
 
@@ -15,28 +14,31 @@ export type SessionFilter = {
   states?: SessionState[]
   /** Every pair must match the session's metadata. */
   metadata?: Record<string, string>
+  agentId?: string
+  /** Part of the name, ignoring case. */
+  search?: string
+  /** Oldest first when left out. */
+  sort?: SessionSort
 }
 
 export function sessionsPath(): string {
   return `${projectPath()}/sessions`
 }
 
-function filterQuery({ states, metadata }: SessionFilter): string {
+function filterQuery({ states, metadata, agentId, search, sort }: SessionFilter): string {
   const params = new URLSearchParams()
   if (states?.length) params.set('state', states.join(','))
   const pairs = Object.entries(metadata ?? {})
   if (pairs.length) params.set('metadataSelector', pairs.map(([key, value]) => `${key}=${value}`).join(','))
+  if (agentId) params.set('agentId', agentId)
+  if (search) params.set('search', search)
+  if (sort) params.set('sort', sort)
   const query = params.toString()
   return query ? `&${query}` : ''
 }
 
-/** Oldest first, the API's own order. */
 export async function listSessions(filter: SessionFilter = {}, page = 1, pageSize = MAX_PAGE_SIZE): Promise<Page<Session>> {
   return platformFetch<Page<Session>>(`${sessionsPath()}?${pageQuery(page, pageSize)}${filterQuery(filter)}`)
-}
-
-export function listAllSessions(filter: SessionFilter = {}): Promise<Session[]> {
-  return fetchAllPages((page, pageSize) => listSessions(filter, page, pageSize))
 }
 
 export async function createSession(input: CreateSessionRequest): Promise<Session> {
@@ -62,13 +64,4 @@ export async function closeSession(sessionId: string): Promise<Session> {
   return withRefusals(platformFetch<Session>(`${sessionsPath()}/${seg(sessionId)}/close`, { method: 'POST' }), {
     [APIErrorCode.session_has_unfinished_run]: CLOSE_BLOCKED_WHILE_RUNNING,
   })
-}
-
-/** The newest `limit` sessions, newest first, and how many the project has.
- *  The API lists oldest first, so the newest live on the last pages. */
-export async function listRecentSessions(limit: number, filter: SessionFilter = {}): Promise<{ sessions: Session[]; total: number }> {
-  const first = await listSessions(filter, 1, MAX_PAGE_SIZE)
-  const rest = await Promise.all(newestPageNumbers(first.totalPages, MAX_PAGE_SIZE, limit).map((page) => listSessions(filter, page, MAX_PAGE_SIZE)))
-  const all = [first, ...rest].flatMap((page) => page.items)
-  return { sessions: all.slice(-limit).reverse(), total: first.total }
 }

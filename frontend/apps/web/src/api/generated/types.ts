@@ -2442,6 +2442,8 @@ export interface components {
          * @enum {string}
          */
         SessionState: SessionState;
+        /** @enum {string} */
+        SessionSort: SessionSort;
         /**
          * @description Known values of SessionRequiredAction.type. The field is a plain string so that new types do not break older clients.
          * @enum {string}
@@ -4944,6 +4946,12 @@ export interface operations {
                  *     ]
                  */
                 state?: components["schemas"]["SessionState"][];
+                /** @description Returns only this agent's sessions. */
+                agentId?: string;
+                /** @description Returns sessions whose name contains this text, ignoring case. */
+                search?: string;
+                /** @description Order by creation time. */
+                sort?: components["schemas"]["SessionSort"];
             };
             header?: never;
             path: {
@@ -4954,7 +4962,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Sessions ordered by creation time, then ID, ascending. */
+            /** @description Sessions ordered by creation time, then ID, oldest first unless sort says otherwise. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -6819,6 +6827,10 @@ export enum SessionState {
     SESSION_STATE_RUNNING = "running",
     SESSION_STATE_REQUIRES_ACTION = "requires_action",
     SESSION_STATE_CLOSED = "closed"
+}
+export enum SessionSort {
+    SESSION_SORT_OLDEST = "oldest",
+    SESSION_SORT_NEWEST = "newest"
 }
 export enum SessionRequiredActionType {
     SESSION_REQUIRED_ACTION_TYPE_INPUT_REQUEST = "input_request"

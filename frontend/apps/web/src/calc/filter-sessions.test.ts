@@ -1,24 +1,22 @@
 import { describe, expect, it } from 'vitest'
-import { INITIAL_SESSION_FILTERS, visibleSessions } from './filter-sessions'
+import { SessionSort, SessionState } from '@/api/contract'
+import { INITIAL_SESSION_FILTERS, sessionQuery } from './filter-sessions'
 
-const session = (id: string, name: string, agentId: string, createdAt: string) => ({ id, name, agentId, createdAt })
-
-const SESSIONS = [
-  session('s1', 'Release notes', 'a1', '2026-12-01T09:00:00Z'),
-  session('s2', 'Capital cities', 'a2', '2026-12-02T09:00:00Z'),
-  session('s3', 'Release checklist', 'a2', '2026-12-03T09:00:00Z'),
-]
-
-describe('visibleSessions', () => {
-  it('lists the newest first', () => {
-    expect(visibleSessions(SESSIONS, INITIAL_SESSION_FILTERS).map((each) => each.id)).toEqual(['s3', 's2', 's1'])
+describe('sessionQuery', () => {
+  it('asks for every session, newest first, when nothing is filtered', () => {
+    expect(sessionQuery(INITIAL_SESSION_FILTERS)).toEqual({ sort: SessionSort.SESSION_SORT_NEWEST })
   })
 
-  it('narrows by a name search, ignoring case', () => {
-    expect(visibleSessions(SESSIONS, { ...INITIAL_SESSION_FILTERS, query: 'release' }).map((each) => each.id)).toEqual(['s3', 's1'])
+  it('sends the state, the agent and the search without its outer spaces', () => {
+    expect(sessionQuery({ query: ' release ', state: SessionState.SESSION_STATE_RUNNING, agentId: 'a1' })).toEqual({
+      states: [SessionState.SESSION_STATE_RUNNING],
+      agentId: 'a1',
+      search: 'release',
+      sort: SessionSort.SESSION_SORT_NEWEST,
+    })
   })
 
-  it('narrows to one agent', () => {
-    expect(visibleSessions(SESSIONS, { ...INITIAL_SESSION_FILTERS, agentId: 'a2' }).map((each) => each.id)).toEqual(['s3', 's2'])
+  it('does not search for spaces alone', () => {
+    expect(sessionQuery({ ...INITIAL_SESSION_FILTERS, query: '  ' }).search).toBeUndefined()
   })
 })

@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/Stackdome/Axernel-Strands/internal/auth"
@@ -59,8 +60,13 @@ func (s *sessionStore) List(
 	database := s.sessionFactory.New(ctx)
 	query := database.
 		Model(&models.Session{}).
-		Where("project_id = ?", projectID).
-		Order("created_at ASC, id ASC")
+		Where("project_id = ?", projectID)
+
+	if filter.Sort == stores.SessionSortNewest {
+		query = query.Order("created_at DESC, id DESC")
+	} else {
+		query = query.Order("created_at ASC, id ASC")
+	}
 
 	query = applyResourceAccess(
 		query,
@@ -88,8 +94,18 @@ func (s *sessionStore) List(
 			)
 	}
 
+	if filter.AgentID != "" {
+		query = query.Where("sessions.agent_id = ?", filter.AgentID)
+	}
+
+	if filter.Search != "" {
+		query = query.Where("sessions.name ILIKE ?", "%"+likePatternEscaper.Replace(filter.Search)+"%")
+	}
+
 	return paginate[models.Session](query, params)
 }
+
+var likePatternEscaper = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
 
 // Keep in sync with sessionActivity in services/session_service.go, which computes the state shown to clients.
 const sessionStateIsOneOf = `CASE

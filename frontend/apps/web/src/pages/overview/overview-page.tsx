@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { SessionState } from '@/api/contract'
+import { SessionSort, SessionState } from '@/api/contract'
 import { listAllAgents } from '@/api/agents'
 import { listConfiguredModels } from '@/api/configured-models'
 import { listEnvironments } from '@/api/environments'
@@ -8,7 +8,7 @@ import { listFiles } from '@/api/files'
 import { MAX_PAGE_SIZE } from '@/api/pagination'
 import { listRuns } from '@/api/runs'
 import { listSecrets } from '@/api/secrets'
-import { listRecentSessions, listSessions, type Session } from '@/api/sessions'
+import { listSessions, type Session } from '@/api/sessions'
 import { getProjectUsage, type ProjectUsage } from '@/api/usage'
 import { gettingStartedSteps, nextStep, type ProjectCounts } from '@/calc/getting-started'
 import {
@@ -94,12 +94,12 @@ async function load(): Promise<Ready> {
     listEnvironments(1, 1),
     listSecrets(1, 1),
     listFiles('project', 1, 1),
-    listRecentSessions(SAMPLED_SESSIONS),
+    listSessions({ sort: SessionSort.SESSION_SORT_NEWEST }, 1, SAMPLED_SESSIONS),
     stateCounts(),
     usageByPeriod(now),
   ])
-  const pages = await mapBounded(recent.sessions, (session) => listRuns(session.id, 1, MAX_PAGE_SIZE))
-  const samples = pages.flatMap((page, index) => page.items.map((run) => ({ run, session: recent.sessions[index] })))
+  const pages = await mapBounded(recent.items, (session) => listRuns(session.id, 1, MAX_PAGE_SIZE))
+  const samples = pages.flatMap((page, index) => page.items.map((run) => ({ run, session: recent.items[index] })))
   return {
     status: 'ready',
     counts: { configuredModels: models.total, environments: environments.total, agents: agents.length, sessions: recent.total },
@@ -115,7 +115,7 @@ async function load(): Promise<Ready> {
     mix: sessionMix(states.counts),
     outcomes: runOutcomes(samples),
     attention: attentionItems(states.waiting, samples),
-    sessionsCovered: recent.sessions.length,
+    sessionsCovered: recent.items.length,
   }
 }
 

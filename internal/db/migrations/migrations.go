@@ -66,4 +66,5 @@ var MigrationList = []*gormigrate.Migration{
 	createCLILoginAttemptsTable(),
 	freeDeletedMCPAuthorizationNames(),
 	addRunUsageProjectIndex(),
+	addSessionProjectIndex(),
 }

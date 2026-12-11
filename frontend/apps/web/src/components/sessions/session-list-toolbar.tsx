@@ -8,8 +8,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 
 const STATE_OPTIONS: SegmentedControlOption<string>[] = [{ value: ALL, label: 'All' }, ...SESSION_STATE_FILTERS.map((state) => ({ value: state, label: humanise(state) }))]
 
-/** Search, state and agent. The state is the platform's own filter; the
- *  search and the agent narrow what it returned. */
+/** Search, state and agent, all applied by the platform. */
 export function SessionListToolbar({ filters, onFiltersChange, agents }: { filters: SessionFilters; onFiltersChange: (filters: SessionFilters) => void; agents: Agent[] }) {
   return (
     <div className="mb-3 flex flex-wrap items-center gap-3 border-b border-border-subtle pb-3">

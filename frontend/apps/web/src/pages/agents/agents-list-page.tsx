@@ -7,6 +7,7 @@ import { pinnedEnvironmentLabel } from '@/calc/environment-choices'
 import { filterAgents } from '@/calc/filter-agents'
 import { AgentList, type AgentListStatus } from '@/components/agents/agent-list'
 import { PageHeader, SearchField } from '@/components/branded'
+import { PaginatedPage } from '@/components/shared/pagination'
 import { Button } from '@/components/ui/button'
 import { agentPath, ROUTES } from '@/lib/routes'
 
@@ -43,7 +44,7 @@ export function AgentsListPage() {
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE))
 
   return (
-    <>
+    <PaginatedPage>
       <PageHeader
         actions={
           <Button asChild>
@@ -77,6 +78,6 @@ export function AgentsListPage() {
         onRowClick={(id) => navigate(agentPath(id))}
         onReload={load}
       />
-    </>
+    </PaginatedPage>
   )
 }

@@ -35,6 +35,9 @@ export default meta
 type Story = StoryObj<typeof meta>
 
 export const Populated: Story = {}
+/** The bar stays while the next page loads. */
+export const Paged: Story = { args: { page: 2, totalPages: 3 } }
+export const PagedLoading: Story = { args: { page: 2, totalPages: 3, status: 'loading' } }
 export const Loading: Story = { args: { status: 'loading' } }
 export const Empty: Story = { args: { sessions: [] } }
 export const NoAgentYet: Story = { args: { sessions: [], hasAgents: false } }

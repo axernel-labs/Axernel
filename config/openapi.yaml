@@ -1454,9 +1454,22 @@ paths:
             items:
               $ref: '#/components/schemas/SessionState'
           example: [idle, requires_action]
+        - name: agentId
+          in: query
+          description: Returns only this agent's sessions.
+          schema: { type: string, format: uuid }
+        - name: search
+          in: query
+          description: Returns sessions whose name contains this text, ignoring case.
+          schema: { type: string }
+        - name: sort
+          in: query
+          description: Order by creation time.
+          schema:
+            $ref: '#/components/schemas/SessionSort'
       responses:
         '200':
-          description: Sessions ordered by creation time, then ID, ascending.
+          description: Sessions ordered by creation time, then ID, oldest first unless sort says otherwise.
           content:
             application/json:
               schema:
@@ -4636,6 +4649,10 @@ components:
       enum: [idle, running, requires_action, closed]
       x-enum-varnames: [SESSION_STATE_IDLE, SESSION_STATE_RUNNING, SESSION_STATE_REQUIRES_ACTION, SESSION_STATE_CLOSED]
       description: Known values of Session.state. Session.state is a plain string so that new values do not break older clients.
+    SessionSort:
+      type: string
+      enum: [oldest, newest]
+      x-enum-varnames: [SESSION_SORT_OLDEST, SESSION_SORT_NEWEST]
     SessionRequiredActionType:
       type: string
       enum: [input_request]
