@@ -29,4 +29,7 @@ jobs:
           context: .
           platforms: linux/amd64,linux/arm64
           push: true
-          tags: quay.io/axernel-labs/axernel:${{ github.ref_name }}
+          # A dash marks a release candidate, which must not become latest.
+          tags: |
+            quay.io/axernel-labs/axernel:${{ github.ref_name }}
+            ${{ !contains(github.ref_name, '-') && 'quay.io/axernel-labs/axernel:latest' || '' }}
