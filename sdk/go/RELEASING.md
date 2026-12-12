@@ -43,6 +43,7 @@ To update the SDK version used by the server and CLI, run the following from the
 
 ```sh
 (
+    set -e
     export GOWORK=off
     go get github.com/axernel-labs/axernel/sdk/go@v0.1.0
     go mod tidy

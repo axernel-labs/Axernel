@@ -48,11 +48,11 @@ func runBackend(ctx context.Context, subcommand string) error {
 }
 
 func (Lint) Go(ctx context.Context) error {
-	return runGolangciLint(ctx, "run", "--config=.golangci.yml", "./...")
+	return runGolangciLint(ctx, "run", "--config=.golangci.yml", "./...", "./sdk/go/...")
 }
 
 func (Format) Go(ctx context.Context) error {
-	return runGolangciLint(ctx, "fmt", "--config=.golangci.yml", "./...")
+	return runGolangciLint(ctx, "fmt", "--config=.golangci.yml", "./...", "./sdk/go/...")
 }
 
 func golangciLintPath() string {
