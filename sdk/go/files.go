@@ -1,4 +1,4 @@
-package sdk
+package axernel
 
 import (
 	"bytes"
@@ -12,109 +12,96 @@ import (
 	"net/textproto"
 	"net/url"
 	"strings"
+	"time"
 
-	api "github.com/axernel-labs/axernel/apis/backend"
+	"github.com/axernel-labs/axernel/sdk/go/api"
 )
 
 type FileUpload struct {
-	Name      string
+	Name string
+	// MediaType is application/octet-stream when empty.
 	MediaType string
 	Content   io.Reader
 }
 
-func (c *Client) Upload(
-	ctx context.Context,
-	orgID string,
-	projectID *string,
-	input FileUpload,
-) (*api.File, error) {
-	body, contentType, err := multipartUploadBody(input)
+type File struct {
+	ID        string
+	Name      string
+	MediaType string
+	SizeBytes int64
+	SHA256    string
+	CreatedAt time.Time
+}
+
+// Attachment gives an uploaded file to the agent.
+type Attachment struct {
+	FileID string
+	// Description tells the agent what the file is for.
+	Description string
+}
+
+type Files struct {
+	api  *api.APIClient
+	path func(context.Context) (string, error)
+}
+
+func (f *Files) Upload(ctx context.Context, upload FileUpload) (*File, error) {
+	path, err := f.path(ctx)
 	if err != nil {
 		return nil, err
 	}
-
-	request, err := c.newFileRequest(
-		ctx,
-		http.MethodPost,
-		fileCollectionPath(orgID, projectID),
-		body,
-	)
+	body, contentType, err := multipartUploadBody(upload)
+	if err != nil {
+		return nil, err
+	}
+	request, err := newRequest(ctx, f.api, http.MethodPost, path, body)
 	if err != nil {
 		return nil, err
 	}
 	request.Header.Set("Content-Type", contentType)
-	request.Header.Set("Accept", "application/json")
 
-	response, err := c.API.GetConfig().HTTPClient.Do(request)
+	response, err := send(f.api, request)
 	if err != nil {
 		return nil, err
 	}
 	defer func() { _ = response.Body.Close() }()
 
-	if response.StatusCode != http.StatusCreated {
-		return nil, decodeFileResponseError(response)
-	}
-
 	var file api.File
 	if err := json.NewDecoder(response.Body).Decode(&file); err != nil {
 		return nil, fmt.Errorf("decode uploaded file: %w", err)
 	}
-
-	return &file, nil
+	return newFile(&file), nil
 }
 
-func (c *Client) Download(
-	ctx context.Context,
-	orgID string,
-	projectID *string,
-	fileID string,
-) (io.ReadCloser, error) {
-	endpoint := fileCollectionPath(orgID, projectID) +
-		"/" + url.PathEscape(fileID) + "/content"
-
-	request, err := c.newFileRequest(ctx, http.MethodGet, endpoint, nil)
+// Download returns the file's content. The caller must close it.
+func (f *Files) Download(ctx context.Context, fileID string) (io.ReadCloser, error) {
+	path, err := f.path(ctx)
 	if err != nil {
 		return nil, err
 	}
-
-	response, err := c.API.GetConfig().HTTPClient.Do(request)
-	if err != nil {
-		return nil, err
-	}
-
-	if response.StatusCode != http.StatusOK {
-		defer func() { _ = response.Body.Close() }()
-		return nil, decodeFileResponseError(response)
-	}
-
-	return response.Body, nil
+	return download(ctx, f.api, path+"/"+url.PathEscape(fileID)+"/content")
 }
 
-func (c *Client) newFileRequest(
-	ctx context.Context,
-	method string,
-	endpoint string,
-	body io.Reader,
-) (*http.Request, error) {
-	configuration := c.API.GetConfig()
-	address := strings.TrimRight(configuration.Servers[0].URL, "/") + endpoint
-	request, err := http.NewRequestWithContext(ctx, method, address, body)
-	if err != nil {
-		return nil, err
+func newFile(file *api.File) *File {
+	return &File{
+		ID:        file.Id,
+		Name:      file.Name,
+		MediaType: file.MediaType,
+		SizeBytes: file.SizeBytes,
+		SHA256:    file.Sha256,
+		CreatedAt: file.CreatedAt,
 	}
-
-	for name, value := range configuration.DefaultHeader {
-		request.Header.Set(name, value)
-	}
-	return request, nil
 }
 
-func fileCollectionPath(orgID string, projectID *string) string {
-	if projectID != nil {
-		return "/api/v1/projects/" + url.PathEscape(*projectID) + "/files"
+func attachmentInputs(attachments []Attachment) []api.AttachmentInput {
+	inputs := make([]api.AttachmentInput, 0, len(attachments))
+	for _, attachment := range attachments {
+		inputs = append(inputs, api.AttachmentInput{
+			FileId:      attachment.FileID,
+			Description: optional(attachment.Description),
+		})
 	}
-
-	return "/api/v1/organisations/" + url.PathEscape(orgID) + "/files"
+	return inputs
 }
 
 func multipartUploadBody(input FileUpload) (io.Reader, string, error) {
@@ -180,13 +167,4 @@ func validateFileUpload(input FileUpload) error {
 		return fmt.Errorf("file media type is invalid")
 	}
 	return nil
-}
-
-func decodeFileResponseError(response *http.Response) error {
-	var failure api.APIError
-	if err := json.NewDecoder(response.Body).Decode(&failure); err != nil {
-		return fmt.Errorf("decode HTTP %d file error: %w", response.StatusCode, err)
-	}
-
-	return &Error{StatusCode: response.StatusCode, Response: failure}
 }

@@ -12,7 +12,8 @@ RUN pnpm install --frozen-lockfile \
 FROM --platform=$BUILDPLATFORM golang:1.27.1-bookworm AS builder
 ARG TARGETARCH
 WORKDIR /src
-COPY go.mod go.sum ./
+COPY go.mod go.sum go.work go.work.sum ./
+COPY sdk/go/go.mod sdk/go/go.sum ./sdk/go/
 RUN go mod download
 COPY apis ./apis
 COPY cmd ./cmd
@@ -22,7 +23,7 @@ COPY pkg ./pkg
 COPY sdk ./sdk
 COPY supervisor ./supervisor
 COPY --from=web-builder /src/pkg/web/dist ./pkg/web/dist
-RUN CGO_ENABLED=0 GOARCH=$TARGETARCH go build -trimpath -o /out/axernel ./cmd
+RUN CGO_ENABLED=0 GOARCH=$TARGETARCH go build -trimpath -o /out/axernel ./cmd/axernel
 
 FROM debian:bookworm-slim
 LABEL org.opencontainers.image.source="https://github.com/axernel-labs/Axernel" \

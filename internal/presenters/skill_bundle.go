@@ -3,9 +3,9 @@ package presenters
 import (
 	"fmt"
 
-	api "github.com/axernel-labs/axernel/apis/backend"
 	"github.com/axernel-labs/axernel/internal/models"
 	"github.com/axernel-labs/axernel/internal/stores"
+	"github.com/axernel-labs/axernel/sdk/go/api"
 )
 
 func PresentSkillBundle(bundle models.SkillBundle) (api.SkillBundle, error) {

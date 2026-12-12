@@ -4,8 +4,8 @@ import (
 	"math"
 	"strconv"
 
-	api "github.com/axernel-labs/axernel/apis/backend"
 	"github.com/axernel-labs/axernel/internal/models"
+	"github.com/axernel-labs/axernel/sdk/go/api"
 )
 
 func PresentSessionUsage(usage models.SessionUsage) api.SessionUsage {

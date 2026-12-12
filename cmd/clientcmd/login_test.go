@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	api "github.com/axernel-labs/axernel/apis/backend"
 	sdk "github.com/axernel-labs/axernel/sdk/go"
+	"github.com/axernel-labs/axernel/sdk/go/api"
 )
 
 func TestApprovalURLStaysOnServer(t *testing.T) {

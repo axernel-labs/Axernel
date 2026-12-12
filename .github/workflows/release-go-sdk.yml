@@ -1,0 +1,148 @@
+name: Release Go SDK
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - sdk/go/VERSION
+
+permissions:
+  contents: read
+
+env:
+  GOWORK: "off"
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: sdk/go/go.mod
+          cache-dependency-path: sdk/go/go.sum
+
+      - name: Validate SDK version
+        env:
+          BASE_SHA: ${{ github.event.before }}
+        run: |
+          file=sdk/go/VERSION
+          previous=""
+
+          if git cat-file -e "$BASE_SHA:$file" 2>/dev/null; then
+            previous=$(git show "$BASE_SHA:$file")
+          fi
+
+          next=$(cat "$file")
+          go run .github/scripts/check-sdk-version.go "$previous" "$next"
+
+      - name: Verify SDK
+        working-directory: sdk/go
+        run: |
+          go mod tidy -diff
+          go build ./...
+          go vet ./...
+          go test ./...
+
+  tag:
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Create SDK release tag
+        run: |
+          version=$(cat sdk/go/VERSION)
+          tag="sdk/go/$version"
+
+          if git show-ref --verify --quiet "refs/tags/$tag"; then
+            commit=$(git rev-parse "refs/tags/$tag^{commit}")
+
+            if [ "$commit" != "$GITHUB_SHA" ]; then
+              echo "::error::Tag $tag already points to another commit"
+              exit 1
+            fi
+
+            echo "Tag $tag already exists at $commit"
+            exit 0
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git tag -a "$tag" "$GITHUB_SHA" -m "Go SDK $version"
+          git push origin "refs/tags/$tag"
+
+  install:
+    needs: tag
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: sdk/go/go.mod
+          cache: false
+
+      - name: Verify SDK installation
+        run: |
+          version=$(cat sdk/go/VERSION)
+
+          cd "$(mktemp -d)"
+          go mod init example.com/sdk-check
+          go get "github.com/axernel-labs/axernel/sdk/go@$version"
+          go build github.com/axernel-labs/axernel/sdk/go/examples/quickstart
+
+  release:
+    needs: install
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(cat sdk/go/VERSION)
+          tag="sdk/go/$version"
+
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Release $tag already exists"
+            exit 0
+          fi
+
+          cat > "$RUNNER_TEMP/release.md" <<EOF
+          ## Installation
+
+          \`\`\`sh
+          go get github.com/axernel-labs/axernel/sdk/go@$version
+          \`\`\`
+
+          [Documentation](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/README.md#go-sdk) · [Quickstart](https://github.com/$GITHUB_REPOSITORY/tree/$GITHUB_SHA/sdk/go/examples/quickstart)
+          EOF
+
+          flags=()
+          if [[ "$version" == *-* ]]; then
+            flags+=(--prerelease)
+          fi
+
+          gh release create "$tag" \
+            --verify-tag \
+            --title "Go SDK $version" \
+            --notes-file "$RUNNER_TEMP/release.md" \
+            --latest=false \
+            "${flags[@]}"
