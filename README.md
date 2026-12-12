@@ -84,7 +84,33 @@ Open the agent in the web console and start a session.
 
 ## Go SDK
 
-Create a project API token in the web console. Set `AXERNEL_URL` to the server URL and `AXERNEL_API_TOKEN` to the token.
+### Installation
+
+The Go SDK requires Go 1.27.1 or later.
+
+```sh
+go get github.com/axernel-labs/axernel/sdk/go@latest
+```
+
+To install a specific version, specify the release tag without the `sdk/go/` prefix.
+
+```sh
+go get github.com/axernel-labs/axernel/sdk/go@v0.1.0
+```
+
+### Authentication
+
+Create a project API token in the web console.
+
+| Environment variable | Description |
+|---|---|
+| `AXERNEL_URL` | Axernel server URL |
+| `AXERNEL_API_TOKEN` | Project API token |
+
+```sh
+export AXERNEL_URL=http://127.0.0.1:8000
+export AXERNEL_API_TOKEN='<your-api-token>'
+```
 
 <details>
 <summary>API token permissions for this example</summary>
