@@ -7,7 +7,7 @@ import (
 	"net/url"
 	"sync"
 
-	api "github.com/axernel-labs/axernel/apis/backend"
+	"github.com/axernel-labs/axernel/sdk/go/api"
 )
 
 // Organisation is the one the API token belongs to.

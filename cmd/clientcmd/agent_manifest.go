@@ -8,7 +8,7 @@ import (
 	"os"
 	"strings"
 
-	api "github.com/axernel-labs/axernel/apis/backend"
+	"github.com/axernel-labs/axernel/sdk/go/api"
 	yamlv3 "gopkg.in/yaml.v3"
 	"sigs.k8s.io/yaml"
 )

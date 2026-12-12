@@ -30,6 +30,47 @@ jobs:
           version: v2.15.0
           args: --new-from-merge-base=origin/main
 
+  go-sdk:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: sdk/go
+    env:
+      GOWORK: "off"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: sdk/go/go.mod
+          cache-dependency-path: sdk/go/go.sum
+      - name: Validate SDK version
+        if: github.event_name == 'pull_request'
+        working-directory: .
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          file=sdk/go/VERSION
+
+          if git diff --quiet "$BASE_SHA" HEAD -- "$file"; then
+            exit 0
+          fi
+
+          previous=$(git show "$BASE_SHA:$file" 2>/dev/null || true)
+          next=$(cat "$file")
+
+          go run .github/scripts/check-sdk-version.go "$previous" "$next"
+      - run: go mod tidy -diff
+      - run: go build ./...
+      - run: go vet ./...
+      - run: go test ./...
+      - uses: golangci/golangci-lint-action@v9
+        with:
+          version: v2.15.0
+          working-directory: sdk/go
+          args: --config=../../.golangci.yml
+
   console:
     runs-on: ubuntu-latest
     defaults:

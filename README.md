@@ -26,7 +26,7 @@ You need Docker with Compose v2 and an [OpenRouter](https://openrouter.ai) API k
 Build the CLI (needs Go 1.27) and sign in:
 
 ```sh
-go build -o axernel ./cmd
+go build -o axernel ./cmd/axernel
 ./axernel login --server http://127.0.0.1:8000
 ```
 

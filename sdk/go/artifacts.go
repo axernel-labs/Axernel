@@ -5,7 +5,7 @@ import (
 	"io"
 	"net/url"
 
-	api "github.com/axernel-labs/axernel/apis/backend"
+	"github.com/axernel-labs/axernel/sdk/go/api"
 )
 
 // Artifact is a file that a run saved.

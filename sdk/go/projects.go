@@ -5,7 +5,7 @@ import (
 	"iter"
 	"net/url"
 
-	api "github.com/axernel-labs/axernel/apis/backend"
+	"github.com/axernel-labs/axernel/sdk/go/api"
 )
 
 // DefaultProjectName is the name of the project created with every new organisation.

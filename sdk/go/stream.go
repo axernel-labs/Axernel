@@ -11,8 +11,7 @@ import (
 	"net/url"
 	"time"
 
-	api "github.com/axernel-labs/axernel/apis/backend"
-	"github.com/axernel-labs/axernel/pkg/sse"
+	"github.com/axernel-labs/axernel/sdk/go/api"
 	gosse "github.com/tmaxmax/go-sse"
 )
 
@@ -21,6 +20,8 @@ const (
 	reconnectDelay        = time.Second
 	codeStreamNotReady    = "stream_not_ready"
 	eventStreamMediaType  = "text/event-stream"
+	streamEndEvent        = "stream.end"
+	streamErrorEvent      = "stream.error"
 )
 
 var errInvalidStreamError = errors.New("invalid stream.error payload")
@@ -92,9 +93,9 @@ func (s *runStream) readConnection(ctx context.Context, deliver func(gosse.Event
 			return err
 		}
 		switch message.Type {
-		case sse.EndEvent:
+		case streamEndEvent:
 			return nil
-		case sse.ErrorEvent:
+		case streamErrorEvent:
 			return decodeStreamError(message.Data)
 		}
 

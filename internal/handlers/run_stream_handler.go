@@ -5,11 +5,11 @@ import (
 	"io"
 	"net/http"
 
-	api "github.com/axernel-labs/axernel/apis/backend"
 	apperrors "github.com/axernel-labs/axernel/internal/errors"
 	"github.com/axernel-labs/axernel/internal/services"
 	"github.com/axernel-labs/axernel/pkg/logger"
 	"github.com/axernel-labs/axernel/pkg/sse"
+	"github.com/axernel-labs/axernel/sdk/go/api"
 	"github.com/gorilla/mux"
 )
 

@@ -1,12 +1,12 @@
 package presenters
 
 import (
-	api "github.com/axernel-labs/axernel/apis/backend"
 	"github.com/axernel-labs/axernel/internal/auth"
 	"github.com/axernel-labs/axernel/internal/auth/policy"
 	"github.com/axernel-labs/axernel/internal/models"
 	"github.com/axernel-labs/axernel/internal/services"
 	"github.com/axernel-labs/axernel/internal/stores"
+	"github.com/axernel-labs/axernel/sdk/go/api"
 )
 
 func PresentAPIToken(token models.APIToken) api.APIToken {

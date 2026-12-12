@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"slices"
 
-	api "github.com/axernel-labs/axernel/apis/backend"
 	"github.com/axernel-labs/axernel/internal/models"
 	"github.com/axernel-labs/axernel/internal/services"
+	"github.com/axernel-labs/axernel/sdk/go/api"
 )
 
 func ConvertCreateAgentRequest(request api.CreateAgentRequest) (services.CreateAgentInput, error) {

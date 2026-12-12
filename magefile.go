@@ -37,7 +37,7 @@ func Migrate(ctx context.Context) error {
 }
 
 func runBackend(ctx context.Context, subcommand string) error {
-	command := exec.CommandContext(ctx, "go", "run", "./cmd", subcommand)
+	command := exec.CommandContext(ctx, "go", "run", "./cmd/axernel", subcommand)
 	command.Stdin = os.Stdin
 	command.Stdout = os.Stdout
 	command.Stderr = os.Stderr
@@ -153,8 +153,8 @@ func (Generate) SupervisorAPI(ctx context.Context) error {
 func (Generate) BackendAPI(ctx context.Context) error {
 	return generateAPI(ctx, apiGenerationSpec{
 		SourcePath:      "config/openapi.yaml",
-		OutputDirectory: "apis/backend",
-		PackageName:     "backend",
+		OutputDirectory: "sdk/go/api",
+		PackageName:     "api",
 		TypeMappings:    []string{"null+json-value=json.RawMessage"},
 	})
 }

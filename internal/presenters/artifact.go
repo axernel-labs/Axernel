@@ -1,8 +1,8 @@
 package presenters
 
 import (
-	api "github.com/axernel-labs/axernel/apis/backend"
 	"github.com/axernel-labs/axernel/internal/models"
+	"github.com/axernel-labs/axernel/sdk/go/api"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 

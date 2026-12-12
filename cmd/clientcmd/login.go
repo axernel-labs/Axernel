@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	api "github.com/axernel-labs/axernel/apis/backend"
 	sdk "github.com/axernel-labs/axernel/sdk/go"
+	"github.com/axernel-labs/axernel/sdk/go/api"
 	"github.com/spf13/cobra"
 )
 

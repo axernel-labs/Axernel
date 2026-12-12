@@ -10,7 +10,7 @@ import (
 	"slices"
 	"time"
 
-	api "github.com/axernel-labs/axernel/apis/backend"
+	"github.com/axernel-labs/axernel/sdk/go/api"
 )
 
 const runPollInterval = time.Second

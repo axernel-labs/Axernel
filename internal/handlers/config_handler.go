@@ -3,8 +3,8 @@ package handlers
 import (
 	"net/http"
 
-	api "github.com/axernel-labs/axernel/apis/backend"
 	"github.com/axernel-labs/axernel/pkg/logger"
+	"github.com/axernel-labs/axernel/sdk/go/api"
 )
 
 type ConfigHandlerSpec struct {

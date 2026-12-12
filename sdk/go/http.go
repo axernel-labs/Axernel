@@ -5,7 +5,7 @@ import (
 	"io"
 	"net/http"
 
-	api "github.com/axernel-labs/axernel/apis/backend"
+	"github.com/axernel-labs/axernel/sdk/go/api"
 )
 
 // newRequest is for uploads, downloads and streams, which the generated client reads fully into memory.
