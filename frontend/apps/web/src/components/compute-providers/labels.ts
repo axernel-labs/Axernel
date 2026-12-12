@@ -1,6 +1,12 @@
-import { ComputeProviderType } from '@/api/contract'
+import { ComputeProviderOwner, ComputeProviderType } from '@/api/contract'
 import type { ComputeProvider } from '@/api/compute-providers'
 import { formatDuration } from '@/calc/format-duration'
+
+/** A platform provider is shared by every organisation, including the built-in
+ *  Docker one a fresh installation seeds, and is not this one's to change. */
+export const isPlatformOwned = (provider: { owner: string }) => provider.owner === ComputeProviderOwner.COMPUTE_PROVIDER_OWNER_PLATFORM
+
+export const ownerLabel = (provider: { owner: string }) => (isPlatformOwned(provider) ? 'Platform' : 'Organisation')
 
 export const TYPE_LABEL: Record<ComputeProviderType, string> = {
   [ComputeProviderType.docker]: 'Docker',

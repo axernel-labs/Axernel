@@ -1274,7 +1274,7 @@ paths:
     get:
       tags: [ComputeProviders]
       operationId: listComputeProviders
-      summary: List active compute providers owned by an organisation
+      summary: List the compute providers the organisation owns or the platform provides
       parameters:
         - $ref: '#/components/parameters/Page'
         - $ref: '#/components/parameters/PageSize'

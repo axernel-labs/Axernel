@@ -61,9 +61,11 @@ func (s *computeProviderStore) List(
 	access auth.ResourceAccess,
 	params stores.ListParams,
 ) (*stores.PaginatedResult[models.ComputeProvider], error) {
+	// Platform providers (org_id IS NULL) are available to every organisation,
+	// so an organisation's list is its own providers plus the platform's.
 	query := s.sessionFactory.New(ctx).
 		Model(&models.ComputeProvider{}).
-		Where("org_id = ?", orgID).
+		Where("(org_id IS NULL OR org_id = ?)", orgID).
 		Where("deletion_timestamp IS NULL").
 		Order("created_at ASC, id ASC")
 
