@@ -61,9 +61,12 @@ func (s *computeProviderStore) List(
 	access auth.ResourceAccess,
 	params stores.ListParams,
 ) (*stores.PaginatedResult[models.ComputeProvider], error) {
+	// A platform provider belongs to no organisation, so it is shared by every
+	// one of them and reaches its list alongside the organisation's own. One
+	// owned by a different organisation stays out.
 	query := s.sessionFactory.New(ctx).
 		Model(&models.ComputeProvider{}).
-		Where("org_id = ?", orgID).
+		Where("(org_id IS NULL OR org_id = ?)", orgID).
 		Where("deletion_timestamp IS NULL").
 		Order("created_at ASC, id ASC")
 
