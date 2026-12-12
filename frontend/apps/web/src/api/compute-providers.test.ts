@@ -21,15 +21,18 @@ afterAll(() => server.close())
 const names = async () => (await listAllComputeProviders()).map((provider) => provider.name)
 
 describe('compute provider list', () => {
-  it('lists existing and newly created providers from the organisation', async () => {
-    expect(await names()).toEqual(['Local Docker'])
+  it("lists the platform's providers alongside the organisation's own", async () => {
+    expect(await names()).toEqual(['Built-in Docker', 'Local Docker'])
+  })
+
+  it('lists a provider created for the organisation', async () => {
     await createComputeProvider({
       name: 'Team Docker',
       type: ComputeProviderType.docker,
       preloadImages: false,
       configuration: { docker: { host: 'unix:///var/run/docker.sock' } },
     })
-    expect(await names()).toEqual(['Local Docker', 'Team Docker'])
+    expect(await names()).toEqual(['Built-in Docker', 'Local Docker', 'Team Docker'])
   })
 })
 

@@ -4,7 +4,7 @@ import { absoluteAge, AlertBanner, DetailList, DetailRow } from '@/components/br
 import { Button } from '@/components/ui/button'
 import { Drawer, DrawerActions, DrawerBody, DrawerContent, DrawerFooter, DrawerHeader } from '@/components/ui/drawer'
 import { Skeleton } from '@/components/ui/skeleton'
-import { CREDENTIAL_FIELDS, idleLabel, lifetimeLabel, TYPE_LABEL } from './labels'
+import { CREDENTIAL_FIELDS, idleLabel, isPlatformOwned, lifetimeLabel, ownerLabel, TYPE_LABEL } from './labels'
 
 type Loaded = { status: 'loading' } | { status: 'ready'; provider: ComputeProvider } | { status: 'error'; message: string }
 
@@ -65,6 +65,7 @@ function ProviderDetail({
 
   const { provider } = loaded
   const { docker, modal, opensandbox } = provider.configuration
+  const platform = isPlatformOwned(provider)
   return (
     <>
       <DrawerHeader title={provider.name} description={TYPE_LABEL[provider.type]} />
@@ -75,6 +76,7 @@ function ProviderDetail({
             <span className="truncate font-mono text-fg-2">{provider.id}</span>
           </DetailRow>
           <DetailRow label="Type">{TYPE_LABEL[provider.type]}</DetailRow>
+          <DetailRow label="Owner">{ownerLabel(provider)}</DetailRow>
           {docker && (
             <>
               <DetailRow label="Docker host">
@@ -111,8 +113,13 @@ function ProviderDetail({
           <DetailRow label="Updated">{absoluteAge(provider.updatedAt)}</DetailRow>
         </DetailList>
         <p className="text-meta text-fg-muted">Credentials are stored by the platform and never shown.</p>
+        {platform && (
+          <p className="text-meta text-fg-muted">
+            The platform manages this compute provider, so it cannot be renamed and its credentials cannot be changed.
+          </p>
+        )}
       </DrawerBody>
-      {!provider.deletionTimestamp && (
+      {!provider.deletionTimestamp && !platform && (
         <DrawerFooter>
           <DrawerActions>
             {CREDENTIAL_FIELDS[provider.type].length > 0 && (
