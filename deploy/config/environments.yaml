@@ -2,7 +2,7 @@ environments:
   - name: default
     description: Supervisor and Strands runner on Debian
     spec:
-      image: quay.io/axernel-labs/axernel-sb@sha256:bf4a2796742d45df8d87b845dc90133e4d53c0d941509685a1aa4cc21000f5f3
+      image: quay.io/axernel-labs/axernel-sb@sha256:a5b68e21532a593fd1b4c611c39c1eac4ed2c90ff4578910dcaa709183304b44
       resources:
         cpu: 2
         memoryMiB: 2048
