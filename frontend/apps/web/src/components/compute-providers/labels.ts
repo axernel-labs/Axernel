@@ -1,4 +1,4 @@
-import { ComputeProviderType } from '@/api/contract'
+import { ComputeProviderOwner, ComputeProviderType } from '@/api/contract'
 import type { ComputeProvider } from '@/api/compute-providers'
 import { formatDuration } from '@/calc/format-duration'
 
@@ -22,6 +22,12 @@ export const CREDENTIAL_FIELDS: Record<ComputeProviderType, CredentialField[]> =
   ],
   [ComputeProviderType.opensandbox]: [{ key: 'apiKey', label: 'API key', missing: 'an API key' }],
 }
+
+/** A platform provider is shared by every organisation and is not this
+ *  organisation's to change. */
+export const isPlatformOwned = (item: { owner: string }) => item.owner === ComputeProviderOwner.COMPUTE_PROVIDER_OWNER_PLATFORM
+
+export const ownerLabel = (item: { owner: string }) => (isPlatformOwned(item) ? 'Platform' : 'Organisation')
 
 /** The one address that says where its sandboxes run. */
 export function whereItRuns(provider: ComputeProvider): string {
