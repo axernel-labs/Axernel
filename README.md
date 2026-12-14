@@ -145,7 +145,6 @@ agent, err := project.Agents.Create(ctx, axernel.AgentParams{
 	Name:           "capital-finder-go",
 	Model:          "deepseek-v4.1-flash",
 	Environment:    "default",
-	Runner:         axernel.RunnerPi,
 	Instructions:   "Answer the question briefly.",
 	InputSchema:    axernel.SchemaOf[Question](),
 	OutputSchema:   axernel.SchemaOf[Answer](),
