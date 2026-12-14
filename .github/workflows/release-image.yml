@@ -1,21 +1,99 @@
-name: Release image
+name: Release Axernel
 
 on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Backend version (for example, v0.1.2-rc1 or v0.1.2)
+        required: true
+        type: string
+  pull_request:
+    branches: [main]
+    paths: [deploy/compose.yaml]
   push:
-    tags: ['v*']
+    branches: [main]
+    paths: [deploy/compose.yaml]
 
 permissions:
   contents: read
 
+concurrency:
+  group: release-axernel-${{ github.event_name == 'push' && 'main' || github.run_id }}
+
 jobs:
+  prepare:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - name: Open release pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          go run .github/scripts/backend-version.go set "$VERSION"
+
+          if git ls-remote --exit-code --tags origin "refs/tags/$VERSION" >/dev/null; then
+            echo "::error::Tag $VERSION already exists"
+            exit 1
+          fi
+
+          branch="release/$VERSION"
+          git switch -c "$branch"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Release Axernel $VERSION" -- deploy/compose.yaml
+          git push origin "$branch"
+          gh pr create --base main --head "$branch" --fill
+
+  version:
+    if: github.event_name != 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.check.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - name: Check backend version
+        id: check
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          git show "$BASE_SHA:deploy/compose.yaml" > "$RUNNER_TEMP/previous.yaml"
+          version=$(go run .github/scripts/backend-version.go check "$RUNNER_TEMP/previous.yaml")
+          if [[ -z "$version" ]]; then
+            echo "Backend version unchanged"
+            exit 0
+          fi
+
+          if git show-ref --verify --quiet "refs/tags/$version"; then
+            if [[ "$(git rev-parse "refs/tags/$version^{commit}")" == "$GITHUB_SHA" ]]; then
+              echo "Release $version already tagged at $GITHUB_SHA"
+              exit 0
+            fi
+            echo "::error::Tag $version already exists at another commit"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
   publish:
+    needs: version
+    if: github.event_name == 'push' && needs.version.outputs.version != ''
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-
-      - name: Check that Compose installs this version
-        run: grep -qF "axernel:\${AXERNEL_VERSION:-$GITHUB_REF_NAME}" deploy/compose.yaml
-
       - uses: docker/setup-qemu-action@v4
       - uses: docker/setup-buildx-action@v4
       - uses: docker/login-action@v4
@@ -31,11 +109,11 @@ jobs:
           push: true
           # A dash marks a release candidate, which must not become latest.
           tags: |
-            quay.io/axernel-labs/axernel:${{ github.ref_name }}
-            ${{ !contains(github.ref_name, '-') && 'quay.io/axernel-labs/axernel:latest' || '' }}
+            quay.io/axernel-labs/axernel:${{ needs.version.outputs.version }}
+            ${{ !contains(needs.version.outputs.version, '-') && 'quay.io/axernel-labs/axernel:latest' || '' }}
 
   release:
-    needs: publish
+    needs: [version, publish]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -45,11 +123,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.version.outputs.version }}
         run: |
-          version="$GITHUB_REF_NAME"
-
-          if gh release view "$version" >/dev/null 2>&1; then
-            echo "Release $version already exists"
+          if gh release view "$VERSION" >/dev/null 2>&1; then
+            echo "Release $VERSION already exists"
             exit 0
           fi
 
@@ -60,19 +137,19 @@ jobs:
 
           ## Images
 
-          - Backend and web console: \`quay.io/axernel-labs/axernel:$version\`
+          - Backend and web console: \`quay.io/axernel-labs/axernel:$VERSION\`
           - Sandbox: \`quay.io/axernel-labs/axernel-sb\` pinned by digest in [environments.yaml](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/deploy/config/environments.yaml)
 
           Both images support \`linux/amd64\` and \`linux/arm64\`.
           EOF
 
           flags=(--latest)
-          if [[ "$version" == *-* ]]; then
+          if [[ "$VERSION" == *-* ]]; then
             flags=(--prerelease --latest=false)
           fi
 
-          gh release create "$version" \
-            --verify-tag \
-            --title "$version" \
+          gh release create "$VERSION" \
+            --target "$GITHUB_SHA" \
+            --title "$VERSION" \
             --notes-file "$RUNNER_TEMP/release.md" \
             "${flags[@]}"
