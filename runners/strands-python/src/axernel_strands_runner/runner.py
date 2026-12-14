@@ -4,7 +4,7 @@ import os
 
 from strands.types.exceptions import SnapshotException
 
-from .agent_config import credential_values
+from .agent_config import credential_values, restore_tool_environment
 from .agent_runtime import PreparedAgent, build_user_prompt, create_agent, invoke_agent
 from .observer import HookObserver
 from .protocol import FailureCode, RunRequest
@@ -43,6 +43,7 @@ def execute_run(request: RunRequest, context: ProcessContext) -> RunOutcome:
     prepared: PreparedAgent | None = None
     invocation_started = False
     try:
+        restore_tool_environment(request, os.environ)
         credential_values(request, os.environ)
         if context.cancel_signal.is_set():
             return _cancelled(request.session_id)

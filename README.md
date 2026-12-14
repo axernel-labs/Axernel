@@ -54,6 +54,7 @@ name: capital-finder
 model: deepseek-v4.1-flash
 environment: default
 spec:
+  runner: pi
   instructions: Answer the question briefly.
   inputSchema:
     type: object
@@ -70,6 +71,8 @@ spec:
     maxSteps: 10
     timeoutMinutes: 5
 ```
+
+The `runner` field accepts `pi` or `strands`. New agents use Pi by default. The selected environment must include the runner.
 
 ### Import the agent
 
@@ -142,6 +145,7 @@ agent, err := project.Agents.Create(ctx, axernel.AgentParams{
 	Name:           "capital-finder-go",
 	Model:          "deepseek-v4.1-flash",
 	Environment:    "default",
+	Runner:         axernel.RunnerPi,
 	Instructions:   "Answer the question briefly.",
 	InputSchema:    axernel.SchemaOf[Question](),
 	OutputSchema:   axernel.SchemaOf[Answer](),

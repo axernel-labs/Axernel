@@ -17,6 +17,7 @@ const (
 //
 //	/axernel/bin/                         Image-provided, root-owned executables
 //	  supervisor
+//	  pi-runner
 //	  strands-runner
 //	/axernel/state/supervisor/            Root-only supervisor storage
 //	  supervisor.sqlite                  SQLite also creates WAL/SHM files here
@@ -24,7 +25,7 @@ const (
 //	  <runId>.tar.gz
 //	/axernel/state/sessions/              Runner-owned native session storage
 //	  <sessionId>/
-//	    session/…                        Strands snapshots
+//	    session/…                        Runner snapshots
 //	    context/…                        Offloaded context
 //	/axernel/skill-bundles/               Backend-staged archives
 //	  review.zip

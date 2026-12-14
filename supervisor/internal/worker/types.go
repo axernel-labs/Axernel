@@ -7,8 +7,8 @@ import (
 
 	"github.com/axernel-labs/axernel/supervisor/internal/models"
 	"github.com/axernel-labs/axernel/supervisor/internal/runnerprocess"
+	"github.com/axernel-labs/axernel/supervisor/internal/runnerrequest"
 	"github.com/axernel-labs/axernel/supervisor/internal/runoutcome"
-	"github.com/axernel-labs/axernel/supervisor/internal/strandsrequest"
 )
 
 var errRunnerProtocol = errors.New("runner protocol failure")
@@ -37,7 +37,7 @@ type RunService interface {
 
 type RunExecution interface {
 	Inspect(ctx context.Context, runID string, runAttempt int) (runnerprocess.State, error)
-	Start(ctx context.Context, run models.Run, credentials map[string]string, session strandsrequest.Session) error
+	Start(ctx context.Context, run models.Run, credentials map[string]string, session runnerrequest.Session) error
 	Stop(ctx context.Context, runID string) error
 }
 

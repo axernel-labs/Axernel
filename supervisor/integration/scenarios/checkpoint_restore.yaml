@@ -1,14 +1,21 @@
 scenarios:
-  # After the first tool call, Strands removes the reminder from the new user
-  # message. Tokenless then selects this prompt and counts turns from it.
+  # Match the new task directly, or resume from the previous prompt when
+  # Tokenless skips a user message containing an environment reminder.
   - name: extend-restored-notes
     match: "Read the saved notes and append the project codename"
     model: integration-model
     turns:
-      # The first resumed request is handled by turn 3 of the scenario below.
-      - error:
-          status: 500
-          times: -1
+      - &resume
+        expect:
+          messages:
+            - role: user
+              content: "Remember the project codename: Cedar Finch. Write the initial project notes."
+            - role: user
+              content: "Read the saved notes and append the project codename from our earlier conversation."
+        tool_calls:
+          - name: read
+            args:
+              path: /workspace/notes.md
       - expect:
           messages:
             - role: tool
@@ -66,13 +73,4 @@ scenarios:
       - error:
           status: 500
           times: -1
-      - expect:
-          messages:
-            - role: user
-              content: "Remember the project codename: Cedar Finch. Write the initial project notes."
-            - role: user
-              content: "Read the saved notes and append the project codename from our earlier conversation."
-        tool_calls:
-          - name: read
-            args:
-              path: /workspace/notes.md
+      - *resume

@@ -29,6 +29,14 @@ def _connection_names(request: RunRequest) -> set[str]:
     return names
 
 
+def restore_tool_environment(request: RunRequest, environment: MutableMapping[str, str]) -> None:
+    """Resolve tool variables only after the interpreter has started."""
+    for name in request.secret_environment_variables:
+        alias = f"AXERNEL_TOOL_SECRET_{name}"
+        if alias in environment:
+            environment[name] = environment.pop(alias)
+
+
 def credential_values(request: RunRequest, environment: Mapping[str, str]) -> tuple[str, ...]:
     """Values to replace before model text or tool data reaches either stream."""
 
@@ -49,7 +57,12 @@ def scrub_connection_credentials(
 def build_model(request: RunRequest, environment: Mapping[str, str]) -> OpenAIModel:
     key = _required(environment, request.model.api_key_environment_variable, "Model")
     client_args = {"api_key": key, "base_url": request.model.base_url}
-    if request.model.max_output_tokens is None:
+    params: dict[str, str | int] = {}
+    if request.model.max_output_tokens is not None:
+        params["max_tokens"] = request.model.max_output_tokens
+    if request.model.reasoning_effort is not None:
+        params["reasoning_effort"] = request.model.reasoning_effort
+    if not params:
         return OpenAIModel(
             client_args=client_args,
             model_id=request.model.model_id,
@@ -59,7 +72,7 @@ def build_model(request: RunRequest, environment: Mapping[str, str]) -> OpenAIMo
         client_args=client_args,
         model_id=request.model.model_id,
         context_window_limit=request.model.context_window_limit,
-        params={"max_tokens": request.model.max_output_tokens},
+        params=params,
     )
 
 

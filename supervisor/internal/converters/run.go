@@ -28,7 +28,11 @@ func runSpecParameters(source api.RunSpec) (models.RunSpec, error) {
 		CheckpointEnabled: source.GetCheckpointEnabled(),
 		SessionID:         source.SessionId,
 		Input:             input,
-		Agent:             models.AgentSpec{Instructions: source.Agent.Instructions, OutputSchema: outputSchema},
+		Agent: models.AgentSpec{
+			Runner:       models.AgentRunner(source.Agent.Runner),
+			Instructions: source.Agent.Instructions,
+			OutputSchema: outputSchema,
+		},
 		Model: models.ModelSpec{
 			BaseURL: source.Model.BaseUrl, ModelID: source.Model.ModelId,
 			CredentialRef:      source.Model.CredentialRef,

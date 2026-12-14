@@ -115,25 +115,25 @@ func (o *Observer) readEvents(ctx context.Context, runID string, runAttempt int,
 		if err != nil {
 			return fmt.Errorf("decode runner event %d: %w", nextSequence, err)
 		}
-		envelope := record.Envelope()
-		if envelope.ProtocolVersion != models.RunnerProtocolVersion ||
-			envelope.RunID != runID ||
-			envelope.RunAttempt != runAttempt ||
-			envelope.Sequence != nextSequence || envelope.Timestamp.IsZero() ||
+		header := record.Header()
+		if header.ProtocolVersion != models.RunnerProtocolVersion ||
+			header.RunID != runID ||
+			header.RunAttempt != runAttempt ||
+			header.Sequence != nextSequence || header.Timestamp.IsZero() ||
 			finished {
-			return fmt.Errorf("invalid runner event envelope at sequence %d", nextSequence)
+			return fmt.Errorf("invalid runner event header at sequence %d", nextSequence)
 		}
 		if event, ok := record.(*models.RunnerExecutionFinishedEvent); ok {
 			if event.Status == "" {
-				return fmt.Errorf("%s is missing its status", envelope.Type)
+				return fmt.Errorf("%s is missing its status", header.Type)
 			}
 			finished = true
 		}
 		if err := o.events.AppendEvent(ctx, record); err != nil {
 			return fmt.Errorf("save runner event %d: %w", nextSequence, err)
 		}
-		if err := o.onEventSaved(ctx, runID, envelope.Type); err != nil {
-			o.logger.WithField("run_id", runID).Error(ctx, "notify saved runner event %s: %v", envelope.Type, err)
+		if err := o.onEventSaved(ctx, runID, header.Type); err != nil {
+			o.logger.WithField("run_id", runID).Error(ctx, "notify saved runner event %s: %v", header.Type, err)
 		}
 		nextSequence++
 	}

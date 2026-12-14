@@ -2,11 +2,13 @@
 
 Open an issue before a large change, so we can agree on the approach first.
 
+Use Ginkgo v2 and Gomega for all Go tests, including CLI, SDK and supervisor tests.
+
 ## Run the checks
 
-CI runs these on every pull request, plus the console's story tests. Run each block from the repository root.
+Run each block from the repository root. CI also runs the console's story tests.
 
-Go:
+### Go
 
 ```sh
 go build ./... && go vet ./... && go test ./...
@@ -15,7 +17,7 @@ make lint-go
 
 `make lint-go` also reports older findings. CI only fails on the ones your change adds.
 
-Console:
+### Console
 
 ```sh
 cd frontend
@@ -25,14 +27,34 @@ corepack pnpm -r typecheck
 corepack pnpm test:run
 ```
 
-Python runner:
+### Pi runner
+
+Use Node.js 22.19 or later. Corepack selects the pnpm version specified in `package.json`.
+
+```sh
+cd runners/pi-typescript
+corepack pnpm install --frozen-lockfile --ignore-scripts
+corepack pnpm test
+```
+
+### Strands runner
 
 ```sh
 cd runners/strands-python
-uv run ruff check .
-uv run ruff format --check .
-uv run mypy
-uv run pytest
+uv run --frozen ruff check .
+uv run --frozen ruff format --check .
+uv run --frozen mypy
+uv run --frozen pytest
+```
+
+### Supervisor integration tests
+
+Run the [integration suite](supervisor/integration/README.md) with each runner.
+The tests use Docker and a local model server. No provider credentials are required.
+
+```sh
+AXERNEL_TEST_RUNNER=pi make test-supervisor-integration
+AXERNEL_TEST_RUNNER=strands make test-supervisor-integration
 ```
 
 ## Generated code
@@ -51,6 +73,7 @@ CI fails if generated code is out of date. Run these from the repository root an
 | `cmd`, `internal`, `pkg` | Backend and CLI |
 | `sdk/go` | Go SDK |
 | `supervisor` | Runs inside the sandbox |
-| `runners/strands-python` | The agent runner |
+| `runners/pi-typescript` | Pi runner (TypeScript) |
+| `runners/strands-python` | Strands runner (Python) |
 | `frontend` | Web console |
 | `deploy` | Docker Compose setup |

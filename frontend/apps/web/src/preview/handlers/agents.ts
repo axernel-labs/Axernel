@@ -1,5 +1,5 @@
 import { http, HttpResponse, type HttpHandler } from 'msw'
-import { APIErrorCode, type components } from '@/api/contract'
+import { AgentRunner, APIErrorCode, type components } from '@/api/contract'
 import {
   found, newId, notFound, NOW, now, pageOf, refused, PREVIEW_AGENT_ID, PREVIEW_AGENT_VERSION_ID, PREVIEW_CONFIGURED_MODEL_ID,
   PREVIEW_ENVIRONMENT_VERSION_ID, PREVIEW_PROJECT_ID,
@@ -16,6 +16,7 @@ export const previewAgents = (): Agent[] => [
     currentVersion: {
       id: PREVIEW_AGENT_VERSION_ID, version: 1, configuredModelId: PREVIEW_CONFIGURED_MODEL_ID, environmentVersionId: PREVIEW_ENVIRONMENT_VERSION_ID,
       spec: {
+        runner: AgentRunner.pi,
         instructions: 'Summarise the merged pull requests into release notes.',
         outputSchema: { type: 'object', properties: { summary: { type: 'string' } }, required: ['summary'] },
         skillBundles: [], mcpConnections: [], environmentSecrets: [], artifacts: [], limits: { maxSteps: 50, timeoutMinutes: 15 },

@@ -78,7 +78,7 @@ var _ = Describe("run SSE endpoints", func() {
 	appendEvent := func(attempt int, text string) {
 		truncated := false
 		Expect(events.AppendEvent(ctx, models.RunnerProgressEvent{
-			RunnerEventEnvelope: models.RunnerEventEnvelope{
+			RunnerEventHeader: models.RunnerEventHeader{
 				ProtocolVersion: 2,
 				RunID:           "run-1",
 				RunAttempt:      attempt,

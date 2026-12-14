@@ -100,6 +100,7 @@ func presentAgentSpec(spec models.AgentSpec) (api.AgentSpec, error) {
 	}
 
 	return api.AgentSpec{
+		Runner:             api.AgentRunner(spec.Runner).Ptr(),
 		Instructions:       spec.Instructions,
 		InputSchema:        inputSchema,
 		OutputSchema:       outputSchema,

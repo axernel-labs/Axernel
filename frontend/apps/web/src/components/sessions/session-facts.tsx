@@ -1,5 +1,7 @@
 import { Link } from 'react-router-dom'
+import type { AgentRunner } from '@/api/contract'
 import type { Session, SessionUsage } from '@/api/sessions'
+import { RUNNER_LABEL } from '@/calc/agent-draft'
 import { formatCost, formatTokens, sessionUsageCoverage } from '@/calc/usage-format'
 import { absoluteAge, DetailList, DetailRow, EyebrowLabel } from '@/components/branded'
 import { agentPath } from '@/lib/routes'
@@ -11,6 +13,7 @@ export type SessionFactsProps = {
   pinnedVersion: number
   latestVersion?: number
   modelName?: string
+  runner?: AgentRunner
   environmentName?: string
   computeName?: string
   usage: SessionUsage | null
@@ -30,7 +33,7 @@ function idleTimeout(minutes: number | undefined): string {
  * timeline: the agent version it is pinned to, where it runs, its files and
  * metadata, and what its runs have used so far.
  */
-export function SessionFacts({ session, agentName, pinnedVersion, latestVersion, modelName, environmentName, computeName, usage }: SessionFactsProps) {
+export function SessionFacts({ session, agentName, pinnedVersion, latestVersion, modelName, runner, environmentName, computeName, usage }: SessionFactsProps) {
   const metadata = Object.entries(session.metadata)
   return (
     <aside className="flex flex-col gap-6">
@@ -44,6 +47,7 @@ export function SessionFacts({ session, agentName, pinnedVersion, latestVersion,
           </DetailRow>
           <DetailRow label="Agent version">{versionLabel(pinnedVersion, latestVersion)}</DetailRow>
           <DetailRow label="Model">{modelName}</DetailRow>
+          <DetailRow label="Runner">{runner && RUNNER_LABEL[runner]}</DetailRow>
           <DetailRow label="Environment">{environmentName}</DetailRow>
           <DetailRow label="Compute" title={session.computeProviderId}>
             {computeName ?? <span className="truncate font-mono text-meta">{session.computeProviderId}</span>}

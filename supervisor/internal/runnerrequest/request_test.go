@@ -1,24 +1,25 @@
-package strandsrequest_test
+package runnerrequest_test
 
 import (
 	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/axernel-labs/axernel/supervisor/internal/config"
 	"github.com/axernel-labs/axernel/supervisor/internal/models"
-	"github.com/axernel-labs/axernel/supervisor/internal/strandsrequest"
+	"github.com/axernel-labs/axernel/supervisor/internal/runnerrequest"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 )
 
-func TestStrandsRequest(t *testing.T) {
+func TestRunnerRequest(t *testing.T) {
 	RegisterFailHandler(Fail)
-	RunSpecs(t, "Strands Request")
+	RunSpecs(t, "Runner Request")
 }
 
-var _ = Describe("building a Strands runner request", func() {
+var _ = Describe("building a runner request", func() {
 	var run models.Run
 	var runnerConfig config.RunnerConfig
 	var credentials map[string]string
@@ -50,15 +51,31 @@ var _ = Describe("building a Strands runner request", func() {
 		credentials = map[string]string{"model-key": "test-secret"}
 	})
 
+	It("forwards the absolute deadline and configured reasoning effort", func() {
+		run.Spec.Limits.DeadlineAt = time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)
+		runnerConfig.ReasoningEffort = "low"
+		prepared, err := runnerrequest.Build(runnerrequest.BuildSpec{
+			Run: run, Credentials: credentials, RunnerConfig: runnerConfig,
+		})
+		Expect(err).NotTo(HaveOccurred())
+		var request struct {
+			Model  struct{ ReasoningEffort string }
+			Limits struct{ DeadlineAt time.Time }
+		}
+		Expect(json.Unmarshal(prepared.Request, &request)).To(Succeed())
+		Expect(request.Model.ReasoningEffort).To(Equal("low"))
+		Expect(request.Limits.DeadlineAt).To(Equal(run.Spec.Limits.DeadlineAt))
+	})
+
 	DescribeTable(
 		"constructs the submission endpoint for the run attempt",
 		func(baseURL, runID string, attempt int, expected string) {
 			runnerConfig.SupervisorURL = baseURL
 			run.ID = runID
 			run.Status.RunAttempt = attempt
-			prepared, err := strandsrequest.Build(strandsrequest.BuildSpec{
+			prepared, err := runnerrequest.Build(runnerrequest.BuildSpec{
 				Run: run, Credentials: credentials, RunnerConfig: runnerConfig,
-				Session: strandsrequest.Session{ID: run.Spec.SessionID},
+				Session: runnerrequest.Session{ID: run.Spec.SessionID},
 			})
 			Expect(err).NotTo(HaveOccurred())
 			var request struct {
@@ -87,17 +104,17 @@ var _ = Describe("building a Strands runner request", func() {
 
 	It("reports an invalid supervisor URL", func() {
 		runnerConfig.SupervisorURL = "http://[invalid"
-		_, err := strandsrequest.Build(strandsrequest.BuildSpec{
+		_, err := runnerrequest.Build(runnerrequest.BuildSpec{
 			Run: run, Credentials: credentials, RunnerConfig: runnerConfig,
-			Session: strandsrequest.Session{ID: run.Spec.SessionID},
+			Session: runnerrequest.Session{ID: run.Spec.SessionID},
 		})
 		Expect(err).To(MatchError(ContainSubstring("build submission MCP URL")))
 	})
 
 	It("puts the model key only in the child environment", func() {
-		prepared, err := strandsrequest.Build(strandsrequest.BuildSpec{
+		prepared, err := runnerrequest.Build(runnerrequest.BuildSpec{
 			Run: run, Credentials: credentials, RunnerConfig: runnerConfig,
-			Session:           strandsrequest.Session{ID: run.Spec.SessionID},
+			Session:           runnerrequest.Session{ID: run.Spec.SessionID},
 			ArtifactDirectory: "/workspace/artifacts/run-1",
 		})
 		Expect(err).NotTo(HaveOccurred())
@@ -141,9 +158,9 @@ var _ = Describe("building a Strands runner request", func() {
 			{Name: "notes", FileName: "notes.txt", Required: false},
 		}
 
-		prepared, err := strandsrequest.Build(strandsrequest.BuildSpec{
+		prepared, err := runnerrequest.Build(runnerrequest.BuildSpec{
 			Run: run, Credentials: credentials, RunnerConfig: runnerConfig,
-			Session:           strandsrequest.Session{ID: run.Spec.SessionID},
+			Session:           runnerrequest.Session{ID: run.Spec.SessionID},
 			ArtifactDirectory: "/workspace/artifacts/run-1",
 		})
 		Expect(err).NotTo(HaveOccurred())
@@ -163,9 +180,9 @@ var _ = Describe("building a Strands runner request", func() {
 	It("uses the run credential if the baseline has the same variable name", func() {
 		runnerConfig.BaseEnvironment["AXERNEL_MODEL_API_KEY"] = "baseline-value"
 		runnerConfig.BaseEnvironment["AXERNEL_MCP_GATEWAY_KEY"] = "stale-gateway-key"
-		prepared, err := strandsrequest.Build(strandsrequest.BuildSpec{
+		prepared, err := runnerrequest.Build(runnerrequest.BuildSpec{
 			Run: run, Credentials: credentials, RunnerConfig: runnerConfig,
-			Session: strandsrequest.Session{ID: run.Spec.SessionID},
+			Session: runnerrequest.Session{ID: run.Spec.SessionID},
 		})
 		Expect(err).NotTo(HaveOccurred())
 		Expect(prepared.Environment).To(Equal([]string{
@@ -184,15 +201,16 @@ var _ = Describe("building a Strands runner request", func() {
 		credentials["npm-key"] = "npm-secret"
 		runnerConfig.BaseEnvironment["GH_TOKEN"] = "old-value"
 
-		prepared, err := strandsrequest.Build(strandsrequest.BuildSpec{
+		prepared, err := runnerrequest.Build(runnerrequest.BuildSpec{
 			Run: run, Credentials: credentials, RunnerConfig: runnerConfig,
-			Session: strandsrequest.Session{ID: run.Spec.SessionID},
+			Session: runnerrequest.Session{ID: run.Spec.SessionID},
 		})
 		Expect(err).NotTo(HaveOccurred())
 		Expect(prepared.Environment).To(Equal([]string{
 			"AXERNEL_MODEL_API_KEY=test-secret",
-			"GH_TOKEN=github-secret",
-			"NPM_TOKEN=npm-secret",
+			"AXERNEL_TOOL_SECRET_GH_TOKEN=github-secret",
+			"AXERNEL_TOOL_SECRET_NPM_TOKEN=npm-secret",
+			"GH_TOKEN=old-value",
 			"PATH=/usr/bin:/bin",
 		}))
 		Expect(runnerConfig.BaseEnvironment["GH_TOKEN"]).To(Equal("old-value"))
@@ -209,11 +227,11 @@ var _ = Describe("building a Strands runner request", func() {
 		run.Spec.EnvironmentCredentials = map[string]models.CredentialReference{
 			"GH_TOKEN": {CredentialRef: "github-key"},
 		}
-		_, err := strandsrequest.Build(strandsrequest.BuildSpec{
+		_, err := runnerrequest.Build(runnerrequest.BuildSpec{
 			Run: run, Credentials: credentials, RunnerConfig: runnerConfig,
-			Session: strandsrequest.Session{ID: run.Spec.SessionID},
+			Session: runnerrequest.Session{ID: run.Spec.SessionID},
 		})
-		Expect(errors.Is(err, strandsrequest.ErrEnvironmentCredentialMissing)).To(BeTrue())
+		Expect(errors.Is(err, runnerrequest.ErrEnvironmentCredentialMissing)).To(BeTrue())
 	})
 
 	It("rejects a tool credential that uses the model key variable", func() {
@@ -221,11 +239,11 @@ var _ = Describe("building a Strands runner request", func() {
 			"AXERNEL_MODEL_API_KEY": {CredentialRef: "github-key"},
 		}
 		credentials["github-key"] = "github-secret"
-		_, err := strandsrequest.Build(strandsrequest.BuildSpec{
+		_, err := runnerrequest.Build(runnerrequest.BuildSpec{
 			Run: run, Credentials: credentials, RunnerConfig: runnerConfig,
-			Session: strandsrequest.Session{ID: run.Spec.SessionID},
+			Session: runnerrequest.Session{ID: run.Spec.SessionID},
 		})
-		Expect(errors.Is(err, strandsrequest.ErrInvalidEnvironmentVariable)).To(BeTrue())
+		Expect(errors.Is(err, runnerrequest.ErrInvalidEnvironmentVariable)).To(BeTrue())
 	})
 
 	It("rejects an invalid tool environment variable name", func() {
@@ -233,11 +251,11 @@ var _ = Describe("building a Strands runner request", func() {
 			"BAD=NAME": {CredentialRef: "github-key"},
 		}
 		credentials["github-key"] = "github-secret"
-		_, err := strandsrequest.Build(strandsrequest.BuildSpec{
+		_, err := runnerrequest.Build(runnerrequest.BuildSpec{
 			Run: run, Credentials: credentials, RunnerConfig: runnerConfig,
-			Session: strandsrequest.Session{ID: run.Spec.SessionID},
+			Session: runnerrequest.Session{ID: run.Spec.SessionID},
 		})
-		Expect(errors.Is(err, strandsrequest.ErrInvalidEnvironmentVariable)).To(BeTrue())
+		Expect(errors.Is(err, runnerrequest.ErrInvalidEnvironmentVariable)).To(BeTrue())
 	})
 
 	It("connects to Bifrost with a scoped key kept out of request JSON", func() {
@@ -249,15 +267,15 @@ var _ = Describe("building a Strands runner request", func() {
 		credentials["github-key"] = "github-secret"
 		runnerConfig.BaseEnvironment["AXERNEL_MCP_GATEWAY_KEY"] = "old-value"
 
-		prepared, err := strandsrequest.Build(strandsrequest.BuildSpec{
+		prepared, err := runnerrequest.Build(runnerrequest.BuildSpec{
 			Run: run, Credentials: credentials, RunnerConfig: runnerConfig,
-			Session: strandsrequest.Session{ID: run.Spec.SessionID},
+			Session: runnerrequest.Session{ID: run.Spec.SessionID},
 		})
 		Expect(err).NotTo(HaveOccurred())
 		Expect(prepared.Environment).To(Equal([]string{
 			"AXERNEL_MCP_GATEWAY_KEY=gateway-secret",
 			"AXERNEL_MODEL_API_KEY=test-secret",
-			"GH_TOKEN=github-secret",
+			"AXERNEL_TOOL_SECRET_GH_TOKEN=github-secret",
 			"PATH=/usr/bin:/bin",
 		}))
 		Expect(runnerConfig.BaseEnvironment["AXERNEL_MCP_GATEWAY_KEY"]).To(Equal("old-value"))
@@ -284,11 +302,11 @@ var _ = Describe("building a Strands runner request", func() {
 
 	It("rejects an unavailable Bifrost key", func() {
 		run.Spec.MCPGateway = &models.MCPGateway{URL: "http://bifrost:8080/mcp", CredentialRef: "gateway-key"}
-		_, err := strandsrequest.Build(strandsrequest.BuildSpec{
+		_, err := runnerrequest.Build(runnerrequest.BuildSpec{
 			Run: run, Credentials: credentials, RunnerConfig: runnerConfig,
-			Session: strandsrequest.Session{ID: run.Spec.SessionID},
+			Session: runnerrequest.Session{ID: run.Spec.SessionID},
 		})
-		Expect(errors.Is(err, strandsrequest.ErrMCPGatewayCredentialMissing)).To(BeTrue())
+		Expect(errors.Is(err, runnerrequest.ErrMCPGatewayCredentialMissing)).To(BeTrue())
 	})
 
 	It("reserves the Bifrost key variable from tool credentials", func() {
@@ -296,11 +314,11 @@ var _ = Describe("building a Strands runner request", func() {
 			"AXERNEL_MCP_GATEWAY_KEY": {CredentialRef: "github-key"},
 		}
 		credentials["github-key"] = "github-secret"
-		_, err := strandsrequest.Build(strandsrequest.BuildSpec{
+		_, err := runnerrequest.Build(runnerrequest.BuildSpec{
 			Run: run, Credentials: credentials, RunnerConfig: runnerConfig,
-			Session: strandsrequest.Session{ID: run.Spec.SessionID},
+			Session: runnerrequest.Session{ID: run.Spec.SessionID},
 		})
-		Expect(errors.Is(err, strandsrequest.ErrInvalidEnvironmentVariable)).To(BeTrue())
+		Expect(errors.Is(err, runnerrequest.ErrInvalidEnvironmentVariable)).To(BeTrue())
 	})
 
 	It("sends a reply as a new prompt in an existing session", func() {
@@ -311,9 +329,9 @@ var _ = Describe("building a Strands runner request", func() {
 			Answers: []models.ReplyAnswer{{QuestionID: "question-1", Value: "Use repository A"}},
 		}}
 
-		prepared, err := strandsrequest.Build(strandsrequest.BuildSpec{
+		prepared, err := runnerrequest.Build(runnerrequest.BuildSpec{
 			Run: run, Credentials: credentials, RunnerConfig: runnerConfig,
-			Session: strandsrequest.Session{ID: run.Spec.SessionID},
+			Session: runnerrequest.Session{ID: run.Spec.SessionID},
 		})
 		Expect(err).NotTo(HaveOccurred())
 		var value struct {
@@ -331,28 +349,28 @@ var _ = Describe("building a Strands runner request", func() {
 
 	It("requires exactly one input variant", func() {
 		run.Spec.Input = models.RunInput{}
-		_, err := strandsrequest.Build(strandsrequest.BuildSpec{
+		_, err := runnerrequest.Build(runnerrequest.BuildSpec{
 			Run: run, Credentials: credentials, RunnerConfig: runnerConfig,
-			Session: strandsrequest.Session{ID: run.Spec.SessionID},
+			Session: runnerrequest.Session{ID: run.Spec.SessionID},
 		})
-		Expect(errors.Is(err, strandsrequest.ErrInvalidInput)).To(BeTrue())
+		Expect(errors.Is(err, runnerrequest.ErrInvalidInput)).To(BeTrue())
 
 		run.Spec.Input = models.RunInput{
 			Data:  json.RawMessage(`null`),
 			Reply: &models.Reply{ToRunID: "earlier-run"},
 		}
-		_, err = strandsrequest.Build(strandsrequest.BuildSpec{
+		_, err = runnerrequest.Build(runnerrequest.BuildSpec{
 			Run: run, Credentials: credentials, RunnerConfig: runnerConfig,
-			Session: strandsrequest.Session{ID: run.Spec.SessionID},
+			Session: runnerrequest.Session{ID: run.Spec.SessionID},
 		})
-		Expect(errors.Is(err, strandsrequest.ErrInvalidInput)).To(BeTrue())
+		Expect(errors.Is(err, runnerrequest.ErrInvalidInput)).To(BeTrue())
 	})
 
 	It("accepts JSON null as task data", func() {
 		run.Spec.Input = models.RunInput{Data: json.RawMessage(`null`)}
-		prepared, err := strandsrequest.Build(strandsrequest.BuildSpec{
+		prepared, err := runnerrequest.Build(runnerrequest.BuildSpec{
 			Run: run, Credentials: credentials, RunnerConfig: runnerConfig,
-			Session: strandsrequest.Session{ID: run.Spec.SessionID},
+			Session: runnerrequest.Session{ID: run.Spec.SessionID},
 		})
 		Expect(err).NotTo(HaveOccurred())
 		var value struct {
@@ -364,9 +382,9 @@ var _ = Describe("building a Strands runner request", func() {
 
 	It("maps the selected recovery session without changing the original input", func() {
 		sessionID := "saved-session"
-		prepared, err := strandsrequest.Build(strandsrequest.BuildSpec{
+		prepared, err := runnerrequest.Build(runnerrequest.BuildSpec{
 			Run: run, Credentials: credentials, RunnerConfig: runnerConfig,
-			Session: strandsrequest.Session{ID: &sessionID, ResumeInterrupted: true},
+			Session: runnerrequest.Session{ID: &sessionID, ResumeInterrupted: true},
 		})
 		Expect(err).NotTo(HaveOccurred())
 		var value struct {
@@ -382,17 +400,17 @@ var _ = Describe("building a Strands runner request", func() {
 
 	It("rejects requested skills without prepared directories", func() {
 		run.Spec.Agent.Skills = []models.SkillSource{{}}
-		_, err := strandsrequest.Build(strandsrequest.BuildSpec{
+		_, err := runnerrequest.Build(runnerrequest.BuildSpec{
 			Run: run, Credentials: credentials, RunnerConfig: runnerConfig,
-			Session: strandsrequest.Session{ID: run.Spec.SessionID},
+			Session: runnerrequest.Session{ID: run.Spec.SessionID},
 		})
-		Expect(errors.Is(err, strandsrequest.ErrSkillsNotPrepared)).To(BeTrue())
+		Expect(errors.Is(err, runnerrequest.ErrSkillsNotPrepared)).To(BeTrue())
 	})
 
 	It("maps multiple prepared directories from one skill source", func() {
 		run.Spec.Agent.Skills = []models.SkillSource{{Archive: &models.SkillArchive{Path: "/axernel/skill-bundles/skills.zip"}}}
 		directories := []string{"/workspace/.axernel/skills/review", "/workspace/.axernel/skills/testing"}
-		prepared, err := strandsrequest.Build(strandsrequest.BuildSpec{
+		prepared, err := runnerrequest.Build(runnerrequest.BuildSpec{
 			Run: run, Credentials: credentials, RunnerConfig: runnerConfig,
 			SkillDirectories: directories,
 		})
@@ -407,7 +425,7 @@ var _ = Describe("building a Strands runner request", func() {
 	})
 
 	It("omits skills when no directories are supplied", func() {
-		prepared, err := strandsrequest.Build(strandsrequest.BuildSpec{
+		prepared, err := runnerrequest.Build(runnerrequest.BuildSpec{
 			Run: run, Credentials: credentials, RunnerConfig: runnerConfig,
 		})
 		Expect(err).NotTo(HaveOccurred())
@@ -432,7 +450,7 @@ var _ = Describe("building a Strands runner request", func() {
 			}}
 		}
 		run.Spec.Input.Attachments = []models.PreparedAttachment{item}
-		prepared, err := strandsrequest.Build(strandsrequest.BuildSpec{
+		prepared, err := runnerrequest.Build(runnerrequest.BuildSpec{
 			Run: run, Credentials: credentials, RunnerConfig: runnerConfig,
 		})
 		Expect(err).NotTo(HaveOccurred())
@@ -457,7 +475,7 @@ var _ = Describe("building a Strands runner request", func() {
 		Entry("reply with optional metadata", true, true))
 
 	It("omits runAttachments when no attachments are supplied", func() {
-		prepared, err := strandsrequest.Build(strandsrequest.BuildSpec{
+		prepared, err := runnerrequest.Build(runnerrequest.BuildSpec{
 			Run: run, Credentials: credentials, RunnerConfig: runnerConfig,
 		})
 		Expect(err).NotTo(HaveOccurred())
@@ -469,7 +487,7 @@ var _ = Describe("building a Strands runner request", func() {
 	})
 
 	It("requires the model credential", func() {
-		_, err := strandsrequest.Build(strandsrequest.BuildSpec{Run: run, RunnerConfig: runnerConfig})
-		Expect(errors.Is(err, strandsrequest.ErrModelCredentialMissing)).To(BeTrue())
+		_, err := runnerrequest.Build(runnerrequest.BuildSpec{Run: run, RunnerConfig: runnerConfig})
+		Expect(errors.Is(err, runnerrequest.ErrModelCredentialMissing)).To(BeTrue())
 	})
 })

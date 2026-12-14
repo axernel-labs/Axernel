@@ -2617,8 +2617,11 @@ export interface components {
             /** Format: date-time */
             createdAt: string;
         };
-        /** @description Returned by reads and accepted by updates. An update replaces the whole spec, so every skill bundle and environment secret names its version. */
+        /** @enum {string} */
+        AgentRunner: AgentRunner;
+        /** @description Returned by reads and accepted by updates. Updates retain the current runner when it is omitted. Each skill bundle and environment secret must specify its version. */
         AgentSpec: {
+            runner?: components["schemas"]["AgentRunner"];
             instructions: string;
             /** @description Optional JSON Schema document with no external references. */
             inputSchema?: {
@@ -2639,8 +2642,9 @@ export interface components {
             artifacts: components["schemas"]["AgentArtifactRequirement"][];
             limits: components["schemas"]["AgentLimits"];
         };
-        /** @description Like AgentSpec, but a skill bundle's or environment secret's version may be omitted. */
+        /** @description A new agent specification. The runner defaults to Pi. Skill bundle and environment secret versions may be omitted. */
         CreateAgentSpec: {
+            runner?: components["schemas"]["AgentRunner"];
             instructions: string;
             /** @description Optional JSON Schema document with no external references. */
             inputSchema?: {
@@ -6896,6 +6900,10 @@ export enum SessionRequiredActionType {
 export enum EnvironmentOwner {
     ENVIRONMENT_OWNER_PLATFORM = "platform",
     ENVIRONMENT_OWNER_PROJECT = "project"
+}
+export enum AgentRunner {
+    pi = "pi",
+    strands = "strands"
 }
 export enum APIErrorCode {
     invalid_request = "invalid_request",

@@ -1,0 +1,62 @@
+import { lstatSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+import { formatSkillsForPrompt, loadSkillsFromDir, type Skill } from "@earendil-works/pi-coding-agent";
+import { RunFailure } from "./failure.js";
+import type { Credentials } from "./credentials.js";
+import type { RunnerRequest } from "./request.js";
+import { submissionName } from "./submission.js";
+
+export function selectedSkills(directories: string[]): Skill[] {
+    const skills: Skill[] = [];
+    try {
+        for (const dir of directories) {
+            if (!lstatSync(dir).isDirectory() || !lstatSync(join(dir, "SKILL.md")).isFile()) {
+                throw new Error("Invalid skill");
+            }
+            for (const file of readdirSync(dir, { withFileTypes: true, recursive: true })) {
+                if (!file.isFile() && !file.isDirectory()) throw new Error("Unsupported skill file");
+            }
+            const loaded = loadSkillsFromDir({ dir, source: "axernel" });
+            const skill = loaded.skills[0];
+            if (loaded.skills.length !== 1 || !skill.description || loaded.diagnostics.length ||
+                skills.some(item => item.name === skill.name)) {
+                throw new Error("Invalid skill metadata");
+            }
+            skills.push(skill);
+        }
+    } catch {
+        throw new RunFailure("INITIALIZATION_FAILED", "Cannot load the selected skills.");
+    }
+    return skills;
+}
+
+export function systemPrompt(request: RunnerRequest, redact: Credentials["redact"]): string {
+    const { instructions, skills = [], environmentTools = [] } = request.configuration;
+    const sections = [
+        instructions,
+        "Work in " + request.workingDirectory + ". Verify deliverables before submission.",
+        "For long tasks, save findings in the workspace and keep update_tasks current so you can resume after compaction.",
+        "Use " + submissionName + " to finish. Text alone cannot complete the task.",
+        "For completed work submit kind=result and a value matching the output schema. " +
+        "Use needs_input for an essential question or unable_to_complete for a blocker. " +
+        "Repair rejected submissions within the same run. Stop after acceptance.",
+        "Output schema: " + JSON.stringify(redact.clean(request.configuration.outputSchema)),
+    ];
+    if (environmentTools.length) {
+        sections.push("Available shell commands: " + JSON.stringify(redact.clean(environmentTools)));
+    }
+    if (skills.length) sections.push(formatSkillsForPrompt(selectedSkills(skills)));
+    return sections.join("\n\n");
+}
+
+export function userPrompt(request: RunnerRequest, redact: Credentials["redact"]): string {
+    return [
+        "Complete the Axernel task below.",
+        "Write declared artifacts inside " + request.artifacts.directory + ".",
+        "Submit the outcome through " + submissionName + ".",
+        JSON.stringify({
+            input: redact.clean(request.input),
+            artifactRequirements: redact.clean(request.artifacts.requirements),
+        }, null, 2),
+    ].join("\n");
+}

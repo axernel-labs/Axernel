@@ -15,11 +15,11 @@ import (
 	"github.com/axernel-labs/axernel/supervisor/internal/attachments"
 	"github.com/axernel-labs/axernel/supervisor/internal/models"
 	"github.com/axernel-labs/axernel/supervisor/internal/runnerprocess"
+	"github.com/axernel-labs/axernel/supervisor/internal/runnerrequest"
 	"github.com/axernel-labs/axernel/supervisor/internal/runoutcome"
 	"github.com/axernel-labs/axernel/supervisor/internal/services"
 	"github.com/axernel-labs/axernel/supervisor/internal/skills"
 	"github.com/axernel-labs/axernel/supervisor/internal/stores/sqlite"
-	"github.com/axernel-labs/axernel/supervisor/internal/strandsrequest"
 	runworker "github.com/axernel-labs/axernel/supervisor/internal/worker"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -48,14 +48,14 @@ var _ = Describe("reconciling saved startup events", func() {
 		startedAt := time.Date(2026, 9, 28, 8, 0, 0, 0, time.UTC)
 		sessionID := "session-1"
 		Expect(events.AppendEvent(ctx, models.RunnerProgressEvent{
-			RunnerEventEnvelope: models.RunnerEventEnvelope{
+			RunnerEventHeader: models.RunnerEventHeader{
 				ProtocolVersion: models.RunnerProtocolVersion, RunID: "run-1", Sequence: 1,
 				Timestamp: startedAt, Type: models.RunnerEventSessionReady,
 			},
 			SessionID: &sessionID,
 		})).To(Succeed())
 		Expect(events.AppendEvent(ctx, models.RunnerProgressEvent{
-			RunnerEventEnvelope: models.RunnerEventEnvelope{
+			RunnerEventHeader: models.RunnerEventHeader{
 				ProtocolVersion: models.RunnerProtocolVersion, RunID: "run-1", Sequence: 2,
 				Timestamp: startedAt, Type: models.RunnerEventExecutionStarted,
 			},
@@ -238,8 +238,8 @@ var _ = Describe("reconciling child state", func() {
 					models.RunnerEventExecutionStarted,
 				} {
 					Expect(events.AppendEvent(ctx, models.RunnerProgressEvent{
-						RunnerEventEnvelope: models.RunnerEventEnvelope{RunID: "deadline-run", Type: kind, Timestamp: time.Now()},
-						SessionID:           &sessionID,
+						RunnerEventHeader: models.RunnerEventHeader{RunID: "deadline-run", Type: kind, Timestamp: time.Now()},
+						SessionID:         &sessionID,
 					})).To(Succeed())
 				}
 			}
@@ -449,6 +449,7 @@ var _ = Describe("reconciling child state", func() {
 		Expect(err).NotTo(HaveOccurred())
 		Expect(execution.started).To(HaveLen(1))
 	}, Entry("invalid attachment", attachments.ErrInvalidAttachment, models.RunFailureAttachmentValidation),
+		Entry("unavailable runner", runnerprocess.ErrRunnerUnavailable, models.RunFailureInitialization),
 		Entry("invalid skill source", skills.ErrInvalidSkillSource, models.RunFailureSkillResolution),
 		Entry("missing installed skills on resume", skills.ErrInstalledSkillsMissing, models.RunFailureSkillResolution))
 
@@ -521,7 +522,7 @@ var _ = Describe("reconciling child state", func() {
 		assign(map[string]string{"model-key": "secret"})
 		sessionID := "session-1"
 		Expect(events.AppendEvent(ctx, models.RunnerProgressEvent{
-			RunnerEventEnvelope: models.RunnerEventEnvelope{
+			RunnerEventHeader: models.RunnerEventHeader{
 				ProtocolVersion: models.RunnerProtocolVersion, RunID: "run-1", Sequence: 1,
 				Timestamp: time.Now(), Type: models.RunnerEventSessionReady,
 			},
@@ -618,7 +619,7 @@ var _ = Describe("reconciling child state", func() {
 			models.RunnerEventExecutionStarted,
 		} {
 			Expect(events.AppendEvent(ctx, &models.RunnerProgressEvent{
-				RunnerEventEnvelope: models.RunnerEventEnvelope{
+				RunnerEventHeader: models.RunnerEventHeader{
 					RunID:      "run-1",
 					RunAttempt: 0,
 					Sequence:   uint64(i + 1),
@@ -634,7 +635,7 @@ var _ = Describe("reconciling child state", func() {
 		Expect(err).NotTo(HaveOccurred())
 		Expect(execution.started).To(HaveLen(1))
 		Expect(execution.started[0].Status.RunAttempt).To(Equal(1))
-		Expect(execution.sessions[0]).To(Equal(strandsrequest.Session{ID: &sessionID, ResumeInterrupted: true}))
+		Expect(execution.sessions[0]).To(Equal(runnerrequest.Session{ID: &sessionID, ResumeInterrupted: true}))
 	})
 
 	It("retries a failed replacement launch without reusing the previous process observation", func() {
@@ -690,8 +691,8 @@ var _ = Describe("reconciling child state", func() {
 			models.RunnerEventExecutionStarted,
 		} {
 			Expect(events.AppendEvent(ctx, models.RunnerProgressEvent{
-				RunnerEventEnvelope: models.RunnerEventEnvelope{RunID: "run-1", Type: eventType, Timestamp: at},
-				SessionID:           &sessionID,
+				RunnerEventHeader: models.RunnerEventHeader{RunID: "run-1", Type: eventType, Timestamp: at},
+				SessionID:         &sessionID,
 			})).To(Succeed())
 		}
 		_, err := w.Execute(ctx, runworker.RunOperand{ID: "run-1"})
@@ -707,7 +708,7 @@ var _ = Describe("reconciling child state", func() {
 	It("returns a persistence error so a permanent failure can be recorded on retry", func() {
 		execution.child.Phase = runnerprocess.PhaseRunning
 		Expect(events.AppendEvent(ctx, models.RunnerProgressEvent{
-			RunnerEventEnvelope: models.RunnerEventEnvelope{RunID: "run-1", Type: models.RunnerEventSessionReady},
+			RunnerEventHeader: models.RunnerEventHeader{RunID: "run-1", Type: models.RunnerEventSessionReady},
 		})).To(Succeed())
 		failingService := &failureServiceProbe{RunService: service, failureErr: errors.New("database unavailable")}
 		w = runworker.NewRunWorker(runworker.RunWorkerSpec{
@@ -733,7 +734,7 @@ var _ = Describe("reconciling child state", func() {
 	It("records a malformed event as failed and stops the child on the next reconciliation", func() {
 		execution.child.Phase = runnerprocess.PhaseRunning
 		Expect(events.AppendEvent(ctx, models.RunnerProgressEvent{
-			RunnerEventEnvelope: models.RunnerEventEnvelope{
+			RunnerEventHeader: models.RunnerEventHeader{
 				ProtocolVersion: models.RunnerProtocolVersion, RunID: "run-1", Sequence: 1,
 				Timestamp: time.Now(), Type: models.RunnerEventSessionReady,
 			},
@@ -763,7 +764,7 @@ var _ = Describe("reconciling child state", func() {
 		execution.child.Phase = runnerprocess.PhaseRunning
 		execution.stopErr = errors.New("stop unavailable")
 		Expect(events.AppendEvent(ctx, models.RunnerProgressEvent{
-			RunnerEventEnvelope: models.RunnerEventEnvelope{RunID: "run-1", Type: models.RunnerEventSessionReady},
+			RunnerEventHeader: models.RunnerEventHeader{RunID: "run-1", Type: models.RunnerEventSessionReady},
 		})).To(Succeed())
 		_, err := w.Execute(ctx, runworker.RunOperand{ID: "run-1"})
 		Expect(err).NotTo(HaveOccurred())
@@ -822,7 +823,7 @@ var _ = Describe("reconciling child state", func() {
 				models.RunnerEventExecutionStarted,
 			} {
 				Expect(events.AppendEvent(ctx, models.RunnerProgressEvent{
-					RunnerEventEnvelope: models.RunnerEventEnvelope{
+					RunnerEventHeader: models.RunnerEventHeader{
 						RunID: "run-1", RunAttempt: attempt, Type: eventType,
 						Timestamp: at.Add(time.Duration(attempt) * time.Minute),
 					},
@@ -845,7 +846,7 @@ var _ = Describe("reconciling child state", func() {
 	It("completes an already-recorded protocol failure after the child exits", func() {
 		execution.child.Phase = runnerprocess.PhaseRunning
 		Expect(events.AppendEvent(ctx, models.RunnerProgressEvent{
-			RunnerEventEnvelope: models.RunnerEventEnvelope{
+			RunnerEventHeader: models.RunnerEventHeader{
 				ProtocolVersion: models.RunnerProtocolVersion, RunID: "run-1", Sequence: 1,
 				Timestamp: time.Now(), Type: models.RunnerEventSessionReady,
 			},
@@ -868,7 +869,7 @@ var _ = Describe("reconciling child state", func() {
 })
 
 type executionProbe struct {
-	sessions    []strandsrequest.Session
+	sessions    []runnerrequest.Session
 	child       runnerprocess.State
 	startErr    error
 	stopErr     error
@@ -912,7 +913,7 @@ func (p *executionProbe) Start(
 	_ context.Context,
 	run models.Run,
 	credentials map[string]string,
-	session strandsrequest.Session,
+	session runnerrequest.Session,
 ) error {
 	p.started = append(p.started, run)
 	p.sessions = append(p.sessions, session)

@@ -266,27 +266,27 @@ var _ = Describe("saving runner streams", func() {
 		sessionID, mode, text, truncated := "session-1", models.RunnerSessionFresh, "[REDACTED]", false
 		toolCallID, toolName := "tool-1", "shell"
 		first := models.RunnerProgressEvent{
-			RunnerEventEnvelope: models.RunnerEventEnvelope{
+			RunnerEventHeader: models.RunnerEventHeader{
 				ProtocolVersion: models.RunnerProtocolVersion, RunID: "run-1", RunAttempt: 1, Sequence: 1, Timestamp: timestamp,
 				Type: models.RunnerEventSessionReady,
 			},
 			SessionID: &sessionID, Mode: &mode,
 		}
 		second := models.RunnerProgressEvent{
-			RunnerEventEnvelope: models.RunnerEventEnvelope{
+			RunnerEventHeader: models.RunnerEventHeader{
 				ProtocolVersion: models.RunnerProtocolVersion, RunID: "run-1", RunAttempt: 1, Sequence: 2, Timestamp: timestamp,
 				Type: models.RunnerEventExecutionStarted,
 			},
 		}
 		toolCompleted := models.RunnerToolCompletedEvent{
-			RunnerEventEnvelope: models.RunnerEventEnvelope{
+			RunnerEventHeader: models.RunnerEventHeader{
 				ProtocolVersion: models.RunnerProtocolVersion, RunID: "run-1", RunAttempt: 1, Sequence: 3, Timestamp: timestamp,
 				Type: models.RunnerEventToolCompleted,
 			},
 			ToolCallID: toolCallID, ToolName: toolName, Status: models.RunnerToolFailed,
 		}
 		finished := models.RunnerExecutionFinishedEvent{
-			RunnerEventEnvelope: models.RunnerEventEnvelope{
+			RunnerEventHeader: models.RunnerEventHeader{
 				ProtocolVersion: models.RunnerProtocolVersion, RunID: "run-1", RunAttempt: 1, Sequence: 4, Timestamp: timestamp,
 				Type: models.RunnerEventExecutionFinished,
 			},
@@ -349,7 +349,7 @@ var _ = Describe("saving runner streams", func() {
 	It("rejects records for an unknown run", func() {
 		Expect(
 			NewRunEventStore(store).AppendEvent(ctx, models.RunnerProgressEvent{
-				RunnerEventEnvelope: models.RunnerEventEnvelope{RunID: "missing"},
+				RunnerEventHeader: models.RunnerEventHeader{RunID: "missing"},
 			}),
 		).NotTo(Succeed())
 		Expect(NewRunAuditStore(store).AppendAudit(ctx, models.RunnerAuditRecord{RunID: "missing"})).NotTo(Succeed())
@@ -379,14 +379,14 @@ var _ = Describe("reading saved runner events", func() {
 		sessionID := "session-1"
 		for _, event := range []models.RunnerProgressEvent{
 			{
-				RunnerEventEnvelope: models.RunnerEventEnvelope{
+				RunnerEventHeader: models.RunnerEventHeader{
 					RunID: "run-1", RunAttempt: 1, Sequence: 1,
 					Timestamp: at,
 					Type:      models.RunnerEventAssistantMessage,
 				},
 			},
 			{
-				RunnerEventEnvelope: models.RunnerEventEnvelope{
+				RunnerEventHeader: models.RunnerEventHeader{
 					RunID: "run-1", RunAttempt: 1, Sequence: 2,
 					Timestamp: at,
 					Type:      models.RunnerEventSessionReady,
@@ -394,14 +394,14 @@ var _ = Describe("reading saved runner events", func() {
 				SessionID: &sessionID,
 			},
 			{
-				RunnerEventEnvelope: models.RunnerEventEnvelope{
+				RunnerEventHeader: models.RunnerEventHeader{
 					RunID: "run-1", RunAttempt: 1, Sequence: 3,
 					Timestamp: at.Add(time.Second),
 					Type:      models.RunnerEventExecutionStarted,
 				},
 			},
 			{
-				RunnerEventEnvelope: models.RunnerEventEnvelope{
+				RunnerEventHeader: models.RunnerEventHeader{
 					RunID: "run-1", RunAttempt: 1, Sequence: 4,
 					Timestamp: at.Add(2 * time.Second),
 					Type:      models.RunnerEventSessionReady,
@@ -433,7 +433,7 @@ var _ = Describe("reading saved runner events", func() {
 		Expect(err).NotTo(HaveOccurred())
 		DeferCleanup(store.Close)
 		err = NewRunEventStore(store).AppendEvent(ctx, models.RunnerProgressEvent{
-			RunnerEventEnvelope: models.RunnerEventEnvelope{RunID: "missing"},
+			RunnerEventHeader: models.RunnerEventHeader{RunID: "missing"},
 		})
 		Expect(err).To(HaveOccurred())
 	})
@@ -460,7 +460,7 @@ var _ = Describe("reading a saved terminal event", func() {
 	It("returns the typed terminal event for only the requested run and attempt", func() {
 		sessionID := "session-1"
 		expected := models.RunnerExecutionFinishedEvent{
-			RunnerEventEnvelope: models.RunnerEventEnvelope{
+			RunnerEventHeader: models.RunnerEventHeader{
 				ProtocolVersion: models.RunnerProtocolVersion, RunID: "run-1", RunAttempt: 2,
 				Sequence: 3, Timestamp: time.Date(2026, 9, 30, 8, 0, 0, 0, time.UTC),
 				Type: models.RunnerEventExecutionFinished,
@@ -474,7 +474,7 @@ var _ = Describe("reading a saved terminal event", func() {
 		otherRun.RunID = "run-2"
 		Expect(events.AppendEvent(ctx, previousAttempt)).To(Succeed())
 		Expect(events.AppendEvent(ctx, otherRun)).To(Succeed())
-		Expect(events.AppendEvent(ctx, models.RunnerProgressEvent{RunnerEventEnvelope: models.RunnerEventEnvelope{
+		Expect(events.AppendEvent(ctx, models.RunnerProgressEvent{RunnerEventHeader: models.RunnerEventHeader{
 			RunID: "run-1", RunAttempt: 2, Type: models.RunnerEventExecutionStarted,
 		}})).To(Succeed())
 		Expect(events.AppendEvent(ctx, expected)).To(Succeed())
@@ -488,11 +488,11 @@ var _ = Describe("reading a saved terminal event", func() {
 	})
 
 	It("returns nil when the attempt has only startup events", func() {
-		Expect(events.AppendEvent(ctx, models.RunnerProgressEvent{RunnerEventEnvelope: models.RunnerEventEnvelope{
+		Expect(events.AppendEvent(ctx, models.RunnerProgressEvent{RunnerEventHeader: models.RunnerEventHeader{
 			RunID: "run-1", RunAttempt: 2, Type: models.RunnerEventExecutionStarted,
 		}})).To(Succeed())
 		Expect(events.AppendEvent(ctx, models.RunnerExecutionFinishedEvent{
-			RunnerEventEnvelope: models.RunnerEventEnvelope{
+			RunnerEventHeader: models.RunnerEventHeader{
 				RunID: "run-1", RunAttempt: 1, Type: models.RunnerEventExecutionFinished,
 			},
 			Status: models.RunnerExecutionCompleted,
@@ -630,28 +630,28 @@ var _ = Describe("reading saved stream records after a cursor", func() {
 	})
 
 	It("paginates events across attempts without mixing runs or changing runner sequences", func() {
-		for _, envelope := range []models.RunnerEventEnvelope{
+		for _, header := range []models.RunnerEventHeader{
 			{RunID: "run-1", RunAttempt: 1, Sequence: 1},
 			{RunID: "run-2", RunAttempt: 1, Sequence: 1},
 			{RunID: "run-1", RunAttempt: 1, Sequence: 2},
 			{RunID: "run-1", RunAttempt: 2, Sequence: 1},
 		} {
-			Expect(events.AppendEvent(ctx, models.RunnerProgressEvent{RunnerEventEnvelope: envelope})).To(Succeed())
+			Expect(events.AppendEvent(ctx, models.RunnerProgressEvent{RunnerEventHeader: header})).To(Succeed())
 		}
 		first, err := events.ListAfter(ctx, "run-1", 0, 2)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(first).To(HaveLen(2))
 		Expect(first[0].ID).To(Equal(int64(1)))
 		Expect(first[1].ID).To(Equal(int64(3)))
-		Expect(first[0].Record.Envelope().Sequence).To(Equal(uint64(1)))
-		Expect(first[1].Record.Envelope().Sequence).To(Equal(uint64(2)))
+		Expect(first[0].Record.Header().Sequence).To(Equal(uint64(1)))
+		Expect(first[1].Record.Header().Sequence).To(Equal(uint64(2)))
 
 		second, err := events.ListAfter(ctx, "run-1", first[1].ID, 2)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(second).To(HaveLen(1))
 		Expect(second[0].ID).To(Equal(int64(4)))
-		Expect(second[0].Record.Envelope().RunAttempt).To(Equal(2))
-		Expect(second[0].Record.Envelope().Sequence).To(Equal(uint64(1)))
+		Expect(second[0].Record.Header().RunAttempt).To(Equal(2))
+		Expect(second[0].Record.Header().Sequence).To(Equal(uint64(1)))
 		Expect(events.ListAfter(ctx, "run-1", second[0].ID, 2)).To(BeEmpty())
 	})
 
@@ -688,21 +688,21 @@ var _ = Describe("reading saved stream records after a cursor", func() {
 		truncated := false
 		records := []models.RunnerEventRecord{
 			&models.RunnerProgressEvent{
-				RunnerEventEnvelope: models.RunnerEventEnvelope{Type: models.RunnerEventSessionReady, RunID: "run-1"},
-				SessionID:           &sessionID, Mode: &mode,
+				RunnerEventHeader: models.RunnerEventHeader{Type: models.RunnerEventSessionReady, RunID: "run-1"},
+				SessionID:         &sessionID, Mode: &mode,
 			},
 			&models.RunnerProgressEvent{
-				RunnerEventEnvelope: models.RunnerEventEnvelope{Type: models.RunnerEventAssistantMessage, RunID: "run-1"},
-				Text:                &text, Truncated: &truncated,
+				RunnerEventHeader: models.RunnerEventHeader{Type: models.RunnerEventAssistantMessage, RunID: "run-1"},
+				Text:              &text, Truncated: &truncated,
 			},
 			&models.RunnerToolCompletedEvent{
-				RunnerEventEnvelope: models.RunnerEventEnvelope{Type: models.RunnerEventToolCompleted, RunID: "run-1"},
-				ToolCallID:          "call-1", ToolName: "shell", Status: models.RunnerToolFailed,
+				RunnerEventHeader: models.RunnerEventHeader{Type: models.RunnerEventToolCompleted, RunID: "run-1"},
+				ToolCallID:        "call-1", ToolName: "shell", Status: models.RunnerToolFailed,
 			},
 			&models.RunnerExecutionFinishedEvent{
-				RunnerEventEnvelope: models.RunnerEventEnvelope{Type: models.RunnerEventExecutionFinished, RunID: "run-1"},
-				Status:              models.RunnerExecutionFailed,
-				Error:               &models.RunnerFailure{Code: "STEP_LIMIT_REACHED", Message: "Step limit reached."},
+				RunnerEventHeader: models.RunnerEventHeader{Type: models.RunnerEventExecutionFinished, RunID: "run-1"},
+				Status:            models.RunnerExecutionFailed,
+				Error:             &models.RunnerFailure{Code: "STEP_LIMIT_REACHED", Message: "Step limit reached."},
 			},
 		}
 		for _, record := range records {

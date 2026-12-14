@@ -9,13 +9,13 @@ import (
 )
 
 func PresentRunEvent(record stream.Record[models.RunnerEventRecord]) (api.RunEvent, error) {
-	envelope := record.Value.Envelope()
+	header := record.Value.Header()
 	response := api.RunEvent{
-		RunId:      envelope.RunID,
-		RunAttempt: int32(envelope.RunAttempt),
+		RunId:      header.RunID,
+		RunAttempt: int32(header.RunAttempt),
 		Sequence:   record.Cursor,
-		Timestamp:  envelope.Timestamp,
-		Type:       string(envelope.Type),
+		Timestamp:  header.Timestamp,
+		Type:       string(header.Type),
 	}
 	switch event := record.Value.(type) {
 	case *models.RunnerProgressEvent:

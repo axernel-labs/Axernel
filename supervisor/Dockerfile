@@ -19,7 +19,17 @@ COPY runners/strands-python/src ./src
 COPY runners/strands-python/scripts/build-executable.sh ./scripts/build-executable.sh
 RUN uv sync --frozen --no-dev --group build && ./scripts/build-executable.sh
 
-FROM debian:bookworm-slim
+FROM node:22.19.0-bookworm-slim AS pi-builder
+WORKDIR /src
+COPY runners/pi-typescript/package.json runners/pi-typescript/pnpm-lock.yaml ./
+RUN corepack pnpm install --frozen-lockfile --ignore-scripts
+COPY runners/pi-typescript/tsconfig.json ./
+COPY runners/pi-typescript/src ./src
+RUN corepack pnpm test \
+    && find dist -name '*.test.js' -delete \
+    && corepack pnpm prune --prod --ignore-scripts
+
+FROM debian:bookworm-slim AS runtime
 LABEL org.opencontainers.image.source="https://github.com/axernel-labs/Axernel" \
       org.opencontainers.image.licenses="Apache-2.0"
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates util-linux \
@@ -31,8 +41,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
     && install -d -o runner -g runner -m 0700 /axernel/state/sessions \
     && install -d -o runner -g runner -m 0755 /workspace
 COPY --from=supervisor-builder /out/supervisor /axernel/bin/supervisor
-COPY --from=runner-builder /src/dist/axernel-strands-runner /axernel/runner
-RUN ln -s /axernel/runner/axernel-strands-runner /axernel/bin/strands-runner
 WORKDIR /workspace
 EXPOSE 8080
 ENTRYPOINT ["/axernel/bin/supervisor", "serve"]
@@ -40,7 +48,29 @@ CMD ["--listen-address=0.0.0.0:8080", \
      "--runner-listen-address=127.0.0.1:8081", \
      "--supervisor-url=http://127.0.0.1:8081", \
      "--database-path=/axernel/state/supervisor/supervisor.sqlite", \
-     "--runner-executable=/axernel/bin/strands-runner", \
      "--working-directory=/workspace", \
      "--session-directory=/axernel/state/sessions", \
      "--artifact-directory=/workspace/artifacts"]
+
+FROM runtime AS pi
+
+COPY --from=pi-builder /usr/local/bin/node /axernel/bin/node
+COPY --from=pi-builder /src/node_modules /axernel/pi/node_modules
+COPY --from=pi-builder /src/dist /axernel/pi/dist
+COPY --from=pi-builder /src/package.json /axernel/pi/
+
+RUN printf '%s\n' '#!/bin/sh' \
+    'exec /axernel/bin/node /axernel/pi/dist/main.js' \
+    > /axernel/bin/pi-runner \
+    && chmod 755 /axernel/bin/pi-runner \
+    && /axernel/bin/node --version
+
+FROM runtime AS strands
+COPY --from=runner-builder /src/dist/axernel-strands-runner /axernel/runner
+RUN ln -s /axernel/runner/axernel-strands-runner /axernel/bin/strands-runner
+
+FROM strands AS sandbox
+
+COPY --from=pi /axernel/bin/node /axernel/bin/node
+COPY --from=pi /axernel/bin/pi-runner /axernel/bin/pi-runner
+COPY --from=pi /axernel/pi /axernel/pi

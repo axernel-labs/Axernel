@@ -40,7 +40,7 @@ func Launch(ctx context.Context, spec LaunchSpec) (Process, error) {
 		"--",
 		spec.Executable,
 	)
-	// Keep the packaging parent and Python child in one independently stoppable group.
+	// Keep the runner and its children in one process group for cancellation.
 	command.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	process := &startedProcess{command: command, audit: auditRead}
 	command.Cancel = process.Kill

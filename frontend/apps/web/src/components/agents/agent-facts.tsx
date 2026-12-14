@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { ExternalLink } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import type { AgentVersion } from '@/api/agents'
-import { ALL_TOOLS } from '@/calc/agent-draft'
+import { ALL_TOOLS, RUNNER_LABEL } from '@/calc/agent-draft'
 import { countOf } from '@/calc/count-of'
 import type { PinnedEnvironment } from '@/calc/environment-choices'
 import { DetailList, DetailRow, Panel } from '@/components/branded'
@@ -76,6 +76,7 @@ export function AgentFacts({
         <DetailList>
           {/* Configured models have a list and no page of their own. */}
           <DetailRow label="Model">{modelName ? <OpensInTab to={ROUTES.modelProviders}>{modelName}</OpensInTab> : version.configuredModelId}</DetailRow>
+          <DetailRow label="Runner">{spec.runner && RUNNER_LABEL[spec.runner]}</DetailRow>
           <DetailRow label="Environment">
             {environment ? (
               <OpensInTab to={`${environmentPath(environment.environment.id)}?version=${encodeURIComponent(environment.version.id)}`}>

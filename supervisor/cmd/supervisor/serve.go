@@ -31,6 +31,7 @@ func newServeCommand(start func(context.Context, config.SupervisorConfig) error)
 				return fmt.Errorf("%s is required", supervisorTokenVariable)
 			}
 
+			cfg.Runner.ReasoningEffort = os.Getenv("AXERNEL_REASONING_EFFORT")
 			cfg.Runner.BaseEnvironment = map[string]string{
 				"PATH": os.Getenv("PATH"), "HOME": cfg.Runner.WorkingDirectory,
 			}
@@ -53,13 +54,12 @@ func newServeCommand(start func(context.Context, config.SupervisorConfig) error)
 		"Checkpoint storage directory (absolute path)",
 	)
 	flags.IntVar(&cfg.MaxConcurrentReconciles, "max-concurrent-reconciles", 1, "Concurrent reconciles per worker")
-	flags.StringVar(&cfg.Runner.RunnerExecutable, "runner-executable", "", "Runner executable (absolute path)")
 	flags.StringVar(&cfg.Runner.SessionDirectory, "session-directory", "", "Session storage directory (absolute path)")
 	flags.StringVar(&cfg.Runner.WorkingDirectory, "working-directory", "", "Task workspace (absolute path)")
 	flags.StringVar(&cfg.Runner.ArtifactDirectory, "artifact-directory", "", "Artifact directory (absolute path)")
 	flags.StringVar(&cfg.Runner.SupervisorURL, "supervisor-url", "", "HTTP URL used by the runner to reach the supervisor")
 	for _, name := range []string{
-		"database-path", "runner-executable", "session-directory",
+		"database-path", "session-directory",
 		"working-directory", "artifact-directory", "supervisor-url",
 	} {
 		_ = command.MarkFlagRequired(name)
@@ -71,7 +71,6 @@ func validateConfig(cfg config.SupervisorConfig) error {
 	for _, setting := range []struct{ name, value string }{
 		{"database-path", cfg.DatabasePath},
 		{"checkpoint-directory", cfg.CheckpointDirectory},
-		{"runner-executable", cfg.Runner.RunnerExecutable},
 		{"session-directory", cfg.Runner.SessionDirectory},
 		{"working-directory", cfg.Runner.WorkingDirectory},
 		{"artifact-directory", cfg.Runner.ArtifactDirectory},

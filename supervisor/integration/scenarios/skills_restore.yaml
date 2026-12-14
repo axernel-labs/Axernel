@@ -1,13 +1,21 @@
 scenarios:
-  # Strands removes the environment reminder after the first resumed tool call;
-  # Tokenless then counts turns from the new task instead of the original task.
+  # Match the new task directly, or resume from the previous prompt when
+  # Tokenless skips a user message containing an environment reminder.
   - name: use-restored-review-skill
     match: "Use the review skill again after restoration."
     model: integration-model
     turns:
-      - error:
-          status: 500
-          times: -1
+      - &resume
+        expect:
+          messages:
+            - role: system
+              content: "<description>Review changes using the project review checklist.</description>"
+            - role: user
+              content: "Use the review skill again after restoration."
+        tool_calls:
+          - name: read
+            args:
+              path: /workspace/.axernel/skills/review/SKILL.md
       - expect:
           tool_calls:
             - name: read
@@ -57,13 +65,4 @@ scenarios:
       - error:
           status: 500
           times: -1
-      - expect:
-          messages:
-            - role: system
-              content: "<description>Review changes using the project review checklist.</description>"
-            - role: user
-              content: "Use the review skill again after restoration."
-        tool_calls:
-          - name: read
-            args:
-              path: /workspace/.axernel/skills/review/SKILL.md
+      - *resume

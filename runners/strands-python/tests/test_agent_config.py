@@ -6,6 +6,7 @@ from axernel_strands_runner.agent_config import (
     build_mcp_servers,
     build_model,
     credential_values,
+    restore_tool_environment,
     scrub_connection_credentials,
 )
 from axernel_strands_runner.protocol import RunRequest
@@ -97,3 +98,32 @@ def test_missing_model_or_mcp_credential_fails_without_exposing_a_value() -> Non
     del variables["BIFROST_MCP_KEY"]
     with pytest.raises(ValueError, match="MCP credential is unavailable"):
         build_mcp_servers(request(), variables)
+
+
+def test_optional_reasoning_effort_and_deadline() -> None:
+    wire = valid_request()
+    limits = wire["limits"]
+    model_config = wire["model"]
+
+    assert isinstance(limits, dict)
+    assert isinstance(model_config, dict)
+
+    limits["deadlineAt"] = "2026-12-14T12:00:00Z"
+    model_config["reasoningEffort"] = "low"
+
+    parsed = RunRequest.model_validate(wire)
+    model = build_model(parsed, environment())
+
+    assert model.get_config()["params"] == {
+        "max_tokens": 4096,
+        "reasoning_effort": "low",
+    }
+    assert parsed.limits.deadline_at == "2026-12-14T12:00:00Z"
+
+
+def test_restore_tool_environment_after_interpreter_startup() -> None:
+    wire = valid_request()
+    wire["secretEnvironmentVariables"] = ["NODE_OPTIONS", "TOKEN"]
+    variables = {"AXERNEL_TOOL_SECRET_NODE_OPTIONS": "tool-only", "TOKEN": "legacy"}
+    restore_tool_environment(RunRequest.model_validate(wire), variables)
+    assert variables == {"NODE_OPTIONS": "tool-only", "TOKEN": "legacy"}

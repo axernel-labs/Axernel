@@ -2,13 +2,12 @@
 
 Ginkgo runs the real supervisor image with a fresh container, temporary workspace
 and state storage, a random localhost port, and a generated supervisor token per test.
-The tests cover authenticated health and idle status, plus a successful task with a
-supervisor-verified artifact and a needs-input outcome with an accepted question. Model responses come from Tokenless; no external model
-provider or real credentials are used.
+The suite runs the same scenarios with Pi or Strands. Tokenless supplies model
+responses locally. The tests require no model provider credentials.
 
 Each task test starts its own Tokenless HTTP server from a scenario YAML file.
-The real Python runner reaches it through `host.docker.internal`; the suite adds
-Docker's host-gateway mapping. Tokenless listens on an ephemeral host port beyond
+The selected runner reaches it through `host.docker.internal` using Docker's
+host-gateway mapping. Tokenless listens on an ephemeral host port beyond
 loopback, so host firewall rules must allow container access. The test process and
 container runtime must run on the same machine.
 
@@ -23,25 +22,24 @@ question, a saved session ID, and completion without failure. These scripted tes
 verify execution and submission plumbing, not model judgment. Checkpointing is enabled
 only in the checkpoint tests.
 
-From the repository root:
+## Run the suite
+
+Run the suite from the repository root. Pi is the default. Set
+`AXERNEL_TEST_RUNNER=strands` to run the same tests with Strands.
 
 ```sh
 make test-supervisor-integration
+AXERNEL_TEST_RUNNER=strands make test-supervisor-integration
 ```
 
-Mage uses `mg.CtxDeps` to run `build:supervisor` before `test:supervisorIntegration`. It builds
-`axernel-supervisor:integration`, then supplies `AXERNEL_TEST_IMAGE` to the suite.
-Set `CONTAINER_RUNTIME` to the container CLI executable; it defaults to `docker`
-and is used for build, run, port lookup, logs, and removal. The runtime must be running. Build failure stops the target before tests run;
-The runtime reuses cached image layers on subsequent runs. The `integration` build tag
-keeps Docker tests out of ordinary `go test ./...`, and `-count=1` disables cached
-test results.
+Mage builds the combined image as `axernel-supervisor:integration` and passes
+its name to the suite in `AXERNEL_TEST_IMAGE`. The suite sets `spec.agent.runner`
+on each assignment. If you supply a single-runner image, select the runner it
+contains. Supported values for `AXERNEL_TEST_RUNNER` are `pi` and `strands`.
 
-For example:
-
-```sh
-CONTAINER_RUNTIME=docker make test-supervisor-integration
-```
+Set `CONTAINER_RUNTIME` to the container CLI executable. It defaults to `docker`.
+The `integration` build tag keeps Docker tests out of ordinary `go test ./...`,
+and `-count=1` disables cached test results.
 
 The runtime must accept Docker-compatible CLI arguments. Podman has not yet been
 verified with this suite.
@@ -50,10 +48,11 @@ Make bootstraps `bin/mage` using the version pinned in `go.mod`; no global Mage
 installation is needed. To use Mage directly, run `make mage`, then
 `bin/mage test:supervisorIntegration`.
 
-To rerun the suite against an already-built image and save a report, including container logs:
+To reuse a local image and save a report, run the following command.
 
 ```sh
 AXERNEL_TEST_IMAGE=axernel-supervisor:integration \
+  AXERNEL_TEST_RUNNER=pi \
   go test -tags=integration -count=1 -timeout=5m ./supervisor/integration \
   -ginkgo.v -ginkgo.json-report=/tmp/axernel-integration-report.json
 ```
@@ -62,7 +61,7 @@ Cleanup is registered before startup. Logs are attached to the Ginkgo report bef
 removing the container, including when a test fails. The temporary container storage
 is discarded; unrelated containers are left alone.
 
-- `integration_suite_test.go`: Ginkgo entry point and explicit image setting.
+- `integration_suite_test.go`: Ginkgo entry point, image and runner selection.
 - `sandbox_helpers_test.go`: Docker lifecycle, restored-sandbox startup, and typed
   supervisor API calls.
 - `model_helpers_test.go`: scenario startup, Tokenless cleanup and failure diagnostics,
@@ -107,7 +106,7 @@ is discarded; unrelated containers are left alone.
   verifies terminal `STEP_LIMIT_REACHED` on attempt 1. Git commands check availability
   because the test workspace is empty and the image does not include Git.
 - `scenarios/runner_recovery.yaml`: stalls the first model request while the test
-  sends SIGKILL to the runner's Python process. The supervisor starts attempt 2
+  sends SIGKILL to the selected runner process. The supervisor starts attempt 2
   with the same session, restores the task without duplicating the prompt, and
   accepts its result. The supervisor and container remain alive throughout.
 - `scenarios/artifact_repair.yaml`: rejects a result with a missing required

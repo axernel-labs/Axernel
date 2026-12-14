@@ -37,7 +37,7 @@ var _ = Describe("evaluating saved execution facts", func() {
 
 	saveEvent := func(attempt int, status models.RunnerExecutionStatus) {
 		Expect(events.AppendEvent(ctx, &models.RunnerExecutionFinishedEvent{
-			RunnerEventEnvelope: models.RunnerEventEnvelope{
+			RunnerEventHeader: models.RunnerEventHeader{
 				RunID:      run.ID,
 				RunAttempt: attempt,
 				Sequence:   1,

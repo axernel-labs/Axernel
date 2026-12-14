@@ -7,14 +7,17 @@ import (
 	"io"
 	"maps"
 	"os"
+	"os/exec"
 	"slices"
 	"sync"
 
 	"github.com/axernel-labs/axernel/pkg/logger"
 	"github.com/axernel-labs/axernel/supervisor/internal/config"
 	"github.com/axernel-labs/axernel/supervisor/internal/models"
-	"github.com/axernel-labs/axernel/supervisor/internal/strandsrequest"
+	"github.com/axernel-labs/axernel/supervisor/internal/runnerrequest"
 )
+
+var ErrRunnerUnavailable = errors.New("runner unavailable")
 
 type ProcessObserver interface {
 	Observe(ctx context.Context, runID string, runAttempt int, process Process) ProcessObservation
@@ -33,6 +36,7 @@ type ArtifactDirectoryPreparer interface {
 }
 
 type ManagerSpec struct {
+	Executables         map[models.AgentRunner]string
 	RunnerConfig        config.RunnerConfig
 	Attachments         AttachmentValidator
 	Skills              SkillResolver
@@ -45,6 +49,7 @@ type ManagerSpec struct {
 
 type Manager struct {
 	supervisorCtx       context.Context
+	executables         map[models.AgentRunner]string
 	runnerConfig        config.RunnerConfig
 	attachments         AttachmentValidator
 	skills              SkillResolver
@@ -67,6 +72,7 @@ type managedProcess struct {
 func NewManager(supervisorCtx context.Context, spec ManagerSpec) *Manager {
 	return &Manager{
 		supervisorCtx:       supervisorCtx,
+		executables:         spec.Executables,
 		runnerConfig:        spec.RunnerConfig,
 		attachments:         spec.Attachments,
 		skills:              spec.Skills,
@@ -96,11 +102,20 @@ func (m *Manager) Start(
 	ctx context.Context,
 	run models.Run,
 	credentials map[string]string,
-	session strandsrequest.Session,
+	session runnerrequest.Session,
 ) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
+	runner := run.Spec.Agent.Runner
+	executable, ok := m.executables[runner]
+	if !ok {
+		return fmt.Errorf("%w: unsupported runner %q", ErrRunnerUnavailable, runner)
+	}
+	if _, err := exec.LookPath(executable); err != nil {
+		return fmt.Errorf("%w: %q is not executable in this sandbox", ErrRunnerUnavailable, runner)
+	}
+
 	attachments := slices.Concat(run.Spec.Input.SessionAttachments, run.Spec.Input.Attachments)
 	if err := m.attachments.Validate(ctx, attachments); err != nil {
 		return fmt.Errorf("validate attachments for run %s: %w", run.ID, err)
@@ -113,8 +128,8 @@ func (m *Manager) Start(
 	if err != nil {
 		return err
 	}
-	prepared, err := strandsrequest.Build(
-		strandsrequest.BuildSpec{
+	prepared, err := runnerrequest.Build(
+		runnerrequest.BuildSpec{
 			Run:               run,
 			Credentials:       credentials,
 			RunnerConfig:      m.runnerConfig,
@@ -136,7 +151,7 @@ func (m *Manager) Start(
 		return fmt.Errorf("runner process for run %s is already running", run.ID)
 	}
 	process, err := Launch(m.supervisorCtx, LaunchSpec{
-		Executable:  m.runnerConfig.RunnerExecutable,
+		Executable:  executable,
 		Request:     prepared.Request,
 		Environment: prepared.Environment,
 		Diagnostics: m.diagnostics,

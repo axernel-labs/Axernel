@@ -86,7 +86,7 @@ var _ = Describe("completing runs from saved execution facts", func() {
 	}
 	saveFinished := func(status models.RunnerExecutionStatus) {
 		Expect(events.AppendEvent(ctx, &models.RunnerExecutionFinishedEvent{
-			RunnerEventEnvelope: models.RunnerEventEnvelope{
+			RunnerEventHeader: models.RunnerEventHeader{
 				RunID:      run.ID,
 				RunAttempt: 2,
 				Type:       models.RunnerEventExecutionFinished,
@@ -102,7 +102,7 @@ var _ = Describe("completing runs from saved execution facts", func() {
 			saveSubmission(submission)
 			sessionID := "saved-session"
 			Expect(events.AppendEvent(ctx, models.RunnerProgressEvent{
-				RunnerEventEnvelope: models.RunnerEventEnvelope{
+				RunnerEventHeader: models.RunnerEventHeader{
 					RunID:      run.ID,
 					RunAttempt: 2,
 					Type:       models.RunnerEventSessionReady,

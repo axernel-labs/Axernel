@@ -1,0 +1,142 @@
+import { createHash } from "node:crypto";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+import { SessionManager, type SessionEntry } from "@earendil-works/pi-coding-agent";
+import { RunFailure } from "./failure.js";
+import type { RunnerRequest } from "./request.js";
+
+export function openSession(request: RunnerRequest): SessionManager {
+    const { runId, sessionId, workingDirectory } = request;
+    const id = sessionId ?? createHash("sha256").update(runId).digest("hex");
+    const directory = join(request.sessionDirectory, id, "session");
+
+    try {
+        const files = existsSync(directory)
+            ? readdirSync(directory).filter(name => name.endsWith(".jsonl"))
+            : [];
+        if (files.length === 0) {
+            if (sessionId) {
+                throw new RunFailure("SESSION_NOT_FOUND", "The requested Pi session is missing.");
+            }
+            return SessionManager.create(workingDirectory, directory, { id });
+        }
+        if (files.length !== 1) {
+            throw new Error("Ambiguous session");
+        }
+
+        const file = join(directory, files[0]);
+        const lines = readFileSync(file, "utf8").trimEnd().split("\n");
+        const header = JSON.parse(lines[0]);
+        if (header.type !== "session" || header.id !== id || header.cwd !== workingDirectory) {
+            throw new Error("Invalid session header");
+        }
+        const ids = new Set<string>();
+        let previousId: string | null = null;
+        for (const line of lines.slice(1)) {
+            const entry = JSON.parse(line);
+            if (!entry.type || typeof entry.id !== "string" || !entry.id || ids.has(entry.id)) {
+                throw new Error("Invalid session entry");
+            }
+            if (entry.parentId !== previousId) {
+                throw new Error("Invalid session parent");
+            }
+            if (entry.type === "compaction" && !ids.has(entry.firstKeptEntryId)) {
+                throw new Error("Invalid compaction boundary");
+            }
+            ids.add(entry.id);
+            previousId = entry.id;
+        }
+        return SessionManager.open(file, directory, workingDirectory);
+    } catch (error) {
+        if (error instanceof RunFailure) throw error;
+        throw new RunFailure("SESSION_CORRUPT", "Cannot restore the saved Pi session.");
+    }
+}
+
+export function restoreCallBudget(session: SessionManager, request: RunnerRequest, signal: AbortSignal) {
+    const { runId, limits } = request;
+    let used = session.getBranch().filter(entry =>
+        entry.type === "custom" && entry.customType === "axernel-call" && entry.data === runId
+    ).length;
+
+    return {
+        get remaining() { return limits.maxSteps - used; },
+        recordCall() {
+            signal.throwIfAborted();
+            try {
+                session.appendCustomEntry("axernel-call", runId);
+            } catch {
+                throw new RunFailure("SESSION_SAVE_FAILED", "Cannot record the model request.");
+            }
+            used++;
+        },
+    };
+}
+
+export function prepareInput(session: SessionManager, request: RunnerRequest, prompt: string): void {
+    const entries = session.getBranch();
+    const marker = entries.findIndex(entry =>
+        entry.type === "custom" && entry.customType === "axernel-run" && entry.data === request.runId
+    );
+    const runEntries = marker < 0 ? [] : entries.slice(marker + 1);
+    if (runEntries.some(entry => entry.type === "custom" && entry.customType === "axernel-run")) {
+        throw new RunFailure("SESSION_CORRUPT", "A later run is already present in the session.");
+    }
+    const saved = runEntries.some(entry =>
+        entry.type === "message" && entry.message.role === "user"
+    );
+
+    if (!saved && request.resumeInterrupted) {
+        throw new RunFailure("SESSION_CORRUPT", "The acknowledged input is missing.");
+    }
+    if (!saved) {
+        try {
+            if (marker < 0) session.appendCustomEntry("axernel-run", request.runId);
+            session.appendMessage({ role: "user", content: prompt, timestamp: Date.now() });
+        } catch {
+            throw new RunFailure("SESSION_SAVE_FAILED", "Cannot save the run input.");
+        }
+        return;
+    }
+
+    validateToolResults(runEntries);
+    if (session.buildSessionContext().messages.at(-1)?.role === "assistant") {
+        throw new RunFailure("SUBMISSION_MISSING", "The previous attempt ended without a submission.");
+    }
+}
+
+function validateToolResults(entries: SessionEntry[]): void {
+    const pending = new Map<string, string>();
+    const missingResult = "A tool result is missing. Check its effects before retrying.";
+
+    for (const entry of entries) {
+        if (entry.type !== "message") continue;
+        const message = entry.message;
+        if (!message?.role) throw new RunFailure("SESSION_CORRUPT", "Invalid saved message.");
+        if (message.role === "toolResult") {
+            const name = pending.get(message.toolCallId);
+            if (!name || name !== message.toolName) {
+                throw new RunFailure("SESSION_CORRUPT", "A tool result does not match a pending call.");
+            }
+            pending.delete(message.toolCallId);
+            continue;
+        }
+        if (pending.size > 0) throw new RunFailure("SESSION_CORRUPT", missingResult);
+        if (message.role !== "assistant") continue;
+        if (!Array.isArray(message.content)) {
+            throw new RunFailure("SESSION_CORRUPT", "Invalid saved assistant message.");
+        }
+        for (const block of message.content) {
+            if (!block?.type) throw new RunFailure("SESSION_CORRUPT", "Invalid saved content block.");
+            if (block.type !== "toolCall") continue;
+            if (typeof block.id !== "string" || !block.id || pending.has(block.id)) {
+                throw new RunFailure("SESSION_CORRUPT", "Invalid or duplicate tool call in a saved turn.");
+            }
+            if (typeof block.name !== "string" || !block.name) {
+                throw new RunFailure("SESSION_CORRUPT", "Missing tool name in a saved turn.");
+            }
+            pending.set(block.id, block.name);
+        }
+    }
+    if (pending.size > 0) throw new RunFailure("SESSION_CORRUPT", missingResult);
+}

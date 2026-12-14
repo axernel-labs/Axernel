@@ -68,6 +68,7 @@ var _ = Describe("running an assignment through the supervisor components", func
 			Root: directory, OwnerUID: 10001, OwnerGID: 10001,
 		})
 		processes := runnerprocess.NewManager(supervisorCtx, runnerprocess.ManagerSpec{
+			Executables: map[models.AgentRunner]string{models.AgentRunnerPi: executable},
 			Attachments: attachments.NewFilesystemValidator(directory),
 			Skills: skills.NewResolver(skills.PrepareSpec{
 				HTTPClient: http.DefaultClient,
@@ -78,7 +79,6 @@ var _ = Describe("running an assignment through the supervisor components", func
 			}),
 			ArtifactDirectories: artifactDirectories,
 			RunnerConfig: config.RunnerConfig{
-				RunnerExecutable: executable,
 				SessionDirectory: directory, WorkingDirectory: directory, ArtifactDirectory: directory,
 				SupervisorURL:   "http://127.0.0.1:8080",
 				BaseEnvironment: map[string]string{"REQUEST_FILE": requestFile, "FINISH_FILE": finishFile},
@@ -126,8 +126,11 @@ var _ = Describe("running an assignment through the supervisor components", func
 		By("assigning the run through the real service and queue")
 		_, created, err := service.Assign(ctx, "integration-run", models.RunAssignment{
 			Spec: models.RunSpec{
-				Input:  models.RunInput{Data: json.RawMessage(`{"task":"write a note"}`)},
-				Agent:  models.AgentSpec{OutputSchema: json.RawMessage(`{"type":"object"}`)},
+				Input: models.RunInput{Data: json.RawMessage(`{"task":"write a note"}`)},
+				Agent: models.AgentSpec{
+					Runner:       models.AgentRunnerPi,
+					OutputSchema: json.RawMessage(`{"type":"object"}`),
+				},
 				Model:  models.ModelSpec{CredentialRef: "model-key"},
 				Limits: models.RunLimits{MaxSteps: 20, DeadlineAt: time.Now().Add(time.Minute)},
 			},

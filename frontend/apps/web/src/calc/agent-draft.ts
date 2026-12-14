@@ -8,6 +8,7 @@ import type {
   EnvironmentSecret,
   UpdateAgentRequest,
 } from '@/api/agents'
+import { AgentRunner } from '@/api/contract'
 import { firstDuplicate, VARIABLE_NAME, wholeNumberProblem } from './form-rules'
 import { parseJsonText } from './json-tokens'
 
@@ -23,6 +24,7 @@ export type AgentDraft = {
   name: string
   description: string
   configuredModelId: string
+  runner: AgentRunner
   environmentId: string
   environmentVersionId: string
   instructions: string
@@ -37,6 +39,11 @@ export type AgentDraft = {
   mcpConnections: MCPConnectionRow[]
   secrets: SecretRow[]
   artifacts: ArtifactRow[]
+}
+
+export const RUNNER_LABEL: Record<AgentRunner, string> = {
+  [AgentRunner.pi]: 'Pi',
+  [AgentRunner.strands]: 'Strands',
 }
 
 export const NEW_SKILL_BUNDLE: SkillBundleRow = { name: '', version: 0 }
@@ -58,6 +65,7 @@ export function blankAgentDraft(): AgentDraft {
     name: '',
     description: '',
     configuredModelId: '',
+    runner: AgentRunner.pi,
     environmentId: '',
     environmentVersionId: '',
     instructions: '',
@@ -79,6 +87,7 @@ export function draftFromAgent(agent: Agent, environmentId: string): AgentDraft 
     name: agent.name,
     description: agent.description,
     configuredModelId,
+    runner: spec.runner ?? AgentRunner.pi,
     environmentId,
     environmentVersionId,
     instructions: spec.instructions,
@@ -195,6 +204,7 @@ function specFromDraft(draft: AgentDraft): AgentSpec {
   const maxOutputTokens = draft.maxOutputTokensText.trim()
   return {
     instructions: draft.instructions,
+    runner: draft.runner,
     ...(draft.inputSchemaText.trim() ? { inputSchema: JSON.parse(draft.inputSchemaText) as Record<string, unknown> } : {}),
     outputSchema: JSON.parse(draft.outputSchemaText) as Record<string, unknown>,
     ...(maxOutputTokens ? { modelSettings: { maxOutputTokens: Number(maxOutputTokens) } } : {}),

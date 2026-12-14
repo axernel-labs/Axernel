@@ -58,9 +58,12 @@ or `Completed=True` for terminal failure/interruption. They do not wait for
 checkpointing. Capture/streaming failures send `stream.error` with an `APIError`.
 Use `GET /runs/{runId}` under `/internal/v1` to observe checkpointing and final status.
 
+See the [runner protocol](RUNNER_PROTOCOL.md) for execution requests,
+events, submissions and session recovery.
+
 ## Recovery and checkpoints
 
-If the sandbox remains, unfinished runs can recover using the workspace, Strands
+If the sandbox remains, unfinished runs can recover using the workspace, runner
 session snapshots, and supervisor SQLite records. When execution was acknowledged,
 the supervisor sets the runner's internal `resumeInterrupted` flag and invokes it
 without adding the task again. Otherwise it sends the original input. A tool call
@@ -88,15 +91,24 @@ process-tree recovery remains deferred; do not treat run conditions as that guar
 
 ## Container image
 
-Build from the repository root:
+The default sandbox image includes the [Pi](../runners/pi-typescript/README.md)
+and [Strands](../runners/strands-python/README.md) runners. Use the `pi` or
+`strands` build target to include a single runner.
+
+Run the following commands from the repository root.
 
 ```sh
 docker build -f supervisor/Dockerfile -t axernel-supervisor:local .
+docker build -f supervisor/Dockerfile --target pi -t axernel-supervisor:pi .
+docker build -f supervisor/Dockerfile --target strands -t axernel-supervisor:strands .
 ```
 
-The image contains `/axernel/bin/supervisor` and the PyInstaller-packaged
-`/axernel/bin/strands-runner`. Submission MCP is served by the supervisor;
-no separate MCP executable or system Python installation is needed.
+The supervisor starts the runner specified by the assigned agent version.
+The combined image provides `/axernel/bin/pi-runner` and
+`/axernel/bin/strands-runner`. A run fails with `INITIALIZATION_FAILED`
+if the selected runner is unavailable.
+
+The supervisor serves the submission tool over Streamable HTTP.
 
 Set `AXERNEL_SUPERVISOR_TOKEN` in your shell, then start the image:
 
