@@ -9,12 +9,14 @@ Runs Axernel on one machine with Docker Compose: PostgreSQL, the Bifrost model g
 
 ## 1. The images
 
-Nothing has to be built. Compose pulls two published images, for `linux/amd64` and `linux/arm64`:
+Compose pulls the backend image. The Docker compute provider preloads the sandbox image when the backend starts. Both images support `linux/amd64` and `linux/arm64`.
 
 | Image | What it is | Set in |
 |---|---|---|
-| `quay.io/axernel-labs/axernel` | The backend, with the web console | `AXERNEL_VERSION` in `deploy/.env`; the default is in `deploy/compose.yaml` |
-| `quay.io/axernel-labs/axernel-sb` | The supervisor and the Strands runner that agent runs start | Pinned by digest in `deploy/config/environments.yaml` |
+| `quay.io/axernel-labs/axernel` | Backend and web console | `deploy/compose.yaml` (override with `AXERNEL_VERSION` in `deploy/.env`) |
+| `quay.io/axernel-labs/axernel-sb` | Sandbox with the supervisor and both runners | Pinned by digest in `deploy/config/environments.yaml` |
+
+The default sandbox includes Pi and Strands. New agents use Pi unless you select Strands. Changing the runner creates a new agent version. Existing sessions keep their original version.
 
 To run the backend from this checkout instead, add the build file to every `up`:
 
@@ -22,13 +24,16 @@ To run the backend from this checkout instead, add the build file to every `up`:
 docker compose -f deploy/compose.yaml -f deploy/compose.build.yaml up -d --build
 ```
 
-After changing the supervisor or the runner, commit, then publish a new sandbox image from the repository root. Maintainers push to `quay.io/axernel-labs/axernel-sb`; anyone else uses their own public `<registry>/<name>:<tag>`:
+The [sandbox image workflow](../.github/workflows/sandbox-image.yml) publishes a new image when the supervisor or either runner changes on `main`. It opens a pull request to update the digest.
+
+To publish a custom image, run the following commands from the repository root. Set `IMAGE` to a public repository you control.
 
 ```sh
+IMAGE='<registry>/<name>'
 TAG=sha-$(git rev-parse --short HEAD)
 docker buildx build --platform linux/amd64,linux/arm64 -f supervisor/Dockerfile \
-  -t quay.io/axernel-labs/axernel-sb:$TAG --push .
-docker buildx imagetools inspect quay.io/axernel-labs/axernel-sb:$TAG   # prints the digest
+  -t "$IMAGE:$TAG" --push .
+docker buildx imagetools inspect "$IMAGE:$TAG"
 ```
 
 Each image keeps a tag of its own, because Quay removes images that no tag points to and the pinned digest would stop pulling.
