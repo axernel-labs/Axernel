@@ -89,7 +89,7 @@ jobs:
       - run: pnpm --filter @axernel/web exec playwright install --with-deps chromium
       - run: pnpm --filter @axernel/web test:stories
 
-  runner:
+  strands-runner:
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -101,6 +101,38 @@ jobs:
       - run: uv run --frozen ruff format --check .
       - run: uv run --frozen mypy
       - run: uv run --frozen pytest
+
+  pi-runner:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: runners/pi-typescript
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - run: pnpm test
+
+  supervisor-integration:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - name: Test supervisor with Pi
+        run: make test-supervisor-integration
+        env:
+          AXERNEL_TEST_RUNNER: pi
+
+      - name: Test supervisor with Strands
+        run: make test-supervisor-integration
+        env:
+          AXERNEL_TEST_RUNNER: strands
 
   generated:
     runs-on: ubuntu-latest

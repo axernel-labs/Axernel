@@ -1,0 +1,24 @@
+{
+  "name": "@axernel/pi-runner",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.33.2",
+  "engines": {
+    "node": ">=22.19.0"
+  },
+  "scripts": {
+    "build": "tsc",
+    "test": "tsc && node --test dist/*.test.js"
+  },
+  "dependencies": {
+    "@earendil-works/pi-agent-core": "1.10.0",
+    "@earendil-works/pi-ai": "1.10.0",
+    "@earendil-works/pi-coding-agent": "1.10.0",
+    "@earendil-works/pi-mcp": "1.10.0",
+    "@earendil-works/pi-schema": "1.10.0"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.4",
+    "typescript": "5.8.3"
+  }
+}

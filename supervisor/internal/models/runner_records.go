@@ -55,8 +55,8 @@ const (
 	RunnerAuditToolOutput RunnerAuditType = "tool.output"
 )
 
-// RunnerEventEnvelope holds the fields shared by runner stdout records.
-type RunnerEventEnvelope struct {
+// RunnerEventHeader holds the fields shared by runner stdout records.
+type RunnerEventHeader struct {
 	ProtocolVersion int             `json:"protocolVersion"`
 	RunID           string          `json:"runId"`
 	RunAttempt      int             `json:"runAttempt"`
@@ -66,7 +66,7 @@ type RunnerEventEnvelope struct {
 }
 
 type RunnerProgressEvent struct {
-	RunnerEventEnvelope
+	RunnerEventHeader
 	SessionID  *string            `json:"sessionId,omitempty"`
 	Mode       *RunnerSessionMode `json:"mode,omitempty"`
 	Text       *string            `json:"text,omitempty"`
@@ -76,32 +76,32 @@ type RunnerProgressEvent struct {
 }
 
 type RunnerEventRecord interface {
-	Envelope() RunnerEventEnvelope
+	Header() RunnerEventHeader
 }
 
-func (record RunnerProgressEvent) Envelope() RunnerEventEnvelope { return record.RunnerEventEnvelope }
+func (record RunnerProgressEvent) Header() RunnerEventHeader { return record.RunnerEventHeader }
 
 type RunnerToolCompletedEvent struct {
-	RunnerEventEnvelope
+	RunnerEventHeader
 	ToolCallID string           `json:"toolCallId"`
 	ToolName   string           `json:"toolName"`
 	Status     RunnerToolStatus `json:"status"`
 }
 
-func (record RunnerToolCompletedEvent) Envelope() RunnerEventEnvelope {
-	return record.RunnerEventEnvelope
+func (record RunnerToolCompletedEvent) Header() RunnerEventHeader {
+	return record.RunnerEventHeader
 }
 
 type RunnerExecutionFinishedEvent struct {
-	RunnerEventEnvelope
+	RunnerEventHeader
 	SessionID *string               `json:"sessionId,omitempty"`
 	Status    RunnerExecutionStatus `json:"status"`
 	Error     *RunnerFailure        `json:"error,omitempty"`
 	Reason    *string               `json:"reason,omitempty"`
 }
 
-func (record RunnerExecutionFinishedEvent) Envelope() RunnerEventEnvelope {
-	return record.RunnerEventEnvelope
+func (record RunnerExecutionFinishedEvent) Header() RunnerEventHeader {
+	return record.RunnerEventHeader
 }
 
 type RunnerFailure struct {

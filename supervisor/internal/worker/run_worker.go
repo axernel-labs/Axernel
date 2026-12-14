@@ -11,10 +11,10 @@ import (
 	"github.com/axernel-labs/axernel/supervisor/internal/attachments"
 	"github.com/axernel-labs/axernel/supervisor/internal/models"
 	"github.com/axernel-labs/axernel/supervisor/internal/runnerprocess"
+	"github.com/axernel-labs/axernel/supervisor/internal/runnerrequest"
 	"github.com/axernel-labs/axernel/supervisor/internal/runoutcome"
 	"github.com/axernel-labs/axernel/supervisor/internal/skills"
 	"github.com/axernel-labs/axernel/supervisor/internal/stores"
-	"github.com/axernel-labs/axernel/supervisor/internal/strandsrequest"
 )
 
 const maxRunAttempts = 5
@@ -283,6 +283,8 @@ func (w *RunWorker) startNextAttempt(ctx context.Context, run models.Run) (worke
 func (w *RunWorker) handleStartError(ctx context.Context, run models.Run, err error) (worker.Result, error) {
 	var failureCode models.RunFailureCode
 	switch {
+	case errors.Is(err, runnerprocess.ErrRunnerUnavailable):
+		failureCode = models.RunFailureInitialization
 	case errors.Is(err, attachments.ErrInvalidAttachment):
 		failureCode = models.RunFailureAttachmentValidation
 	case errors.Is(err, skills.ErrInvalidSkillSource),
@@ -304,22 +306,22 @@ func (w *RunWorker) recordProtocolFailure(ctx context.Context, run models.Run, c
 	return nil
 }
 
-func sessionForRun(run models.Run) (strandsrequest.Session, error) {
+func sessionForRun(run models.Run) (runnerrequest.Session, error) {
 	if !hasAcknowledgedExecution(run.Status) {
-		return strandsrequest.Session{
+		return runnerrequest.Session{
 			ID:                run.Spec.SessionID,
 			ResumeInterrupted: false,
 		}, nil
 	}
 	// If execution was acknowledged, but the session ID is missing, its an inconsistent state.
 	if run.Status.SessionID == nil {
-		return strandsrequest.Session{}, fmt.Errorf(
+		return runnerrequest.Session{}, fmt.Errorf(
 			"%w: run %s acknowledged execution without a session ID",
 			errRunnerProtocol, run.ID,
 		)
 	}
 	// If execution was acknowledged, and the session ID is present, we can resume the run.
-	return strandsrequest.Session{
+	return runnerrequest.Session{
 		ID:                run.Status.SessionID,
 		ResumeInterrupted: true,
 	}, nil

@@ -6,6 +6,7 @@ on:
     paths:
       - supervisor/**
       - '!supervisor/integration/**'
+      - runners/pi-typescript/**
       - runners/strands-python/**
       - '!runners/strands-python/examples/**'
       - apis/supervisor/**

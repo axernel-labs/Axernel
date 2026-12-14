@@ -20,6 +20,9 @@ func (v *agentValidator) ValidateSpec(ctx context.Context, spec models.AgentSpec
 	if err := validateRequiredFields(spec); err != nil {
 		return err
 	}
+	if spec.Runner != models.AgentRunnerPi && spec.Runner != models.AgentRunnerStrands {
+		return apperrors.InvalidRequest(fmt.Sprintf("Unsupported agent runner %q.", spec.Runner))
+	}
 	if err := validateLimits(spec); err != nil {
 		return err
 	}

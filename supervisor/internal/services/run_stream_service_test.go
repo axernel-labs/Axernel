@@ -40,10 +40,10 @@ var _ = Describe("streaming saved run records", func() {
 
 	It("replays multiple event pages with database cursors and original attempt sequences", func(ctx SpecContext) {
 		Expect(
-			events.AppendEvent(ctx, models.RunnerProgressEvent{RunnerEventEnvelope: models.RunnerEventEnvelope{RunID: "run-2"}}),
+			events.AppendEvent(ctx, models.RunnerProgressEvent{RunnerEventHeader: models.RunnerEventHeader{RunID: "run-2"}}),
 		).To(Succeed())
 		for i := range 102 {
-			Expect(events.AppendEvent(ctx, models.RunnerProgressEvent{RunnerEventEnvelope: models.RunnerEventEnvelope{
+			Expect(events.AppendEvent(ctx, models.RunnerProgressEvent{RunnerEventHeader: models.RunnerEventHeader{
 				RunID: "run-1", RunAttempt: i/51 + 1, Sequence: uint64(i%51 + 1), Type: models.RunnerEventAssistantMessage,
 			}})).To(Succeed())
 		}
@@ -53,10 +53,10 @@ var _ = Describe("streaming saved run records", func() {
 		Expect(received).To(HaveLen(101))
 		for i, record := range received {
 			Expect(record.Cursor).To(Equal(int64(i + 3)))
-			envelope := record.Value.Envelope()
-			Expect(envelope.RunID).To(Equal("run-1"))
-			Expect(envelope.RunAttempt).To(Equal((i+1)/51 + 1))
-			Expect(envelope.Sequence).To(Equal(uint64((i+1)%51 + 1)))
+			header := record.Value.Header()
+			Expect(header.RunID).To(Equal("run-1"))
+			Expect(header.RunAttempt).To(Equal((i+1)/51 + 1))
+			Expect(header.Sequence).To(Equal(uint64((i+1)%51 + 1)))
 		}
 	}, SpecTimeout(5*time.Second))
 
@@ -88,7 +88,7 @@ var _ = Describe("streaming saved run records", func() {
 		callerCtx, cancel := context.WithCancel(ctx)
 		defer cancel()
 		Expect(events.AppendEvent(ctx, models.RunnerExecutionFinishedEvent{
-			RunnerEventEnvelope: models.RunnerEventEnvelope{
+			RunnerEventHeader: models.RunnerEventHeader{
 				RunID:      "run-1",
 				RunAttempt: 1,
 				Sequence:   5,
@@ -112,11 +112,11 @@ var _ = Describe("streaming saved run records", func() {
 		}()
 		var first stream.Record[models.RunnerEventRecord]
 		Eventually(received).Should(Receive(&first))
-		Expect(first.Value.Envelope().Type).To(Equal(models.RunnerEventExecutionFinished))
+		Expect(first.Value.Header().Type).To(Equal(models.RunnerEventExecutionFinished))
 		Consistently(done, 100*time.Millisecond).ShouldNot(Receive())
 
 		Expect(events.AppendEvent(ctx, models.RunnerProgressEvent{
-			RunnerEventEnvelope: models.RunnerEventEnvelope{
+			RunnerEventHeader: models.RunnerEventHeader{
 				RunID:      "run-1",
 				RunAttempt: 2,
 				Sequence:   1,
@@ -126,9 +126,9 @@ var _ = Describe("streaming saved run records", func() {
 		var next stream.Record[models.RunnerEventRecord]
 		Eventually(received).Should(Receive(&next))
 		Expect(next.Cursor).To(BeNumerically(">", first.Cursor))
-		Expect(next.Value.Envelope().RunAttempt).To(Equal(2))
+		Expect(next.Value.Header().RunAttempt).To(Equal(2))
 		Expect(events.AppendEvent(ctx, models.RunnerExecutionFinishedEvent{
-			RunnerEventEnvelope: models.RunnerEventEnvelope{
+			RunnerEventHeader: models.RunnerEventHeader{
 				RunID:      "run-1",
 				RunAttempt: 2,
 				Sequence:   2,
@@ -139,7 +139,7 @@ var _ = Describe("streaming saved run records", func() {
 		Expect(runs.RecordCheckpointNotReady(ctx, "run-1", 2, models.RunCheckpointCapturingReason, "Capturing.")).To(Succeed())
 		var finished stream.Record[models.RunnerEventRecord]
 		Eventually(received).Should(Receive(&finished))
-		Expect(finished.Value.Envelope().Type).To(Equal(models.RunnerEventExecutionFinished))
+		Expect(finished.Value.Header().Type).To(Equal(models.RunnerEventExecutionFinished))
 		Consistently(done, 100*time.Millisecond).ShouldNot(Receive())
 		Expect(runs.RecordExecutionCompleted(ctx, "run-1", 2)).To(Succeed())
 		Eventually(done).Should(Receive(BeNil()))
@@ -207,7 +207,7 @@ var _ = Describe("streaming saved run records", func() {
 
 	It("stops when the consumer breaks without completing the run", func(ctx SpecContext) {
 		Expect(
-			events.AppendEvent(ctx, models.RunnerProgressEvent{RunnerEventEnvelope: models.RunnerEventEnvelope{RunID: "run-1"}}),
+			events.AppendEvent(ctx, models.RunnerProgressEvent{RunnerEventHeader: models.RunnerEventHeader{RunID: "run-1"}}),
 		).To(Succeed())
 		received := false
 		for _, err := range streams.StreamEvents(ctx, "run-1", 0) {

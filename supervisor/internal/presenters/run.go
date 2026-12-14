@@ -91,7 +91,11 @@ func presentSpec(source models.RunSpec) (api.RunSpec, error) {
 	spec := api.RunSpec{
 		CheckpointEnabled: &source.CheckpointEnabled,
 		SessionId:         source.SessionID, Input: input,
-		Agent: api.AgentSpec{Instructions: source.Agent.Instructions, OutputSchema: outputSchema},
+		Agent: api.AgentSpec{
+			Runner:       string(source.Agent.Runner),
+			Instructions: source.Agent.Instructions,
+			OutputSchema: outputSchema,
+		},
 		Model: api.ModelSpec{
 			BaseUrl: source.Model.BaseURL, ModelId: source.Model.ModelID,
 			CredentialRef: source.Model.CredentialRef, ContextWindowLimit: source.Model.ContextWindowLimit,

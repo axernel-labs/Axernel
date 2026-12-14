@@ -129,6 +129,10 @@ func (s *agentService) CreateForProject(
 		return nil, err
 	}
 
+	if input.Version.Spec.Runner == "" {
+		input.Version.Spec.Runner = models.AgentRunnerPi
+	}
+
 	version, err := s.resolveAgentVersion(ctx, projectID, input.Version)
 	if err != nil {
 		return nil, err
@@ -211,6 +215,10 @@ func (s *agentService) UpdateForProject(
 
 		if current.CurrentVersion.Version != input.BaseVersion {
 			return apperrors.Conflict("agent", current.ID)
+		}
+
+		if input.Version.Spec.Runner == "" {
+			input.Version.Spec.Runner = current.CurrentVersion.Spec.Runner
 		}
 
 		version, err := s.resolveAgentVersion(txCtx, projectID, input.Version)

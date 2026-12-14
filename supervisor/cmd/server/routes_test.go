@@ -15,26 +15,32 @@ import (
 	"github.com/axernel-labs/axernel/pkg/worker"
 	"github.com/axernel-labs/axernel/supervisor/internal/services"
 	"github.com/axernel-labs/axernel/supervisor/internal/stores/sqlite"
+	. "github.com/onsi/ginkgo/v2"
+	. "github.com/onsi/gomega"
 )
 
 type routeEnqueuer struct{}
 
 func (routeEnqueuer) Enqueue(worker.Operand) error { return nil }
 
-func assignment(t *testing.T) []byte {
+func assignment(t testing.TB, runner *string) []byte {
 	t.Helper()
+	agent := map[string]any{
+		"instructions": "Complete the task",
+		"outputSchema": map[string]any{"type": "object"},
+		"skills": []any{map[string]any{
+			"archive": map[string]any{
+				"path": "/axernel/skill-bundles/review.zip", "sha256": strings.Repeat("a", 64),
+			},
+		}},
+	}
+	if runner != nil {
+		agent["runner"] = *runner
+	}
 	value := map[string]any{
 		"spec": map[string]any{
 			"input": map[string]any{"data": map[string]any{"task": "Write a report"}},
-			"agent": map[string]any{
-				"instructions": "Complete the task",
-				"outputSchema": map[string]any{"type": "object"},
-				"skills": []any{map[string]any{
-					"archive": map[string]any{
-						"path": "/axernel/skill-bundles/review.zip", "sha256": strings.Repeat("a", 64),
-					},
-				}},
-			},
+			"agent": agent,
 			"model": map[string]any{
 				"baseUrl": "https://models.example/v1", "modelId": "example/model",
 				"credentialRef": "model-key", "contextWindowLimit": 100000,
@@ -51,7 +57,7 @@ func assignment(t *testing.T) []byte {
 	return data
 }
 
-func request(t *testing.T, handler http.Handler, method, path string, body []byte, authorized bool) *httptest.ResponseRecorder {
+func request(t testing.TB, handler http.Handler, method, path string, body []byte, authorized bool) *httptest.ResponseRecorder {
 	t.Helper()
 	r := httptest.NewRequest(method, path, bytes.NewReader(body))
 	if body != nil {
@@ -65,7 +71,7 @@ func request(t *testing.T, handler http.Handler, method, path string, body []byt
 	return w
 }
 
-func openRoutes(t *testing.T, path string) (http.Handler, func()) {
+func openRoutes(t testing.TB, path string) (http.Handler, func()) {
 	t.Helper()
 	store, err := sqlite.Open(context.Background(), path)
 	if err != nil {
@@ -106,7 +112,7 @@ func openRoutes(t *testing.T, path string) (http.Handler, func()) {
 func TestAssignmentIsTypedIdempotentAndSurvivesRestart(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "supervisor.sqlite")
 	handler, closeStore := openRoutes(t, path)
-	body := assignment(t)
+	body := assignment(t, new("pi"))
 	if got := request(t, handler, http.MethodPut, "/internal/v1/runs/run-1", body, false); got.Code != http.StatusUnauthorized {
 		t.Fatalf("unauthenticated assignment: %d", got.Code)
 	}
@@ -117,6 +123,7 @@ func TestAssignmentIsTypedIdempotentAndSurvivesRestart(t *testing.T) {
 	var response struct {
 		Spec struct {
 			Agent struct {
+				Runner string `json:"runner"`
 				Skills []struct {
 					Archive struct {
 						Path string `json:"path"`
@@ -138,6 +145,7 @@ func TestAssignmentIsTypedIdempotentAndSurvivesRestart(t *testing.T) {
 	if response.Status.Phase != "preparing" ||
 		response.Status.SubmissionAttempts == nil ||
 		*response.Status.SubmissionAttempts != 0 ||
+		response.Spec.Agent.Runner != "pi" ||
 		len(response.Spec.Agent.Skills) != 1 ||
 		response.Spec.Agent.Skills[0].Archive.Path != "/axernel/skill-bundles/review.zip" ||
 		len(response.Spec.Artifacts) != 1 ||
@@ -166,7 +174,8 @@ func TestAssignmentIsTypedIdempotentAndSurvivesRestart(t *testing.T) {
 		nil,
 		true,
 	); got.Code != http.StatusOK ||
-		!bytes.Contains(got.Body.Bytes(), []byte(`"phase":"preparing"`)) {
+		!bytes.Contains(got.Body.Bytes(), []byte(`"phase":"preparing"`)) ||
+		!bytes.Contains(got.Body.Bytes(), []byte(`"runner":"pi"`)) {
 		t.Fatalf("read after restart: %d %s", got.Code, got.Body.String())
 	}
 	if got := request(t, handler, http.MethodPut, "/internal/v1/runs/run-1", body, true); got.Code != http.StatusOK {
@@ -174,10 +183,25 @@ func TestAssignmentIsTypedIdempotentAndSurvivesRestart(t *testing.T) {
 	}
 }
 
+var _ = DescribeTable("rejecting an invalid runner in a run assignment",
+	func(runner *string) {
+		t := GinkgoTB()
+		handler, closeStore := openRoutes(t, filepath.Join(t.TempDir(), "supervisor.sqlite"))
+		DeferCleanup(closeStore)
+
+		body := assignment(t, runner)
+		response := request(t, handler, http.MethodPut, "/internal/v1/runs/run-1", body, true)
+		Expect(response.Code).To(Equal(http.StatusBadRequest), response.Body.String())
+	},
+	Entry("when the runner is missing", nil),
+	Entry("when the runner is empty", new("")),
+	Entry("when the runner is unknown", new("unknown")),
+)
+
 func TestAssignmentRejectsChangedOrInvalidSpec(t *testing.T) {
 	handler, closeStore := openRoutes(t, filepath.Join(t.TempDir(), "supervisor.sqlite"))
 	defer closeStore()
-	body := assignment(t)
+	body := assignment(t, new("pi"))
 	if got := request(t, handler, http.MethodPut, "/internal/v1/runs/run-1", body, true); got.Code != http.StatusAccepted {
 		t.Fatalf("initial assignment: %d %s", got.Code, got.Body.String())
 	}
@@ -202,7 +226,7 @@ func TestAssignmentPreservesGatewayReferencesAttachmentsAndReply(t *testing.T) {
 	handler, closeStore := openRoutes(t, path)
 
 	var body map[string]any
-	if err := json.Unmarshal(assignment(t), &body); err != nil {
+	if err := json.Unmarshal(assignment(t, new("pi")), &body); err != nil {
 		t.Fatal(err)
 	}
 	spec := body["spec"].(map[string]any)

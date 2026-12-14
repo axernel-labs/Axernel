@@ -7,6 +7,13 @@ import (
 	"github.com/axernel-labs/axernel/sdk/go/api"
 )
 
+type Runner string
+
+const (
+	RunnerPi      Runner = "pi"
+	RunnerStrands Runner = "strands"
+)
+
 type AgentParams struct {
 	Name        string
 	Description string
@@ -17,6 +24,9 @@ type AgentParams struct {
 	// Environment is the name of an environment, at its current version. EnvironmentVersionID is used when it is empty.
 	Environment          string
 	EnvironmentVersionID string
+
+	// Runner defaults to Pi on creation. Updates retain the current runner when empty.
+	Runner Runner
 
 	Instructions string
 	// InputSchema is optional. Without it, a run accepts any input.
@@ -97,6 +107,7 @@ func (p AgentParams) copy() AgentParams {
 
 func (p AgentParams) createRequest() api.CreateAgentRequest {
 	spec := api.CreateAgentSpec{
+		Runner:         p.runner(),
 		Instructions:   p.Instructions,
 		InputSchema:    p.InputSchema,
 		OutputSchema:   p.OutputSchema,
@@ -126,6 +137,7 @@ func (p AgentParams) createRequest() api.CreateAgentRequest {
 
 func (p AgentParams) updateRequest(baseVersion int) api.UpdateAgentRequest {
 	spec := api.AgentSpec{
+		Runner:             p.runner(),
 		Instructions:       p.Instructions,
 		InputSchema:        p.InputSchema,
 		OutputSchema:       p.OutputSchema,
@@ -154,6 +166,13 @@ func (p AgentParams) updateRequest(baseVersion int) api.UpdateAgentRequest {
 		EnvironmentVersionId: p.EnvironmentVersionID,
 		Spec:                 spec,
 	}
+}
+
+func (p AgentParams) runner() *api.AgentRunner {
+	if p.Runner == "" {
+		return nil
+	}
+	return api.AgentRunner(p.Runner).Ptr()
 }
 
 func (p AgentParams) limits() api.AgentLimits {
@@ -197,6 +216,7 @@ func agentSettings(agent *api.Agent) AgentParams {
 		Description:          agent.Description,
 		ModelID:              version.ConfiguredModelId,
 		EnvironmentVersionID: version.EnvironmentVersionId,
+		Runner:               Runner(version.Spec.GetRunner()),
 		Instructions:         version.Spec.Instructions,
 		InputSchema:          version.Spec.InputSchema,
 		OutputSchema:         version.Spec.OutputSchema,

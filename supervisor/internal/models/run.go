@@ -46,6 +46,7 @@ type RunFailureCode string
 
 const (
 	RunFailureRunnerProtocol       RunFailureCode = "RUNNER_PROTOCOL_FAILED"
+	RunFailureInitialization       RunFailureCode = "INITIALIZATION_FAILED"
 	RunFailureEventCapture         RunFailureCode = "EVENT_CAPTURE_FAILED"
 	RunFailureAuditCapture         RunFailureCode = "AUDIT_CAPTURE_FAILED"
 	RunFailureAttemptsExhausted    RunFailureCode = "RUN_ATTEMPTS_EXHAUSTED"
@@ -171,7 +172,15 @@ type PreparedAttachment struct {
 	Description *string `json:"description,omitempty"`
 }
 
+type AgentRunner string
+
+const (
+	AgentRunnerPi      AgentRunner = "pi"
+	AgentRunnerStrands AgentRunner = "strands"
+)
+
 type AgentSpec struct {
+	Runner           AgentRunner       `json:"runner"`
 	Instructions     string            `json:"instructions"`
 	OutputSchema     json.RawMessage   `json:"outputSchema"`
 	Skills           []SkillSource     `json:"skills,omitempty"`

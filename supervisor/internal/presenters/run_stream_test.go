@@ -31,7 +31,7 @@ var _ = Describe("presenting stream records", func() {
 				`{"runId":"run-1","runAttempt":2,"sequence":105,"timestamp":"2026-10-05T08:00:00Z",%s}`,
 				fields,
 			)))
-			Expect(event.Envelope().Sequence).To(Equal(uint64(1)))
+			Expect(event.Header().Sequence).To(Equal(uint64(1)))
 		},
 		Entry("session ready", `"type":"session.ready","sessionId":"session-1","mode":"resumed"`),
 		Entry("execution started", `"type":"execution.started"`),
@@ -57,24 +57,24 @@ var _ = Describe("presenting stream records", func() {
 			response, err := presenters.PresentRunEvent(stream.Record[models.RunnerEventRecord]{Cursor: 105, Value: event})
 			Expect(err).NotTo(HaveOccurred())
 			Expect(response.Sequence).To(Equal(int64(105)))
-			Expect(response.Type).To(Equal(string(event.Envelope().Type)))
+			Expect(response.Type).To(Equal(string(event.Header().Type)))
 		},
 		Entry(
 			"progress",
-			models.RunnerProgressEvent{RunnerEventEnvelope: models.RunnerEventEnvelope{Type: models.RunnerEventExecutionStarted}},
+			models.RunnerProgressEvent{RunnerEventHeader: models.RunnerEventHeader{Type: models.RunnerEventExecutionStarted}},
 		),
 		Entry(
 			"tool completion",
 			models.RunnerToolCompletedEvent{
-				RunnerEventEnvelope: models.RunnerEventEnvelope{Type: models.RunnerEventToolCompleted},
-				Status:              models.RunnerToolSucceeded,
+				RunnerEventHeader: models.RunnerEventHeader{Type: models.RunnerEventToolCompleted},
+				Status:            models.RunnerToolSucceeded,
 			},
 		),
 		Entry(
 			"execution completion",
 			models.RunnerExecutionFinishedEvent{
-				RunnerEventEnvelope: models.RunnerEventEnvelope{Type: models.RunnerEventExecutionFinished},
-				Status:              models.RunnerExecutionCompleted,
+				RunnerEventHeader: models.RunnerEventHeader{Type: models.RunnerEventExecutionFinished},
+				Status:            models.RunnerExecutionCompleted,
 			},
 		),
 	)
@@ -117,6 +117,6 @@ var _ = Describe("presenting stream records", func() {
 	})
 })
 
-type unsupportedEvent struct{ models.RunnerEventEnvelope }
+type unsupportedEvent struct{ models.RunnerEventHeader }
 
-func (e unsupportedEvent) Envelope() models.RunnerEventEnvelope { return e.RunnerEventEnvelope }
+func (e unsupportedEvent) Header() models.RunnerEventHeader { return e.RunnerEventHeader }

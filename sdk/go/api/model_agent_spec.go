@@ -14,9 +14,10 @@ import (
 	"encoding/json"
 )
 
-// AgentSpec Returned by reads and accepted by updates. An update replaces the whole spec, so every skill bundle and environment secret names its version.
+// AgentSpec Returned by reads and accepted by updates. Updates retain the current runner when it is omitted. Each skill bundle and environment secret must specify its version.
 type AgentSpec struct {
-	Instructions string `json:"instructions"`
+	Runner       *AgentRunner `json:"runner,omitempty"`
+	Instructions string       `json:"instructions"`
 	// Optional JSON Schema document with no external references.
 	InputSchema map[string]interface{} `json:"inputSchema,omitempty"`
 	// Required JSON Schema document with no external references.
@@ -55,6 +56,38 @@ func NewAgentSpec(instructions string, outputSchema map[string]interface{}, skil
 func NewAgentSpecWithDefaults() *AgentSpec {
 	this := AgentSpec{}
 	return &this
+}
+
+// GetRunner returns the Runner field value if set, zero value otherwise.
+func (o *AgentSpec) GetRunner() AgentRunner {
+	if o == nil || o.Runner == nil {
+		var ret AgentRunner
+		return ret
+	}
+	return *o.Runner
+}
+
+// GetRunnerOk returns a tuple with the Runner field value if set, nil otherwise
+// and a boolean to check if the value has been set.
+func (o *AgentSpec) GetRunnerOk() (*AgentRunner, bool) {
+	if o == nil || o.Runner == nil {
+		return nil, false
+	}
+	return o.Runner, true
+}
+
+// HasRunner returns a boolean if a field has been set.
+func (o *AgentSpec) HasRunner() bool {
+	if o != nil && o.Runner != nil {
+		return true
+	}
+
+	return false
+}
+
+// SetRunner gets a reference to the given AgentRunner and assigns it to the Runner field.
+func (o *AgentSpec) SetRunner(v AgentRunner) {
+	o.Runner = &v
 }
 
 // GetInstructions returns the Instructions field value
@@ -291,6 +324,9 @@ func (o *AgentSpec) SetLimits(v AgentLimits) {
 
 func (o AgentSpec) MarshalJSON() ([]byte, error) {
 	toSerialize := map[string]interface{}{}
+	if o.Runner != nil {
+		toSerialize["runner"] = o.Runner
+	}
 	if true {
 		toSerialize["instructions"] = o.Instructions
 	}

@@ -26,7 +26,15 @@ type AgentVersion struct {
 	CreatedAt            time.Time
 }
 
+type AgentRunner string
+
+const (
+	AgentRunnerPi      AgentRunner = "pi"
+	AgentRunnerStrands AgentRunner = "strands"
+)
+
 type AgentSpec struct {
+	Runner             AgentRunner                `json:"runner"`
 	SkillBundles       []AgentSkillBundle         `json:"skillBundles,omitempty"`
 	MCPConnections     []AgentMCPConnection       `json:"mcpConnections,omitempty"`
 	EnvironmentSecrets []EnvironmentSecret        `json:"environmentSecrets,omitempty"`

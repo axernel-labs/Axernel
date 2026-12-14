@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Maximize2 } from 'lucide-react'
 import { createAgent as apiCreateAgent, getAgent as apiGetAgent, updateAgent as apiUpdateAgent, type Agent } from '@/api/agents'
 import type { ConfiguredModel } from '@/api/configured-models'
+import { AgentRunner } from '@/api/contract'
 import type { MCPConnection } from '@/api/mcp-connections'
 import type { Secret } from '@/api/secrets'
 import type { SkillBundle } from '@/api/skill-bundles'
@@ -10,6 +11,7 @@ import {
   agentVersionNote,
   createAgentRequestFromDraft,
   hasAgentDraftProblems,
+  RUNNER_LABEL,
   updateAgentRequestFromDraft,
   type AgentDraft,
 } from '@/calc/agent-draft'
@@ -165,6 +167,20 @@ export function AgentForm({
                 onChange={(e) => patchDraft({ maxOutputTokensText: e.target.value })}
                 disabled={submitting}
               />
+            </FieldShell>
+            <FieldShell label="Runner" htmlFor="agent-runner" hint={mode === 'edit' ? 'Existing sessions keep their original runner.' : undefined}>
+              <Select value={draft.runner} onValueChange={(runner) => patchDraft({ runner: runner as AgentRunner })} disabled={submitting}>
+                <SelectTrigger id="agent-runner">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {Object.values(AgentRunner).map((runner) => (
+                    <SelectItem key={runner} value={runner}>
+                      {RUNNER_LABEL[runner]}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </FieldShell>
             <FieldShell span={1} label="Environment" htmlFor="agent-environment" required>
               <div className="flex items-center gap-2">

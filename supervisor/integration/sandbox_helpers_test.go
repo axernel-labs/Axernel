@@ -67,7 +67,6 @@ func (s *sandbox) StartFromCheckpoint(ctx context.Context, checkpointRunID strin
 			--runner-listen-address=127.0.0.1:8081 \
 			--supervisor-url=http://127.0.0.1:8081 \
 			--database-path=/axernel/state/supervisor/supervisor.sqlite \
-			--runner-executable=/axernel/bin/strands-runner \
 			--working-directory=/workspace \
 			--session-directory=/axernel/state/sessions \
 			--artifact-directory=/workspace/artifacts
@@ -150,24 +149,28 @@ func (s *sandbox) GetRun(ctx context.Context, runID string) (*api.Run, error) {
 	return run, err
 }
 
-// KillRunner kills the Python process inside the packaged runner. Its bootloader
-// can then reap it and report the exit to the supervisor.
+// KillRunner kills the active runner, leaving the supervisor to observe its exit.
 func (s *sandbox) KillRunner(ctx context.Context) error {
 	const script = `
 	set -eu
 	for directory in /proc/[0-9]*; do
 		name=$(cat "$directory/comm" 2>/dev/null) || continue
-		[ "$name" = strands-runner ] || continue
+		case "$1:$name" in
+			pi:node) tr '\000' ' ' < "$directory/cmdline" | grep -q '/axernel/pi/dist/main.js' || continue ;;
+			strands:strands-runner) ;;
+			*) continue ;;
+		esac
 		pid=${directory##*/}
 		children=$(cat "$directory/task/$pid/children")
 		[ -z "$children" ] || continue
 		kill -KILL "$pid"
 		exit 0
 	done
-	echo "No runner process found" >&2
+	echo "No $1 runner process found" >&2
 	exit 1
 	`
-	output, err := exec.CommandContext(ctx, s.runtime, "exec", s.name, "sh", "-c", script).CombinedOutput()
+	command := exec.CommandContext(ctx, s.runtime, "exec", s.name, "sh", "-c", script, "kill-runner", testRunner)
+	output, err := command.CombinedOutput()
 	if err != nil {
 		return fmt.Errorf("kill runner: %w: %s", err, output)
 	}

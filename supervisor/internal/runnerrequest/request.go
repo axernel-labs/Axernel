@@ -1,4 +1,4 @@
-package strandsrequest
+package runnerrequest
 
 import (
 	"encoding/json"
@@ -9,12 +9,15 @@ import (
 	"regexp"
 	"slices"
 	"strconv"
+	"strings"
+	"time"
 
 	"github.com/axernel-labs/axernel/supervisor/internal/config"
 	"github.com/axernel-labs/axernel/supervisor/internal/models"
 )
 
 const (
+	toolSecretPrefix      = "AXERNEL_TOOL_SECRET_"
 	modelKeyVariable      = "AXERNEL_MODEL_API_KEY"
 	mcpGatewayKeyVariable = "AXERNEL_MCP_GATEWAY_KEY"
 	mcpGatewayServerName  = "bifrost"
@@ -97,10 +100,12 @@ type model struct {
 	APIKeyEnvironmentVariable string `json:"apiKeyEnvironmentVariable"`
 	ContextWindowLimit        int32  `json:"contextWindowLimit"`
 	MaxOutputTokens           *int32 `json:"maxOutputTokens,omitempty"`
+	ReasoningEffort           string `json:"reasoningEffort,omitempty"`
 }
 
 type limits struct {
-	MaxSteps int32 `json:"maxSteps"`
+	MaxSteps   int32     `json:"maxSteps"`
+	DeadlineAt time.Time `json:"deadlineAt,omitzero"`
 }
 
 type attachment struct {
@@ -177,8 +182,9 @@ func Build(spec BuildSpec) (Prepared, error) {
 			APIKeyEnvironmentVariable: modelKeyVariable,
 			ContextWindowLimit:        runSpec.Model.ContextWindowLimit,
 			MaxOutputTokens:           runSpec.Model.MaxOutputTokens,
+			ReasoningEffort:           spec.RunnerConfig.ReasoningEffort,
 		},
-		Limits: limits{MaxSteps: runSpec.Limits.MaxSteps},
+		Limits: limits{MaxSteps: runSpec.Limits.MaxSteps, DeadlineAt: runSpec.Limits.DeadlineAt},
 	}
 
 	encoded, err := json.Marshal(value)
@@ -203,14 +209,15 @@ func prepareCredentials(spec models.RunSpec, credentials map[string]string) (pre
 	}
 
 	for name, reference := range spec.EnvironmentCredentials {
-		if !environmentName.MatchString(name) || name == modelKeyVariable || name == mcpGatewayKeyVariable {
+		if !environmentName.MatchString(name) || strings.HasPrefix(strings.ToUpper(name), "AXERNEL_") {
 			return preparedCredentials{}, ErrInvalidEnvironmentVariable
 		}
 		value := credentials[reference.CredentialRef]
 		if value == "" {
 			return preparedCredentials{}, ErrEnvironmentCredentialMissing
 		}
-		prepared.variables[name] = value
+		// Keep interpreter settings out of the runner startup environment.
+		prepared.variables[toolSecretPrefix+name] = value
 		prepared.toolSecretNames = append(prepared.toolSecretNames, name)
 	}
 	slices.Sort(prepared.toolSecretNames)

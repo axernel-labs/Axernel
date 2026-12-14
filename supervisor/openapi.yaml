@@ -547,8 +547,11 @@ components:
     AgentSpec:
       type: object
       additionalProperties: false
-      required: [instructions, outputSchema]
+      required: [runner, instructions, outputSchema]
       properties:
+        runner:
+          type: string
+          enum: [pi, strands]
         instructions:
           type: string
           minLength: 1

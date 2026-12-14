@@ -17,6 +17,38 @@ var _ = Describe("Agents", func() {
 			ContainSubstring(`"configuredModelId":"fast-model-id"`),
 			ContainSubstring(`"environmentVersionId":"python-version-id"`),
 		))
+		Expect(server.createAgent.lastBody()).NotTo(ContainSubstring(`"runner"`))
+	})
+
+	DescribeTable("creates an agent with the selected runner",
+		func(ctx SpecContext, runner axernel.Runner) {
+			server := startFakeServer()
+
+			_, err := server.project().Agents.Create(ctx, axernel.AgentParams{
+				ModelID:              "model-1",
+				EnvironmentVersionID: "environment-1",
+				Runner:               runner,
+			})
+
+			Expect(err).NotTo(HaveOccurred())
+			Expect(server.createAgent.lastBody()).To(ContainSubstring(`"runner":"` + string(runner) + `"`))
+		},
+		Entry("Pi", axernel.RunnerPi),
+		Entry("Strands", axernel.RunnerStrands),
+	)
+
+	It("switches an agent from Strands to Pi", func(ctx SpecContext) {
+		server := startFakeServer()
+		agent, err := server.project().Agents.Get(ctx, "agent-1")
+		Expect(err).NotTo(HaveOccurred())
+		Expect(agent.Settings().Runner).To(Equal(axernel.RunnerStrands))
+
+		_, err = agent.Update(ctx, func(settings *axernel.AgentParams) {
+			settings.Runner = axernel.RunnerPi
+		})
+
+		Expect(err).NotTo(HaveOccurred())
+		Expect(server.updateAgent.lastBody()).To(ContainSubstring(`"runner":"pi"`))
 	})
 
 	It("keeps every other setting when one is updated", func(ctx SpecContext) {

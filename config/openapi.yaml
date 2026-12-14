@@ -4941,14 +4941,20 @@ components:
         createdAt:
           type: string
           format: date-time
+    AgentRunner:
+      type: string
+      enum: [pi, strands]
     AgentSpec:
       type: object
       additionalProperties: false
       description: >-
-        Returned by reads and accepted by updates. An update replaces the whole spec,
-        so every skill bundle and environment secret names its version.
+        Returned by reads and accepted by updates.
+        Updates retain the current runner when it is omitted.
+        Each skill bundle and environment secret must specify its version.
       required: [instructions, outputSchema, limits, artifacts, skillBundles, mcpConnections, environmentSecrets]
       properties:
+        runner:
+          $ref: '#/components/schemas/AgentRunner'
         instructions:
           type: string
           minLength: 1
@@ -4993,9 +4999,13 @@ components:
     CreateAgentSpec:
       type: object
       additionalProperties: false
-      description: Like AgentSpec, but a skill bundle's or environment secret's version may be omitted.
+      description: >-
+        A new agent specification. The runner defaults to Pi.
+        Skill bundle and environment secret versions may be omitted.
       required: [instructions, outputSchema, limits]
       properties:
+        runner:
+          $ref: '#/components/schemas/AgentRunner'
         instructions:
           type: string
           minLength: 1

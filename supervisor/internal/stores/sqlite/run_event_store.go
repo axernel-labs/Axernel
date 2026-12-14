@@ -29,7 +29,7 @@ func (s *RunEventStore) AppendEvent(ctx context.Context, record models.RunnerEve
 	}
 	_, err = s.db.ExecContext(ctx,
 		`INSERT INTO run_events (run_id, record) VALUES (?, ?)`,
-		record.Envelope().RunID, encoded)
+		record.Header().RunID, encoded)
 	return err
 }
 

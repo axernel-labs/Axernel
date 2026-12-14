@@ -80,6 +80,10 @@ func run(ctx context.Context, cfg config.SupervisorConfig, log logger.Logger) (r
 		},
 	})
 	processes := runnerprocess.NewManager(runnerCtx, runnerprocess.ManagerSpec{
+		Executables: map[models.AgentRunner]string{
+			models.AgentRunnerPi:      "/axernel/bin/pi-runner",
+			models.AgentRunnerStrands: "/axernel/bin/strands-runner",
+		},
 		Attachments:         attachments.NewFilesystemValidator(cfg.Runner.WorkingDirectory),
 		RunnerConfig:        cfg.Runner,
 		Observer:            observer,

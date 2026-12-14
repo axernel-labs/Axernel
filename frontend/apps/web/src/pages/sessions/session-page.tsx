@@ -265,6 +265,7 @@ export function SessionPage() {
           session={session}
           agentName={agent.name}
           pinnedVersion={version.version}
+          runner={version.spec.runner}
           latestVersion={agent.currentVersion.version}
           usage={usage}
           {...names}

@@ -293,10 +293,12 @@ class ModelSettings(WireModel):
     api_key_environment_variable: EnvironmentName
     context_window_limit: PositiveCount
     max_output_tokens: PositiveCount | None = None
+    reasoning_effort: NonBlank | None = None
 
 
 class Limits(WireModel):
     max_steps: PositiveCount
+    deadline_at: NonBlank | None = None
 
 
 class RunRequest(WireModel):

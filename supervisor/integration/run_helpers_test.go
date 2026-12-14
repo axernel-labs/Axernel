@@ -33,6 +33,7 @@ func taskAssignment(modelURL, task string) api.AssignRunRequest {
 				Data: map[string]any{"task": task},
 			}),
 			Agent: api.AgentSpec{
+				Runner:       testRunner,
 				Instructions: "Complete the requested task and submit its outcome.",
 				OutputSchema: map[string]any{
 					"type": "object",
@@ -84,6 +85,7 @@ func waitForCompletedRun(ctx SpecContext, supervisor *sandbox, runID string) *ap
 		latest = run
 		g.Expect(isProcessingCompleted(run)).To(BeTrue())
 	}).WithTimeout(time.Minute).WithPolling(100 * time.Millisecond).Should(Succeed())
+	Expect(latest.Spec.Agent.Runner).To(Equal(testRunner))
 	return latest
 }
 

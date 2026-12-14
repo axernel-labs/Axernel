@@ -1,13 +1,21 @@
 scenarios:
-  # Once Strands removes the new task's environment reminder, Tokenless counts
-  # turns from that task. The initial read comes from the scenario below.
+  # Match the new task directly, or resume from the previous prompt when
+  # Tokenless skips a user message containing an environment reminder.
   - name: revise-project-notes
     match: "Revise the project notes."
     model: integration-model
     turns:
-      - error:
-          status: 500
-          times: -1
+      - &resume
+        expect:
+          messages:
+            - role: user
+              content: "Write the approved project notes."
+            - role: user
+              content: "Revise the project notes."
+        tool_calls:
+          - name: read
+            args:
+              path: /workspace/notes.md
       - expect:
           messages:
             - role: tool
@@ -68,13 +76,4 @@ scenarios:
       - error:
           status: 500
           times: -1
-      - expect:
-          messages:
-            - role: user
-              content: "Write the approved project notes."
-            - role: user
-              content: "Revise the project notes."
-        tool_calls:
-          - name: read
-            args:
-              path: /workspace/notes.md
+      - *resume

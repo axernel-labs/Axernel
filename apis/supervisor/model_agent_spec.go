@@ -16,6 +16,7 @@ import (
 
 // AgentSpec struct for AgentSpec
 type AgentSpec struct {
+	Runner       string `json:"runner"`
 	Instructions string `json:"instructions"`
 	// JSON Schema for result.value; passed through as one JSON document.
 	OutputSchema map[string]interface{} `json:"outputSchema"`
@@ -29,8 +30,9 @@ type AgentSpec struct {
 // This constructor will assign default values to properties that have it defined,
 // and makes sure properties required by API are set, but the set of arguments
 // will change when the set of required properties is changed
-func NewAgentSpec(instructions string, outputSchema map[string]interface{}) *AgentSpec {
+func NewAgentSpec(runner string, instructions string, outputSchema map[string]interface{}) *AgentSpec {
 	this := AgentSpec{}
+	this.Runner = runner
 	this.Instructions = instructions
 	this.OutputSchema = outputSchema
 	return &this
@@ -42,6 +44,30 @@ func NewAgentSpec(instructions string, outputSchema map[string]interface{}) *Age
 func NewAgentSpecWithDefaults() *AgentSpec {
 	this := AgentSpec{}
 	return &this
+}
+
+// GetRunner returns the Runner field value
+func (o *AgentSpec) GetRunner() string {
+	if o == nil {
+		var ret string
+		return ret
+	}
+
+	return o.Runner
+}
+
+// GetRunnerOk returns a tuple with the Runner field value
+// and a boolean to check if the value has been set.
+func (o *AgentSpec) GetRunnerOk() (*string, bool) {
+	if o == nil {
+		return nil, false
+	}
+	return &o.Runner, true
+}
+
+// SetRunner sets field value
+func (o *AgentSpec) SetRunner(v string) {
+	o.Runner = v
 }
 
 // GetInstructions returns the Instructions field value
@@ -158,6 +184,9 @@ func (o *AgentSpec) SetEnvironmentTools(v []EnvironmentTool) {
 
 func (o AgentSpec) MarshalJSON() ([]byte, error) {
 	toSerialize := map[string]interface{}{}
+	if true {
+		toSerialize["runner"] = o.Runner
+	}
 	if true {
 		toSerialize["instructions"] = o.Instructions
 	}
