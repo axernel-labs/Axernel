@@ -14,7 +14,7 @@
     "allow_per_request_content_storage_override": false,
     "log_retention_days": 30
   },
-  "mcp": {"max_protocol_version": "2025-11-25"},
+  "mcp": {"max_protocol_version": "auto"},
   "governance": {
     "auth_config": {
       "is_enabled": true,
