@@ -13,7 +13,7 @@ import { orderRunsOldestFirst } from '@/calc/run-order'
 import { isTerminalPhase } from '@/calc/run-phase'
 import { composerState } from '@/calc/session-state'
 import { DataListSkeleton, EmptyState, RailNode, TimelineRail } from '@/components/branded'
-import { ReplyComposer } from '@/components/sessions/reply-composer'
+import { ReplyComposer, type ReplyDraft } from '@/components/sessions/reply-composer'
 import { RunComposer, type RunDraft } from '@/components/sessions/run-composer'
 import { RunEntry } from '@/components/sessions/run-entry'
 import { SessionFacts } from '@/components/sessions/session-facts'
@@ -105,8 +105,8 @@ export function SessionPage() {
   const [names, setNames] = useState<Names>({})
   // The session rides in the request so that the same input sent in another
   // session never reuses this one's idempotency key.
-  const send = useIdempotentSend((request: { projectId: string; sessionId: string; input: CreateRunRequest['input'] }, idempotencyKey: string) =>
-    createRun({ projectId: request.projectId, sessionId: request.sessionId }, { input: request.input }, idempotencyKey),
+  const send = useIdempotentSend((request: { projectId: string; sessionId: string; body: CreateRunRequest }, idempotencyKey: string) =>
+    createRun({ projectId: request.projectId, sessionId: request.sessionId }, request.body, idempotencyKey),
   )
   // Every run's phase and usage change asks for a reload, so reads overlap;
   // only the newest one sent may land.
@@ -174,9 +174,9 @@ export function SessionPage() {
   // A refusal (the session closed, a reply is owed, another run is unfinished)
   // means this page's copy of the session is out of date: read it again so the
   // composer shows what the platform will take now.
-  async function startRun(input: CreateRunRequest['input']) {
+  async function startRun(body: CreateRunRequest) {
     try {
-      await send({ projectId: session.projectId, sessionId: session.id, input })
+      await send({ projectId: session.projectId, sessionId: session.id, body })
     } catch (error) {
       // The read below swaps the composer that would show this, so say it here.
       if (SESSION_MOVED_ON.some((code) => refusedWith(error, code))) toast({ title: (error as Error).message })
@@ -214,11 +214,22 @@ export function SessionPage() {
             <RailNode tone={composer.kind === 'reply' ? 'amber' : 'muted'} shape="ring" isLast={runs.length === 0}>
               <div className="pb-2 pt-3">
                 {composer.kind === 'reply' && (
-                  <ReplyComposer key={composer.runId} questions={composer.questions} submit={(answers) => startRun({ reply: { toRunId: composer.runId, answers } })} />
+                  <ReplyComposer
+                    key={composer.runId}
+                    questions={composer.questions}
+                    mcpConnections={spec.mcpConnections}
+                    mcpDefaults={session.mcpDefaults}
+                    submit={({ answers, mcpCredentials }: ReplyDraft) => startRun({
+                      input: { reply: { toRunId: composer.runId, answers } },
+                      mcpCredentials,
+                    })}
+                  />
                 )}
                 {(composer.kind === 'input' || composer.kind === 'locked') && (
                   <RunComposer
-                    key={version.id}
+                    key={session.id}
+                    mcpConnections={spec.mcpConnections}
+                    mcpDefaults={session.mcpDefaults}
                     inputSchema={spec.inputSchema}
                     previousInput={previousInput}
                     files={files}
@@ -235,7 +246,7 @@ export function SessionPage() {
                       )
                     }
                     footnote={`Runs on ${agent.name} version ${version.version}.`}
-                    submit={({ data, attachments }: RunDraft) => startRun({ data, attachments })}
+                    submit={({ data, attachments, mcpCredentials }: RunDraft) => startRun({ input: { data, attachments }, mcpCredentials })}
                   />
                 )}
                 {composer.kind === 'closed' && <p className="text-meta text-fg-muted">This session is closed. Its runs stay readable; start a new session to continue.</p>}

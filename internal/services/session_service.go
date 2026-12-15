@@ -46,8 +46,9 @@ type SessionInputRequest struct {
 }
 
 type SessionWithActivity struct {
-	Session  models.Session
-	Activity SessionActivity
+	Session     models.Session
+	Activity    SessionActivity
+	MCPDefaults []models.SessionMCPCredentials
 }
 
 type ListSessionsInput struct {
@@ -321,6 +322,12 @@ func (s *sessionService) Get(
 		return nil, err
 	}
 
+	defaults, err := s.mcpCredentialsStore.ListForSession(ctx, session.ID)
+	if err != nil {
+		return nil, err
+	}
+
+	items[0].MCPDefaults = defaults
 	return &items[0], nil
 }
 

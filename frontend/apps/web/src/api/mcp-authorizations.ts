@@ -1,7 +1,7 @@
 import { APIErrorCode, type components } from './contract'
 import { platformFetch } from './client'
 import { withRefusals } from './refusals'
-import { MAX_PAGE_SIZE, pageQuery, type Page } from './pagination'
+import { fetchAllPages, MAX_PAGE_SIZE, pageQuery, type Page } from './pagination'
 import { projectPath, seg } from './scope'
 
 export type MCPAuthorization = components['schemas']['MCPAuthorization']
@@ -20,6 +20,10 @@ function connectionAuthorizationsPath(connectionId: string): string {
 
 export async function listMCPAuthorizations(connectionId: string, page = 1, pageSize = MAX_PAGE_SIZE): Promise<Page<MCPAuthorization>> {
   return platformFetch<Page<MCPAuthorization>>(`${connectionAuthorizationsPath(connectionId)}?${pageQuery(page, pageSize)}`)
+}
+
+export function listAllMCPAuthorizations(connectionId: string): Promise<MCPAuthorization[]> {
+  return fetchAllPages((page, pageSize) => listMCPAuthorizations(connectionId, page, pageSize))
 }
 
 /** Headers for a header-authenticated connection; none for OAuth, which is

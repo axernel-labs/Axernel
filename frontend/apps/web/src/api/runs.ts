@@ -11,6 +11,7 @@ export type RunEvent = components['schemas']['RunEvent']
 export type AuditRecord = components['schemas']['AuditRecord']
 export type CreateRunRequest = components['schemas']['CreateRunRequest']
 export type RunQuestion = components['schemas']['RunQuestion']
+export type RunReplyAnswer = components['schemas']['RunReplyAnswer']
 export type AttachmentInput = components['schemas']['AttachmentInput']
 
 // Each one means the session moved on, in another tab or by the agent,

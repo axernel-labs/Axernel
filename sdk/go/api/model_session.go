@@ -40,6 +40,8 @@ type Session struct {
 	ClosedAt *time.Time `json:"closedAt,omitempty"`
 	// Files every run of the session can read.
 	Attachments []Attachment `json:"attachments"`
+	// Default MCP credentials for this session. Returned by getSession. Empty when no defaults are configured.
+	McpDefaults []SessionMCPDefault `json:"mcpDefaults,omitempty"`
 	// What the client must do before the session can continue. Empty unless state is requires_action.
 	RequiredActions []SessionRequiredAction `json:"requiredActions"`
 	CreatedAt       time.Time               `json:"createdAt"`
@@ -412,6 +414,38 @@ func (o *Session) SetAttachments(v []Attachment) {
 	o.Attachments = v
 }
 
+// GetMcpDefaults returns the McpDefaults field value if set, zero value otherwise.
+func (o *Session) GetMcpDefaults() []SessionMCPDefault {
+	if o == nil || o.McpDefaults == nil {
+		var ret []SessionMCPDefault
+		return ret
+	}
+	return o.McpDefaults
+}
+
+// GetMcpDefaultsOk returns a tuple with the McpDefaults field value if set, nil otherwise
+// and a boolean to check if the value has been set.
+func (o *Session) GetMcpDefaultsOk() ([]SessionMCPDefault, bool) {
+	if o == nil || o.McpDefaults == nil {
+		return nil, false
+	}
+	return o.McpDefaults, true
+}
+
+// HasMcpDefaults returns a boolean if a field has been set.
+func (o *Session) HasMcpDefaults() bool {
+	if o != nil && o.McpDefaults != nil {
+		return true
+	}
+
+	return false
+}
+
+// SetMcpDefaults gets a reference to the given []SessionMCPDefault and assigns it to the McpDefaults field.
+func (o *Session) SetMcpDefaults(v []SessionMCPDefault) {
+	o.McpDefaults = v
+}
+
 // GetRequiredActions returns the RequiredActions field value
 func (o *Session) GetRequiredActions() []SessionRequiredAction {
 	if o == nil {
@@ -524,6 +558,9 @@ func (o Session) MarshalJSON() ([]byte, error) {
 	}
 	if true {
 		toSerialize["attachments"] = o.Attachments
+	}
+	if o.McpDefaults != nil {
+		toSerialize["mcpDefaults"] = o.McpDefaults
 	}
 	if true {
 		toSerialize["requiredActions"] = o.RequiredActions

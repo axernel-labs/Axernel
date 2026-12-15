@@ -43,6 +43,11 @@ describe('modelProviderSync', () => {
 })
 
 describe('mcpAuthorizationReadiness', () => {
+  it('treats a verified authorization as unavailable once deletion starts', () => {
+    const deleting = { ...authorization('DiscoverySucceeded'), deletionTimestamp: AT }
+    expect(mcpAuthorizationReadiness(deleting).reason).toBe('Deleting')
+  })
+
   it('reports the Ready condition', () => {
     expect(mcpAuthorizationReadiness(authorization('DiscoveryFailed'))).toEqual({ reason: 'DiscoveryFailed', message: 'Refused.' })
   })

@@ -55,6 +55,7 @@ const MODEL_PROVIDER_CREDENTIALS: Record<string, StatusVariant> = {
 
 // An MCP authorization's Ready reason (`internal/models/mcp_authorization.go`).
 const MCP_AUTHORIZATION: Record<string, StatusVariant> = {
+  Deleting: "pending",
   DiscoverySucceeded: "ready",
   VerificationPending: "pending",
   AwaitingConsent: "pending",

@@ -254,15 +254,17 @@ function Authorizations({
                           </Button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end">
-                          {isOAuth && <DropdownMenuItem onSelect={() => void connect(authorization)}>Connect</DropdownMenuItem>}
-                          <DropdownMenuItem onSelect={() => void verify(authorization)}>
-                            Verify
-                          </DropdownMenuItem>
-                          <DropdownMenuItem disabled={isOAuth} reason={isOAuth ? OAUTH_DISCOVERY_UNSUPPORTED : undefined} onSelect={() => onDiscover(authorization.name, authorization.id)}>
-                            Discover tools
-                          </DropdownMenuItem>
-                          {!isOAuth && <DropdownMenuItem onSelect={() => setTarget(authorization)}>Replace headers</DropdownMenuItem>}
-                          <DropdownMenuSeparator />
+                          {!authorization.deletionTimestamp && (
+                            <>
+                              {isOAuth && <DropdownMenuItem onSelect={() => void connect(authorization)}>Connect</DropdownMenuItem>}
+                              <DropdownMenuItem onSelect={() => void verify(authorization)}>Verify</DropdownMenuItem>
+                              <DropdownMenuItem disabled={isOAuth} reason={isOAuth ? OAUTH_DISCOVERY_UNSUPPORTED : undefined} onSelect={() => onDiscover(authorization.name, authorization.id)}>
+                                Discover tools
+                              </DropdownMenuItem>
+                              {!isOAuth && <DropdownMenuItem onSelect={() => setTarget(authorization)}>Replace headers</DropdownMenuItem>}
+                              <DropdownMenuSeparator />
+                            </>
+                          )}
                           <DropdownMenuItem variant="destructive" onSelect={() => void remove(authorization)}>
                             Delete
                           </DropdownMenuItem>

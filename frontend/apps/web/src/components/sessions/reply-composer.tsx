@@ -1,15 +1,27 @@
 import { useRef, useState } from 'react'
-import type { RunQuestion } from '@/api/runs'
-import { FieldError, FieldShell, FormSection } from '@/components/branded'
+import type { AgentMCPConnection } from '@/api/agents'
+import type { CreateRunRequest, RunQuestion, RunReplyAnswer } from '@/api/runs'
+import type { Session } from '@/api/sessions'
+import { BlockedAction, FieldError, FieldShell, FormSection, reasonList } from '@/components/branded'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
+import { useMCPAuthorizations } from '@/hooks/use-mcp-authorizations'
+import { MCPAuthorizationFields } from './mcp-authorization-fields'
+
+export type ReplyDraft = Pick<CreateRunRequest, 'mcpCredentials'> & { answers: RunReplyAnswer[] }
 
 /**
  * The session is waiting on the agent's questions: every one answered, in a
  * reply run that continues the same conversation. `submit` throws the
  * platform's refusal, shown here with the answers kept.
  */
-export function ReplyComposer({ questions, submit }: { questions: RunQuestion[]; submit: (answers: { questionId: string; value: string }[]) => Promise<void> }) {
+export function ReplyComposer({ questions, mcpConnections, mcpDefaults, submit }: {
+  questions: RunQuestion[]
+  mcpConnections: AgentMCPConnection[]
+  mcpDefaults: Session['mcpDefaults']
+  submit: (draft: ReplyDraft) => Promise<void>
+}) {
+  const mcp = useMCPAuthorizations(mcpConnections, mcpDefaults)
   const [answers, setAnswers] = useState<Record<string, string>>({})
   const [showErrors, setShowErrors] = useState(false)
   const [requestError, setRequestError] = useState<string | null>(null)
@@ -17,14 +29,17 @@ export function ReplyComposer({ questions, submit }: { questions: RunQuestion[];
   const submittingRef = useRef(false)
 
   async function handleSubmit() {
-    if (submittingRef.current) return
+    if (submittingRef.current || mcp.blockers.length) return
     setShowErrors(true)
     if (questions.some((question) => !answers[question.id]?.trim())) return
     submittingRef.current = true
     setSubmitting(true)
     setRequestError(null)
     try {
-      await submit(questions.map((question) => ({ questionId: question.id, value: answers[question.id].trim() })))
+      await submit({
+        answers: questions.map((question) => ({ questionId: question.id, value: answers[question.id].trim() })),
+        ...mcp.request,
+      })
     } catch (error) {
       setRequestError((error as Error).message)
     } finally {
@@ -54,12 +69,15 @@ export function ReplyComposer({ questions, submit }: { questions: RunQuestion[];
             />
           </FieldShell>
         ))}
+        <MCPAuthorizationFields mcp={mcp} disabled={submitting} scope="run" />
       </FormSection>
       {requestError && <FieldError className="px-5 pb-2">{requestError}</FieldError>}
       <div className="px-5 pb-5 pt-4">
-        <Button type="button" onClick={() => void handleSubmit()} loading={submitting} loadingText="Sending answers">
-          Send answers
-        </Button>
+        <BlockedAction reason={reasonList(mcp.blockers)}>
+          <Button type="button" onClick={() => void handleSubmit()} loading={submitting} loadingText="Sending answers">
+            Send answers
+          </Button>
+        </BlockedAction>
       </div>
     </div>
   )

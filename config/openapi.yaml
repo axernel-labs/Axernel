@@ -1457,6 +1457,12 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          description: An MCP authorization selected for the session is being deleted (mcp_authorization_deleting).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
         '500':
           $ref: '#/components/responses/InternalError'
     get:
@@ -1690,7 +1696,7 @@ paths:
           description: >-
             Idempotency key has different input, the session has an unfinished run, the session is waiting for a
             reply (input_required), the reply answers a run that is no longer waiting for a reply (input_request_superseded),
-            or the session is closed (session_closed).
+            the session is closed (session_closed), or an MCP authorization is being deleted (mcp_authorization_deleting).
           content:
             application/json:
               schema:
@@ -4617,6 +4623,20 @@ components:
             type: string
           writeOnly: true
           description: Inline headers, supplied instead of an authorization ID.
+    SessionMCPDefault:
+      type: object
+      additionalProperties: false
+      required: [connectionId]
+      properties:
+        connectionId:
+          type: string
+          format: uuid
+        authorizationId:
+          type: string
+          format: uuid
+          description: >
+            The reusable authorization selected for this connection.
+            Omitted when the session uses inline credentials.
     Session:
       type: object
       additionalProperties: false
@@ -4671,6 +4691,13 @@ components:
           description: Files every run of the session can read.
           items:
             $ref: '#/components/schemas/Attachment'
+        mcpDefaults:
+          type: array
+          description: >
+            Default MCP credentials for this session. Returned by
+            getSession. Empty when no defaults are configured.
+          items:
+            $ref: '#/components/schemas/SessionMCPDefault'
         requiredActions:
           type: array
           description: What the client must do before the session can continue. Empty unless state is requires_action.
@@ -5276,6 +5303,10 @@ components:
           type: string
         status:
           $ref: '#/components/schemas/MCPAuthorizationStatus'
+        deletionTimestamp:
+          type: string
+          format: date-time
+          description: Set when deletion begins. The authorization can no longer be used.
         createdAt:
           type: string
           format: date-time
