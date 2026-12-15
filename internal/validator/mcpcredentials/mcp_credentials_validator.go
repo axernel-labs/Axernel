@@ -131,6 +131,9 @@ func (v *mcpCredentialsValidator) validateAuthorization(
 	if authorization.ProjectID != projectID || authorization.ConnectionID != connectionID {
 		return apperrors.NotFound("MCP authorization was not found.")
 	}
+	if authorization.DeletionTimestamp != nil {
+		return apperrors.MCPAuthorizationDeleting(authorization.ID)
+	}
 
 	return nil
 }

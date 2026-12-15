@@ -1,5 +1,6 @@
 import { APIErrorCode, type components, type SessionSort, type SessionState } from './contract'
 import { platformFetch } from './client'
+import { MCP_CREDENTIAL_REFUSALS } from './mcp-authorizations'
 import { CLOSE_BLOCKED_WHILE_RUNNING } from '@/calc/session-state'
 import { MAX_PAGE_SIZE, pageQuery, type Page } from './pagination'
 import { withRefusals } from './refusals'
@@ -42,7 +43,10 @@ export async function listSessions(filter: SessionFilter = {}, page = 1, pageSiz
 }
 
 export async function createSession(input: CreateSessionRequest): Promise<Session> {
-  return platformFetch<Session>(sessionsPath(), { method: 'POST', body: JSON.stringify(input) })
+  return withRefusals(
+    platformFetch<Session>(sessionsPath(), { method: 'POST', body: JSON.stringify(input) }),
+    MCP_CREDENTIAL_REFUSALS,
+  )
 }
 
 /** Whether this tab still shows the session's project. */

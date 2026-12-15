@@ -18,8 +18,9 @@ func PresentMCPAuthorization(authorization models.MCPAuthorization) api.MCPAutho
 			LastVerifiedAt: authorization.Status.LastVerifiedAt,
 			Conditions:     presentMCPAuthorizationConditions(authorization.Status.Conditions),
 		},
-		CreatedAt: authorization.CreatedAt,
-		UpdatedAt: authorization.UpdatedAt,
+		DeletionTimestamp: authorization.DeletionTimestamp,
+		CreatedAt:         authorization.CreatedAt,
+		UpdatedAt:         authorization.UpdatedAt,
 	}
 }
 

@@ -2411,6 +2411,15 @@ export interface components {
                 [key: string]: string;
             };
         };
+        SessionMCPDefault: {
+            /** Format: uuid */
+            connectionId: string;
+            /**
+             * Format: uuid
+             * @description The reusable authorization selected for this connection. Omitted when the session uses inline credentials.
+             */
+            authorizationId?: string;
+        };
         Session: {
             metadata: components["schemas"]["SessionMetadata"];
             /** Format: uuid */
@@ -2454,6 +2463,8 @@ export interface components {
             closedAt?: string;
             /** @description Files every run of the session can read. */
             attachments: components["schemas"]["Attachment"][];
+            /** @description Default MCP credentials for this session. Returned by getSession. Empty when no defaults are configured. */
+            mcpDefaults?: components["schemas"]["SessionMCPDefault"][];
             /** @description What the client must do before the session can continue. Empty unless state is requires_action. */
             requiredActions: components["schemas"]["SessionRequiredAction"][];
             /** Format: date-time */
@@ -2770,6 +2781,11 @@ export interface components {
             connectionId: string;
             name: string;
             status: components["schemas"]["MCPAuthorizationStatus"];
+            /**
+             * Format: date-time
+             * @description Set when deletion begins. The authorization can no longer be used.
+             */
+            deletionTimestamp?: string;
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */
@@ -5068,6 +5084,15 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            /** @description An MCP authorization selected for the session is being deleted (mcp_authorization_deleting). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
             500: components["responses"]["InternalError"];
         };
     };
@@ -5278,7 +5303,7 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
-            /** @description Idempotency key has different input, the session has an unfinished run, the session is waiting for a reply (input_required), the reply answers a run that is no longer waiting for a reply (input_request_superseded), or the session is closed (session_closed). */
+            /** @description Idempotency key has different input, the session has an unfinished run, the session is waiting for a reply (input_required), the reply answers a run that is no longer waiting for a reply (input_request_superseded), the session is closed (session_closed), or an MCP authorization is being deleted (mcp_authorization_deleting). */
             409: {
                 headers: {
                     [name: string]: unknown;

@@ -22,8 +22,10 @@ type MCPAuthorization struct {
 	ConnectionId string                 `json:"connectionId"`
 	Name         string                 `json:"name"`
 	Status       MCPAuthorizationStatus `json:"status"`
-	CreatedAt    time.Time              `json:"createdAt"`
-	UpdatedAt    time.Time              `json:"updatedAt"`
+	// Set when deletion begins. The authorization can no longer be used.
+	DeletionTimestamp *time.Time `json:"deletionTimestamp,omitempty"`
+	CreatedAt         time.Time  `json:"createdAt"`
+	UpdatedAt         time.Time  `json:"updatedAt"`
 }
 
 // NewMCPAuthorization instantiates a new MCPAuthorization object
@@ -170,6 +172,38 @@ func (o *MCPAuthorization) SetStatus(v MCPAuthorizationStatus) {
 	o.Status = v
 }
 
+// GetDeletionTimestamp returns the DeletionTimestamp field value if set, zero value otherwise.
+func (o *MCPAuthorization) GetDeletionTimestamp() time.Time {
+	if o == nil || o.DeletionTimestamp == nil {
+		var ret time.Time
+		return ret
+	}
+	return *o.DeletionTimestamp
+}
+
+// GetDeletionTimestampOk returns a tuple with the DeletionTimestamp field value if set, nil otherwise
+// and a boolean to check if the value has been set.
+func (o *MCPAuthorization) GetDeletionTimestampOk() (*time.Time, bool) {
+	if o == nil || o.DeletionTimestamp == nil {
+		return nil, false
+	}
+	return o.DeletionTimestamp, true
+}
+
+// HasDeletionTimestamp returns a boolean if a field has been set.
+func (o *MCPAuthorization) HasDeletionTimestamp() bool {
+	if o != nil && o.DeletionTimestamp != nil {
+		return true
+	}
+
+	return false
+}
+
+// SetDeletionTimestamp gets a reference to the given time.Time and assigns it to the DeletionTimestamp field.
+func (o *MCPAuthorization) SetDeletionTimestamp(v time.Time) {
+	o.DeletionTimestamp = &v
+}
+
 // GetCreatedAt returns the CreatedAt field value
 func (o *MCPAuthorization) GetCreatedAt() time.Time {
 	if o == nil {
@@ -234,6 +268,9 @@ func (o MCPAuthorization) MarshalJSON() ([]byte, error) {
 	}
 	if true {
 		toSerialize["status"] = o.Status
+	}
+	if o.DeletionTimestamp != nil {
+		toSerialize["deletionTimestamp"] = o.DeletionTimestamp
 	}
 	if true {
 		toSerialize["createdAt"] = o.CreatedAt

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/axernel-labs/axernel/internal/auth"
 	"github.com/axernel-labs/axernel/internal/db"
@@ -219,6 +220,35 @@ var _ = Describe("Run idempotency lookup", func() {
 		Entry("database unavailable", errors.New("database unavailable")),
 		Entry("context cancelled", context.Canceled),
 	)
+})
+
+var _ = Describe("MCP credential validation", func() {
+	It("rejects an authorization as soon as deletion starts", func() {
+		controller := gomock.NewController(GinkgoT())
+		connections := mocks.NewMockMCPConnectionStore(controller)
+		authorizations := mocks.NewMockMCPAuthorizationStore(controller)
+		validator := mcpcredentialsvalidator.NewMCPCredentialsValidator(mcpcredentialsvalidator.MCPCredentialsValidatorSpec{
+			ConnectionsStore:    connections,
+			AuthorizationsStore: authorizations,
+		})
+		ctx := context.Background()
+		connections.EXPECT().Get(ctx, "connection-1").Return(&models.MCPConnection{
+			ID:             "connection-1",
+			Authentication: models.MCPAuthentication{Type: models.MCPAuthenticationHeaders},
+		}, nil)
+		authorizations.EXPECT().Get(ctx, "authorization-1").Return(&models.MCPAuthorization{
+			ID:                "authorization-1",
+			ProjectID:         "project-1",
+			ConnectionID:      "connection-1",
+			DeletionTimestamp: ptr.To(time.Now()),
+		}, nil)
+
+		err := validator.Validate(ctx, "project-1",
+			[]models.AgentMCPConnection{{ConnectionID: "connection-1", ConnectionName: "linear"}},
+			[]MCPCredentialsInput{{ConnectionName: "linear", AuthorizationID: ptr.To("authorization-1")}},
+		)
+		expectRunErrorCode(err, apperrors.CodeMCPAuthorizationDeleting)
+	})
 })
 
 var _ = Describe("Run creation", func() {

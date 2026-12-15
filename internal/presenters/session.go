@@ -1,6 +1,7 @@
 package presenters
 
 import (
+	"github.com/axernel-labs/axernel/internal/models"
 	"github.com/axernel-labs/axernel/internal/services"
 	"github.com/axernel-labs/axernel/internal/stores"
 	"github.com/axernel-labs/axernel/sdk/go/api"
@@ -28,6 +29,7 @@ func PresentSession(sessionWithActivity services.SessionWithActivity) api.Sessio
 		LatestRunId:               activity.LatestRunID,
 		RequiredActions:           presentSessionRequiredActions(activity.RequiredActions),
 		Attachments:               presentAttachments(session.Attachments),
+		McpDefaults:               presentSessionMCPDefaults(sessionWithActivity.MCPDefaults),
 		ClosedAt:                  session.ClosedAt,
 		CreatedAt:                 session.CreatedAt,
 		UpdatedAt:                 session.UpdatedAt,
@@ -47,6 +49,21 @@ func PresentSessionList(result *stores.PaginatedResult[services.SessionWithActiv
 		PageSize:   int32(result.PageSize),
 		TotalPages: int32(result.TotalPages),
 	}
+}
+
+func presentSessionMCPDefaults(defaults []models.SessionMCPCredentials) []api.SessionMCPDefault {
+	if defaults == nil {
+		return nil
+	}
+
+	presented := make([]api.SessionMCPDefault, 0, len(defaults))
+	for _, credential := range defaults {
+		presented = append(presented, api.SessionMCPDefault{
+			ConnectionId:    credential.ConnectionID,
+			AuthorizationId: credential.AuthorizationID,
+		})
+	}
+	return presented
 }
 
 func presentSessionRequiredActions(actions []services.SessionRequiredAction) []api.SessionRequiredAction {

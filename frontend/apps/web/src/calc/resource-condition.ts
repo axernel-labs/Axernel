@@ -46,5 +46,8 @@ export function awaitingProviderChecks(providers: ModelProvider[]): boolean {
 
 /** Whether the stored credentials last listed the connection's tools. */
 export function mcpAuthorizationReadiness(authorization: MCPAuthorization): ConditionReport {
+  if (authorization.deletionTimestamp) {
+    return { reason: 'Deleting', message: 'This authorization is being deleted.' }
+  }
   return report(authorization.status.conditions, READY, { reason: VERIFICATION_PENDING, message: 'Not verified yet.' })
 }
