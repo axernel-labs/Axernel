@@ -75,7 +75,7 @@ export function NewSessionForm({
 }) {
   const [agentId, setAgentId] = useState(agents.find((agent) => agent.id === initialAgentId)?.id ?? agents[0].id)
   const agent = agents.find((candidate) => candidate.id === agentId)!
-  const mcp = useMCPAuthorizations(agent.currentVersion.spec.mcpConnections)
+  const mcp = useMCPAuthorizations('session', agent.currentVersion.spec.mcpConnections)
   const [name, setName] = useState('')
   const [providerChoice, setProviderChoice] = useState(DEFAULT_PROVIDER)
   const [otherProviderId, setOtherProviderId] = useState('')
@@ -115,7 +115,7 @@ export function NewSessionForm({
     try {
       await start({ ...check.request, ...mcp.request }, { data })
     } catch (error) {
-      setRequestError((error as Error).message)
+      setRequestError(await mcp.refreshAfterRefusal(error))
     } finally {
       submittingRef.current = false
       setSubmitting(false)
@@ -151,7 +151,7 @@ export function NewSessionForm({
         </FieldGrid>
       </FormSection>
 
-      <MCPAuthorizationFields mcp={mcp} disabled={submitting} scope="session" />
+      <MCPAuthorizationFields mcp={mcp} disabled={submitting} />
 
       <FormSection label="Files">
         <div className="max-w-[760px]">

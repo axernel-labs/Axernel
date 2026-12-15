@@ -1,5 +1,6 @@
 import { APIErrorCode, type components } from './contract'
 import { platformFetch } from './client'
+import { MCP_CREDENTIAL_REFUSALS } from './mcp-authorizations'
 import { fetchAllPages, MAX_PAGE_SIZE, pageQuery, type Page } from './pagination'
 import { withRefusals, type Refusals } from './refusals'
 import { projectPath, seg } from './scope'
@@ -14,9 +15,8 @@ export type RunQuestion = components['schemas']['RunQuestion']
 export type RunReplyAnswer = components['schemas']['RunReplyAnswer']
 export type AttachmentInput = components['schemas']['AttachmentInput']
 
-// Each one means the session moved on, in another tab or by the agent,
-// since the page last read it.
 const RUN_REFUSALS: Refusals = {
+  ...MCP_CREDENTIAL_REFUSALS,
   [APIErrorCode.session_closed]: 'This session was closed, so the run was not started.',
   [APIErrorCode.input_required]: 'The agent asked a question in the meantime. Answer it to continue.',
   [APIErrorCode.input_request_superseded]: 'The agent is no longer waiting for these answers, so they were not sent.',

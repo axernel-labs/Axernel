@@ -19,9 +19,8 @@ export type RunDraft = Pick<CreateRunRequest, 'mcpCredentials'> & { data: unknow
  * and the files this run alone reads. It starts from the last run's input,
  * since a follow-up usually changes a value or two.
  *
- * `submit` is the one seam to the network; it throws the platform's refusal,
- * which is shown here and keeps the draft. `locked` keeps the box in view
- * while a run works, every control disabled, with the reason above Send.
+ * `locked` keeps the box in view while a run works, every control disabled,
+ * with the reason above Send.
  */
 export function RunComposer({
   inputSchema,
@@ -46,7 +45,7 @@ export function RunComposer({
   footnote: string
   submit: (draft: RunDraft) => Promise<void>
 }) {
-  const mcp = useMCPAuthorizations(mcpConnections, mcpDefaults)
+  const mcp = useMCPAuthorizations('run', mcpConnections, mcpDefaults)
   const input = useRunInput(inputSchema, previousInput)
   const [attachments, setAttachments] = useState<AttachmentInput[]>([])
   const [requestError, setRequestError] = useState<string | null>(null)
@@ -73,7 +72,7 @@ export function RunComposer({
       setAttachments([])
       input.reset(checked.value)
     } catch (error) {
-      setRequestError((error as Error).message)
+      setRequestError(await mcp.refreshAfterRefusal(error))
     } finally {
       submittingRef.current = false
       setSubmitting(false)
@@ -84,7 +83,7 @@ export function RunComposer({
     <div className="flex flex-col rounded-lg border border-border-subtle pt-2">
       <FormSection label="Next run">
         <RunInputEditor input={input} disabled={disabled} />
-        <MCPAuthorizationFields mcp={mcp} disabled={disabled} scope="run" />
+        <MCPAuthorizationFields mcp={mcp} disabled={disabled} />
         <AttachmentsPicker
           label="Files for this run"
           files={files}

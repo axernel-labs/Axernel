@@ -1,10 +1,18 @@
+import { MCPAuthenticationType, MCPAuthorizationConditionStatus } from '@/api/contract'
 import type { MCPAuthorization } from '@/api/mcp-authorizations'
 import type { Session } from '@/api/sessions'
+import { DISCOVERY_SUCCEEDED, READY } from './resource-condition'
 
 export type MCPAuthorizationOptions = {
   connectionId: string
   connectionName: string
-  verifiedAuthorizations: Pick<MCPAuthorization, 'id' | 'name'>[]
+  authentication: MCPAuthenticationType
+  authorizations?: MCPAuthorization[]
+}
+
+function verified(authorization: MCPAuthorization) {
+  const ready = authorization.status.conditions?.find((condition) => condition.type === READY)
+  return ready?.status === MCPAuthorizationConditionStatus.True && ready.reason === DISCOVERY_SUCCEEDED
 }
 
 export function resolveMCPAuthorizations(
@@ -12,12 +20,22 @@ export function resolveMCPAuthorizations(
   defaults: Session['mcpDefaults'],
   selected: Record<string, string | undefined>,
 ) {
-  const fields = connections.map(({ connectionId, connectionName, verifiedAuthorizations }) => {
+  const fields = connections.map(({ connectionId, connectionName, authentication, authorizations: all }) => {
     const sessionDefault = defaults?.find((item) => item.connectionId === connectionId)
-    const defaultAuthorization = verifiedAuthorizations.find((item) => item.id === sessionDefault?.authorizationId)
     const hasInlineCredentials = sessionDefault !== undefined && sessionDefault.authorizationId === undefined
-    const authorizations = verifiedAuthorizations.filter((item) => item.id !== defaultAuthorization?.id)
-    const selectedId = authorizations.find((item) => item.id === selected[connectionId])?.id
+    const available = (all ?? []).filter((item) => !item.deletionTimestamp)
+    const saved = available.find((item) => item.id === sessionDefault?.authorizationId)
+    const defaultAuthorization = saved && (authentication === MCPAuthenticationType.headers || verified(saved)) ? saved : undefined
+    const authorizations = available.filter((item) => item !== saved && verified(item))
+    const selection = selected[connectionId]
+    const selectedId = authorizations.find((item) => item.id === selection)?.id
+    const lookupFailed = all === undefined
+    const required = lookupFailed ? !sessionDefault : !hasInlineCredentials && !defaultAuthorization
+    const selectionUnavailable = !lookupFailed && selection !== undefined && !selectedId
+    const defaultUnavailable = !lookupFailed && !!sessionDefault?.authorizationId && !defaultAuthorization && !selection
+    const warning = defaultAuthorization && !verified(defaultAuthorization) && !selection
+      ? `The session authorization for ${connectionName} is unverified. You can still run, but the connection may fail.`
+      : undefined
 
     return {
       connectionId,
@@ -25,15 +43,21 @@ export function resolveMCPAuthorizations(
       authorizations,
       defaultAuthorization,
       hasInlineCredentials,
-      required: !hasInlineCredentials && !defaultAuthorization,
+      required,
       selectedId,
-      selectionUnavailable: selected[connectionId] !== undefined && selectedId === undefined,
+      selectionUnavailable,
+      defaultUnavailable,
+      warning,
+      lookupFailed,
+      canUseDefault: !required && !selection,
     }
   })
 
   const problems: string[] = []
   for (const field of fields) {
-    if (field.required && !field.authorizations.length) {
+    if (field.lookupFailed) {
+      if (!field.canUseDefault) problems.push(`Try loading authorizations for ${field.connectionName} again.`)
+    } else if (field.required && !field.authorizations.length) {
       problems.push(`Add or verify an authorization for ${field.connectionName}.`)
     } else if (field.selectionUnavailable) {
       problems.push(`Choose another authorization for ${field.connectionName}.`)

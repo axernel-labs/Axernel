@@ -7,13 +7,17 @@ import (
 	"os"
 	"testing"
 
+	"github.com/axernel-labs/axernel/internal/auth"
 	apperrors "github.com/axernel-labs/axernel/internal/errors"
+	"github.com/axernel-labs/axernel/internal/mocks"
 	"github.com/axernel-labs/axernel/internal/models"
 	"github.com/axernel-labs/axernel/internal/presenters"
 	"github.com/axernel-labs/axernel/internal/services"
 	"github.com/axernel-labs/axernel/internal/stores"
+	"github.com/gorilla/mux"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
+	"go.uber.org/mock/gomock"
 	"gopkg.in/yaml.v3"
 )
 
@@ -23,18 +27,42 @@ func TestHandlers(t *testing.T) {
 }
 
 var _ = Describe("Session MCP defaults", func() {
+	getSession := func(defaults []models.SessionMCPCredentials) *httptest.ResponseRecorder {
+		GinkgoHelper()
+		session := &models.Session{ID: "session-1", ProjectID: "project-1"}
+		request := httptest.NewRequest(http.MethodGet, "/api/v1/projects/project-1/sessions/session-1", nil)
+		request = mux.SetURLVars(request, map[string]string{"projectId": session.ProjectID, "sessionId": session.ID})
+		ctx := request.Context()
+		controller := gomock.NewController(GinkgoT())
+		sessions := mocks.NewMockSessionStore(controller)
+		permissions := mocks.NewMockPermissionService(controller)
+		runs := mocks.NewMockRunStore(controller)
+		credentials := mocks.NewMockSessionMCPCredentialsStore(controller)
+		sessions.EXPECT().Get(ctx, session.ID).Return(session, nil)
+		permissions.EXPECT().Check(ctx, auth.ProjectScope(session.ProjectID), session.ID, auth.SessionRead).Return(nil)
+		runs.EXPECT().ListLatestForSessions(ctx, []string{session.ID}).Return(nil, nil)
+		credentials.EXPECT().ListForSession(ctx, session.ID).Return(defaults, nil)
+
+		service := services.NewSessionService(services.SessionServiceSpec{
+			SessionStore:               sessions,
+			PermissionService:          permissions,
+			RunStore:                   runs,
+			SessionMCPCredentialsStore: credentials,
+		})
+		handler := NewSessionHandler(SessionHandlerSpec{SessionService: service})
+		response := httptest.NewRecorder()
+		handler.Get(response, request)
+		Expect(response.Code).To(Equal(http.StatusOK))
+		return response
+	}
+
 	It("returns reusable authorization IDs and only the connection ID for inline headers", func() {
 		authorizationID := "authorization-1"
 		secretID := "private-header-secret"
-		session := services.SessionWithActivity{
-			MCPDefaults: []models.SessionMCPCredentials{
-				{ConnectionID: "connection-1", AuthorizationID: &authorizationID},
-				{ConnectionID: "connection-2", HeadersSecretID: &secretID},
-			},
-		}
-
-		response := httptest.NewRecorder()
-		Expect(writeJSON(response, http.StatusOK, presenters.PresentSession(session))).To(Succeed())
+		response := getSession([]models.SessionMCPCredentials{
+			{ConnectionID: "connection-1", AuthorizationID: &authorizationID},
+			{ConnectionID: "connection-2", HeadersSecretID: &secretID},
+		})
 		Expect(response.Body.String()).NotTo(ContainSubstring(secretID))
 
 		var body map[string]json.RawMessage
@@ -46,9 +74,7 @@ var _ = Describe("Session MCP defaults", func() {
 	})
 
 	It("returns an empty array when a session has no defaults", func() {
-		session := services.SessionWithActivity{MCPDefaults: []models.SessionMCPCredentials{}}
-		response := httptest.NewRecorder()
-		Expect(writeJSON(response, http.StatusOK, presenters.PresentSession(session))).To(Succeed())
+		response := getSession([]models.SessionMCPCredentials{})
 
 		var body map[string]json.RawMessage
 		Expect(json.Unmarshal(response.Body.Bytes(), &body)).To(Succeed())

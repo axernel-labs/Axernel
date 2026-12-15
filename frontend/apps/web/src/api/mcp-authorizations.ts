@@ -1,12 +1,16 @@
 import { APIErrorCode, type components } from './contract'
 import { platformFetch } from './client'
-import { withRefusals } from './refusals'
+import { withRefusals, type Refusals } from './refusals'
 import { fetchAllPages, MAX_PAGE_SIZE, pageQuery, type Page } from './pagination'
 import { projectPath, seg } from './scope'
 
 export type MCPAuthorization = components['schemas']['MCPAuthorization']
 export type CreateMCPAuthorizationRequest = components['schemas']['CreateMCPAuthorizationRequest']
 export type MCPAuthorizationConnectResponse = components['schemas']['MCPAuthorizationConnectResponse']
+
+export const MCP_CREDENTIAL_REFUSALS: Refusals = {
+  [APIErrorCode.mcp_authorization_deleting]: 'An MCP authorization is being deleted. Choose another authorization to continue.',
+}
 
 // Authorizations belong to the current project; each is for one connection
 // of the organisation.

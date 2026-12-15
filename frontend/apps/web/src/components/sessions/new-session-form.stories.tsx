@@ -1,7 +1,12 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
+import { http, HttpResponse } from 'msw'
 import { expect, fn, userEvent, within } from 'storybook/test'
+import { APIErrorCode } from '@/api/contract'
+import { createSession } from '@/api/sessions'
+import { resourceHandlers } from '@/preview/handlers'
 import { previewAgents } from '@/preview/handlers/agents'
 import { previewMCPAuthorizations } from '@/preview/handlers/mcp'
+import { NOW, pageOf, refused } from '@/preview/respond'
 import { NewSessionForm } from './new-session-form'
 
 const meta = {
@@ -14,7 +19,7 @@ const meta = {
     onUploadFile: async () => {
       throw new Error('Uploads are off in this story.')
     },
-    start: async () => {},
+    start: fn(),
   },
 } satisfies Meta<typeof NewSessionForm>
 
@@ -25,9 +30,9 @@ export const Default: Story = {}
 
 export const Refused: Story = {
   args: {
-    start: async () => {
+    start: fn(async () => {
       throw new Error('The agent version belongs to another project.')
-    },
+    }),
   },
 }
 
@@ -83,5 +88,44 @@ export const SwitchAgent: Story = {
     await body.findByRole('option', { name: agents[0].name })
     await userEvent.keyboard('release{Enter}')
     await expect(await canvas.findByRole('combobox', { name: 'linear' })).toHaveTextContent('Choose an authorization')
+  },
+}
+
+export const ConnectionLookupFailed: Story = {
+  args: { agents },
+  parameters: {
+    msw: { handlers: [
+      http.get('/api/v1/organisations/:orgId/mcp-connections', () => new HttpResponse(null, { status: 503 })),
+      ...resourceHandlers(),
+    ] },
+  },
+  play: async ({ canvas }) => {
+    await canvas.findByText(/Could not load MCP connections/)
+    await expect(canvas.getByRole('button', { name: 'Start session' })).toBeDisabled()
+  },
+}
+
+export const DeletionDuringCreation: Story = {
+  args: { agents, start: fn(async (session) => { await createSession(session) }) },
+  parameters: {
+    msw: { handlers: [
+      http.post('/api/v1/projects/:projectId/sessions', () => refused(409, APIErrorCode.mcp_authorization_deleting, 'Internal authorization ID')),
+      http.get('/api/v1/projects/:projectId/mcp-connections/:connectionId/authorizations',
+        ({ request }) => pageOf(previewMCPAuthorizations(), request), { once: true }),
+      http.get('/api/v1/projects/:projectId/mcp-connections/:connectionId/authorizations',
+        ({ request }) => pageOf([{ ...previewMCPAuthorizations()[0], deletionTimestamp: NOW }], request)),
+      ...resourceHandlers(),
+    ] },
+  },
+  play: async ({ canvas }) => {
+    await userEvent.type(canvas.getByLabelText('Name'), 'Draft')
+    await userEvent.click(await canvas.findByRole('combobox', { name: 'linear' }))
+    await within(document.body).findByRole('option', { name: 'release bot' })
+    await userEvent.keyboard('release{Enter}')
+    await userEvent.click(await canvas.findByRole('button', { name: 'Start session' }))
+    await canvas.findByText(/authorization for linear is no longer available/)
+    await expect(canvas.queryByText('Internal authorization ID')).not.toBeInTheDocument()
+    await expect(canvas.getByLabelText('Name')).toHaveValue('Draft')
+    await expect(canvas.getByRole('button', { name: 'Start session' })).toBeDisabled()
   },
 }

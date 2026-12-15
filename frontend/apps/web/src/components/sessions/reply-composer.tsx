@@ -21,7 +21,7 @@ export function ReplyComposer({ questions, mcpConnections, mcpDefaults, submit }
   mcpDefaults: Session['mcpDefaults']
   submit: (draft: ReplyDraft) => Promise<void>
 }) {
-  const mcp = useMCPAuthorizations(mcpConnections, mcpDefaults)
+  const mcp = useMCPAuthorizations('run', mcpConnections, mcpDefaults)
   const [answers, setAnswers] = useState<Record<string, string>>({})
   const [showErrors, setShowErrors] = useState(false)
   const [requestError, setRequestError] = useState<string | null>(null)
@@ -41,7 +41,7 @@ export function ReplyComposer({ questions, mcpConnections, mcpDefaults, submit }
         ...mcp.request,
       })
     } catch (error) {
-      setRequestError((error as Error).message)
+      setRequestError(await mcp.refreshAfterRefusal(error))
     } finally {
       submittingRef.current = false
       setSubmitting(false)
@@ -69,7 +69,7 @@ export function ReplyComposer({ questions, mcpConnections, mcpDefaults, submit }
             />
           </FieldShell>
         ))}
-        <MCPAuthorizationFields mcp={mcp} disabled={submitting} scope="run" />
+        <MCPAuthorizationFields mcp={mcp} disabled={submitting} />
       </FormSection>
       {requestError && <FieldError className="px-5 pb-2">{requestError}</FieldError>}
       <div className="px-5 pb-5 pt-4">
