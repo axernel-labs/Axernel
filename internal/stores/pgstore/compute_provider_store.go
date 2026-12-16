@@ -63,7 +63,7 @@ func (s *computeProviderStore) List(
 ) (*stores.PaginatedResult[models.ComputeProvider], error) {
 	query := s.sessionFactory.New(ctx).
 		Model(&models.ComputeProvider{}).
-		Where("org_id = ?", orgID).
+		Where("(org_id IS NULL OR org_id = ?)", orgID).
 		Where("deletion_timestamp IS NULL").
 		Order("created_at ASC, id ASC")
 

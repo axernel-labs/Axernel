@@ -364,7 +364,7 @@ func (r ApiListComputeProvidersRequest) Execute() (*ComputeProviderList, *http.R
 }
 
 /*
-ListComputeProviders List active compute providers owned by an organisation
+ListComputeProviders List active compute providers available to an organisation
 
 	@param ctx context.Context - for authentication, logging, cancellation, deadlines, tracing, etc. Passed from http.Request or context.Background().
 	@param orgId Organization the caller is authorized to manage.

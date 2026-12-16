@@ -1,4 +1,4 @@
-import { ComputeProviderType } from '@/api/contract'
+import { ComputeProviderOwner, ComputeProviderType } from '@/api/contract'
 import type { ComputeProvider } from '@/api/compute-providers'
 import { formatDuration } from '@/calc/format-duration'
 
@@ -6,6 +6,11 @@ export const TYPE_LABEL: Record<ComputeProviderType, string> = {
   [ComputeProviderType.docker]: 'Docker',
   [ComputeProviderType.modal]: 'Modal',
   [ComputeProviderType.opensandbox]: 'OpenSandbox',
+}
+
+export const OWNER_LABEL: Record<ComputeProviderOwner, string> = {
+  [ComputeProviderOwner.COMPUTE_PROVIDER_OWNER_PLATFORM]: 'Platform',
+  [ComputeProviderOwner.COMPUTE_PROVIDER_OWNER_ORGANISATION]: 'Organisation',
 }
 
 type CredentialField = { key: string; label: string; missing: string; hint?: string }

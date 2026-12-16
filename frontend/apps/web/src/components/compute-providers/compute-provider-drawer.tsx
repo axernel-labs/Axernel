@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
+import { ComputeProviderOwner } from '@/api/contract'
 import { getComputeProvider, type ComputeProvider } from '@/api/compute-providers'
 import { absoluteAge, AlertBanner, DetailList, DetailRow } from '@/components/branded'
 import { Button } from '@/components/ui/button'
 import { Drawer, DrawerActions, DrawerBody, DrawerContent, DrawerFooter, DrawerHeader } from '@/components/ui/drawer'
 import { Skeleton } from '@/components/ui/skeleton'
-import { CREDENTIAL_FIELDS, idleLabel, lifetimeLabel, TYPE_LABEL } from './labels'
+import { CREDENTIAL_FIELDS, idleLabel, lifetimeLabel, OWNER_LABEL, TYPE_LABEL } from './labels'
 
 type Loaded = { status: 'loading' } | { status: 'ready'; provider: ComputeProvider } | { status: 'error'; message: string }
 
@@ -65,6 +66,8 @@ function ProviderDetail({
 
   const { provider } = loaded
   const { docker, modal, opensandbox } = provider.configuration
+  const organisationOwned =
+    provider.owner === ComputeProviderOwner.COMPUTE_PROVIDER_OWNER_ORGANISATION
   return (
     <>
       <DrawerHeader title={provider.name} description={TYPE_LABEL[provider.type]} />
@@ -74,6 +77,7 @@ function ProviderDetail({
           <DetailRow label="Id">
             <span className="truncate font-mono text-fg-2">{provider.id}</span>
           </DetailRow>
+          <DetailRow label="Owner">{OWNER_LABEL[provider.owner]}</DetailRow>
           <DetailRow label="Type">{TYPE_LABEL[provider.type]}</DetailRow>
           {docker && (
             <>
@@ -112,7 +116,7 @@ function ProviderDetail({
         </DetailList>
         <p className="text-meta text-fg-muted">Credentials are stored by the platform and never shown.</p>
       </DrawerBody>
-      {!provider.deletionTimestamp && (
+      {organisationOwned && !provider.deletionTimestamp && (
         <DrawerFooter>
           <DrawerActions>
             {CREDENTIAL_FIELDS[provider.type].length > 0 && (

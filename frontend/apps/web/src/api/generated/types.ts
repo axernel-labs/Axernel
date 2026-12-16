@@ -754,7 +754,7 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** List active compute providers owned by an organisation */
+        /** List active compute providers available to an organisation */
         get: operations["listComputeProviders"];
         put?: never;
         /** Create an organization-owned compute provider */
