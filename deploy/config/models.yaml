@@ -9,7 +9,8 @@ providers:
         modelId: deepseek/deepseek-v4.1-flash
         spec:
           contextWindowLimit: 1048576
-          maxOutputTokens: 4096
+          maxOutputTokens: 393216
+          defaultMaxOutputTokens: 65536
           capabilities:
             toolCalling: true
             streaming: true
@@ -18,3 +19,17 @@ providers:
             inputPerMillionTokens: "0.051"
             outputPerMillionTokens: "0.567"
             cacheReadPerMillionTokens: "0.018"
+      - name: deepseek-v4.1-flash-1214
+        modelId: deepseek/deepseek-v4.1-flash-1214
+        spec:
+          contextWindowLimit: 1048576
+          maxOutputTokens: 393216
+          defaultMaxOutputTokens: 65536
+          capabilities:
+            toolCalling: true
+            streaming: true
+          pricing:
+            currency: USD
+            inputPerMillionTokens: "0.30"
+            outputPerMillionTokens: "1.20"
+            cacheReadPerMillionTokens: "0.006"

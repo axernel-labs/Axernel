@@ -128,6 +128,9 @@ export async function execute(
             if (submission.failure) throw submission.failure;
             signal.throwIfAborted();
             const last = result.at(-1);
+            if (last?.role === "assistant" && last.stopReason === "length") {
+                throw new RunFailure("MODEL_FAILED", "The model reached the output token limit.");
+            }
             if (last?.role !== "assistant" || last.stopReason !== "error") break;
             if (!isContextOverflow(last)) throw new RunFailure("MODEL_FAILED", "Model request failed.");
             if (retryingAfterOverflow || budget.remaining <= 0) {
