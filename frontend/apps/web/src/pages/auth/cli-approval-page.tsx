@@ -96,43 +96,48 @@ export function CLIApprovalPage() {
   }
 
   return (
-    <AuthFrame title="Approve CLI sign-in">
+    <AuthFrame title="Approve CLI sign-in" wide>
       <p className="break-words text-body text-fg-2">Signed in as {account?.email}. Enter the code from your terminal and choose what the CLI can access. Its access ends after 30 days.</p>
       <AlertBanner tone="info">Only enter a code from a terminal you started yourself just now. Whoever gave you the code gets the access you approve here.</AlertBanner>
-      <form aria-label="Approve CLI sign-in" className="flex flex-col" onSubmit={approve}>
+      <form aria-label="Approve CLI sign-in" className="@container flex flex-col" onSubmit={approve}>
         <fieldset disabled={pending !== null} className="flex min-w-0 flex-col gap-4">
-          <FieldShell label="Code" htmlFor="cli-user-code" required>
-            <Input id="cli-user-code" autoComplete="off" spellCheck={false} maxLength={32} placeholder="ABCDE-FGHIJ" value={userCode} onChange={(event) => { setUserCode(event.target.value); setFailure(null) }} />
-          </FieldShell>
-          {choices === 'loading' && <p className="text-body text-fg-2" role="status">Loading organisations and grants…</p>}
-          {choices === 'error' && <AlertBanner tone="danger">Organisations and grants could not be loaded. Reload the page to try again.</AlertBanner>}
-          {typeof choices !== 'string' && (
-            <FieldShell label="Organisation" htmlFor="cli-organisation" required>
-              <Select value={organisationId} onValueChange={chooseOrganisation} disabled={!choices.organisations.length}>
-                <SelectTrigger id="cli-organisation"><SelectValue placeholder={choices.organisations.length ? 'Choose an organisation' : 'No organisations available'} /></SelectTrigger>
-                <SelectContent>
-                  {choices.organisations.map(({ id, name }) => <SelectItem key={id} value={id}>{name}</SelectItem>)}
-                </SelectContent>
-              </Select>
+          <div className="grid grid-cols-1 gap-4 @[900px]:grid-cols-2 @[900px]:gap-x-10">
+            <FieldShell label="Code" htmlFor="cli-user-code" required span={1}>
+              <Input id="cli-user-code" autoComplete="off" spellCheck={false} maxLength={32} placeholder="ABCDE-FGHIJ" value={userCode} onChange={(event) => { setUserCode(event.target.value); setFailure(null) }} />
             </FieldShell>
-          )}
+            {choices === 'loading' && <p className="text-body text-fg-2" role="status">Loading organisations and grants…</p>}
+            {choices === 'error' && <AlertBanner tone="danger">Organisations and grants could not be loaded. Reload the page to try again.</AlertBanner>}
+            {typeof choices !== 'string' && (
+              <FieldShell label="Organisation" htmlFor="cli-organisation" required span={1}>
+                <Select value={organisationId} onValueChange={chooseOrganisation} disabled={!choices.organisations.length}>
+                  <SelectTrigger id="cli-organisation"><SelectValue placeholder={choices.organisations.length ? 'Choose an organisation' : 'No organisations available'} /></SelectTrigger>
+                  <SelectContent>
+                    {choices.organisations.map(({ id, name }) => <SelectItem key={id} value={id}>{name}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </FieldShell>
+            )}
+          </div>
           {organisationId && projects === 'loading' && <p className="text-body text-fg-2" role="status">Loading projects…</p>}
           {organisationId && projects === 'error' && <AlertBanner tone="danger">Projects could not be loaded. Reload the page to try again.</AlertBanner>}
           {typeof choices !== 'string' && Array.isArray(projects) && (
-            <TokenScopeFields
-              projects={projects}
-              grants={choices.grants}
-              draft={scope}
-              collapsibleGrants
-              projectDescription="Limits project access and discovery to the selected projects."
-              onChange={(patch) => {
-                setScope((current) => ({ ...current, ...patch }))
-                setFailure(null)
-              }}
-            />
+            <div className="-mx-5">
+              <TokenScopeFields
+                projects={projects}
+                grants={choices.grants}
+                draft={scope}
+                projectDescription="Limits project access and discovery to the selected projects."
+                onChange={(patch) => {
+                  setScope((current) => ({ ...current, ...patch }))
+                  setFailure(null)
+                }}
+              />
+            </div>
           )}
-          {failure && <div role="alert"><FieldError className="mt-0">{failure}</FieldError></div>}
-          <div className="flex justify-end gap-2">
+          {/* The negative offsets cancel AuthFrame's padding, so the bar meets the card's edges and the window's foot.
+              `z-20` covers the checkboxes, whose inputs are `z-10`. */}
+          <div className="sticky -bottom-10 z-20 -mx-6 -mb-6 flex items-center justify-end gap-2 rounded-b-lg border-t border-border-subtle bg-card px-6 py-4">
+            {failure && <div role="alert" className="mr-auto"><FieldError className="mt-0">{failure}</FieldError></div>}
             <Button type="button" variant="outline" loading={pending === 'decline'} onClick={() => void submit('decline')}>Decline</Button>
             <Button type="submit" disabled={!organisationId || !Array.isArray(projects)} loading={pending === 'approve'}>Approve</Button>
           </div>
