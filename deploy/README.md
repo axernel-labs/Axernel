@@ -113,7 +113,8 @@ curl -b cookies.txt http://127.0.0.1:8000/api/v1/users/current/organisations
 
 ## What is configured
 
-- `deploy/config/` seeds the platform at backend start: the `default` environment (the published sandbox image, by digest), the Docker compute provider (it preloads environment images) and the OpenRouter model `deepseek/deepseek-v4.1-flash`.
+- At startup the backend reads `deploy/config/` to seed the `default` environment, the Docker compute provider and the OpenRouter models `deepseek-v4.1-flash` and `deepseek-v4.1-flash-1214`. The environment pins the sandbox image by digest. The Docker provider preloads environment images.
+- Both models default to 65,536 output tokens per request. Set `modelSettings.maxOutputTokens` on an agent to override the default, up to 393,216 tokens.
 - PostgreSQL holds two databases: `axernel` for the backend and `bifrost` for the gateway.
 - Sandboxes join the `axernel-sandboxes` network with the backend and Bifrost. PostgreSQL is not on it.
 - Only the backend is published, on `127.0.0.1:8000`.

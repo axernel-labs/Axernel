@@ -163,6 +163,25 @@ for (const scenario of ["plain credential", "escaped credential", "safe metadata
     });
 }
 
+for (const reason of ["length", "stop"]) {
+    test("completion without submission: " + reason, async t => {
+        const fixture = await setup(t, (_, res) => {
+            const delta = { role: "assistant", content: "Partial answer" };
+            const choices = [{ index: 0, delta, finish_reason: reason }];
+            res.writeHead(200, { "content-type": "text/event-stream" });
+            res.end("data: " + JSON.stringify({ choices }) + "\n\ndata: [DONE]\n\n");
+        });
+        if (reason === "length") {
+            await assert.rejects(fixture.run(), {
+                code: "MODEL_FAILED",
+                message: "The model reached the output token limit.",
+            });
+        } else {
+            await assert.rejects(fixture.run(), { code: "SUBMISSION_MISSING" });
+        }
+    });
+}
+
 test("restarting after the final model request does not grant another call", async t => {
     let calls = 0;
     const fixture = await setup(t, (_, res) => {
