@@ -2,6 +2,7 @@ import { useCallback } from 'react'
 import { X } from 'lucide-react'
 import type { ConfiguredModel } from '@/api/configured-models'
 import type { MCPConnection } from '@/api/mcp-connections'
+import type { SkillBundle } from '@/api/skill-bundles'
 import { mcpToolsSummary, NEW_MCP_CONNECTION } from '@/calc/agent-draft'
 import { FieldError, FieldGrid, FieldShell } from '@/components/branded'
 import { OpenInTab } from '@/components/shared/open-in-tab'
@@ -10,21 +11,23 @@ import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import { mcpConnectionPath, ROUTES } from '@/lib/routes'
-import { LimitFields, ModelField, NameField, type AgentFields } from './agent-form-fields'
+import { LimitFields, MaxOutputTokensField, ModelField, NameField, type AgentFields } from './agent-form-fields'
+import { ArtifactsEditor } from './artifacts-editor'
 import { ListEditor } from './list-editor'
 import { SchemaFieldsEditor } from './schema-fields-editor'
+import { SkillBundlesEditor } from './skill-bundles-editor'
 
-/** The agent as a job: what it does, what it takes, what it returns. Every
- *  field here is also in Advanced, which has the rest. */
-export function AgentFormSimple({ fields, models, connections, onOpenAdvanced }: { fields: AgentFields; models: ConfiguredModel[]; connections: MCPConnection[]; onOpenAdvanced: () => void }) {
+/** The agent as a job: what it does, what it takes, what it returns, and
+ *  what it can use. Every field here is also in Advanced, which has the rest. */
+export function AgentFormBasics({ fields, models, connections, skillBundles, onOpenAdvanced }: { fields: AgentFields; models: ConfiguredModel[]; connections: MCPConnection[]; skillBundles: SkillBundle[]; onOpenAdvanced: () => void }) {
   const { draft, patch, problems, touched, onTouch, onSchemaRowsProblem, disabled } = fields
   const onInputProblem = useCallback((problem: string | undefined) => onSchemaRowsProblem('input', problem), [onSchemaRowsProblem])
   const onOutputProblem = useCallback((problem: string | undefined) => onSchemaRowsProblem('output', problem), [onSchemaRowsProblem])
   return (
     <>
-      <SplitSection title="The job" hint="Write it the way you would brief a colleague.">
+      <SplitSection title="Agent">
         <NameField {...fields} />
-        <FieldShell label="What should it do?" htmlFor="agent-instructions" required error={touched.instructions ? problems.instructions : undefined}>
+        <FieldShell label="Instructions" htmlFor="agent-instructions" required error={touched.instructions ? problems.instructions : undefined}>
           <Textarea
             id="agent-instructions"
             rows={7}
@@ -37,20 +40,36 @@ export function AgentFormSimple({ fields, models, connections, onOpenAdvanced }:
         </FieldShell>
         <ModelField {...fields} models={models} />
       </SplitSection>
-      <SplitSection title="What you give it" hint="These become the form people fill in to run it.">
+      <SplitSection title="Input" hint="Each field appears on the run form.">
         <SchemaFieldsEditor text={draft.inputSchemaText} onChange={(inputSchemaText) => patch({ inputSchemaText })} blankWhenEmpty onOpenAdvanced={onOpenAdvanced} onProblemChange={onInputProblem} disabled={disabled} />
       </SplitSection>
-      <SplitSection title="What you get back" hint="Every answer is checked against this.">
+      <SplitSection title="Output" hint="Define the fields the agent must return.">
         <SchemaFieldsEditor text={draft.outputSchemaText} onChange={(outputSchemaText) => patch({ outputSchemaText })} blankWhenEmpty={false} onOpenAdvanced={onOpenAdvanced} onProblemChange={onOutputProblem} disabled={disabled} />
       </SplitSection>
-      <SplitSection title="Tools" hint="MCP connections the agent may call.">
+      <SplitSection title="Tools" hint="Choose which MCP connections the agent can use.">
         <ConnectionList fields={fields} connections={connections} />
       </SplitSection>
-      <SplitSection title="Limits" hint="Stops a run that goes on too long.">
+      <SplitSection title="Skills" hint="Know-how the agent loads when a task calls for it.">
+        <SkillBundlesEditor rows={draft.skillBundles} onChange={(rows) => patch({ skillBundles: rows })} bundles={skillBundles} disabled={disabled} />
+        <FieldError>{problems.skillBundles}</FieldError>
+      </SplitSection>
+      <SplitSection title="Artifacts" hint="Files the agent publishes with its answer.">
+        <ArtifactsEditor rows={draft.artifacts} onChange={(artifacts) => patch({ artifacts })} disabled={disabled} />
+        <FieldError>{problems.artifacts}</FieldError>
+      </SplitSection>
+      <SplitSection title="Limits">
         <FieldGrid>
           <LimitFields {...fields} />
+          <MaxOutputTokensField {...fields} models={models} />
         </FieldGrid>
       </SplitSection>
+      <p className="text-meta text-fg-muted">
+        The description, environment and secrets are in{' '}
+        <button type="button" className="underline underline-offset-3 hover:text-foreground" onClick={onOpenAdvanced}>
+          Advanced
+        </button>
+        .
+      </p>
     </>
   )
 }

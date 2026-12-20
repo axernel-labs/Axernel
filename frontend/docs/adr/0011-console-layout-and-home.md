@@ -13,7 +13,7 @@ Most runs are started by a customer's own code through the SDK. People open the 
 - **The sidebar is grouped by scope**: the project's screens, then the organisation's. Projects, model providers, compute and members are tabs of two settings pages.
 - **A skill bundle is called a Skill on screen.** The API, the code and the generated types keep `SkillBundle`.
 - **A session page separates the answer from the work.** The main column holds each run's input and answer. The panel holds one run's steps, or the session's facts. The next input stays a one-line bar until it is asked for.
-- **An agent can be edited three ways**: Simple, Advanced and YAML, all over one draft.
+- **An agent can be edited three ways**: Basics, Advanced and YAML, all over one draft.
 - **Two page shapes** and their measurements are in `.agents/docs/DESIGN.md` (§12).
 
 ## Consequences

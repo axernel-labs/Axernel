@@ -23,19 +23,19 @@ import { useCurrentProject } from '@/contexts/current-project-context'
 import { useVersionedSave } from '@/hooks/use-versioned-save'
 import { AgentFormAdvanced, type AgentFormResources } from './agent-form-advanced'
 import type { AgentFields, SchemaSide } from './agent-form-fields'
-import { AgentFormSimple } from './agent-form-simple'
+import { AgentFormBasics } from './agent-form-basics'
 import { StartFrom } from './start-from'
 import { TryIt } from './try-it'
 
-type View = 'simple' | 'advanced' | 'yaml'
+type View = 'basics' | 'advanced' | 'yaml'
 
 const VIEWS: SegmentedControlOption<View>[] = [
-  { value: 'simple', label: 'Simple' },
+  { value: 'basics', label: 'Basics' },
   { value: 'advanced', label: 'Advanced' },
-  { value: 'yaml', label: 'YAML' },
+  { value: 'yaml', label: 'View YAML' },
 ]
-// The Simple sections the schemas are edited in.
-const SCHEMA_SIDE_TITLE: Record<SchemaSide, string> = { input: 'What you give it', output: 'What you get back' }
+// The Basics sections the schemas are edited in.
+const SCHEMA_SIDE_TITLE: Record<SchemaSide, string> = { input: 'Input', output: 'Output' }
 
 /** `/agents/new` and `/agents/:agentId/edit`, one form for both. `create`,
  *  `update` and `reload` are the one seam to the network, so a story fakes
@@ -83,7 +83,7 @@ export function AgentForm({
     reloadFailure: 'The agent could not be reloaded.',
     onSaved,
   })
-  const [view, setView] = useState<View>('simple')
+  const [view, setView] = useState<View>('basics')
   const [touched, setTouched] = useState<AgentFields['touched']>({})
   const [example, setExample] = useState<Record<string, unknown>>()
   /** The draft as the last starting point left it: anything else was typed. */
@@ -106,7 +106,7 @@ export function AgentForm({
   /** False when there was typing to lose and the person kept it. */
   async function startFrom(title: string, start: Partial<AgentDraft>, nextExample?: Record<string, unknown>): Promise<boolean> {
     const typed = JSON.stringify(draft) !== JSON.stringify(started)
-    if (typed && !(await confirm({ title: `Start from ${title}?`, description: 'It replaces what you have written so far.', confirmLabel: 'Replace it' }))) return false
+    if (typed && !(await confirm({ title: `Start from ${title}?`, description: 'This replaces your unsaved changes.', confirmLabel: 'Replace draft' }))) return false
     setStarted({ ...draft, ...start })
     patchDraft(start)
     setExample(nextExample)
@@ -143,7 +143,7 @@ export function AgentForm({
           connectionNames={draft.mcpConnections.map(({ connectionName }) => connectionName)}
           example={example}
           problems={reasons}
-          saveNote={unsaved ? `Saves version ${nextVersion}, then runs it.${agentId ? ' New sessions use it from then on, your code included.' : ''}` : `Runs version ${baseVersion}.`}
+          saveNote={unsaved ? `Saves version ${nextVersion} as the default for new sessions, then starts a run.` : `Runs version ${baseVersion}.`}
           submitLabel={unsaved ? 'Save and run' : 'Run'}
           save={saveToTry}
         />
@@ -151,13 +151,13 @@ export function AgentForm({
     >
       <div ref={failureSlot} className="flex flex-col gap-4 pt-5 empty:hidden">
         {conflict && (
-          <AlertBanner tone="danger" action={{ label: 'Use the latest version', onClick: () => void handleReload(), disabled: reloading }}>
-            Someone saved this agent since you opened it. Your changes are kept; save them on top of the latest version, or discard them.
+          <AlertBanner tone="danger" action={{ label: 'Keep my draft', onClick: () => void handleReload(), disabled: reloading }}>
+            Someone saved a newer version. Saving your draft can overwrite their changes. Discard your draft to start from the latest version.
           </AlertBanner>
         )}
         {requestError && <RequestErrorCard message={requestError} />}
       </div>
-      {view === 'simple' && (
+      {view === 'basics' && (
         <>
           {!agentId && (
             <StartFrom
@@ -172,7 +172,7 @@ export function AgentForm({
               onCopyAgent={copyAgent}
             />
           )}
-          <AgentFormSimple fields={fields} models={models} connections={connections} onOpenAdvanced={() => setView('advanced')} />
+          <AgentFormBasics fields={fields} models={models} connections={connections} skillBundles={resources.skillBundles} onOpenAdvanced={() => setView('advanced')} />
         </>
       )}
       {view === 'advanced' && <AgentFormAdvanced {...resources} fields={fields} editing={agentId !== undefined} />}
@@ -191,7 +191,7 @@ function AgentYaml({ draft, resources: { models, environments }, blocked, projec
   }
   return (
     <div className="flex flex-col gap-4 py-6.5">
-      <p className="text-body">The same agent as a file. Check it into your repository and import it with the CLI.</p>
+      <p className="text-body">Replace any placeholder names, save the file as <code>agent.yaml</code> and run the import command below.</p>
       <CodeBlock code={agentManifest(names, specFromDraft(draft))} label="Agent file" />
       <CopyWell value={importCommand(projectId)} label="import command" />
     </div>

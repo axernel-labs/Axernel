@@ -64,7 +64,7 @@ export const Create: Story = {
 /** A starting point never replaces typing without asking. */
 export const StartOverAsks: Story = {
   play: async ({ canvas }) => {
-    const job = await canvas.findByRole('textbox', { name: /What should it do/ })
+    const job = await canvas.findByRole('textbox', { name: /Instructions/ })
     await userEvent.type(job, 'Summarise the week')
     await userEvent.click(canvas.getByRole('button', { name: /Research a topic/ }))
     const dialog = within(await within(document.body).findByRole('alertdialog'))
@@ -127,7 +127,7 @@ export const Conflict: Story = {
   },
   play: async ({ canvas }) => {
     await userEvent.click(await canvas.findByRole('button', { name: 'Save version 2' }))
-    await expect(await canvas.findByRole('button', { name: 'Use the latest version' })).toBeVisible()
+    await expect(await canvas.findByRole('button', { name: 'Keep my draft' })).toBeVisible()
   },
 }
 

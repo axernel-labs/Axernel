@@ -16,7 +16,7 @@ export type AgentFields = {
   nameError?: string
   touched: { name?: boolean; instructions?: boolean }
   onTouch: (field: 'name' | 'instructions') => void
-  /** Rows in Simple that a schema cannot hold, such as two fields with one name. */
+  /** Rows in Basics that a schema cannot hold, such as two fields with one name. */
   onSchemaRowsProblem: (side: SchemaSide, problem: string | undefined) => void
   disabled: boolean
 }
@@ -33,7 +33,7 @@ export function NameField({ draft, patch, problems, nameError, touched, onTouch,
 
 export function ModelField({ draft, patch, disabled, models, span }: AgentFields & { models: ConfiguredModel[]; span?: 1 | 2 }) {
   return (
-    <FieldShell span={span} label="Model" htmlFor="agent-model" required hint={models.length === 0 && 'This organisation has no models yet. An organisation admin adds them in Organisation settings.'}>
+    <FieldShell span={span} label="Model" htmlFor="agent-model" required hint={models.length === 0 && 'Ask an organisation admin to add a model in Organisation settings.'}>
       <div className="flex items-center gap-2">
         <Select value={draft.configuredModelId} onValueChange={(configuredModelId) => patch({ configuredModelId })} disabled={disabled}>
           <SelectTrigger id="agent-model" className="min-w-0 flex-1">
@@ -58,7 +58,7 @@ export function ModelField({ draft, patch, disabled, models, span }: AgentFields
 export function LimitFields({ draft, patch, problems, disabled }: AgentFields) {
   return (
     <>
-      <FieldShell span={1} label="Step limit" htmlFor="agent-max-steps" required error={problems.maxSteps} hint="Model steps one run may take.">
+      <FieldShell span={1} label="Step limit" htmlFor="agent-max-steps" required error={problems.maxSteps} hint="Maximum model calls per run.">
         <Input
           id="agent-max-steps"
           type="number"
@@ -70,7 +70,7 @@ export function LimitFields({ draft, patch, problems, disabled }: AgentFields) {
           aria-invalid={Boolean(problems.maxSteps)}
         />
       </FieldShell>
-      <FieldShell span={1} label="Time limit, minutes" htmlFor="agent-timeout" required error={problems.timeoutMinutes} hint="Then the run is stopped.">
+      <FieldShell span={1} label="Time limit, minutes" htmlFor="agent-timeout" required error={problems.timeoutMinutes}>
         <Input
           id="agent-timeout"
           type="number"
@@ -82,5 +82,20 @@ export function LimitFields({ draft, patch, problems, disabled }: AgentFields) {
         />
       </FieldShell>
     </>
+  )
+}
+
+export function MaxOutputTokensField({ draft, patch, problems, disabled, models }: AgentFields & { models: ConfiguredModel[] }) {
+  const defaultTokens = models.find((model) => model.id === draft.configuredModelId)?.spec.defaultMaxOutputTokens
+  return (
+    <FieldShell span={1} label="Max output tokens" htmlFor="agent-max-output-tokens" error={problems.maxOutputTokens} hint={defaultTokens ? `Leave blank to use the model default of ${defaultTokens.toLocaleString('en-US')} per request.` : 'Leave blank to use the default per request.'}>
+      <Input
+        id="agent-max-output-tokens"
+        inputMode="numeric"
+        value={draft.maxOutputTokensText}
+        onChange={(event) => patch({ maxOutputTokensText: event.target.value })}
+        disabled={disabled}
+      />
+    </FieldShell>
   )
 }

@@ -19,7 +19,7 @@ import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import { environmentPath } from '@/lib/routes'
-import { LimitFields, ModelField, NameField, type AgentFields } from './agent-form-fields'
+import { LimitFields, MaxOutputTokensField, ModelField, NameField, type AgentFields } from './agent-form-fields'
 import { ArtifactsEditor } from './artifacts-editor'
 import { MCPConnectionsEditor } from './mcp-connections-editor'
 import { SecretsEditor } from './secrets-editor'
@@ -35,7 +35,7 @@ export function AgentFormAdvanced({ fields, models, environments, skillBundles, 
   return (
     <>
       <section className={SECTION}>
-        <SectionHeader title="Basics" />
+        <SectionHeader title="Name and description" />
         <FieldGrid>
           <NameField {...fields} span={1} />
           <FieldShell span={1} label="Description" htmlFor="agent-description">
@@ -51,7 +51,7 @@ export function AgentFormAdvanced({ fields, models, environments, skillBundles, 
         <InstructionsField {...fields} />
       </section>
       <section className={SECTION}>
-        <SectionHeader title="Schemas" hint="JSON Schema for what a run takes in and what it must answer with. Leave the input blank for a run that takes any data." />
+        <SectionHeader title="Schemas" hint="Use JSON Schema to define inputs and outputs. Leave the input schema blank to accept any JSON value." />
         <div className="grid grid-cols-1 items-start gap-4 min-[1400px]:grid-cols-2">
           <SchemaField label="Input schema" text={draft.inputSchemaText} example={EXAMPLE_INPUT_SCHEMA} onChange={(inputSchemaText) => patch({ inputSchemaText })} error={problems.inputSchema} disabled={disabled} />
           <SchemaField label="Output schema" text={draft.outputSchemaText} example={EXAMPLE_OUTPUT_SCHEMA} onChange={(outputSchemaText) => patch({ outputSchemaText })} error={problems.outputSchema} disabled={disabled} />
@@ -63,7 +63,7 @@ export function AgentFormAdvanced({ fields, models, environments, skillBundles, 
         <FieldError>{problems.mcpConnections}</FieldError>
       </section>
       <section className={SECTION}>
-        <SectionHeader title="Skills" hint="Each at a pinned version." />
+        <SectionHeader title="Skills" hint="Choose a version for each skill." />
         <SkillBundlesEditor rows={draft.skillBundles} onChange={(rows) => patch({ skillBundles: rows })} bundles={skillBundles} disabled={disabled} />
         <FieldError>{problems.skillBundles}</FieldError>
       </section>
@@ -93,16 +93,7 @@ function RuntimeFields({ fields, models, environments, editing }: { fields: Agen
   return (
     <FieldGrid>
       <ModelField {...fields} models={models} span={1} />
-      <FieldShell span={1} label="Max output tokens" htmlFor="agent-max-output-tokens" error={problems.maxOutputTokens} hint="Blank uses the model's own limit.">
-        <Input
-          id="agent-max-output-tokens"
-          inputMode="numeric"
-          placeholder="4096"
-          value={draft.maxOutputTokensText}
-          onChange={(event) => patch({ maxOutputTokensText: event.target.value })}
-          disabled={disabled}
-        />
-      </FieldShell>
+      <MaxOutputTokensField {...fields} models={models} />
       <FieldShell label="Runner" htmlFor="agent-runner" hint={editing && 'Existing sessions keep their original runner.'}>
         <Select value={draft.runner} onValueChange={(runner) => patch({ runner: runner as AgentRunner })} disabled={disabled}>
           <SelectTrigger id="agent-runner">
@@ -117,7 +108,7 @@ function RuntimeFields({ fields, models, environments, editing }: { fields: Agen
           </SelectContent>
         </Select>
       </FieldShell>
-      <FieldShell span={1} label="Environment" htmlFor="agent-environment" required>
+      <FieldShell span={1} label="Environment" htmlFor="agent-environment" required error={problems.environmentVersionId}>
         <div className="flex items-center gap-2">
           <Select value={draft.environmentId} onValueChange={chooseEnvironment} disabled={disabled}>
             <SelectTrigger id="agent-environment" className="min-w-0 flex-1">
@@ -135,7 +126,7 @@ function RuntimeFields({ fields, models, environments, editing }: { fields: Agen
           {chosen && <OpenInTab to={environmentPath(chosen.environment.id)} label="Open environment" />}
         </div>
       </FieldShell>
-      <FieldShell span={1} label="Environment version" htmlFor="agent-environment-version" hint="Sessions run on this version until the agent is edited.">
+      <FieldShell span={1} label="Environment version" htmlFor="agent-environment-version" hint="New environment versions won’t apply automatically.">
         <Select value={draft.environmentVersionId} onValueChange={(environmentVersionId) => patch({ environmentVersionId })} disabled={disabled || !chosen}>
           <SelectTrigger id="agent-environment-version">
             <SelectValue placeholder="Choose an environment first" />
@@ -188,7 +179,7 @@ function InstructionsField({ draft, patch, problems, touched, onTouch, disabled 
         <DialogContent size="work" className="sm:max-w-[1100px]">
           <DialogHeader>
             <DialogTitle>Instructions</DialogTitle>
-            <DialogDescription className="sr-only">The same text, with more room.</DialogDescription>
+            <DialogDescription className="sr-only">Changes also appear in the main form.</DialogDescription>
           </DialogHeader>
           <Textarea
             aria-label="Instructions, expanded"
