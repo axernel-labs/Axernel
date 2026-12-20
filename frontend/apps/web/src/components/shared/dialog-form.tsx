@@ -50,7 +50,7 @@ export function DialogForm({
     try {
       await onSubmit()
     } catch (error) {
-      setFailure(error instanceof Error ? error.message : 'The platform refused the request')
+      setFailure(error instanceof Error ? error.message : 'The request failed.')
     } finally {
       inFlight.current = false
       setSubmitting(false)

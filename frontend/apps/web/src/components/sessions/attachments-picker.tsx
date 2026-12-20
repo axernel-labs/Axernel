@@ -85,7 +85,7 @@ export function AttachmentsPicker({
         </div>
       ))}
       {full ? (
-        <p className="text-meta text-fg-muted">{MAX_ATTACHMENTS} files is the most one session or run can take.</p>
+        <p className="text-meta text-fg-muted">You can attach up to {MAX_ATTACHMENTS} files.</p>
       ) : (
         <div className="flex flex-wrap items-center gap-2">
           {remaining.length > 0 && (

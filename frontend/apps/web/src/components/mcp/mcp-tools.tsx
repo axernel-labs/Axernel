@@ -26,8 +26,8 @@ export function MCPTools({ connection, authorizations }: { connection: MCPConnec
       ) : (
         <p className="text-body text-fg-muted">
           {type === MCPAuthenticationType.oauth
-            ? 'Axernel cannot list the tools of a connection that uses OAuth yet. Agents can still call them.'
-            : authorizations.status === 'ready' && 'Add an authorization that works to see the tools.'}
+            ? 'Agents can use OAuth tools, but Axernel can’t list them here.'
+            : authorizations.status === 'ready' && 'Add or verify an authorization to see available tools.'}
         </p>
       )}
     </section>
@@ -59,7 +59,7 @@ function ToolList({ connectionId, authorizationId }: { connectionId: string; aut
           </div>
         ))}
       </dl>
-      {noMatch && <p className="text-body text-fg-muted">No tool matches.</p>}
+      {noMatch && <p className="text-body text-fg-muted">No matching tools</p>}
       <Pagination {...pages} />
     </>
   )

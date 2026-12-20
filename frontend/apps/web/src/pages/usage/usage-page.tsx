@@ -22,6 +22,7 @@ function UsageReport({ usage, days, agentNames }: { usage: ProjectUsage; days: P
   return (
     <div className="flex flex-col gap-9">
       <div>
+        <p className="text-meta text-fg-muted">{measure.heading}</p>
         <p className="flex flex-wrap items-baseline gap-3">
           <span className="text-[40px] font-semibold leading-none tracking-[-0.03em] tabular-nums">{measure.format(totals)}</span>
           <span className="text-body text-fg-muted">{`across ${countOf(runCount(totals), 'run')} in ${countOf(totals.sessions, 'session')}`}</span>
@@ -29,7 +30,7 @@ function UsageReport({ usage, days, agentNames }: { usage: ProjectUsage; days: P
         <p className="mt-3 text-meta text-fg-muted" title={`${tokens.toLocaleString('en-US')} tokens`}>
           {[`${formatCompact(totals.inputTokens)} tokens in, ${formatCompact(totals.outputTokens)} out`, costCoverage(totals), ...usageGaps(totals)].join(' · ')}
         </p>
-        <p className="text-meta text-fg-muted">Cost is estimated from each configured model's prices. It is not your bill.</p>
+        {measure.byCost && <p className="text-meta text-fg-muted">Based on model prices. Your provider’s bill may differ.</p>}
       </div>
       <UsageTrend days={days} measure={measure} truncated={usage.byDay[0]?.day < days[0].day} />
       <UsageByAgent agents={byAgent} agentNames={agentNames} measure={measure} />
@@ -72,7 +73,7 @@ export function UsagePage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader title="Usage" subtitle="What the runs in this project used, and what they cost." />
+      <PageHeader title="Usage" />
       <UsageToolbar filters={filters} onFiltersChange={setFilters} agents={agents} />
       {loaded.status === 'loading' && <DataListSkeleton columns="minmax(0,1fr)" shape={[{ w: 240, h: 4 }]} rows={6} />}
       {loaded.status === 'error' && <EmptyState title="Usage could not be loaded" action={<Button variant="outline" onClick={load}>Try again</Button>} />}
@@ -83,8 +84,7 @@ export function UsagePage() {
           <EmptyState title="No usage yet" description="Usage appears here once a session has run." />
         ) : (
           <EmptyState
-            title="Nothing ran in this period"
-            description="No run fits these filters."
+            title="No runs match these filters"
             action={
               <Button variant="outline" onClick={() => setFilters(UNFILTERED_USAGE)}>
                 Show all time, all agents

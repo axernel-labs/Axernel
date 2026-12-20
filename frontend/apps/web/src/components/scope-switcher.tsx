@@ -155,7 +155,7 @@ function SwitcherPanel({ onDone }: { onDone: () => void }) {
         </div>
         <p role="status" className="px-3 py-1.5 text-meta text-fg-muted">
           {listed.status === 'loading' && 'Loading projects'}
-          {listed.status === 'error' && 'The projects did not load. Close this and try again.'}
+          {listed.status === 'error' && 'Couldn’t load projects. Close and reopen the project list to retry.'}
           {listed.status === 'ready' && (found.length ? `${found.length} ${found.length === 1 ? 'project' : 'projects'}` : name ? 'No project with that name.' : admin ? 'No projects yet. Type a name to create one.' : 'No projects you can open. Ask an organisation admin to add you to one.')}
         </p>
         {project && (

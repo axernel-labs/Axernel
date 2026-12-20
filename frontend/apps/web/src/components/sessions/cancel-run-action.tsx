@@ -14,7 +14,7 @@ export function CancelRunAction({ requested, onCancel }: { requested: boolean; o
   async function handleCancel() {
     const cancelled = await confirm({
       title: 'Cancel this run?',
-      description: 'The agent is stopped where it is. Whatever it has not published yet is lost. The session stays open for the next run.',
+      description: 'Cancelling stops this run. You may lose unpublished results. You can start another run in this session.',
       confirmLabel: 'Cancel run',
       cancelLabel: 'Keep running',
       variant: 'destructive',

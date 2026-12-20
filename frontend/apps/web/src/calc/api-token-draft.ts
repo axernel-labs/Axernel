@@ -46,8 +46,8 @@ export function apiTokenProblems(draft: APITokenDraft): string[] {
 
 export function tokenScopeProblems(draft: APITokenScope): string[] {
   const problems: string[] = []
-  if (draft.projectGrants.length === 0 && draft.organisationGrants.length === 0) problems.push('choose at least one grant')
-  if (draft.projectGrants.length > 0 && draft.projectIds.length === 0) problems.push('choose the projects the project grants apply to')
+  if (draft.projectGrants.length === 0 && draft.organisationGrants.length === 0) problems.push('choose at least one permission')
+  if (draft.projectGrants.length > 0 && draft.projectIds.length === 0) problems.push('select at least one project for the project permissions')
   return problems
 }
 

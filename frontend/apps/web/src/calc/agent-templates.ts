@@ -19,7 +19,7 @@ const schemas = (inputs: SimpleField[], outputs: SimpleField[]) => ({
 export const AGENT_TEMPLATES: AgentTemplate[] = [
   {
     title: 'Research a topic',
-    description: 'Searches the web and cites what it finds.',
+    description: 'Summarize a topic and cite sources. Requires search tools.',
     draft: {
       name: 'researcher',
       description: 'Researches a topic and cites its sources.',
@@ -30,7 +30,7 @@ export const AGENT_TEMPLATES: AgentTemplate[] = [
   },
   {
     title: 'Triage an issue',
-    description: 'Reads an issue, finds duplicates, suggests a label.',
+    description: 'Find duplicates and suggest a label. Requires access to your issue tracker.',
     draft: {
       name: 'issue-triager',
       description: 'Suggests one label for an issue.',
@@ -41,7 +41,7 @@ export const AGENT_TEMPLATES: AgentTemplate[] = [
   },
   {
     title: 'Review a document',
-    description: 'Checks a file against rules you write.',
+    description: 'Check a document against your rules. Attach it when you run the saved agent.',
     draft: {
       name: 'document-reviewer',
       description: 'Checks a document against a set of rules.',

@@ -33,14 +33,14 @@ export function EnvironmentDetail({
         back={{ to: ROUTES.environments, label: 'Environments' }}
         identity={<Badge variant="secondary">{`Version ${current.version}`}</Badge>}
         actions={
-          <BlockedAction reason={platform ? 'The platform manages this environment. Create a project environment to change one.' : null}>
+          <BlockedAction reason={platform ? 'This environment is read-only. Create a project environment to use a different image or settings.' : null}>
             <Button asChild={!platform}>{platform ? 'Edit' : <Link to={editEnvironmentPath(environment.id)}>Edit</Link>}</Button>
           </BlockedAction>
         }
       />
       {shown.id !== current.id && (
         <AlertBanner tone="info" action={{ label: 'Show the current version', onClick: onShowCurrent }}>
-          {`You are reading version ${shown.version}. Version ${current.version} is current, and new agents pin it.`}
+          {`Viewing version ${shown.version}. The current version is ${current.version}.`}
         </AlertBanner>
       )}
       <div className="flex gap-8">

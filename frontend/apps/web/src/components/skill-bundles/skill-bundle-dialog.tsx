@@ -56,14 +56,14 @@ function SkillBundleForm({
   return (
     <DialogForm
       title={bundle ? `New version of ${bundle.name}` : 'New skill'}
-      description={bundle ? `Saved as version ${bundle.currentVersion.version + 1}. Agents keep the version they pinned.` : undefined}
+      description={bundle ? `Saves version ${bundle.currentVersion.version + 1}. Existing agents keep their selected version.` : undefined}
       submitLabel={bundle ? 'Save new version' : 'Create skill'}
       problem={skillBundleProblem(draft, bundle ? 'version' : 'create')}
       onSubmit={() => onSubmit(draft)}
       onCancel={onCancel}
     >
       {!bundle && (
-        <FieldShell label="Name" htmlFor="skill-bundle-name" required hint="Agents pin it by name">
+        <FieldShell label="Name" htmlFor="skill-bundle-name" required hint="Agents use this name with a specific version.">
           <Input placeholder="release-writing" {...text('name')} />
         </FieldShell>
       )}
@@ -85,12 +85,12 @@ function SkillBundleForm({
         </Select>
       </FieldShell>
       {draft.sourceType === SkillBundleSourceType.inline && (
-        <FieldShell label="SKILL.md" htmlFor="skill-bundle-inlineContent" required hint="The whole file, front matter included">
+        <FieldShell label="SKILL.md" htmlFor="skill-bundle-inlineContent" required hint="Paste the entire SKILL.md file, including its YAML header.">
           <Textarea rows={10} className="font-mono text-meta" placeholder={'---\nname: release-writing\ndescription: Writes release notes in house style\n---\n\n# Release notes'} {...text('inlineContent')} />
         </FieldShell>
       )}
       {draft.sourceType === SkillBundleSourceType.archive && (
-        <FieldShell label="Archive" required hint="A .zip or .tar.gz with SKILL.md at its root, beside any files it uses">
+        <FieldShell label="Archive" required hint="Place SKILL.md at the top level of the .zip or .tar.gz file.">
           <div className="flex min-w-0 items-center gap-3">
             <Button type="button" variant="outline" onClick={() => picker.current!.click()}>
               {draft.archive ? 'Choose another file' : 'Choose file'}
@@ -121,7 +121,7 @@ function SkillBundleForm({
           <FieldShell label="Repository URL" htmlFor="skill-bundle-githubUrl" required hint="A public repository">
             <Input className="font-mono" placeholder="https://github.com/anthropics/skills" {...text('githubUrl')} />
           </FieldShell>
-          <FieldShell label="Branch or tag" htmlFor="skill-bundle-githubRef" required hint="Fetched afresh for each new session">
+          <FieldShell label="Branch or tag" htmlFor="skill-bundle-githubRef" required hint="Each new session fetches the selected branch or tag.">
             <Input className="font-mono" placeholder="main" {...text('githubRef')} />
           </FieldShell>
           <FieldShell label="Folder" htmlFor="skill-bundle-githubPath" hint="Within the repository; the root when blank">

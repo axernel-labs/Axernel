@@ -23,7 +23,7 @@ export function OrganisationSettingsPage() {
 
   return (
     <Tabs value={tab} onValueChange={(next) => setSearchParams({ tab: next }, { replace: true })} className="gap-0">
-      <PageHeader title="Organisation settings" subtitle={`Shared by every project in ${organisation!.name}.`} />
+      <PageHeader title="Organisation settings" subtitle={organisation!.name} />
       <TabsList className="mb-7 self-start">
         {TABS.map(({ value, label }) => (
           <TabsTrigger key={value} value={value}>

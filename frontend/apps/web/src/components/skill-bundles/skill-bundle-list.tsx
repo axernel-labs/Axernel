@@ -52,7 +52,7 @@ export function SkillBundleList({
     return (
       <EmptyState
         title="No skills yet"
-        description="A skill is a SKILL.md with any files it needs. Agents pin one by name and version."
+        description="Add a SKILL.md file to share instructions, such as a release notes style guide."
         action={<Button variant="outline" onClick={onCreate}>New skill</Button>}
       />
     )
@@ -101,7 +101,7 @@ export function SkillBundleList({
           </ExpandableRow>
         )
       })}
-      {noMatch && <p className="py-6 text-body text-fg-muted">No skill matches.</p>}
+      {noMatch && <p className="py-6 text-body text-fg-muted">No matching skills</p>}
       <Pagination {...pages} />
     </div>
   )

@@ -27,10 +27,10 @@ export function ArtifactsEditor({ rows, onChange, disabled }: { rows: ArtifactRo
             removeLabel={`Remove artifact ${row.name}`}
             disabled={disabled}
           >
-            <FieldShell span={1} label="Name" htmlFor={id('name')} hint="What runs list it as.">
+            <FieldShell span={1} label="Name" htmlFor={id('name')} hint="Name shown in the run’s artifact list.">
               <Input id={id('name')} className="font-mono" placeholder="report" value={row.name} onChange={(e) => patch(index, { name: e.target.value })} disabled={disabled} />
             </FieldShell>
-            <FieldShell span={1} label="File name" htmlFor={id('file')} hint="A relative path in the artifact folder.">
+            <FieldShell span={1} label="File name" htmlFor={id('file')} hint="Path relative to the artifact directory.">
               <Input id={id('file')} className="font-mono" placeholder="report.pdf" value={row.fileName} onChange={(e) => patch(index, { fileName: e.target.value })} disabled={disabled} />
             </FieldShell>
             <FieldShell span={1} label="Media type" htmlFor={id('media')}>

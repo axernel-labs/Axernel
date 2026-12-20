@@ -35,7 +35,7 @@ export function useRunAudit(sessionId: string, runId: string, enabled: boolean) 
         if (controller.signal.aborted) return
         if (stop === 'ended') return setStatus('ended')
         setStatus('unavailable')
-        setMessage('The connection closed before the stream finished. Open the tab again to read it again.')
+        setMessage('The connection closed early. Reopen Audit to reload the records.')
       },
       (error: Error) => {
         if (controller.signal.aborted) return

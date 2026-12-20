@@ -63,7 +63,7 @@ export function MCPConnectionPage() {
         // Authorizations belong to the project: another project starts from its own.
         <InProject key={`${project.id}:${connection.id}`} connection={connection} project={project} />
       ) : (
-        <p className="text-body text-fg-muted">Authorizations belong to a project. Pick one in the sidebar to use this connection from it.</p>
+        <p className="text-body text-fg-muted">Select a project in the sidebar to manage authorizations.</p>
       )}
     </>
   )
@@ -79,7 +79,7 @@ function InProject({ connection, project }: { connection: MCPConnection; project
       {agents && (
         <section aria-label="Used by">
           <SectionHeader title="Used by" />
-          {agents.length === 0 ? <p className="text-body text-fg-muted">{`No agent in ${project.name} uses it yet. Add it under Tools in an agent.`}</p> : <UsedByLinks agents={agents} />}
+          {agents.length === 0 ? <p className="text-body text-fg-muted">{`No agents in ${project.name} use this connection. Edit an agent and add this connection under Tools.`}</p> : <UsedByLinks agents={agents} />}
         </section>
       )}
     </div>

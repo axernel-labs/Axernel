@@ -47,7 +47,7 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
   }, [open, onOpenChange])
 
   return (
-    <CommandDialog open={open} onOpenChange={onOpenChange} title="Search" description="Find an agent, session, connection or project">
+    <CommandDialog open={open} onOpenChange={onOpenChange} title="Search" description="Search or run a command">
       <PaletteBody onDone={() => onOpenChange(false)} />
     </CommandDialog>
   )
@@ -144,7 +144,7 @@ function PaletteBody({ onDone }: { onDone: () => void }) {
 
   return (
     <>
-      <CommandInput placeholder="Find an agent, session, connection or project" value={query} onValueChange={setQuery} />
+      <CommandInput placeholder="Search or run a command" value={query} onValueChange={setQuery} />
       <CommandList className="max-h-[380px]">
         <CommandEmpty>Nothing matches.</CommandEmpty>
         {groups

@@ -29,10 +29,10 @@ describe('signing in', () => {
     expect(JSON.stringify({ ...localStorage })).not.toMatch(/"t"|"r"|token/i)
   })
 
-  it('says a wrong email or password in words the form can show', async () => {
+  it('reports incorrect sign-in details', async () => {
     server.use(http.post('*/api/v1/auth/login', () => refused(APIErrorCode.unauthenticated, 401)))
 
-    await expect(signIn({ email: 'ada@example.com', password: 'wrong' })).rejects.toThrow('The email or password is not right')
+    await expect(signIn({ email: 'ada@example.com', password: 'wrong' })).rejects.toThrow('Incorrect email or password.')
     expect(getCurrentAccount()).toBeNull()
   })
 })
@@ -40,7 +40,7 @@ describe('signing in', () => {
 describe('signing up', () => {
   it.each([
     [APIErrorCode.account_exists, 409, 'An account with this email already exists'],
-    [APIErrorCode.signup_disabled, 403, 'Sign up is turned off on this platform'],
+    [APIErrorCode.signup_disabled, 403, 'Account creation is disabled'],
   ])('rewords %s', async (code, status, sentence) => {
     server.use(http.post('*/api/v1/auth/signup', () => refused(code, status)))
 

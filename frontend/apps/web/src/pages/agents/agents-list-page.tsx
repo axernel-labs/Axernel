@@ -59,12 +59,12 @@ export function AgentsListPage() {
     <>
       <PageHeader
         title="Agents"
-        subtitle={loaded.status === 'ready' && `${agents.length} in ${project.name}.`}
-        actions={
+        subtitle={agents.length > 0 && `${agents.length} in ${project.name}`}
+        actions={agents.length > 0 && (
           <Button asChild>
             <Link to={ROUTES.newAgent}>New agent</Link>
           </Button>
-        }
+        )}
       />
       {agents.length > 0 && (
         <div className="mb-3 flex flex-wrap items-center gap-3">
@@ -83,7 +83,7 @@ export function AgentsListPage() {
       )}
       {loaded.status === 'error' && <EmptyState title="Agents could not be loaded" action={<Button variant="outline" onClick={load}>Try again</Button>} />}
       {filter !== 'all' && !lastRuns && lastRunsFailed ? (
-        <EmptyState title="How the agents last ran could not be read" action={<Button variant="outline" onClick={retry}>Try again</Button>} />
+        <EmptyState title="Couldn’t load recent runs" action={<Button variant="outline" onClick={retry}>Try again</Button>} />
       ) : loaded.status === 'loading' || (filter !== 'all' && !lastRuns && agents.length > 0) ? (
         <DataListSkeleton columns={AGENT_COLUMNS} shape={[[{ w: 160, h: 4 }, { w: 220, h: 3 }], { w: 100, h: 3 }, { w: 120, h: 3 }, null]} rows={5} />
       ) : (
@@ -92,7 +92,7 @@ export function AgentsListPage() {
       {loaded.status === 'ready' && agents.length === 0 && (
         <EmptyState
           title="No agents yet"
-          description="An agent pins a model, an environment and the instructions every session of it follows."
+          description="Choose a model and environment, then write instructions for the agent."
           action={
             <Button asChild variant="outline">
               <Link to={ROUTES.newAgent}>New agent</Link>

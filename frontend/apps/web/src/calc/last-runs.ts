@@ -32,7 +32,7 @@ export function lastRunSummary(last: LastRun | undefined): { word: string; tone:
     case RunStatusPhase.Completed:
       return { word: 'Completed', tone: 'muted', at }
     case undefined:
-      return { word: 'Started', tone: 'muted', at }
+      return { word: last.session.latestRunId ? 'Status unavailable' : 'No runs yet', tone: 'muted', at }
     default:
       return { word: 'Running', tone: 'info', at }
   }

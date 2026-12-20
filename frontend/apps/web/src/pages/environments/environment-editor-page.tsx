@@ -29,7 +29,7 @@ export function EnvironmentEditorPage() {
     case 'loading':
       return <DataListSkeleton columns="minmax(0,1fr)" shape={[{ w: 240, h: 4 }]} rows={6} />
     case 'error':
-      return <EmptyState title="The environment could not be loaded" description={loaded.missing ? 'It may not exist, or you may not have access to it.' : 'The platform did not answer. Try again in a moment.'} />
+      return <EmptyState title="The environment could not be loaded" description={loaded.missing ? 'It may not exist, or you may not have access to it.' : 'Try again in a moment.'} />
     case 'ready': {
       const { existing } = loaded
       if (existing?.owner === EnvironmentOwner.ENVIRONMENT_OWNER_PLATFORM) {

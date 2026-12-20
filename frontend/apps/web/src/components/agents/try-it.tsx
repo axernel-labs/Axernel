@@ -55,7 +55,7 @@ export function TryIt({ inputSchemaText, outputSchemaText, connectionNames, exam
   const output = parseJsonText(outputSchemaText)
   return (
     <div className="flex flex-col gap-4">
-      <SectionHeader title="Try it" hint={saveNote} />
+      <SectionHeader title="Try it" />
       {/* The input is written against the schema, so a new schema is a new form.
           It takes over what was written, until another example is picked. */}
       <InputForm
@@ -69,6 +69,7 @@ export function TryIt({ inputSchemaText, outputSchemaText, connectionNames, exam
         onRun={(data) => void run(data)}
       >
         <MCPAuthorizationFields mcp={mcp} disabled={starting} />
+        <p className="text-meta text-fg-muted">{saveNote}</p>
       </InputForm>
       {refusal && <RequestErrorCard message={refusal} />}
       {firstRun && <RunResult firstRun={firstRun} outputSchema={output.ok ? output.value : undefined} />}

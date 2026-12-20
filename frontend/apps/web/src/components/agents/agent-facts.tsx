@@ -57,18 +57,22 @@ function OpensInTab({ to, children }: { to: string; children: string }) {
 export function AgentFacts({
   version,
   modelName,
+  defaultMaxOutputTokens,
   environment,
   secretNames,
   className,
 }: {
   version: AgentVersion
   modelName?: string
+  defaultMaxOutputTokens?: number
   environment?: PinnedEnvironment
   /** Project secret names by id. */
   secretNames: Record<string, string>
   className?: string
 }) {
   const { spec } = version
+  const outputLimit = spec.modelSettings?.maxOutputTokens?.toLocaleString('en-US')
+  const modelDefault = defaultMaxOutputTokens ? `${defaultMaxOutputTokens.toLocaleString('en-US')} (model default)` : 'Model default'
 
   return (
     <div className={cn('flex flex-col gap-4', className)}>
@@ -88,7 +92,7 @@ export function AgentFacts({
           </DetailRow>
           <DetailRow label="Step limit">{countOf(spec.limits.maxSteps, 'step')}</DetailRow>
           <DetailRow label="Time limit">{countOf(spec.limits.timeoutMinutes, 'minute')}</DetailRow>
-          <DetailRow label="Output tokens">{spec.modelSettings?.maxOutputTokens?.toLocaleString('en-US') ?? "The model's own limit"}</DetailRow>
+          <DetailRow label="Output limit per request">{outputLimit ?? modelDefault}</DetailRow>
         </DetailList>
       </Panel>
       {spec.skillBundles.length > 0 && (

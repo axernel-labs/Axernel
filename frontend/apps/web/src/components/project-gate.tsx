@@ -17,7 +17,7 @@ export function ProjectGate({ children }: { children: ReactNode }) {
         icon={<NoConnectionGlyph />}
         className="gap-6"
         title="Projects did not load"
-        description="The platform did not answer. Try again in a moment."
+        description="Try again in a moment."
         action={<Button onClick={reload}>Try again</Button>}
       />
     )

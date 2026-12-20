@@ -107,7 +107,7 @@ export function SecretList({
           </ExpandableRow>
         )
       })}
-      {noMatch && <p className="py-6 text-body text-fg-muted">No secret matches.</p>}
+      {noMatch && <p className="py-6 text-body text-fg-muted">No matching secrets</p>}
       <Pagination {...pages} />
     </div>
   )

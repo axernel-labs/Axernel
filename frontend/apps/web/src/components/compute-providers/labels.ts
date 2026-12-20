@@ -13,6 +13,10 @@ export const OWNER_LABEL: Record<ComputeProviderOwner, string> = {
   [ComputeProviderOwner.COMPUTE_PROVIDER_OWNER_ORGANISATION]: 'Organisation',
 }
 
+export function computeProviderLabel(provider: ComputeProvider): string {
+  return `${provider.name} (${TYPE_LABEL[provider.type]}, ${OWNER_LABEL[provider.owner]})`
+}
+
 type CredentialField = { key: string; label: string; missing: string; hint?: string }
 
 /** What each type signs in with. Docker takes no credentials. */

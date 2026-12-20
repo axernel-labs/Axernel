@@ -28,7 +28,7 @@ export function ProjectSettingsPage() {
 
   return (
     <Tabs value={tab} onValueChange={(next) => setSearchParams({ tab: next }, { replace: true })} className="gap-0">
-      <PageHeader title="Project settings" subtitle={`${project!.name}, in ${organisation!.name}.`} />
+      <PageHeader title="Project settings" subtitle={`${organisation!.name} / ${project!.name}`} />
       <TabsList className="mb-7 self-start">
         {TABS.map(({ value, label }) => (
           <TabsTrigger key={value} value={value}>
@@ -71,7 +71,7 @@ function GeneralTab() {
 
   return (
     <div>
-      <SplitSection title="Name" hint="Shown in the switcher.">
+      <SplitSection title="Name" hint="Shown in the project switcher.">
         <form onSubmit={(event) => void rename(event)} className="max-w-[520px]">
           <FieldShell label="Project name" htmlFor="project-name" required error={error}>
             <div className="flex gap-2">
@@ -84,7 +84,7 @@ function GeneralTab() {
         </form>
         {project.name === SDK_DEFAULT_PROJECT && (
           <AlertBanner tone="info">
-            Code that asks the SDK for the default project finds it by this name. Rename it and that code stops working until it names the project.
+            The Go SDK looks for a project named <code>Default</code>. If you rename it, update code that calls <code>Projects.Default</code> to use <code>Projects.Find</code> with the new name.
           </AlertBanner>
         )}
       </SplitSection>

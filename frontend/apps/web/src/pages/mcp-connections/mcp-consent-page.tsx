@@ -8,15 +8,15 @@ type ConsentResult = 'granted' | 'failed' | 'unavailable'
 const OUTCOMES: Record<ConsentResult, { title: string; body: string }> = {
   granted: {
     title: 'Access granted',
-    body: 'You can close this tab. Axernel is checking the connection. If it still says Awaiting consent, choose Verify there.',
+    body: 'Close this tab and return to the MCP connection in Axernel. If the authorization still says “Awaiting consent”, select Verify.',
   },
   failed: {
     title: 'Access not granted',
-    body: 'The provider declined or the consent did not finish. This consent link cannot be used again. Choose Sign in on the authorization in Axernel for a new link.',
+    body: 'Return to the MCP connection in Axernel and select Sign in to get a new link.',
   },
   unavailable: {
     title: 'Could not finish connecting',
-    body: 'Axernel could not reach its MCP gateway. Open the consent page again from Axernel in a moment, or choose Sign in for a new link.',
+    body: 'Axernel couldn’t reach the MCP gateway. Wait a moment, then select Sign in on the connection to try again.',
   },
 }
 

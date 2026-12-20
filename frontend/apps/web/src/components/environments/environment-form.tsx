@@ -71,14 +71,14 @@ export function EnvironmentForm({
           </Button>
         </BlockedAction>
         {mode === 'edit' && baseVersion !== undefined && (
-          <span className="text-meta text-fg-muted">{`A change to the image, resources, variables or tools saves version ${baseVersion + 1}. Agents keep the version they pinned.`}</span>
+          <span className="text-meta text-fg-muted">{`A change to the image, resources, variables or tools saves version ${baseVersion + 1}. Existing agents keep their selected version.`}</span>
         )}
       </SaveBar>
 
       <div ref={failureSlot} className="mx-5 flex scroll-mt-40 flex-col gap-4 empty:hidden">
         {conflict && (
-          <AlertBanner tone="danger" action={{ label: 'Use the latest version', onClick: () => void handleReload(), disabled: reloading }}>
-            Someone saved this environment since you opened it. Your changes are kept; save them on top of the latest version, or discard them.
+          <AlertBanner tone="danger" action={{ label: 'Keep my draft', onClick: () => void handleReload(), disabled: reloading }}>
+            Someone saved a newer version. Saving your draft can overwrite their changes. Discard your draft to start from the latest version.
           </AlertBanner>
         )}
         {requestError && <RequestErrorCard message={requestError} />}
@@ -106,7 +106,7 @@ export function EnvironmentForm({
                 disabled={submitting}
               />
             </FieldShell>
-            <FieldShell label="Image" htmlFor="environment-image" required error={touched.image ? problems.image : undefined} hint="A container image the compute provider can pull. Use a digest (image@sha256:…) so a pushed update is picked up: a tag can stay cached.">
+            <FieldShell label="Image" htmlFor="environment-image" required error={touched.image ? problems.image : undefined} hint="Use a digest (image@sha256:…) to run a specific build. To update the image, enter the new digest.">
               <Input
                 id="environment-image"
                 className="font-mono"
@@ -135,7 +135,7 @@ export function EnvironmentForm({
           </FieldGrid>
         </FormSection>
 
-        <FormSection label="Variables" description="Plain environment variables set in the sandbox. Not for secrets: an agent binds those itself.">
+        <FormSection label="Variables" description="These values are visible in the environment settings. Store passwords and API keys in Secrets instead.">
           <KeyValueRows
             rows={draft.variables}
             onChange={(variables) => patchDraft({ variables })}
@@ -147,12 +147,12 @@ export function EnvironmentForm({
             keyPlaceholder="pip_index_url"
             valuePlaceholder="https://pypi.example.com/simple"
             emptyTitle="No variables"
-            emptyHint="The image's own environment is used as it is."
+            emptyHint="Uses the image’s environment variables."
           />
           <FieldError>{problems.variables}</FieldError>
         </FormSection>
 
-        <FormSection label="Tools" description="What the image already holds, so the agent knows it can use it. Nothing is installed from this list.">
+        <FormSection label="Tools" description="List tools already installed in the image. Adding a tool here only tells the agent about it.">
           <KeyValueRows
             rows={draft.tools}
             onChange={(tools) => patchDraft({ tools })}
@@ -164,7 +164,6 @@ export function EnvironmentForm({
             keyPlaceholder="gh"
             valuePlaceholder="GitHub CLI, signed in through GITHUB_TOKEN"
             emptyTitle="No tools declared"
-            emptyHint="The agent is told only what the platform itself provides."
           />
           <FieldError>{problems.tools}</FieldError>
         </FormSection>

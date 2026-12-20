@@ -50,7 +50,7 @@ export function EnvironmentDetailPage() {
   }, [environmentId, versionId])
 
   if (loaded.status === 'loading') return <DataListSkeleton columns="minmax(0,1fr)" shape={[{ w: 240, h: 4 }]} rows={6} />
-  if (loaded.status === 'error') return <EmptyState title="The environment could not be loaded" description={loaded.missing ? 'It may not exist, or you may not have access to it.' : 'The platform did not answer. Try again in a moment.'} />
+  if (loaded.status === 'error') return <EmptyState title="The environment could not be loaded" description={loaded.missing ? 'It may not exist, or you may not have access to it.' : 'Try again in a moment.'} />
 
   const { environment } = loaded
   const shown: Shown = versionId && versionId !== environment.currentVersion.id ? older : { status: 'ready', version: environment.currentVersion }

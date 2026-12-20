@@ -5,7 +5,8 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { PasswordInput } from '@/components/ui/password-input'
 import { ROUTES } from '@/lib/routes'
-import { MIN_PASSWORD_LENGTH, type SignUpDraft, initialSignUpState, signUpProblem, signUpReducer } from '@/calc/sign-up-state'
+import { MIN_PASSWORD_LENGTH } from '@/calc/form-rules'
+import { type SignUpDraft, initialSignUpState, signUpProblem, signUpReducer } from '@/calc/sign-up-state'
 
 const ORG_NAME_ID = 'sign-up-org-name'
 const NAME_ID = 'sign-up-name'
@@ -61,7 +62,7 @@ export function SignUpForm({ returnTo, onSubmit }: { returnTo?: string; onSubmit
           onChange={(event) => dispatch({ type: 'email changed', email: event.target.value })}
         />
       </FieldShell>
-      <FieldShell label="Password" htmlFor={PASSWORD_ID} required hint={`At least ${MIN_PASSWORD_LENGTH} characters`}>
+      <FieldShell label="Password" htmlFor={PASSWORD_ID} required hint={!failure && `At least ${MIN_PASSWORD_LENGTH} characters`}>
         <PasswordInput
           id={PASSWORD_ID}
           autoComplete="new-password"

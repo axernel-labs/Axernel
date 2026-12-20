@@ -137,7 +137,7 @@ export function EnvironmentList({
           </ExpandableRow>
         )
       })}
-      {noMatch && <p className="py-6 text-body text-fg-muted">No environment matches.</p>}
+      {noMatch && <p className="py-6 text-body text-fg-muted">No matching environments</p>}
       <Pagination {...pages} />
     </div>
   )

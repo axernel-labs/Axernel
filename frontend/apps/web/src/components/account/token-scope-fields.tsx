@@ -39,7 +39,7 @@ function GrantPicker({ scope, grants, chosen, onChange }: { scope: string; grant
               <Checkbox
                 checked={all}
                 indeterminate={some && !all}
-                aria-label={`Every ${group.label.toLowerCase()} grant`}
+                aria-label={`All permissions for ${group.label.toLowerCase()}`}
                 onCheckedChange={(on) => onChange(group.grants.reduce((list, { grant }) => toggled(list, grant, on), chosen))}
               />
               {group.label}
@@ -60,7 +60,7 @@ function SelectAll({ scope, grants, chosen, onChange }: { scope: string; grants:
   const all = grants.length > 0 && grants.every((grant) => chosen.includes(grant))
   const label = all ? 'Clear all' : 'Select all'
   return (
-    <Button type="button" variant="ghost" size="sm" className="-my-1 -mr-2.5" aria-label={`${label} ${scope} grants`} disabled={!grants.length} onClick={() => onChange(all ? [] : grants)}>
+    <Button type="button" variant="ghost" size="sm" className="-my-1 -mr-2.5" aria-label={`${label} ${scope} permissions`} disabled={!grants.length} onClick={() => onChange(all ? [] : grants)}>
       {label}
     </Button>
   )
@@ -71,7 +71,7 @@ export function TokenScopeFields({
   grants,
   draft,
   onChange,
-  projectDescription = 'The projects its project grants apply to.',
+  projectDescription = 'Choose the projects this token can access.',
 }: {
   projects: Project[]
   grants: APITokenGrants | null
@@ -93,23 +93,23 @@ export function TokenScopeFields({
         ))}
       </FormSection>
       {grants === null ? (
-        <p className="text-meta text-fg-muted">Loading the grants a token can carry…</p>
+        <p className="text-meta text-fg-muted">Loading permissions…</p>
       ) : (
         <div className="grid grid-cols-1 gap-4 @[900px]:grid-cols-2 @[900px]:gap-0">
           <FormSection
-            label="Project grants"
+            label="Project permissions"
             state={`${draft.projectGrants.length} selected`}
             actions={<SelectAll scope="project" grants={grants.projectGrants} chosen={draft.projectGrants} onChange={(projectGrants) => onChange({ projectGrants })} />}
             className="@[900px]:border-b-0"
-            description="What it may do inside the chosen projects. Your own project role still applies."
+            description="These permissions apply to the selected projects."
           >
             <GrantPicker scope="project" grants={grants.projectGrants} chosen={draft.projectGrants} onChange={(projectGrants) => onChange({ projectGrants })} />
           </FormSection>
           <FormSection
-            label="Organisation grants"
+            label="Organisation permissions"
             state={`${draft.organisationGrants.length} selected`}
             actions={<SelectAll scope="organisation" grants={grants.organisationGrants} chosen={draft.organisationGrants} onChange={(organisationGrants) => onChange({ organisationGrants })} />}
-            description="What it may do across the organisation. Your own organisation role still applies."
+            description="These permissions apply across the organisation."
           >
             <GrantPicker scope="organisation" grants={grants.organisationGrants} chosen={draft.organisationGrants} onChange={(organisationGrants) => onChange({ organisationGrants })} />
           </FormSection>

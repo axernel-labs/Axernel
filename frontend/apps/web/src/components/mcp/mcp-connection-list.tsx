@@ -30,7 +30,7 @@ export function MCPConnectionList({ connections, standings, agents }: { connecti
           </DataListRow>
         )
       })}
-      {noMatch && <p className="py-6 text-body text-fg-muted">No connection matches.</p>}
+      {noMatch && <p className="py-6 text-body text-fg-muted">No matching connections</p>}
       <Pagination {...pages} />
     </>
   )

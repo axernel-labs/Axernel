@@ -33,7 +33,7 @@ export function ProjectsTab() {
     <>
       <SectionHeader
         title="Projects"
-        hint="Each has its own agents, sessions, environments, secrets and files."
+        hint="Projects keep agents, sessions and secrets separate."
         actions={
           <Button aria-expanded={creating} onClick={() => setCreating(!creating)}>
             New project

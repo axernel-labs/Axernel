@@ -66,7 +66,7 @@ export function AgentEditorPage() {
     case 'loading':
       return <DataListSkeleton columns="minmax(0,1fr)" shape={[{ w: 240, h: 4 }]} rows={6} />
     case 'error':
-      return <EmptyState title={agentId ? 'The agent could not be loaded' : 'The agent editor could not be loaded'} description={loaded.missing ? 'It may not exist, or you may not have access to it.' : 'The platform did not answer. Try again in a moment.'} />
+      return <EmptyState title={agentId ? 'The agent could not be loaded' : 'The agent editor could not be loaded'} description={loaded.missing ? 'It may not exist, or you may not have access to it.' : 'Try again in a moment.'} />
     case 'ready': {
       const { existing, environments } = loaded
       const pinned = existing && pinnedEnvironment(environments, existing.currentVersion.environmentVersionId)

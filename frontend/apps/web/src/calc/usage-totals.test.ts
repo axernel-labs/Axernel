@@ -95,7 +95,7 @@ it('never rounds a part down to nothing', () => {
 
 describe('usageMeasure', () => {
   it('measures by cost once a recorded run was priced', () => {
-    expect(usageMeasure({ recordedRuns: 2, unpricedRuns: 1 }).heading).toBe('Cost')
+    expect(usageMeasure({ recordedRuns: 2, unpricedRuns: 1 }).heading).toBe('Estimated cost')
   })
 
   it('falls back to tokens when no run was priced', () => {

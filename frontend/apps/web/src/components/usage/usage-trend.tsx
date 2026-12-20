@@ -18,7 +18,7 @@ export function UsageTrend({ days, measure, truncated }: { days: ProjectUsage['b
           detail: `${measure.format(usage)}, ${totalTokens(usage).toLocaleString('en-US')} tokens, ${countOf(runCount(usage), 'run')}`,
         }))}
       />
-      <p className="mt-2 text-meta text-fg-muted">{`Days are UTC, by when a run started.${truncated ? ` Only the last ${days.length} days are drawn.` : ''}`}</p>
+      <p className="mt-2 text-meta text-fg-muted">{`Dates use UTC.${truncated ? ` The chart shows the last ${days.length} days. Totals cover the full period.` : ''}`}</p>
     </section>
   )
 }

@@ -58,7 +58,7 @@ export function ComputeProviderList({
     <div className="flex flex-col">
       <DataListHeader columns={COLUMNS} labels={LABELS} />
       {providers.map((provider) => (
-        <DataListRow key={provider.id} columns={COLUMNS} onActivate={() => onOpen(provider)} label={provider.name}>
+        <DataListRow key={provider.id} columns={COLUMNS} onActivate={() => onOpen(provider)} label={`${provider.name}, ${OWNER_LABEL[provider.owner]}`}>
           <DataListName name={provider.name} secondary={provider.id} />
           <DataListCell className="text-fg-2">
             {OWNER_LABEL[provider.owner]}

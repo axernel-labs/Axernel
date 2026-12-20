@@ -14,7 +14,7 @@ export function UsageByAgent({ agents, agentNames, measure }: { agents: ProjectU
   const most = measure.valueOf(ranked[0].usage)
   return (
     <section>
-      <SectionHeader title="Where it went" />
+      <SectionHeader title={`${measure.heading} by agent`} />
       {ranked.map(({ agentId, usage }) => {
         const name = agentNames.get(agentId) ?? agentId
         return (

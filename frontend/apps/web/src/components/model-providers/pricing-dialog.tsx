@@ -42,7 +42,7 @@ function PricingForm({
   return (
     <DialogForm
       title={`Pricing for ${model.name}`}
-      description="US dollars per million tokens. Runs already working are charged at the new prices within seconds."
+      description="Prices are in USD per million tokens. Once the update takes effect, it also applies to runs in progress. New runs on this provider wait for the update."
       submitLabel="Save pricing"
       problem={missingSentence('Enter', problems.missing) ?? problems.invalid}
       onSubmit={() => onSubmit(model, toModelPricing(draft))}

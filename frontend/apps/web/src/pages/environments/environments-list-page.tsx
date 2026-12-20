@@ -31,7 +31,7 @@ export function EnvironmentsListPage() {
     <>
       <PageHeader
         title="Environments"
-        subtitle="The sandbox each run happens in: image, resources and variables."
+        subtitle="Environments define the image, resources and variables for agent sandboxes."
         actions={
           <Button asChild>
             <Link to={ROUTES.newEnvironment}>New environment</Link>

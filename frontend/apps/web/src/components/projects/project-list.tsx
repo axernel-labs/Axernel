@@ -71,7 +71,7 @@ export function ProjectList({
           </DataListActions>
         </DataListRow>
       ))}
-      {noMatch && <p className="py-6 text-body text-fg-muted">No project matches.</p>}
+      {noMatch && <p className="py-6 text-body text-fg-muted">No matching projects</p>}
       <Pagination {...pages} />
     </div>
   )

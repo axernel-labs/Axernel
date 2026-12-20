@@ -43,7 +43,7 @@ export function ModelProviderList({
     return (
       <EmptyState
         title="No model providers yet"
-        description="A model provider is an endpoint that serves models, reached with this organisation's own API key."
+        description="Connect a provider using its API key and base URL."
         action={<Button variant="outline" onClick={onCreate}>New model provider</Button>}
       />
     )

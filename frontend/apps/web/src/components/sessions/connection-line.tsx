@@ -24,7 +24,7 @@ export function ActivityUnavailableBanner({ state }: { state: ConnectionState })
   if (state.phase !== 'unavailable') return null
   return (
     <AlertBanner tone="info" title="Live activity unavailable">
-      Watching stopped. The run itself is unaffected, and this page keeps reading it.
+      Live updates stopped. This page still checks the run status.
     </AlertBanner>
   )
 }

@@ -86,7 +86,8 @@ function TokenForm({
           <FieldShell label="Token">
             <CopyWell value={created.secret} label="API token" />
           </FieldShell>
-          <p className="text-meta text-fg-muted">Send it as an Authorization header: Bearer, then the token. Anyone holding it acts as you within its grants until it expires or is revoked.</p>
+          <code className="text-meta">Authorization: Bearer &lt;token&gt;</code>
+          <p className="text-meta text-fg-muted">Keep your token private. Anyone with it can use the permissions you selected.</p>
         </DrawerBody>
         <DrawerFooter>
           <DrawerActions>
@@ -99,7 +100,7 @@ function TokenForm({
 
   return (
     <form aria-label="New API token" noValidate className="flex min-h-0 flex-1 flex-col" onSubmit={(event) => void submit(event)}>
-      <DrawerHeader title="New API token" description={`For scripts calling ${organisationName} as you.`} />
+      <DrawerHeader title="New API token" description={`Choose what the token can do in ${organisationName}. Your roles still limit its access.`} />
       <DrawerBody>
         <FieldShell label="Name" htmlFor="token-name" required>
           <Input id="token-name" value={draft.name} placeholder="CI pipeline" onChange={(event) => change({ name: event.target.value })} />

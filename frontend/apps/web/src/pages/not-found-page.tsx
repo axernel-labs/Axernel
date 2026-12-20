@@ -6,8 +6,8 @@ export function NotFoundPage() {
   return (
     <EmptyState
       icon={<SearchGlyph />}
-      title="Nothing at this address"
-      description="The page may have moved, or it is not built yet."
+      title="Page not found"
+      description="Check the address or choose a page in the sidebar."
       className="h-full"
     />
   )

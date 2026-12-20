@@ -25,7 +25,7 @@ export class PlatformRequestError extends Error {
 
 async function platformRequestErrorFromResponse(response: Response): Promise<PlatformRequestError> {
   const body = (await response.json().catch(() => undefined)) as ErrorBody | undefined
-  return new PlatformRequestError(body?.message ?? 'The platform refused the request', response.status, body?.code)
+  return new PlatformRequestError(body?.message ?? 'The request failed.', response.status, body?.code)
 }
 
 export type PlatformFetchOptions = Omit<RequestInit, 'headers' | 'credentials'> & {
@@ -50,7 +50,7 @@ async function send(path: string, { headers, skipRefresh: _, ...init }: Platform
       },
     })
   } catch {
-    throw new PlatformRequestError('Could not reach the platform')
+    throw new PlatformRequestError('Couldn’t connect to Axernel.')
   }
 }
 

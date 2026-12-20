@@ -49,7 +49,7 @@ export function FilesPage() {
     setUploading(true)
     try {
       await uploadFile(target, file)
-      toast({ title: `Uploaded ${file.name} to the ${target}'s files`, variant: 'success' })
+      toast({ title: `Uploaded ${file.name} to ${target} files`, variant: 'success' })
       if (openTab.current === target) reload()
     } catch (error) {
       setRefusal((error as Error).message)
@@ -71,7 +71,9 @@ export function FilesPage() {
     >
       <PageHeader
         title="Files"
-        subtitle="Upload once, then attach to sessions and runs. Organisation files are shared by every project."
+        subtitle={owner === 'project'
+          ? 'Attach project files to sessions and runs. Uploaded files can’t be edited.'
+          : 'All projects in this organisation can use these files. Uploaded files can’t be edited.'}
         actions={
           <Button loading={uploading} loadingText="Uploading" onClick={choose}>
             Upload file

@@ -25,7 +25,7 @@ function OpenSession({ sessionId }: { sessionId: string }) {
 
 /** How a run started here went, beside the input it was given. */
 export function RunResult({ firstRun, outputSchema }: { firstRun: FirstRun; outputSchema: unknown }) {
-  if (!firstRun.run) return <RequestErrorCard message={`The session was created, but its first run was refused. ${firstRun.refusal}`} action={<OpenSession sessionId={firstRun.session.id} />} />
+  if (!firstRun.run) return <RequestErrorCard message={`Session created. The first run couldn’t start. ${firstRun.refusal}`} action={<OpenSession sessionId={firstRun.session.id} />} />
   return <WatchedRun key={firstRun.run.id} started={firstRun.run} outputSchema={outputSchema} />
 }
 

@@ -1,19 +1,16 @@
 import { type FormEvent, useState } from 'react'
+import { MIN_PASSWORD_LENGTH, passwordProblem } from '@/calc/form-rules'
 import { FieldError, FieldShell } from '@/components/branded'
 import { Button } from '@/components/ui/button'
 import { PasswordInput } from '@/components/ui/password-input'
-
-// The platform's own bounds (`ChangePasswordRequest.newPassword`).
-const MIN_LENGTH = 12
-const MAX_LENGTH = 72
 
 /** Everything wrong with the three fields, all at once (§9). */
 function passwordProblems(current: string, next: string, again: string): string[] {
   const problems: string[] = []
   if (!current) problems.push('Enter your current password.')
-  if (next.length < MIN_LENGTH) problems.push(`The new password needs at least ${MIN_LENGTH} characters.`)
-  if (next.length > MAX_LENGTH) problems.push(`The new password can have at most ${MAX_LENGTH} characters.`)
-  if (next !== again) problems.push('The new password and its repeat do not match.')
+  const problem = passwordProblem(next)
+  if (problem) problems.push(problem)
+  if (next !== again) problems.push('The passwords don’t match.')
   return problems
 }
 
@@ -52,10 +49,10 @@ export function ChangePasswordForm({ onSubmit }: { onSubmit: (currentPassword: s
       <FieldShell label="Current password" htmlFor="current-password" required>
         <PasswordInput id="current-password" autoComplete="current-password" value={current} onChange={edit(setCurrent)} />
       </FieldShell>
-      <FieldShell label="New password" htmlFor="new-password" required hint={`At least ${MIN_LENGTH} characters`}>
+      <FieldShell label="New password" htmlFor="new-password" required hint={failure.length === 0 && `At least ${MIN_PASSWORD_LENGTH} characters`}>
         <PasswordInput id="new-password" autoComplete="new-password" value={next} onChange={edit(setNext)} />
       </FieldShell>
-      <FieldShell label="Repeat new password" htmlFor="repeat-password" required>
+      <FieldShell label="Confirm new password" htmlFor="repeat-password" required>
         <PasswordInput id="repeat-password" autoComplete="new-password" value={again} onChange={edit(setAgain)} />
       </FieldShell>
       <div role="alert" className="min-h-4">

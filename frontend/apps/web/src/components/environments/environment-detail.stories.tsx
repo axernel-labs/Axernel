@@ -45,7 +45,7 @@ export const ProjectEnvironment: Story = {
 export const OlderVersion: Story = {
   args: { shown: OLDER },
   play: async ({ canvas }) => {
-    await expect(canvas.getByRole('status')).toHaveTextContent('You are reading version 1')
+    await expect(canvas.getByRole('status')).toHaveTextContent('Viewing version 1')
   },
 }
 

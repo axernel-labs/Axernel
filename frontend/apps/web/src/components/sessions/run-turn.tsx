@@ -96,7 +96,7 @@ export function RunTurn({ run, number, activity, connection, rawEvents, outputSc
       {panel &&
         createPortal(
           gone ? (
-            <p className="text-meta text-fg-muted">The steps are no longer kept for this run: they went with the sandbox. The run itself is unaffected.</p>
+            <p className="text-meta text-fg-muted">The sandbox was removed, so step details are no longer available.</p>
           ) : (
             <RunSteps run={run} items={activity.items} overview />
           ),

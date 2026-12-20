@@ -101,11 +101,10 @@ export function ModelsTab() {
   async function retireProvider(provider: ModelProvider) {
     const retired = await confirm({
       title: `Retire ${provider.name}?`,
-      description:
-        'It and its configured models leave this organisation, and new agents and runs cannot use them. Agent versions that already use one of its models keep it.',
+      description: `New runs using any model from ${provider.name} won’t start. Choose another provider’s models for affected agents. Existing versions will still show their original models.`,
       confirmLabel: 'Retire model provider',
       variant: 'destructive',
-      gate: { kind: 'acknowledge', label: 'Its configured models are retired with it' },
+      gate: { kind: 'acknowledge', label: 'Retire all models from this provider' },
       onConfirm: () => retireModelProvider(provider.id).then(() => null, (error: unknown) => failureMessage(error, 'The model provider was not retired')),
     })
     if (retired) reload()
@@ -128,10 +127,10 @@ export function ModelsTab() {
   async function retireModel(model: ConfiguredModel) {
     const retired = await confirm({
       title: `Retire ${model.name}?`,
-      description: 'New agents and runs cannot use it. Agent versions that already use it keep it, and its name can be used again.',
-      confirmLabel: 'Retire configured model',
+      description: `New runs using ${model.name} won’t start. Choose a different model for affected agents. Existing versions will still show their original model.`,
+      confirmLabel: 'Retire model',
       variant: 'destructive',
-      onConfirm: () => retireConfiguredModel(model.id).then(() => null, (error: unknown) => failureMessage(error, 'The configured model was not retired')),
+      onConfirm: () => retireConfiguredModel(model.id).then(() => null, (error: unknown) => failureMessage(error, 'Couldn’t retire the model.')),
     })
     if (retired) reload()
   }
@@ -143,9 +142,9 @@ export function ModelsTab() {
   return (
     <div className="flex flex-col gap-10">
       <section>
-        <SectionHeader title="Model providers" hint="The accounts runs call models through." actions={canCreate && <Button onClick={() => setProviderTarget('new')}>New model provider</Button>} />
+        <SectionHeader title="Model providers" hint="A model provider connects Axernel to a model API." actions={canCreate && <Button onClick={() => setProviderTarget('new')}>New model provider</Button>} />
         {providers === null ? (
-          <EmptyState title="Only organisation admins can see model providers" description="Configured models made on them are listed below." />
+          <EmptyState title="Only organisation admins can view providers" description="Available models are listed below." />
         ) : (
           <ModelProviderList
             status={status}
@@ -159,12 +158,12 @@ export function ModelsTab() {
       </section>
       <section>
         <SectionHeader
-          title="Configured models"
-          hint="The models an agent can pick."
+          title="Models"
+          hint="Set limits and prices for models available to agents."
           actions={
             canCreate && (
               <Button variant="outline" onClick={() => setCreatingModel(true)}>
-                New configured model
+                New model
               </Button>
             )
           }

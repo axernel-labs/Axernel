@@ -74,7 +74,7 @@ function ComputeProviderForm({ onSubmit, onCancel }: { onSubmit: (input: CreateC
           <FieldShell label="Docker host" htmlFor="compute-provider-dockerHost" required hint="A local Unix socket">
             <Input className="font-mono" placeholder="unix:///var/run/docker.sock" {...text('dockerHost')} />
           </FieldShell>
-          <FieldShell label="Network" htmlFor="compute-provider-dockerNetwork" hint="Sandboxes are reached by container name on it">
+          <FieldShell label="Network" htmlFor="compute-provider-dockerNetwork" hint="Docker network used to reach sandboxes by container name.">
             <Input className="font-mono" placeholder="axernel-sandboxes" {...text('dockerNetwork')} />
           </FieldShell>
         </>
@@ -90,7 +90,7 @@ function ComputeProviderForm({ onSubmit, onCancel }: { onSubmit: (input: CreateC
             </FieldShell>
           </FieldGrid>
           <FieldGrid>
-            <FieldShell span={1} label="Token id" htmlFor="compute-provider-modalTokenId" required>
+            <FieldShell span={1} label="Token ID" htmlFor="compute-provider-modalTokenId" required>
               <PasswordInput autoComplete="off" {...text('modalTokenId')} />
             </FieldShell>
             <FieldShell span={1} label="Token secret" htmlFor="compute-provider-modalTokenSecret" required>
@@ -116,11 +116,11 @@ function ComputeProviderForm({ onSubmit, onCancel }: { onSubmit: (input: CreateC
         </>
       )}
       {draft.type && (
-        <DialogGroup label="Limits" description="Minutes. Leave blank for no lifetime limit and the platform's own idle timeout.">
+        <DialogGroup label="Limits" description="Leave blank for no lifetime limit and the default idle timeout.">
           <FieldGrid>
             <FieldShell
               span={1}
-              label="Max lifetime"
+              label="Max lifetime, minutes"
               htmlFor="compute-provider-maxLifetimeMinutes"
               hint={isModal ? `At most ${MODAL_MAX_LIFETIME_MINUTES} for Modal` : 'At least 1'}
             >
@@ -128,9 +128,9 @@ function ComputeProviderForm({ onSubmit, onCancel }: { onSubmit: (input: CreateC
             </FieldShell>
             <FieldShell
               span={1}
-              label="Idle timeout"
+              label="Idle timeout, minutes"
               htmlFor="compute-provider-idleTimeoutMinutes"
-              hint={isModal ? `0 turns it off. Modal defaults to ${MODAL_DEFAULT_IDLE_TIMEOUT_MINUTES}` : '0 turns it off'}
+              hint={isModal ? `0 disables the idle timeout. Modal defaults to ${MODAL_DEFAULT_IDLE_TIMEOUT_MINUTES} minutes.` : '0 disables the idle timeout.'}
             >
               <Input inputMode="numeric" className="font-mono tabular-nums" placeholder="10" {...text('idleTimeoutMinutes')} />
             </FieldShell>

@@ -6,7 +6,7 @@ import { copyText } from '@/lib/clipboard'
 import { ROUTES } from '@/lib/routes'
 
 /** A project with no agents: the two ways to make one. */
-export function FirstAgent({ prompt, organisationName }: { prompt: string; organisationName: string }) {
+export function FirstAgent({ prompt }: { prompt: string }) {
   const [shown, setShown] = useState(false)
   const [copied, setCopied] = useState(false)
 
@@ -22,8 +22,8 @@ export function FirstAgent({ prompt, organisationName }: { prompt: string; organ
       </h2>
       <div className="grid gap-4 md:grid-cols-2">
         <div className="rounded-lg border border-border p-6">
-          <h3 className="text-title font-semibold">With your coding agent</h3>
-          <p className="mb-4.5 mt-1.5 text-body text-fg-muted">Paste this prompt into Claude Code, Codex or Cursor. It writes the agent as a file, imports it here, and calls it from your code.</p>
+          <h3 className="text-title font-semibold">With a coding assistant</h3>
+          <p className="mb-4.5 mt-1.5 text-body text-fg-muted">Paste this prompt into your coding assistant to create <code>agent.yaml</code> and import it into this project.</p>
           <div className="flex flex-wrap gap-2">
             <Button type="button" onClick={() => void copy()}>
               {copied ? <Check /> : <Copy />}
@@ -36,7 +36,7 @@ export function FirstAgent({ prompt, organisationName }: { prompt: string; organ
         </div>
         <div className="rounded-lg border border-border p-6">
           <h3 className="text-title font-semibold">In the console</h3>
-          <p className="mb-4.5 mt-1.5 text-body text-fg-muted">{`Describe the job, pick its tools and test it as you go. Connections and skills from ${organisationName} are already here.`}</p>
+          <p className="mb-4.5 mt-1.5 text-body text-fg-muted">Write instructions, choose a model and try a sample input.</p>
           <Button asChild variant="outline">
             <Link to={ROUTES.newAgent}>New agent</Link>
           </Button>

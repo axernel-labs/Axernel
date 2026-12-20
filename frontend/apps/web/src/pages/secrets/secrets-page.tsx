@@ -57,7 +57,7 @@ export function SecretsPage() {
   async function remove(secret: Secret) {
     const removed = await confirm({
       title: `Delete ${secret.name}?`,
-      description: 'Every version and its values are deleted. Sessions that set these values for their tools will not get them any more.',
+      description: 'This permanently deletes every version of this secret.',
       confirmLabel: 'Delete secret',
       variant: 'destructive',
       gate: { kind: 'acknowledge', label: 'I understand the values cannot be recovered' },
@@ -74,7 +74,7 @@ export function SecretsPage() {
 
   return (
     <>
-      <PageHeader title="Secrets" subtitle="Values agents read as environment variables. Nobody can read them back here." actions={<Button onClick={() => setTarget('new')}>New secret</Button>} />
+      <PageHeader title="Secrets" subtitle="Store credentials for your agents. After saving, you can see key names but not their values." actions={<Button onClick={() => setTarget('new')}>New secret</Button>} />
       <SecretList
         status={status}
         secrets={secrets}

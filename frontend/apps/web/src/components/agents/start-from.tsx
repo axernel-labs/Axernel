@@ -19,7 +19,7 @@ export function StartFrom({ agents, prompt, onTemplate, onCopyAgent }: StartFrom
   /** A choice's title, or the id of the agent copied. */
   const [chosen, setChosen] = useState('')
   const [copied, setCopied] = useState(false)
-  const choices = [{ title: 'Blank', description: 'Describe the job yourself.', template: null }, ...AGENT_TEMPLATES.map((template) => ({ ...template, template }))]
+  const choices = [{ title: 'Blank', description: 'Start with an empty form.', template: null }, ...AGENT_TEMPLATES.map((template) => ({ ...template, template }))]
 
   async function choose(choice: string, started: Promise<boolean>) {
     if (await started) setChosen(choice)
@@ -67,9 +67,9 @@ export function StartFrom({ agents, prompt, onTemplate, onCopyAgent }: StartFrom
         </div>
       )}
       <p className="mt-3 text-body text-fg-muted">
-        Prefer your editor?{' '}
+        Using a coding assistant?{' '}
         <button type="button" onClick={() => void copyPrompt()} className="focus-ring-edge rounded-sm text-foreground underline underline-offset-4">
-          {copied ? 'Copied' : 'Copy a prompt for your coding agent'}
+          {copied ? 'Copied' : 'Copy a setup prompt'}
         </button>
       </p>
     </section>

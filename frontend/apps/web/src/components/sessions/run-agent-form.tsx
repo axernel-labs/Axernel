@@ -134,7 +134,7 @@ function AgentRun({
   return (
     <SplitScreen
       title="Run an agent"
-      subtitle="Test it here before calling it from your code."
+      subtitle="Each run from this page starts a new session."
       asideLabel="Result"
       actions={
         <BlockedAction reason={reasonList(blockers)}>
@@ -151,7 +151,7 @@ function AgentRun({
           </TabsList>
           <TabsContent value="result">
             {refusal && <RequestErrorCard message={refusal} />}
-            {firstRun ? <RunResult firstRun={firstRun} outputSchema={spec.outputSchema} /> : !refusal && <p className="text-body text-fg-muted">Run it and the result shows up here, next to your input.</p>}
+            {firstRun ? <RunResult firstRun={firstRun} outputSchema={spec.outputSchema} /> : !refusal && <p className="text-body text-fg-muted">Run the agent to see the result.</p>}
           </TabsContent>
           <TabsContent value="code">
             <RunCode call={call} />
@@ -159,7 +159,7 @@ function AgentRun({
         </Tabs>
       }
     >
-      <SplitSection title="Agent" hint="Uses its current version.">
+      <SplitSection title="First run">
         <FieldShell label="Agent" htmlFor="run-agent" hint={`Version ${version}${agent.description ? `. ${agent.description}` : ''}`}>
           <div className="flex items-center gap-2">
             <Select value={agent.id} onValueChange={onAgentChange} disabled={starting}>
@@ -177,16 +177,10 @@ function AgentRun({
             <OpenInTab to={agentPath(agent.id)} label="Open agent" />
           </div>
         </FieldShell>
-      </SplitSection>
-      <SplitSection title="Input" hint="What this run works on.">
         <RunInputEditor input={input} disabled={starting} />
       </SplitSection>
-      {spec.mcpConnections.length > 0 && (
-        <SplitSection title="MCP connections" hint="Whose access the agent uses.">
-          <MCPAuthorizationFields mcp={mcp} disabled={starting} />
-        </SplitSection>
-      )}
-      <SplitSection title="Session settings" hint="Fixed when the session starts. Every run uses them.">
+      <SplitSection title="Session settings" hint="These settings apply to every run in this session.">
+        <MCPAuthorizationFields mcp={mcp} disabled={starting} />
         <SettingsDisclosure label="Session settings" summary={sessionSettingsSummary(settings)} needed={Object.keys(session.ok ? {} : errors).some((field) => field !== 'timeout')}>
           <SessionSettingsFields
             settings={settings}
@@ -200,8 +194,8 @@ function AgentRun({
           />
         </SettingsDisclosure>
       </SplitSection>
-      <SplitSection title="This run only" hint="Overrides for the first run. Later runs go back to the session settings.">
-        <SettingsDisclosure label="This run only" summary={runChanges.length > 0 ? `Sets ${listInWords(runChanges)}` : 'Same as the session'} needed={Boolean(errors.timeout && limit.error)}>
+      <SplitSection title="This run only" hint="The time limit, files and authorizations here apply only to the first run.">
+        <SettingsDisclosure label="This run only" summary={runChanges.length > 0 ? `Sets ${listInWords(runChanges)}` : 'No overrides'} needed={Boolean(errors.timeout && limit.error)}>
           <FieldShell label="Time limit, minutes" htmlFor="run-timeout" error={limit.error && errors.timeout}>
             <Input id="run-timeout" inputMode="numeric" placeholder={String(spec.limits.timeoutMinutes)} value={timeout} onChange={(event) => setTimeoutText(event.target.value)} disabled={starting} />
           </FieldShell>
@@ -217,7 +211,7 @@ function RunCode({ call }: { call: AgentCall }) {
   const [language, setLanguage] = useState<'go' | 'http'>('go')
   return (
     <div className="flex flex-col gap-3">
-      <p className="text-meta text-fg-muted">The same run from your code. It changes as you change it here.</p>
+      <p className="text-meta text-fg-muted">This example updates as you edit the form.</p>
       <SegmentedControl options={LANGUAGES} value={language} onValueChange={setLanguage} aria-label="Language" className="self-start" />
       <div>
         <CodeBlock code={callCode(call, language)} label="Code for this run" />

@@ -66,8 +66,8 @@ export function OrganisationMembersTab() {
     const removed = await confirm({
       title: yourself ? 'Leave the organisation?' : `Remove ${member.name}?`,
       description: yourself
-        ? `You lose access to ${organisation?.name ?? 'this organisation'} and every project in it. Your account stays.`
-        : `${member.name} loses access to ${organisation?.name ?? 'this organisation'} and every role in its projects. Their account stays, and they can be added again.`,
+        ? `You’ll lose access to ${organisation?.name ?? 'this organisation'} and its projects. Your Axernel account stays active.`
+        : `Removing ${member.name} revokes access to ${organisation?.name ?? 'this organisation'} and its projects. Their Axernel account stays active.`,
       confirmLabel: yourself ? 'Leave' : 'Remove member',
       variant: 'destructive',
       onConfirm: () =>
@@ -90,8 +90,8 @@ export function OrganisationMembersTab() {
 
   return (
     <>
-      <SectionHeader title="Members" hint="People are added by email once they have an account." actions={<Button aria-expanded={adding} onClick={() => setAdding(!adding)}>Add member</Button>} />
-      {adding && <AddMemberForm roles={ROLES} people={null} personHint="They need an Axernel account first." onSubmit={add} onCancel={() => setAdding(false)} />}
+      <SectionHeader title="Members" actions={<Button aria-expanded={adding} onClick={() => setAdding(!adding)}>Add member</Button>} />
+      {adding && <AddMemberForm roles={ROLES} people={null} personHint="Enter the email address of an existing Axernel account." onSubmit={add} onCancel={() => setAdding(false)} />}
       <MemberList
         status={status}
         members={members}

@@ -16,7 +16,7 @@ export function SignUpPage() {
     <AuthFrame title="Create account">
       {config && !config.signupEnabled && (
         <p className="text-body text-fg-2">
-          Sign up is turned off on this platform. Already have an account?{' '}
+          Account creation is disabled.{' '}
           <Link to={ROUTES.signIn} state={{ from }} className="text-foreground underline">Sign in</Link>
         </p>
       )}

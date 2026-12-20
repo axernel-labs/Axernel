@@ -82,9 +82,9 @@ export function AgentOverview({ agent, onOpenCode, onOpenSessions }: { agent: Ag
         <ul className="flex flex-col gap-2">
           {unauthorized.map(({ id, name }) => (
             <li key={id} className="flex flex-wrap items-center justify-between gap-4 rounded-lg bg-warn-bg px-4 py-3.5">
-              <p className="text-body text-foreground">{`${name} has no working authorization in this project, so a session has to bring its own.`}</p>
+              <p className="text-body text-foreground">{`No verified authorization for ${name} in this project.`}</p>
               <Button asChild variant="outline">
-                <Link to={mcpConnectionPath(id)}>Add one</Link>
+                <Link to={mcpConnectionPath(id)}>Manage authorizations</Link>
               </Button>
             </li>
           ))}
@@ -93,7 +93,7 @@ export function AgentOverview({ agent, onOpenCode, onOpenSessions }: { agent: Ag
       <div className="flex flex-wrap items-center justify-between gap-4 rounded-lg border border-border px-4.5 py-4">
         <div className="min-w-0">
           <h2 className="text-name font-semibold">Agent ID</h2>
-          <p className="text-meta text-fg-muted">Your code starts sessions with it, on the current version.</p>
+          <p className="text-meta text-fg-muted">Use this ID to start a session with the current agent version.</p>
         </div>
         <div className="flex items-center gap-2">
           <CopyWell value={agent.id} label="agent ID" className="w-[400px]" />
@@ -114,10 +114,9 @@ function Doing({ agent, activity: { total, waiting, last }, onOpenSessions }: { 
     return (
       <EmptyState
         title="Not run yet"
-        description="Try it on an input, then call it from your code."
         action={
           <Button asChild variant="outline">
-            <Link to={runAgentPath(agent.id)}>Run it</Link>
+            <Link to={runAgentPath(agent.id)}>Run agent</Link>
           </Button>
         }
       />
@@ -125,14 +124,14 @@ function Doing({ agent, activity: { total, waiting, last }, onOpenSessions }: { 
   }
   const failed = last.filter(({ run }) => run?.status.phase === RunStatusPhase.Failed).length
   const typical = typicalSeconds(last.flatMap(({ run }) => run ?? []))
-  const covered = total > last.length ? `Of the newest ${last.length}` : `${Math.round((failed / last.length) * 100)}% of sessions`
+  const sample = last.length === 1 ? 'Latest session' : `Last ${last.length} sessions`
   return (
     <>
       <dl className="grid grid-cols-4 divide-x divide-border-subtle rounded-lg border border-border">
         <Stat label="Sessions" value={total} detail={`Last one ${relativeAge(last[0].session.createdAt)}`} />
-        <Stat label="Failed" value={failed} detail={failed ? covered : 'None'} />
+        <Stat label="Latest run failed" value={failed} detail={sample} />
         <Stat label="Waiting for a reply" value={waiting} detail={waiting ? 'Paused until answered' : 'None'} />
-        <Stat label="Typical run" value={typical === null ? 'None yet' : formatDuration(typical)} detail="Median of completed runs" />
+        <Stat label="Median run time" value={typical === null ? 'None yet' : formatDuration(typical)} detail={`Completed runs · ${sample}`} />
       </dl>
       <section>
         <SectionHeader

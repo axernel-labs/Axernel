@@ -130,15 +130,18 @@ export function SessionList({ agentId: onlyAgentId, agentNames, initialView = 'a
           />
         </div>
       </div>
+      {siftedHere(view) && (
+        <p className="mb-3 text-meta text-fg-muted">Based on the latest run in each of the {MAX_PAGE_SIZE} newest matching sessions.</p>
+      )}
       {loaded.status === 'loading' && <DataListSkeleton columns={SESSION_COLUMNS} shape={SKELETON} rows={5} />}
       {loaded.status === 'error' && <EmptyState title="Sessions could not be loaded" action={<Button variant="outline" onClick={reload}>Try again</Button>} />}
       {loaded.status === 'ready' && loaded.sessions.length === 0 && (
         filtered ? (
-          <EmptyState title="No sessions match" description="Clear the filter, or start a new session." />
+          <EmptyState title="No sessions match" description="Try another search or clear the filters." />
         ) : (
           <EmptyState
             title="No sessions yet"
-            description="A session starts when your code, or this console, runs an agent."
+            description="Run an agent to start a session."
             action={
               <Button asChild variant="outline">
                 <Link to={agentId ? runAgentPath(agentId) : ROUTES.runAgent}>New session</Link>
@@ -151,7 +154,6 @@ export function SessionList({ agentId: onlyAgentId, agentNames, initialView = 'a
         <>
           <SessionRows sessions={loaded.sessions} agentNames={agentNames} />
           <Pagination page={page} totalPages={loaded.totalPages} onPageChange={setPage} />
-          {siftedHere(view) && <p className="mt-3 text-meta text-fg-muted">Among the newest {MAX_PAGE_SIZE} sessions.</p>}
           <StageLegend />
         </>
       )}

@@ -38,7 +38,6 @@ export function RunAgentPage() {
     return (
       <EmptyState
         title="No agents to run"
-        description="A run needs an agent, so there has to be one first."
         action={
           <Button asChild variant="outline">
             <Link to={ROUTES.newAgent}>New agent</Link>

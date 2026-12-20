@@ -30,7 +30,7 @@ export const NewVersion: Story = {
   args: { bundle: BUNDLE },
   play: async () => {
     await waitFor(async () => expect(dialog().getByRole('dialog')).toBeVisible())
-    await expect(dialog().getByText(`Saved as version ${BUNDLE.currentVersion.version + 1}. Agents keep the version they pinned.`)).toBeVisible()
+    await expect(dialog().getByText(`Saves version ${BUNDLE.currentVersion.version + 1}. Existing agents keep their selected version.`)).toBeVisible()
     await expect(dialog().getByLabelText(/^Description/)).toHaveValue(BUNDLE.description)
   },
 }

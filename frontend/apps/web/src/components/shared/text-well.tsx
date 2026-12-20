@@ -115,7 +115,7 @@ export function TextWell({
         <DialogContent size="work" className="sm:max-w-[1100px]">
           <DialogHeader>
             <DialogTitle>{label}</DialogTitle>
-            <DialogDescription className="sr-only">The same text, with more room.</DialogDescription>
+            <DialogDescription className="sr-only">Read-only text.</DialogDescription>
           </DialogHeader>
           <pre className="max-h-[70vh] overflow-auto whitespace-pre-wrap rounded-md bg-[var(--well)] p-3.5 font-mono text-meta leading-relaxed text-foreground">
             {body}

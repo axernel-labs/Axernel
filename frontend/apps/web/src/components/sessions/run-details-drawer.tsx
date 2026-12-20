@@ -18,7 +18,7 @@ export function RunDetailsDrawer({ run, number, rawEvents, open, onClose }: { ru
   const [tab, setTab] = useState<Tab>('events')
   const audit = useRunAudit(run.sessionId, run.id, open && tab === 'audit')
   const auditEmpty =
-    audit.status === 'loading' ? 'Reading the audit stream.' : audit.status === 'unavailable' ? `The audit stream is unavailable. ${audit.message}` : 'This run used no tools.'
+    audit.status === 'loading' ? 'Loading audit records…' : audit.status === 'unavailable' ? `The audit stream is unavailable. ${audit.message}` : 'No tool calls recorded.'
 
   return (
     <Drawer open={open} onOpenChange={(next) => !next && onClose()}>
@@ -26,7 +26,7 @@ export function RunDetailsDrawer({ run, number, rawEvents, open, onClose }: { ru
         <DrawerHeader title={`Run ${number} details`} />
         <DrawerBody>
           <DetailList>
-            <DetailRow label="Run id">
+            <DetailRow label="Run ID">
               <span className="font-mono">{run.id}</span>
             </DetailRow>
             <DetailRow label="Created">{absoluteAge(run.createdAt)}</DetailRow>

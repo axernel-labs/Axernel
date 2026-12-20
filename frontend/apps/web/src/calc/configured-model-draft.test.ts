@@ -14,7 +14,7 @@ const complete = (patch: Partial<ConfiguredModelDraft> = {}): ConfiguredModelDra
 describe('configuredModelProblem', () => {
   it('names the provider and every missing field at once', () => {
     expect(configuredModelProblem(emptyConfiguredModelDraft())).toBe(
-      'Pick a model provider. Enter a model id, a name, a context window, an input price and an output price',
+      'Pick a model provider. Enter a model ID, a name, a context window, an input price and an output price',
     )
   })
 

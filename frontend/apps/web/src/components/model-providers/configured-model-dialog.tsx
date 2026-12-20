@@ -52,15 +52,15 @@ function ConfiguredModelForm({
 
   return (
     <DialogForm
-      title="New configured model"
-      submitLabel="Create configured model"
+      title="New model"
+      submitLabel="Add model"
       problem={configuredModelProblem(draft)}
       onSubmit={() => onSubmit(toCreateConfiguredModel(draft))}
       onCancel={onCancel}
     >
       <FieldShell label="Model provider" htmlFor="configured-model-provider" required>
         {providers.length === 0 ? (
-          <p className="text-body text-fg-muted">This organisation has no model provider of its own yet. Create one first.</p>
+          <p className="text-body text-fg-muted">Add a model provider to this organisation first.</p>
         ) : (
           <Select value={draft.providerId} onValueChange={(providerId) => setDraft({ ...draft, providerId })}>
             <SelectTrigger id="configured-model-provider">
@@ -76,10 +76,10 @@ function ConfiguredModelForm({
           </Select>
         )}
       </FieldShell>
-      <FieldShell label="Model id" htmlFor="configured-model-id" required hint="The upstream model's own name">
+      <FieldShell label="Model ID" htmlFor="configured-model-id" required hint="Enter the exact ID from the provider.">
         <Input id="configured-model-id" className="font-mono" placeholder="deepseek/deepseek-v4.1-flash" {...text('modelId')} />
       </FieldShell>
-      <FieldShell label="Name" htmlFor="configured-model-name" required hint="What agents pick it by">
+      <FieldShell label="Name" htmlFor="configured-model-name" required hint="Shown in the agent editor.">
         <Input id="configured-model-name" placeholder="deepseek-v4.1-flash" {...text('name')} />
       </FieldShell>
       <DialogGroup label="Limits">
@@ -87,10 +87,10 @@ function ConfiguredModelForm({
           <FieldShell span={1} label="Context window" htmlFor="configured-model-context" required hint="Tokens">
             <Input id="configured-model-context" inputMode="numeric" className="font-mono tabular-nums" placeholder="128000" {...text('contextWindowLimit')} />
           </FieldShell>
-          <FieldShell span={1} label="Output ceiling" htmlFor="configured-model-max-output" hint="Tokens, when known">
+          <FieldShell span={1} label="Maximum output tokens" htmlFor="configured-model-max-output" hint="Per request. Agents can’t exceed this limit.">
             <Input id="configured-model-max-output" inputMode="numeric" className="font-mono tabular-nums" placeholder="8192" {...text('maxOutputTokens')} />
           </FieldShell>
-          <FieldShell span={1} label="Default output limit" htmlFor="configured-model-default-output" hint="Tokens per request">
+          <FieldShell span={1} label="Default output tokens" htmlFor="configured-model-default-output" hint="Used when the agent leaves the limit blank.">
             <Input id="configured-model-default-output" inputMode="numeric" className="font-mono tabular-nums" placeholder="4096" {...text('defaultMaxOutputTokens')} />
           </FieldShell>
         </FieldGrid>

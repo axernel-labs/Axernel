@@ -42,7 +42,7 @@ export function JsonEditor(props: WellProps) {
         <DialogContent size="work" className="sm:max-w-[1100px]">
           <DialogHeader>
             <DialogTitle>{props.label}</DialogTitle>
-            <DialogDescription className="sr-only">The same text, with more room.</DialogDescription>
+            <DialogDescription className="sr-only">Changes also appear in the main form.</DialogDescription>
           </DialogHeader>
           <JsonWell {...props} className="min-h-[70vh]" />
         </DialogContent>

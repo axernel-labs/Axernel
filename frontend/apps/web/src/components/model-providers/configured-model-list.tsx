@@ -31,7 +31,7 @@ export function ConfiguredModelList({
   onReload: () => void
 }) {
   if (status === 'error') {
-    return <EmptyState title="Configured models could not be loaded" action={<Button variant="outline" onClick={onReload}>Try again</Button>} />
+    return <EmptyState title="Couldn’t load models" action={<Button variant="outline" onClick={onReload}>Try again</Button>} />
   }
 
   if (status === 'loading') {
@@ -46,9 +46,9 @@ export function ConfiguredModelList({
   if (models.length === 0) {
     return (
       <EmptyState
-        title="No configured models yet"
-        description="A configured model is one model on a provider, with its limits and prices. Agents run on one."
-        action={onCreate && <Button variant="outline" onClick={onCreate}>New configured model</Button>}
+        title="No models yet"
+        description="Add a model from a provider so agents can use it."
+        action={onCreate && <Button variant="outline" onClick={onCreate}>New model</Button>}
       />
     )
   }

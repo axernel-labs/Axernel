@@ -70,7 +70,7 @@ export function SkillsPage() {
 
   return (
     <>
-      <PageHeader title="Skills" subtitle="Folders of instructions and files an agent can load. Shared by every project." actions={<Button onClick={() => setTarget('new')}>New skill</Button>} />
+      <PageHeader title="Skills" subtitle="Skills are reusable instructions and files shared across this organisation’s projects." actions={<Button onClick={() => setTarget('new')}>New skill</Button>} />
       <SkillBundleList status={status} bundles={bundles} agents={agents} onVersions={(bundle) => open(bundle.id)} onNewVersion={setTarget} onCreate={() => setTarget('new')} onReload={reload} />
       <SkillBundleDrawer bundleId={openId} revision={revision} onClose={() => open(null)} onNewVersion={setTarget} />
       <SkillBundleDialog

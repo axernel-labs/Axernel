@@ -107,5 +107,12 @@ export const NEEDS_REPLY = "Needs a reply";
 /** A state's own word made readable, or a plainer one where the app has it. */
 export function statusWord(domain: StatusDomain, state?: string | null): string {
   if (domain === "session" && state === SessionState.SESSION_STATE_REQUIRES_ACTION) return NEEDS_REPLY;
+  if (domain === "mcpAuthorization") {
+    switch (state) {
+      case "DiscoverySucceeded": return "Verified";
+      case "DiscoveryFailed": return "Verification failed";
+      case "VerificationPending": return "Awaiting verification";
+    }
+  }
   return humanise(state ?? "") || "Unknown";
 }

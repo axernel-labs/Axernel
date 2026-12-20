@@ -75,9 +75,9 @@ function setupItems({ models, environments, connections, skills, tokens }: Setup
   return [
     { title: 'Environments', value: countOf(environments.length, 'environment'), detail: someNames(environments), to: ROUTES.environments },
     { title: 'Models', value: models.length ? countOf(models.length, 'model') : 'None yet', detail: someNames(models) || 'Add one to run agents', to: organisationSettingsPath('models'), tone: models.length ? undefined : 'warn' },
-    { title: 'MCP connections', value: countOf(connections.length, 'connection'), detail: broken ? `${broken} need attention` : someNames(connections) || 'None yet', to: ROUTES.mcpConnections, tone: broken ? 'warn' : undefined },
-    { title: 'Skills', value: countOf(skills.length, 'skill'), detail: someNames(skills) || 'None yet', to: ROUTES.skills },
-    { title: 'API tokens', value: tokens ? countOf(tokens, 'token') : 'None yet', detail: tokens ? 'Yours, for the SDK and CLI' : 'Create one for your code', to: ROUTES.apiTokens },
+    { title: 'MCP connections', value: countOf(connections.length, 'connection'), detail: broken ? `${countOf(broken, 'authorization')} to check` : someNames(connections) || 'Connect a tool server', to: ROUTES.mcpConnections, tone: broken ? 'warn' : undefined },
+    { title: 'Skills', value: countOf(skills.length, 'skill'), detail: someNames(skills) || 'Add reusable instructions', to: ROUTES.skills },
+    { title: 'API tokens', value: tokens ? countOf(tokens, 'token') : 'None yet', detail: tokens ? 'Your tokens' : 'Create an API token', to: ROUTES.apiTokens },
   ]
 }
 
@@ -116,21 +116,18 @@ export function HomePage() {
       <PageHeader
         eyebrow={`Project in ${organisation.name}`}
         title={project.name}
-        subtitle="Set up your agents here, then run them from your code."
-        actions={
+        actions={agents.length > 0 && (
           <>
-            {agents.length > 0 && (
-              <Button asChild variant="outline">
-                <Link to={ROUTES.runAgent}>
-                  <Play /> Run an agent
-                </Link>
-              </Button>
-            )}
+            <Button asChild variant="outline">
+              <Link to={ROUTES.runAgent}>
+                <Play /> Run an agent
+              </Link>
+            </Button>
             <Button asChild>
               <Link to={ROUTES.newAgent}>New agent</Link>
             </Button>
           </>
-        }
+        )}
       />
       {loaded.status === 'loading' && <DataListSkeleton columns="minmax(0,1fr)" shape={[{ w: 240, h: 4 }]} rows={6} />}
       {loaded.status === 'error' && <EmptyState title="Home could not be loaded" action={<Button variant="outline" onClick={reload}>Try again</Button>} />}
@@ -140,7 +137,6 @@ export function HomePage() {
           <NeedsAttention failures={failures} authorizations={broken} agentNames={new Map(agents.map(({ id, name }) => [id, name]))} />
           {agents.length === 0 ? (
             <FirstAgent
-              organisationName={organisation.name}
               prompt={codingAgentPrompt({
                 project,
                 model: loaded.models[0]?.name ?? 'MODEL_NAME',
@@ -153,10 +149,10 @@ export function HomePage() {
               <section aria-labelledby="recent-agents" className="min-w-0">
                 <div className="mb-1.5 flex items-center justify-between">
                   <h2 id="recent-agents" className="text-title font-semibold">
-                    {lastRunsFailed ? 'Agents' : 'Recently run agents'}
+                    Agents
                   </h2>
                   <Button asChild variant="ghost" size="sm">
-                    <Link to={ROUTES.agents}>{`All ${agents.length}`}</Link>
+                    <Link to={ROUTES.agents}>{`View all ${agents.length}`}</Link>
                   </Button>
                 </div>
                 {recent ? (

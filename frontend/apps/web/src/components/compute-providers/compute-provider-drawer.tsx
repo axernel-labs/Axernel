@@ -74,7 +74,7 @@ function ProviderDetail({
       <DrawerBody>
         {provider.deletionTimestamp && <AlertBanner tone="info">Being deleted since {absoluteAge(provider.deletionTimestamp)}.</AlertBanner>}
         <DetailList>
-          <DetailRow label="Id">
+          <DetailRow label="ID">
             <span className="truncate font-mono text-fg-2">{provider.id}</span>
           </DetailRow>
           <DetailRow label="Owner">{OWNER_LABEL[provider.owner]}</DetailRow>
@@ -114,7 +114,9 @@ function ProviderDetail({
           <DetailRow label="Created">{absoluteAge(provider.createdAt)}</DetailRow>
           <DetailRow label="Updated">{absoluteAge(provider.updatedAt)}</DetailRow>
         </DetailList>
-        <p className="text-meta text-fg-muted">Credentials are stored by the platform and never shown.</p>
+        {CREDENTIAL_FIELDS[provider.type].length > 0 && (
+          <p className="text-meta text-fg-muted">Saved credentials can’t be viewed.</p>
+        )}
       </DrawerBody>
       {organisationOwned && !provider.deletionTimestamp && (
         <DrawerFooter>

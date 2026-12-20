@@ -14,6 +14,7 @@ import { orderRunsOldestFirst } from '@/calc/run-order'
 import { isTerminalPhase } from '@/calc/run-phase'
 import { closeAction, CLOSE_BLOCKED_WHILE_RUNNING, composerState, SEND_BLOCKED_WHILE_RUNNING } from '@/calc/session-state'
 import { DataListSkeleton, EmptyState, StatusText } from '@/components/branded'
+import { computeProviderLabel } from '@/components/compute-providers/labels'
 import { CancelRunAction } from '@/components/sessions/cancel-run-action'
 import { CloseSessionAction } from '@/components/sessions/close-session-action'
 import { ReplyComposer, type ReplyDraft } from '@/components/sessions/reply-composer'
@@ -68,7 +69,7 @@ async function loadNames(session: Session, version: AgentVersion): Promise<Names
   return {
     modelName: model?.name,
     environmentName: environment && `${environment.name}, version ${environment.currentVersion.version}`,
-    computeName: compute ? `${compute.name} (${compute.type})` : undefined,
+    computeName: compute ? computeProviderLabel(compute) : undefined,
   }
 }
 
@@ -267,16 +268,21 @@ export function SessionPage() {
         <>
           {barred && (
             <div className="flex items-center gap-2">
-              <p className="min-w-0 flex-1 truncate text-body text-fg-muted">
-                {composer.kind === 'locked' ? 'The next run can start when this one finishes.' : <>Last input <span className="ml-2 text-foreground">{inputSummary(lastInput.data)}</span></>}
-              </p>
+              <div className="min-w-0 flex-1 text-body text-fg-muted">
+                {composer.kind === 'locked' ? 'The next run can start when this one finishes.' : (
+                  <>
+                    <p className="truncate">Last input <span className="ml-2 text-foreground">{inputSummary(lastInput.data)}</span></p>
+                    <p className="text-meta">Repeating this input reuses its files and the session defaults.</p>
+                  </>
+                )}
+              </div>
               {composer.kind === 'input' && (
                 <Button type="button" variant="outline" loading={rerunning} loadingText="Starting" onClick={() => void runAgain(lastInput)}>
-                  Run again
+                  Run with last input
                 </Button>
               )}
               <Button type="button" variant={composer.kind === 'input' ? 'default' : 'outline'} onClick={() => setComposing(true)}>
-                {composer.kind === 'input' ? 'New run' : 'Write the next input'}
+                {composer.kind === 'input' ? 'New run' : 'Draft next input'}
               </Button>
             </div>
           )}
@@ -290,13 +296,13 @@ export function SessionPage() {
               timeoutMinutes={spec.limits.timeoutMinutes}
               files={files}
               onUploadFile={(file) => uploadFile('project', file)}
-              footnote={composer.kind === 'locked' ? 'You can write the next input while this run works.' : 'It remembers this session.'}
+              footnote={composer.kind === 'locked' ? 'Draft the next input now. Send it when this run finishes.' : 'Send starts another run in this session.'}
               blockedReason={composer.kind === 'locked' ? SEND_BLOCKED_WHILE_RUNNING : undefined}
               onCancel={lastInput && (() => setComposing(false))}
               submit={({ data, attachments, mcpCredentials, timeoutMinutes }: RunDraft) => startRun({ input: { data, attachments }, mcpCredentials, timeoutMinutes })}
             />
           )}
-          {composer.kind === 'closed' && <p className="text-body text-fg-muted">This session is closed. Its runs stay readable; run the agent again to start a new one.</p>}
+          {composer.kind === 'closed' && <p className="text-body text-fg-muted">This session is closed. You can still view past runs.</p>}
         </>
       )}
       asideLabel="Activity and session"

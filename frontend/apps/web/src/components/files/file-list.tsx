@@ -16,8 +16,8 @@ const LABELS = ['File', 'Type', 'Size', 'Uploaded']
 const SKELETON_SHAPE: SkeletonBar[] = [{ w: 160, h: 4 }, { w: 100, h: 3 }, { w: 50, h: 3 }, { w: 60, h: 3 }]
 
 const EMPTY_DESCRIPTION: Record<FileOwner, string> = {
-  project: 'Upload a file to attach it to a session or a run. Files cannot be changed once uploaded.',
-  organisation: 'Organisation files are shared by every project, such as a skill archive. Files cannot be changed once uploaded.',
+  project: 'Upload a document or dataset for an agent to use.',
+  organisation: 'Upload a skill archive to share it across projects.',
 }
 
 export function FileList({
@@ -89,7 +89,7 @@ export function FileList({
           <DataListCell title={absoluteAge(file.createdAt) ?? undefined}>{relativeAge(file.createdAt)}</DataListCell>
         </ExpandableRow>
       ))}
-      {noMatch && <p className="py-6 text-body text-fg-muted">No file matches.</p>}
+      {noMatch && <p className="py-6 text-body text-fg-muted">No matching files</p>}
       <Pagination {...pages} />
     </div>
   )

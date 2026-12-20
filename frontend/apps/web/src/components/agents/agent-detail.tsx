@@ -37,6 +37,7 @@ type AgentDetailProps = {
   shown: AgentVersion
   versions: AgentVersion[]
   modelName?: string
+  defaultMaxOutputTokens?: number
   environment?: PinnedEnvironment
   secretNames: Record<string, string>
 }
@@ -91,24 +92,24 @@ export function AgentDetail(props: AgentDetailProps) {
   )
 }
 
-function AgentSetup({ agent, shown, versions, modelName, environment, secretNames, onShowCurrent }: AgentDetailProps & { onShowCurrent: () => void }) {
+function AgentSetup({ agent, shown, versions, modelName, defaultMaxOutputTokens, environment, secretNames, onShowCurrent }: AgentDetailProps & { onShowCurrent: () => void }) {
   const current = agent.currentVersion
   const { spec } = shown
   return (
     <div className="flex flex-col gap-6">
       {shown.id !== current.id && (
         <AlertBanner tone="info" action={{ label: 'Show the current version', onClick: onShowCurrent }}>
-          {`You are reading version ${shown.version}. Version ${current.version} is current, and new sessions use it.`}
+          {`Viewing version ${shown.version}. New sessions use version ${current.version} by default.`}
         </AlertBanner>
       )}
       <div className="flex gap-8">
         <div className="flex min-w-0 flex-1 flex-col gap-6">
           <TextWell label="Instructions" text={spec.instructions} />
-          {spec.inputSchema ? <TextWell label="Input schema" text={JSON.stringify(spec.inputSchema, null, 2)} json /> : <p className="text-meta text-fg-muted">No input schema: a run takes any data.</p>}
+          {spec.inputSchema ? <TextWell label="Input schema" text={JSON.stringify(spec.inputSchema, null, 2)} json /> : <p className="text-meta text-fg-muted">Accepts any JSON input.</p>}
           <TextWell label="Output schema" text={JSON.stringify(spec.outputSchema, null, 2)} json />
         </div>
         <div className="flex w-[320px] flex-none flex-col gap-4">
-          <AgentFacts version={shown} modelName={modelName} environment={environment} secretNames={secretNames} />
+          <AgentFacts version={shown} modelName={modelName} defaultMaxOutputTokens={defaultMaxOutputTokens} environment={environment} secretNames={secretNames} />
           <VersionHistory versions={versions} currentId={current.id} shownId={shown.id} currentSearch="?tab=setup" />
         </div>
       </div>
@@ -135,22 +136,20 @@ function AgentCode({ agent, modelName, environment }: AgentDetailProps) {
         <>
           <CodeBlock code={agentManifest(names, spec)} label="Agent file" />
           <section>
-            <SectionHeader title="Import it" hint="Into any project whose model and environment have the same names." />
+            <SectionHeader title="Import agent.yaml" hint={`This command targets ${project.name}. For another project, change the project ID and check the model and environment names.`} />
             <CopyWell value={importCommand(project.id)} label="import command" />
           </section>
         </>
       ) : (
         <div>
           <CodeBlock code={callCode(call, language)} label="Code that runs this agent" />
-          <CredentialsNote />
+          <CredentialsNote needsAuthorization={!!call.session.mcpCredentials?.length} />
         </div>
       )}
       <p className="text-meta text-fg-muted">
-        Want code for a particular input or session setting?{' '}
         <Link to={runAgentPath(agent.id)} className="underline underline-offset-3 hover:text-foreground">
-          Run the agent here
-        </Link>{' '}
-        and copy the code from there.
+          Open the run form
+        </Link>, enter your input and select Code. You can copy the example without starting a run.
       </p>
     </div>
   )

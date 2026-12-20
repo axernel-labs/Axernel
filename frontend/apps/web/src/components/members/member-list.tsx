@@ -82,7 +82,7 @@ export function MemberList<R extends string>({
           </DataListActions>
         </DataListRow>
       ))}
-      {noMatch && <p className="py-6 text-body text-fg-muted">No one matches.</p>}
+      {noMatch && <p className="py-6 text-body text-fg-muted">No matching members</p>}
       <Pagination {...pages} />
     </div>
   )

@@ -1,6 +1,7 @@
 import type { ComputeProvider } from '@/api/compute-providers'
 import type { PlatformFile } from '@/api/files'
 import { DEFAULT_PROVIDER, type SessionDraft, type SessionDraftErrors } from '@/calc/session-draft'
+import { computeProviderLabel } from '@/components/compute-providers/labels'
 import { FieldError, FieldGrid, FieldShell, KeyValueRows } from '@/components/branded'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -35,25 +36,25 @@ export function SessionSettingsFields({
   return (
     <div className="flex flex-col gap-5">
       <FieldGrid>
-        <FieldShell label="Session name" htmlFor="session-name">
-          <Input id="session-name" placeholder="Made up if blank" value={settings.name} onChange={(event) => patch({ name: event.target.value })} disabled={disabled} />
+        <FieldShell label="Session name" htmlFor="session-name" hint="Leave blank to generate a name.">
+          <Input id="session-name" placeholder="Release notes review" value={settings.name} onChange={(event) => patch({ name: event.target.value })} disabled={disabled} />
         </FieldShell>
-        <FieldShell span={1} label="Compute" htmlFor="session-compute">
+        <FieldShell span={1} label="Compute provider" htmlFor="session-compute" hint="Uses the organisation default if set, otherwise the platform default.">
           <Select value={settings.computeProviderId} onValueChange={(computeProviderId) => patch({ computeProviderId })} disabled={disabled}>
             <SelectTrigger id="session-compute">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value={DEFAULT_PROVIDER}>Organisation default</SelectItem>
-              {providers.map(({ id, name, type }) => (
-                <SelectItem key={id} value={id}>
-                  {`${name} (${type})`}
+              <SelectItem value={DEFAULT_PROVIDER}>Default provider</SelectItem>
+              {providers.map((provider) => (
+                <SelectItem key={provider.id} value={provider.id}>
+                  {computeProviderLabel(provider)}
                 </SelectItem>
               ))}
             </SelectContent>
           </Select>
         </FieldShell>
-        <FieldShell span={1} label="Idle timeout, minutes" htmlFor="session-idle" hint="0 keeps the sandbox running." error={errors.idleTimeout}>
+        <FieldShell span={1} label="Idle timeout, minutes" htmlFor="session-idle" hint="Enter 0 to disable the idle timeout. Other lifetime limits still apply." error={errors.idleTimeout}>
           <Input
             id="session-idle"
             inputMode="numeric"
@@ -64,7 +65,7 @@ export function SessionSettingsFields({
             aria-invalid={Boolean(errors.idleTimeout)}
           />
         </FieldShell>
-        <FieldShell inline label="Checkpoints" htmlFor="session-checkpoints" hint="Saved after each run, so the next one picks up where it stopped.">
+        <FieldShell inline label="Checkpoints" htmlFor="session-checkpoints" hint="Save the workspace after a run so it can be restored if the sandbox is replaced.">
           <Switch id="session-checkpoints" checked={settings.checkpointEnabled} onCheckedChange={(checkpointEnabled) => patch({ checkpointEnabled })} disabled={disabled} />
         </FieldShell>
       </FieldGrid>
@@ -80,7 +81,7 @@ export function SessionSettingsFields({
       <FieldShell label="Metadata" hint="Your own labels, kept on the session." error={errors.metadata}>
         <KeyValueRows rows={settings.metadata} onChange={(metadata) => patch({ metadata })} makeRow={blankRow} addLabel="Add metadata" keyPlaceholder="customer" valuePlaceholder="acme" keyLabel="Label" removeLabel="Remove label" />
       </FieldShell>
-      <FieldShell label="Session secrets" hint="For example one customer's token. Replaces the agent's secret of the same name, and is deleted when the session closes.">
+      <FieldShell label="Session secrets" hint="A session value overrides the agent’s value for the same environment variable. Closing the session deletes the override.">
         <KeyValueRows
           rows={settings.secrets}
           onChange={(secrets) => patch({ secrets })}

@@ -20,6 +20,6 @@ export const HeaderConnection: Story = {
   play: async () => {
     const drawer = within(document.body)
     await waitFor(async () => expect(drawer.getByText('release bot')).toBeVisible())
-    await expect(drawer.getByText('Discovery succeeded')).toBeVisible()
+    await expect(drawer.getByText('Verified')).toBeVisible()
   },
 }

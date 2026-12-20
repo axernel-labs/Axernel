@@ -17,7 +17,7 @@ export function CloseSessionAction({ onClose, blockedReason }: { onClose: () => 
   async function handleClose() {
     const closed = await confirm({
       title: 'Close this session?',
-      description: 'No further runs can be sent and the sandbox is deleted, with its live activity. The runs, their outputs and artifacts stay readable. A closed session cannot be reopened.',
+      description: 'Closing this session removes the sandbox and its live activity. Saved runs, outputs and artifacts remain available. You can’t reopen the session.',
       confirmLabel: 'Close session',
       variant: 'destructive',
       onConfirm: onClose,

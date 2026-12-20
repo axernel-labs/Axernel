@@ -53,13 +53,13 @@ export function ComputeTab() {
 
   async function changeCredentials(provider: ComputeProvider, credentials: Record<string, string>) {
     await rotateComputeProviderCredentials(provider.id, credentials)
-    toast({ title: `Changed the credentials of ${provider.name}`, variant: 'success' })
+    toast({ title: `Updated credentials for ${provider.name}`, variant: 'success' })
     setChangingCredentials(null)
   }
 
   return (
     <>
-      <SectionHeader title="Compute" hint="Where sandboxes run. A session uses the default unless it names another." actions={<Button onClick={() => setCreating(true)}>New compute provider</Button>} />
+      <SectionHeader title="Compute providers" hint="Compute providers run the sandboxes for your sessions." actions={<Button onClick={() => setCreating(true)}>New compute provider</Button>} />
       <ComputeProviderList
         status={status}
         providers={providers}

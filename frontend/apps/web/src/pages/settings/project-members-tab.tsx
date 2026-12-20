@@ -108,15 +108,15 @@ export function ProjectMembersTab() {
 
   return (
     <>
-      <SectionHeader title="Members" hint="Who can work in this project, and what they may do." actions={canAdd && <Button aria-expanded={adding} onClick={() => setAdding(!adding)}>Add member</Button>} />
-      {adding && <AddMemberForm roles={ROLES} people={outside} personHint={`Anyone already in ${organisation.name}.`} onSubmit={add} onCancel={() => setAdding(false)} />}
+      <SectionHeader title="Members" actions={canAdd && <Button aria-expanded={adding} onClick={() => setAdding(!adding)}>Add member</Button>} />
+      {adding && <AddMemberForm roles={ROLES} people={outside} personHint={outside ? `Choose a member of ${organisation.name}.` : `Enter the email address of a member of ${organisation.name}.`} onSubmit={add} onCancel={() => setAdding(false)} />}
       <MemberList
         status={loaded.status}
         members={members}
         currentUserId={account?.id ?? null}
         roles={ROLES}
         emptyAction={canAdd && <Button variant="outline" onClick={() => setAdding(true)}>Add member</Button>}
-        emptyDescription="Organisation admins work in every project without a role here. Give other organisation members a role to let them in."
+        emptyDescription="Organisation admins already have access. Add other organisation members and choose a project role."
         onRoleChange={(member, role) => void changeRole(member as ProjectMember, role)}
         onRemove={(member) => void remove(member as ProjectMember)}
         onReload={reload}

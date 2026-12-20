@@ -38,7 +38,7 @@ export function NeedsAttention({ failures, authorizations, agentNames }: { failu
         </h2>
         {failures.length > 0 && (
           <Button asChild variant="ghost" size="sm">
-            <Link to={`${ROUTES.sessions}?view=failed`}>All failed sessions</Link>
+            <Link to={`${ROUTES.sessions}?view=failed`}>View recent failures</Link>
           </Button>
         )}
       </div>
@@ -47,10 +47,10 @@ export function NeedsAttention({ failures, authorizations, agentNames }: { failu
           <Notice
             key={id}
             tone="warn"
-            title={`The ${name} authorization for ${connectionName} stopped working`}
+            title={`Couldn’t verify ${name} for ${connectionName}`}
             from={`${connectionName} connection`}
             to={mcpConnectionPath(connectionId)}
-            action={{ label: 'Fix it', to: mcpConnectionPath(connectionId) }}
+            action={{ label: 'Open connection', to: mcpConnectionPath(connectionId) }}
           />
         ))}
         {failures.map(({ session, run }) => (
@@ -60,7 +60,7 @@ export function NeedsAttention({ failures, authorizations, agentNames }: { failu
             title={run?.status.failure?.message ?? 'The last run failed'}
             from={[session.name, agentNames.get(session.agentId), relativeAge(session.createdAt)].filter(Boolean).join(', ')}
             to={sessionPath(session.id)}
-            action={{ label: 'Run it again', to: runAgentPath(session.agentId) }}
+            action={{ label: 'Set up a new run', to: runAgentPath(session.agentId) }}
           />
         ))}
       </ul>

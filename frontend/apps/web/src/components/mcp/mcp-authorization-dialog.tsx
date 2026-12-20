@@ -72,7 +72,7 @@ function AuthorizationForm({
   return (
     <DialogForm
       title={replacing ? `Replace headers of ${target.name}` : `New authorization for ${connection.name}`}
-      description={replacing ? 'Every stored header is replaced, then checked by listing the tools.' : 'Stored for this project. Header values are never shown again.'}
+      description={replacing ? 'Enter all headers, including those you want to keep. Axernel replaces the saved headers before checking them.' : 'Stored for this project. Header values are never shown again.'}
       submitLabel={replacing ? 'Replace headers' : 'Create authorization'}
       problem={problem || null}
       onSubmit={() =>

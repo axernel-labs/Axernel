@@ -146,7 +146,8 @@ export function dayLabel(day: string): string {
 export function usageMeasure({ recordedRuns, unpricedRuns }: Pick<UsageTotals, 'recordedRuns' | 'unpricedRuns'>) {
   const byCost = recordedRuns > unpricedRuns
   return {
-    heading: byCost ? 'Cost' : 'Tokens',
+    byCost,
+    heading: byCost ? 'Estimated cost' : 'Tokens',
     valueOf: (usage: UsageTotals) => (byCost ? Number(usage.costUsd) : totalTokens(usage)),
     format: (usage: UsageTotals) => (byCost ? formatCost(usage) : `${formatCompact(totalTokens(usage))} tokens`),
   }

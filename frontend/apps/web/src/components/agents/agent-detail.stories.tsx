@@ -67,7 +67,7 @@ export const OlderVersion: Story = {
   parameters: { router: { initialEntries: ['/?version=older-version'] } },
   args: { shown: OLDER },
   play: async ({ canvas }) => {
-    await expect(await canvas.findByRole('status')).toHaveTextContent('You are reading version 1. Version 2 is current')
+    await expect(await canvas.findByRole('status')).toHaveTextContent('Viewing version 1. New sessions use version 2 by default.')
     await expect(canvas.getByText('List the merged pull requests.')).toBeVisible()
   },
 }

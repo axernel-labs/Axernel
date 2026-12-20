@@ -84,7 +84,7 @@ export function MCPConnectionsPage() {
       {loaded.status === 'ready' && connections.length === 0 && !creating && (
         <EmptyState
           title="No MCP connections yet"
-          description="An MCP connection is an MCP server this organisation's agents can call tools on."
+          description="Connect a tool server such as GitHub or Linear. Each project sets up its own access."
           action={<Button variant="outline" onClick={() => setCreating(true)}>New connection</Button>}
         />
       )}

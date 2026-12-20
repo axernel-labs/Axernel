@@ -30,13 +30,13 @@ export function MCPConnectionForm({ onSubmit, onCancel }: { onSubmit: (input: Cr
       onCancel={onCancel}
     >
       <FieldGrid>
-        <FieldShell span={1} label="Name" htmlFor="mcp-connection-name" required hint="Agents name the connection by it">
+        <FieldShell span={1} label="Name" htmlFor="mcp-connection-name" required hint="Use this name in agent configurations.">
           <Input placeholder="linear" {...text('name')} />
         </FieldShell>
         <FieldShell span={1} label="Description" htmlFor="mcp-connection-description">
           <Input placeholder="Issue tracker" {...text('description')} />
         </FieldShell>
-        <FieldShell span={1} label="Endpoint URL" htmlFor="mcp-connection-endpointUrl" required hint="Streamable HTTP">
+        <FieldShell span={1} label="Endpoint URL" htmlFor="mcp-connection-endpointUrl" required hint="Enter the server’s Streamable HTTP URL.">
           <Input className="font-mono" placeholder="https://mcp.linear.app/mcp" {...text('endpointUrl')} />
         </FieldShell>
         <FieldShell span={1} label="Authentication" htmlFor="mcp-connection-authentication" required>
@@ -55,14 +55,14 @@ export function MCPConnectionForm({ onSubmit, onCancel }: { onSubmit: (input: Cr
         </FieldShell>
       </FieldGrid>
       {draft.authentication === MCPAuthenticationType.headers && (
-        <FieldShell label="Header names" htmlFor="mcp-connection-requiredHeaders" required hint="Separated by commas. Each project's authorization supplies the values.">
+        <FieldShell label="Header names" htmlFor="mcp-connection-requiredHeaders" required hint="Enter header names only, separated by commas. Add values in the project’s authorization.">
           <Input className="font-mono" placeholder="Authorization, X-Team-Id" {...text('requiredHeaders')} />
         </FieldShell>
       )}
       {draft.authentication === MCPAuthenticationType.oauth && (
-        <DialogGroup label="OAuth application" description="Leave blank to use what the server advertises.">
+        <DialogGroup label="OAuth application" description="Leave blank to use the server’s OAuth settings.">
           <FieldGrid>
-            <FieldShell span={1} label="Client id" htmlFor="mcp-connection-oauthClientId">
+            <FieldShell span={1} label="Client ID" htmlFor="mcp-connection-oauthClientId">
               <Input className="font-mono" placeholder="axernel-console" {...text('oauthClientId')} />
             </FieldShell>
             <FieldShell span={1} label="Client secret" htmlFor="mcp-connection-oauthClientSecret" hint="Stored, never shown again">

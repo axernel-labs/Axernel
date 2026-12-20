@@ -14,10 +14,11 @@ const LANGUAGES: SegmentedControlOption<CallLanguage>[] = [
   { value: 'http', label: 'HTTP' },
 ]
 
-export function CredentialsNote() {
+export function CredentialsNote({ needsAuthorization = false }: { needsAuthorization?: boolean }) {
   return (
     <p className="mt-2.5 text-meta text-fg-muted">
-      Needs <code className="font-mono">AXERNEL_URL</code> and <code className="font-mono">AXERNEL_API_TOKEN</code>.{' '}
+      Set <code className="font-mono">AXERNEL_URL</code> and <code className="font-mono">AXERNEL_API_TOKEN</code> before running this example.{' '}
+      {needsAuthorization && <>Replace <code className="font-mono">AUTHORIZATION_ID</code> with the authorization ID for each MCP connection.{' '}</>}
       <Link to={ROUTES.apiTokens} className="underline underline-offset-3 hover:text-foreground">
         Create a token
       </Link>
@@ -33,11 +34,11 @@ export function RunFromCode({ agents }: { agents: Agent[] }) {
   return (
     <section aria-labelledby="run-from-code" className="min-w-0">
       <h2 id="run-from-code" className="mb-3 text-title font-semibold">
-        Run one from your code
+        Run an agent from code
       </h2>
       <div className="mb-2.5 flex items-center gap-2.5">
         <Select value={agentId} onValueChange={setAgentId}>
-          <SelectTrigger aria-label="Agent for the code" className="min-w-0 flex-1">
+          <SelectTrigger aria-label="Choose an agent" className="min-w-0 flex-1">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -51,7 +52,7 @@ export function RunFromCode({ agents }: { agents: Agent[] }) {
         <SegmentedControl options={LANGUAGES} value={language} onValueChange={setLanguage} aria-label="Language" />
       </div>
       <CodeBlock code={callCode(call, language)} label={`Code that runs ${agent.name}`} />
-      <CredentialsNote />
+      <CredentialsNote needsAuthorization={!!call.session.mcpCredentials?.length} />
     </section>
   )
 }

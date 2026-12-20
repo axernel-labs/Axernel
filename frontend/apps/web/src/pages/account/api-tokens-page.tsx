@@ -46,7 +46,7 @@ export function APITokensPage() {
   async function revoke(token: APIToken) {
     const revoked = await confirm({
       title: `Revoke ${token.name}?`,
-      description: 'Every request using this token starts failing at once. A revoked token cannot be used again; make a new one if a script still needs access.',
+      description: 'Scripts using this token will lose access immediately. Update them with a replacement first. You can’t undo this action.',
       confirmLabel: 'Revoke token',
       variant: 'destructive',
       onConfirm: () =>
@@ -65,7 +65,7 @@ export function APITokensPage() {
     <>
       <PageHeader
         title="API tokens"
-        subtitle={`Your own tokens in ${organisation.name}, for the SDK, the CLI and CI. A token never does more than your own roles allow.`}
+        subtitle={`API tokens let scripts access ${organisation.name} with your permissions.`}
         actions={<Button onClick={() => setCreating(true)}>New API token</Button>}
       />
       <APITokenList

@@ -6,7 +6,7 @@ const COLUMNS = 'minmax(160px,1fr) 48px 88px 116px 72px'
 const LABELS = ['Session', 'Runs', 'Tokens', 'Cost', 'Started']
 
 function runsNote({ recordedRuns, pendingRuns, unavailableRuns }: UsageTotals): string | undefined {
-  const parts = [pendingRuns > 0 && `${pendingRuns} still measuring`, unavailableRuns > 0 && `${unavailableRuns} not measurable`].filter(Boolean)
+  const parts = [pendingRuns > 0 && `${pendingRuns} pending`, unavailableRuns > 0 && `${unavailableRuns} unavailable`].filter(Boolean)
   return parts.length ? `${recordedRuns} recorded, ${parts.join(', ')}` : undefined
 }
 

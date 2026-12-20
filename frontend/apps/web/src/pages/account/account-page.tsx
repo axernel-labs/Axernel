@@ -30,13 +30,13 @@ export function AccountPage() {
     await changePassword({ currentPassword, newPassword })
     // The platform has already cleared the login cookies. Leave first, so the
     // account gate does not send sign-in a reason of its own.
-    navigate(ROUTES.signIn, { replace: true, state: { notice: 'Your password was changed. Sign in with the new one.' } })
+    navigate(ROUTES.signIn, { replace: true, state: { notice: 'Password changed. Sign in with your new password.' } })
     await signOut()
   }
 
   return (
     <div className="flex flex-col">
-      <PageHeader title="Account" subtitle="Your profile and how you sign in." />
+      <PageHeader title="Account" />
       <FormSection label="Profile">
         {profile.status === 'loading' && <DataListSkeleton columns="minmax(0,1fr)" shape={[{ w: 240, h: 4 }]} rows={2} />}
         {profile.status === 'error' && <EmptyState title="Your account could not be loaded" />}
@@ -44,14 +44,14 @@ export function AccountPage() {
           <DetailList>
             <DetailRow label="Name">{profile.user.name}</DetailRow>
             <DetailRow label="Email">{profile.user.email}</DetailRow>
-            <DetailRow label="Account id">
-              <CopyWell value={profile.user.id} label="account id" className="h-8 max-w-[420px]" />
+            <DetailRow label="Account ID">
+              <CopyWell value={profile.user.id} label="account ID" className="h-8 max-w-[420px]" />
             </DetailRow>
           </DetailList>
         )}
       </FormSection>
       {profile.status === 'ready' && profile.user.hasPassword && (
-        <FormSection label="Password" description="Changing it signs you out on every device, this one included.">
+        <FormSection label="Password" description="Changing your password signs you out on all devices, including this one.">
           <ChangePasswordForm onSubmit={submitPassword} />
         </FormSection>
       )}

@@ -27,7 +27,7 @@ const COLUMNS = 'minmax(0,1fr) 170px 220px'
 const AWAITING_CONSENT = 'AwaitingConsent'
 const NONE: MCPAuthorization[] = []
 
-const messageOf = (error: unknown) => (error instanceof Error ? error.message : 'The platform refused the request')
+const messageOf = (error: unknown) => (error instanceof Error ? error.message : 'The request failed.')
 
 /** The current project's authorizations for one connection: add, sign in,
  *  check and delete. */
@@ -58,8 +58,8 @@ export function MCPAuthorizations({ connection, project, list, reload }: { conne
       if (afterConsent && readiness.reason === AWAITING_CONSENT) return
       if (readiness.reason === DISCOVERY_SUCCEEDED) {
         setConsent((current) => (current?.authorization.id === authorization.id ? null : current))
-        toast({ title: `${authorization.name} listed the connection's tools`, variant: 'success' })
-      } else setRefusal({ title: `${authorization.name} did not pass the check`, message: readiness.message })
+        toast({ title: `${authorization.name} verified`, variant: 'success' })
+      } else setRefusal({ title: `Couldn’t verify ${authorization.name}`, message: readiness.message })
     })
   }
 
@@ -92,7 +92,9 @@ export function MCPAuthorizations({ connection, project, list, reload }: { conne
   async function remove(authorization: MCPAuthorization) {
     const removed = await confirm({
       title: `Delete ${authorization.name}?`,
-      description: `Sessions in ${project.name} can no longer use it for ${connection.name}. Consent already given upstream is not revoked.`,
+      description: isOAuth
+        ? `This removes access to ${connection.name} through this authorization in ${project.name}. To revoke access at the provider, use its account settings.`
+        : `This removes the saved headers for ${connection.name} from ${project.name}. It doesn’t revoke the credentials at the provider.`,
       confirmLabel: 'Delete authorization',
       variant: 'destructive',
       onConfirm: () => deleteMCPAuthorization(authorization.id).then(() => null, messageOf),
@@ -106,7 +108,7 @@ export function MCPAuthorizations({ connection, project, list, reload }: { conne
     <section aria-label={`Authorizations in ${project.name}`}>
       <SectionHeader
         title={`Authorizations in ${project.name}`}
-        hint={isOAuth ? 'Each one is an account somebody signed in with. Sessions choose which to use.' : 'Each one holds its own header values. Sessions choose which to use.'}
+        hint={isOAuth ? 'Choose a connected account when you start a session.' : 'Each authorization stores a set of headers for this project.'}
         actions={
           <Button size="sm" onClick={() => setTarget('new')}>
             Add authorization
@@ -121,12 +123,12 @@ export function MCPAuthorizations({ connection, project, list, reload }: { conne
             title={`Grant access for ${consent.authorization.name}`}
             action={{ label: 'Open the consent page', onClick: () => window.open(consent.authorizationUrl, '_blank', 'noopener') }}
           >
-            {`Finish in the page that opens, and this one updates by itself. The link works until ${absoluteAge(consent.expiresAt)}.`}
+            {`Approve access in the new tab, then return here. This link expires at ${absoluteAge(consent.expiresAt)}.`}
           </AlertBanner>
         )}
         {list.status === 'loading' && <Skeleton className="h-16 w-full" />}
         {list.status === 'error' && <AlertBanner>{list.message}</AlertBanner>}
-        {list.status === 'ready' && list.items.length === 0 && <p className="border-t border-border-subtle py-5 text-body text-fg-muted">{`None yet. Agents in this project cannot use ${connection.name} until you add one.`}</p>}
+        {list.status === 'ready' && list.items.length === 0 && <p className="border-t border-border-subtle py-5 text-body text-fg-muted">{`No saved authorizations. Add one to use ${connection.name} from the console.`}</p>}
         {list.status === 'ready' && list.items.length > 0 && (
           <div>
             <SearchField {...search} placeholder="Find an authorization" label="Find an authorization" className="mb-2 max-w-[320px]" />
@@ -135,7 +137,7 @@ export function MCPAuthorizations({ connection, project, list, reload }: { conne
               const signIn = isOAuth && !authorizationVerified(authorization)
               return (
                 <DataListRow key={authorization.id} columns={COLUMNS}>
-                  <DataListName name={authorization.name} secondary={`Checked ${relativeAge(authorization.status.lastVerifiedAt) ?? 'never'}`} mono={false} />
+                  <DataListName name={authorization.name} secondary={authorization.status.lastVerifiedAt ? `Checked ${relativeAge(authorization.status.lastVerifiedAt)}` : 'Not checked yet'} mono={false} />
                   <DataListCell title={readiness.message}>
                     <StatusText domain="mcpAuthorization" state={readiness.reason} />
                   </DataListCell>
@@ -174,7 +176,7 @@ export function MCPAuthorizations({ connection, project, list, reload }: { conne
                 </DataListRow>
               )
             })}
-            {noMatch && <p className="py-4 text-body text-fg-muted">No authorization matches.</p>}
+            {noMatch && <p className="py-4 text-body text-fg-muted">No matching authorizations</p>}
             <Pagination {...pages} />
           </div>
         )}

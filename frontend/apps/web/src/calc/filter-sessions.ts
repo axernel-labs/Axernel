@@ -12,8 +12,8 @@ export const SESSION_VIEW_LABEL: Record<SessionView, string> = {
   running: 'Running',
   idle: 'Idle',
   closed: 'Closed',
-  failed: 'Failed',
-  completed: 'Completed',
+  failed: 'Last run failed',
+  completed: 'Last run completed',
 }
 
 const STATES: Partial<Record<SessionView, SessionState[]>> = {

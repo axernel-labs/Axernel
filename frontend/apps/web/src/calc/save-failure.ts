@@ -6,7 +6,7 @@ import { APIErrorCode } from '@/api/contract'
 export type SaveFailure = { kind: 'conflict' } | { kind: 'name'; message: string } | { kind: 'request'; message: string }
 
 export function saveFailure(error: unknown): SaveFailure {
-  const message = error instanceof Error ? error.message : 'The platform refused the request'
+  const message = error instanceof Error ? error.message : 'The request failed.'
   const code = typeof error === 'object' && error !== null && 'code' in error ? error.code : undefined
   if (code === APIErrorCode.conflict) return { kind: 'conflict' }
   if (code === APIErrorCode.already_exists) return { kind: 'name', message: 'That name is taken in this project. Choose another.' }

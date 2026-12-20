@@ -69,19 +69,21 @@ export function AgentDetailPage() {
   }, [agentId, versionId])
 
   if (loaded.status === 'loading') return <DataListSkeleton columns="minmax(0,1fr)" shape={[{ w: 240, h: 4 }]} rows={6} />
-  if (loaded.status === 'error') return <EmptyState title="The agent could not be loaded" description={loaded.missing ? 'It may not exist, or you may not have access to it.' : 'The platform did not answer. Try again in a moment.'} />
+  if (loaded.status === 'error') return <EmptyState title="The agent could not be loaded" description={loaded.missing ? 'It may not exist, or you may not have access to it.' : 'Try again in a moment.'} />
 
   const { agent } = loaded
   const shown: Shown = versionId && versionId !== agent.currentVersion.id ? older : { status: 'ready', version: agent.currentVersion }
   if (shown.status === 'loading') return <DataListSkeleton columns="minmax(0,1fr)" shape={[{ w: 240, h: 4 }]} rows={6} />
   if (shown.status === 'error') return <EmptyState title="This version could not be loaded" description="It may not belong to this agent." />
 
+  const model = loaded.models.find((item) => item.id === shown.version.configuredModelId)
   return (
     <AgentDetail
       agent={agent}
       shown={shown.version}
       versions={loaded.versions}
-      modelName={loaded.models.find((model) => model.id === shown.version.configuredModelId)?.name}
+      modelName={model?.name}
+      defaultMaxOutputTokens={model?.spec.defaultMaxOutputTokens}
       environment={pinnedEnvironment(loaded.environments, shown.version.environmentVersionId)}
       secretNames={Object.fromEntries(loaded.secrets.map((secret) => [secret.id, secret.name]))}
     />

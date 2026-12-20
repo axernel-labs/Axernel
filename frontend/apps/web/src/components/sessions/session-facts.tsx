@@ -25,7 +25,7 @@ function versionLabel(pinned: number, latest: number | undefined): string {
 
 function idleTimeout(minutes: number | undefined): string {
   if (minutes === undefined) return 'None configured'
-  return minutes === 0 ? 'Never deleted for idling' : `${minutes} min`
+  return minutes === 0 ? 'Disabled' : `${minutes} min`
 }
 
 /**
@@ -49,11 +49,11 @@ export function SessionFacts({ session, agentName, pinnedVersion, latestVersion,
           <DetailRow label="Model">{modelName}</DetailRow>
           <DetailRow label="Runner">{runner && RUNNER_LABEL[runner]}</DetailRow>
           <DetailRow label="Environment">{environmentName}</DetailRow>
-          <DetailRow label="Compute" title={session.computeProviderId}>
+          <DetailRow label="Compute provider" title={session.computeProviderId}>
             {computeName ?? <span className="truncate font-mono text-meta">{session.computeProviderId}</span>}
           </DetailRow>
           <DetailRow label="Idle timeout">{idleTimeout(session.computeIdleTimeoutMinutes)}</DetailRow>
-          <DetailRow label="Checkpoints">{session.checkpointEnabled ? 'Saved after each run' : 'Off'}</DetailRow>
+          <DetailRow label="Checkpoints">{session.checkpointEnabled ? 'Enabled' : 'Off'}</DetailRow>
           <DetailRow label="Created">{absoluteAge(session.createdAt)}</DetailRow>
           <DetailRow label="Closed">{absoluteAge(session.closedAt)}</DetailRow>
         </DetailList>

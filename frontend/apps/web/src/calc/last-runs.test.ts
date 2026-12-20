@@ -31,9 +31,15 @@ it('keeps each agent its newest session', () => {
   expect([...newestSessionByAgent(sessions).values()].map(({ id }) => id)).toEqual(['s-a', 's-b'])
 })
 
+it('distinguishes a missing run status from a session that has never run', () => {
+  const last = ran('a', null, '1')
+  last.session.latestRunId = 'run-1'
+  expect(lastRunSummary(last).word).toBe('Status unavailable')
+})
+
 it.each([
   [undefined, 'Never run'],
-  [ran('a', null, '1'), 'Started'],
+  [ran('a', null, '1'), 'No runs yet'],
   [ran('a', RunStatusPhase.Publishing, '1'), 'Running'],
   [ran('a', RunStatusPhase.Completed, '1', SessionState.SESSION_STATE_REQUIRES_ACTION), 'Needs a reply'],
 ])('says how the last run went', (last, word) => {

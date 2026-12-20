@@ -16,10 +16,10 @@ const SKELETON_SHAPE: SkeletonBar[] = [[{ w: 120, h: 4 }, { w: 80, h: 3 }], { w:
 function scope(token: APIToken, projectNames: Map<string, string>): string {
   const projects = token.projectIds.map((id) => projectNames.get(id) ?? id)
   const parts = [
-    token.projectGrants.length > 0 && `${countOf(token.projectGrants.length, 'project grant')} on ${projects.length === 1 ? projects[0] : countOf(projects.length, 'project')}`,
-    token.organisationGrants.length > 0 && countOf(token.organisationGrants.length, 'organisation grant'),
+    token.projectGrants.length > 0 && `${countOf(token.projectGrants.length, 'project permission')} on ${projects.length === 1 ? projects[0] : countOf(projects.length, 'project')}`,
+    token.organisationGrants.length > 0 && countOf(token.organisationGrants.length, 'organisation permission'),
   ].filter(Boolean)
-  return parts.length ? parts.join(' · ') : 'No grants'
+  return parts.length ? parts.join(' · ') : 'No permissions'
 }
 
 /** The account's API tokens in the current organisation, newest first, revoked and expired ones included. */
@@ -57,7 +57,7 @@ export function APITokenList({
     return (
       <EmptyState
         title="No API tokens yet"
-        description="A token lets a script call the platform as you, limited to the projects and grants you choose."
+        description="Choose which projects a script can access and what it can do."
         action={<Button variant="outline" onClick={onCreate}>New API token</Button>}
       />
     )
