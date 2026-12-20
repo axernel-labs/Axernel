@@ -13,7 +13,7 @@ const LETTERS = [
   { x: 3159, d: "M72 0L72 700L191 700L191 0Z" },
 ];
 
-/** The Axernel lockup, from `brand/selected/axernel-logo.svg`. `size` is its
+/** The Axernel lockup, from `assets/brand/axernel-logo.svg`. `size` is its
  *  height; a multiple of 8 keeps the mark's 16-unit grid sharp. */
 export function AxernelMark({ size = 24, className }: { size?: number; className?: string }) {
   return (
