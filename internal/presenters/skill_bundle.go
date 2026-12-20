@@ -75,7 +75,7 @@ func presentSkillBundleSource(source models.SkillBundleSource) api.SkillBundleSo
 	}
 
 	if source.Inline != nil {
-		result.Inline = &api.InlineSkillSource{FileId: source.Inline.FileID}
+		result.Inline = &api.InlineSkillSource{Content: source.Inline.Content}
 	}
 	if source.Archive != nil {
 		result.Archive = &api.ArchiveSkillSource{FileId: source.Archive.FileID}

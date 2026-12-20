@@ -13,10 +13,3 @@ export function pinnedEnvironment(choices: EnvironmentChoice[], versionId: strin
   }
   return undefined
 }
-
-/** `default, version 2`, or the bare id when the version is not one this
- *  project can see. */
-export function pinnedEnvironmentLabel(choices: EnvironmentChoice[], versionId: string): string {
-  const pinned = pinnedEnvironment(choices, versionId)
-  return pinned ? `${pinned.environment.name}, version ${pinned.version.version}` : versionId
-}

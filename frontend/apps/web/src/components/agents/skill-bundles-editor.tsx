@@ -24,10 +24,10 @@ export function SkillBundlesEditor({
 
   return (
     <ListEditor
-      addLabel="Add skill bundle"
+      addLabel="Add skill"
       onAdd={() => onChange([...rows, NEW_SKILL_BUNDLE])}
       available={bundles.length > 0}
-      missing={{ text: 'This organisation has no skill bundles yet.', to: ROUTES.skillBundles, linkLabel: 'Add one' }}
+      missing={{ text: 'This organisation has no skills yet.', to: ROUTES.skills, linkLabel: 'Add one' }}
       disabled={disabled}
     >
       {rows.map((row, index) => {
@@ -40,17 +40,17 @@ export function SkillBundlesEditor({
               rowKeys.removed(index)
               onChange(rows.filter((_, at) => at !== index))
             }}
-            removeLabel={`Remove skill bundle ${row.name}`}
+            removeLabel={`Remove skill ${row.name}`}
             disabled={disabled}
           >
-            <FieldShell span={1} label="Skill bundle" htmlFor={id('name')}>
+            <FieldShell span={1} label="Skill" htmlFor={id('name')}>
               <Select
                 value={row.name}
                 onValueChange={(name) => patch(index, { name, version: bundles.find((candidate) => candidate.name === name)!.currentVersion.version })}
                 disabled={disabled}
               >
                 <SelectTrigger id={id('name')}>
-                  <SelectValue placeholder="Choose a skill bundle" />
+                  <SelectValue placeholder="Choose a skill" />
                 </SelectTrigger>
                 <SelectContent>
                   {bundles.map((candidate) => (
@@ -64,7 +64,7 @@ export function SkillBundlesEditor({
             <FieldShell span={1} label="Version" htmlFor={id('version')}>
               <Select value={row.version ? String(row.version) : ''} onValueChange={(version) => patch(index, { version: Number(version) })} disabled={disabled || !bundle}>
                 <SelectTrigger id={id('version')}>
-                  <SelectValue placeholder="Choose a skill bundle first" />
+                  <SelectValue placeholder="Choose a skill first" />
                 </SelectTrigger>
                 <SelectContent>
                   {bundle &&

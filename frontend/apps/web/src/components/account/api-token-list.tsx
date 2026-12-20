@@ -1,14 +1,15 @@
 import type { APIToken } from '@/api/users'
-import { expiryLabel, TOKEN_STATE, tokenState } from '@/calc/api-token-draft'
+import { expiryLabel, TOKEN_STATE, tokenState, type TokenState } from '@/calc/api-token-draft'
 import { countOf } from '@/calc/count-of'
 import { absoluteAge, DataListActions, DataListCell, DataListHeader, DataListName, DataListRow, DataListSkeleton, EmptyState, relativeAge, type SkeletonBar } from '@/components/branded'
 import { Button } from '@/components/ui/button'
-import { cn } from '@/lib/utils'
 
 export type APITokenListStatus = 'loading' | 'ready' | 'error'
 
 const COLUMNS = 'minmax(180px,280px) 80px minmax(0,1fr) 96px 96px 80px'
 const LABELS = ['Name', 'State', 'Scope', 'Created', 'Expires', '']
+
+const STATE_TONE: Record<TokenState, string> = { active: 'text-success', expired: 'text-fg-muted', revoked: 'text-danger' }
 
 const SKELETON_SHAPE: SkeletonBar[] = [[{ w: 120, h: 4 }, { w: 80, h: 3 }], { w: 48, h: 3 }, { w: 200, h: 3 }, { w: 60, h: 3 }, { w: 60, h: 3 }, null]
 
@@ -71,11 +72,11 @@ export function APITokenList({
         return (
           <DataListRow key={token.id} columns={COLUMNS}>
             <DataListName name={token.name} secondary={`${token.displayPrefix}…`} />
-            <DataListCell className={cn(state === 'active' ? 'text-success' : 'text-fg-muted')}>{TOKEN_STATE[state]}</DataListCell>
+            <DataListCell className={STATE_TONE[state]}>{TOKEN_STATE[state]}</DataListCell>
             <DataListCell title={grants}>{scope(token, projectNames)}</DataListCell>
             <DataListCell title={absoluteAge(token.createdAt) ?? undefined}>{relativeAge(token.createdAt)}</DataListCell>
             <DataListCell title={token.expiresAt ? (absoluteAge(token.expiresAt) ?? undefined) : undefined}>
-              {expiryLabel(token.expiresAt)}
+              {state === 'revoked' ? '-' : expiryLabel(token.expiresAt)}
             </DataListCell>
             <DataListActions className="opacity-100">
               {state !== 'revoked' && (

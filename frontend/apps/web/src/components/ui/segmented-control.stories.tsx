@@ -185,9 +185,9 @@ export const InsetCardInAWell: Story = {
     const last = canvas.getByRole('radio', { name: 'Roomy' })
     const ts = getComputedStyle(track)
 
-    // 2px on every side, and NO line: the fill change is the whole boundary.
+    // 3px on every side, and NO line: the fill change is the whole boundary.
     for (const side of ['paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft'] as const) {
-      await expect(parseFloat(ts[side])).toBe(2)
+      await expect(parseFloat(ts[side])).toBe(3)
     }
     await expect(parseFloat(ts.borderLeftWidth)).toBe(0)
 
@@ -196,10 +196,10 @@ export const InsetCardInAWell: Story = {
     // around it is wrong.
     const t = track.getBoundingClientRect()
     const f = first.getBoundingClientRect()
-    await expect(Math.round(f.left - t.left)).toBe(2)
-    await expect(Math.round(f.top - t.top)).toBe(2)
-    await expect(Math.round(t.bottom - f.bottom)).toBe(2)
-    await expect(Math.round(t.right - last.getBoundingClientRect().right)).toBe(2)
+    await expect(Math.round(f.left - t.left)).toBe(3)
+    await expect(Math.round(f.top - t.top)).toBe(3)
+    await expect(Math.round(t.bottom - f.bottom)).toBe(3)
+    await expect(Math.round(t.right - last.getBoundingClientRect().right)).toBe(3)
 
     // No segment draws a rule any more; the selection is a fill and a lift.
     for (const seg of [first, last]) {
@@ -220,7 +220,7 @@ export const RadiusIsConcentric: Story = {
     </div>
   ),
   play: async ({ canvas }) => {
-    const expected = { Small: [28, 6, 4], Default: [32, 8, 6] } as const
+    const expected = { Small: [32, 6, 4], Default: [36, 10, 7] } as const
     for (const [name, [height, trackRadius, segRadius]] of Object.entries(expected)) {
       const track = canvas.getByRole('radiogroup', { name })
       const style = getComputedStyle(track)
@@ -323,17 +323,17 @@ export const SelectionTravels: Story = {
   },
 }
 
-/** Icon-only segments are SQUARE: 28 inside the 32px control's 2px well. A
+/** Icon-only segments are SQUARE: 30 inside the 36px control's 3px well. A
  *  lone glyph with horizontal padding makes a squat rectangle instead. */
 export const IconOnlySegmentsAreSquare: Story = {
   render: () => <Harness options={VIEWS} initial="list" aria-label="View" />,
   play: async ({ canvas }) => {
     const track = canvas.getByRole('radiogroup', { name: 'View' })
-    await expect(Math.round(track.getBoundingClientRect().height)).toBe(32)
+    await expect(Math.round(track.getBoundingClientRect().height)).toBe(36)
     for (const seg of canvas.getAllByRole('radio')) {
       const r = seg.getBoundingClientRect()
-      await expect(Math.round(r.width)).toBe(28)
-      await expect(Math.round(r.height)).toBe(28)
+      await expect(Math.round(r.width)).toBe(30)
+      await expect(Math.round(r.height)).toBe(30)
     }
   },
 }

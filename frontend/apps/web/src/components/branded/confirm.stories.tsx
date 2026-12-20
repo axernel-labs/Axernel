@@ -210,8 +210,8 @@ export const FooterRanking: Story = {
     // `flat`, so the radius comes off the height ladder, not a pill.
     for (const btn of [commit, cancel]) {
       const style = getComputedStyle(btn)
-      await expect(parseFloat(style.borderRadius)).toBe(8)
-      await expect(parseFloat(style.height)).toBe(32)
+      await expect(parseFloat(style.borderRadius)).toBe(9)
+      await expect(parseFloat(style.height)).toBe(36)
     }
   },
 }

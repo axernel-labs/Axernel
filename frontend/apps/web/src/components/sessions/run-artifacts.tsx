@@ -5,7 +5,6 @@ import { artifactContentPath, getArtifact, type Artifact } from '@/api/artifacts
 import type { AgentArtifactRequirement } from '@/api/agents'
 import type { Run } from '@/api/runs'
 import { formatBytes } from '@/calc/format-bytes'
-import { EyebrowLabel } from '@/components/branded'
 import { DownloadLink } from '@/components/shared/download-link'
 import { cn } from '@/lib/utils'
 
@@ -46,13 +45,12 @@ export function RunArtifacts({ run, requirements }: { run: Run; requirements: Ag
   if (published.length === 0) return null
   return (
     <section aria-label="Artifacts" className="flex flex-col gap-2">
-      <EyebrowLabel tone="muted">Artifacts</EyebrowLabel>
       <ul className="flex flex-col gap-1.5">
         {published.map(({ name, artifactId }) => {
           const artifact = artifacts[artifactId]
           const phase = artifact?.status.phase
           return (
-            <li key={artifactId} className="flex max-w-[560px] items-center gap-2 text-meta">
+            <li key={artifactId} className="flex items-center gap-2 rounded-md bg-[var(--well)] px-3.5 py-2.5 text-meta">
               <FileText aria-hidden="true" className="h-3.5 w-3.5 flex-none text-fg-muted" />
               <span className="flex-none font-mono font-medium text-foreground">{name}</span>
               {phase && <span className={cn('flex-none', PHASE_TONE[phase] ?? 'text-fg-muted')}>{phase}</span>}

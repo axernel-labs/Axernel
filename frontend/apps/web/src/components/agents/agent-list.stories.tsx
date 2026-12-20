@@ -1,63 +1,35 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect } from 'storybook/test'
 import { previewAgents } from '@/preview/handlers/agents'
-import { previewConfiguredModels } from '@/preview/handlers/configured-models'
-import { previewEnvironments } from '@/preview/handlers/environments'
+import { previewRuns } from '@/preview/handlers/runs'
+import { previewSessions } from '@/preview/handlers/sessions'
 import { AgentList } from './agent-list'
-import { AGENT_LIST_LABELS } from './agent-list-columns'
 
-const AGENTS = previewAgents()
-const MODEL_NAMES = Object.fromEntries(previewConfiguredModels().map((model) => [model.id, model.name]))
-const ENVIRONMENT_NAMES = Object.fromEntries(previewEnvironments().map((environment) => [environment.currentVersion.id, `${environment.name}, version ${environment.currentVersion.version}`]))
+const [agent] = previewAgents()
+const [session] = previewSessions()
+const [run] = previewRuns()
 
 const meta = {
   title: 'Features/Agents/AgentList',
   component: AgentList,
   tags: ['ai-generated'],
-  args: {
-    status: 'ready',
-    agents: AGENTS,
-    searching: false,
-    modelNames: MODEL_NAMES,
-    environmentNames: ENVIRONMENT_NAMES,
-    page: 1,
-    totalPages: 1,
-    onPageChange: () => {},
-    onRowClick: () => {},
-    onReload: () => {},
-  },
+  args: { agents: [agent, { ...agent, id: 'other', name: 'contract-review' }], lastRuns: new Map([[agent.id, { session, run }]]) },
 } satisfies Meta<typeof AgentList>
 
 export default meta
 type Story = StoryObj<typeof meta>
 
-/** 64px rows, one track per labelled column, the model and environment by name. */
 export const Populated: Story = {
-  play: async ({ canvas, canvasElement }) => {
-    await expect(canvas.getByText(AGENTS[0].name)).toBeVisible()
-    await expect(canvas.getByText('python, version 1')).toBeVisible()
-    const row = canvasElement.querySelector('[data-slot="data-list-row"]')!
-    expect(getComputedStyle(row).gridTemplateColumns.split(' ')).toHaveLength(AGENT_LIST_LABELS.length)
-  },
-}
-
-export const Loading: Story = { args: { status: 'loading' } }
-
-/** A project with no agents offers to create one. */
-export const Empty: Story = {
-  args: { agents: [] },
   play: async ({ canvas }) => {
-    await expect(canvas.getByRole('link', { name: 'New agent' })).toBeVisible()
+    await expect(canvas.getByText('Never run')).toBeVisible()
+    await expect(canvas.getByRole('link', { name: `Run ${agent.name}` })).toBeVisible()
   },
 }
 
-/** A search that matches nothing says so, and does not offer to create. */
-export const NoMatches: Story = {
-  args: { agents: [], searching: true },
+/** Before the runs are read, a row does not claim the agent never ran. */
+export const RunsLoading: Story = {
+  args: { lastRuns: null },
   play: async ({ canvas }) => {
-    await expect(canvas.getByText('No agents match')).toBeVisible()
-    await expect(canvas.queryByRole('link', { name: 'New agent' })).not.toBeInTheDocument()
+    await expect(canvas.queryByText('Never run')).not.toBeInTheDocument()
   },
 }
-
-export const Failed: Story = { args: { status: 'error' } }

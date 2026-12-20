@@ -14,6 +14,12 @@ import (
 	"github.com/axernel-labs/axernel/pkg/worker"
 )
 
+// Retries back off from 5ms and double, so this many take about five seconds.
+const retriesBeforeError = 10
+
+// A panic is a bug, not a dependency still starting, so it is an error at once.
+var errWorkerPanicked = errors.New("worker panicked")
+
 type WorkerManagerSpec struct {
 	MaxConcurrentReconciles int
 	Logger                  logger.Logger
@@ -248,10 +254,16 @@ func (m *WorkerManager) processNext(ctx context.Context, w worker.Worker) bool {
 	result, err := executeWithRecovery(workCtx, w, operand)
 	switch {
 	case err != nil:
-		m.spec.Logger.WithFields(map[string]any{
+		requeues := queue.NumRequeues(operand)
+		log := m.spec.Logger.WithFields(map[string]any{
 			"worker":   w.Name(),
-			"requeues": queue.NumRequeues(operand),
-		}).Error(workCtx, "worker reconcile failed: %v", err)
+			"requeues": requeues,
+		})
+		if requeues < retriesBeforeError && !errors.Is(err, errWorkerPanicked) {
+			log.Warn(workCtx, "worker reconcile failed, retrying: %v", err)
+		} else {
+			log.Error(workCtx, "worker reconcile failed: %v", err)
+		}
 		queue.AddRateLimited(operand)
 	case result.RequeueAfter > 0:
 		queue.Forget(operand)
@@ -276,6 +288,6 @@ func getInputWithRecovery(ctx context.Context, w worker.Worker) (inputs []worker
 
 func recoverAsError(err *error) {
 	if recovered := recover(); recovered != nil {
-		*err = fmt.Errorf("worker panicked: %v\n%s", recovered, debug.Stack())
+		*err = fmt.Errorf("%w: %v\n%s", errWorkerPanicked, recovered, debug.Stack())
 	}
 }

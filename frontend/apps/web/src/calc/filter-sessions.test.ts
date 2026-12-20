@@ -1,22 +1,21 @@
-import { describe, expect, it } from 'vitest'
-import { SessionSort, SessionState } from '@/api/contract'
-import { INITIAL_SESSION_FILTERS, sessionQuery } from './filter-sessions'
+import { expect, it } from 'vitest'
+import { RunStatusPhase, SessionSort, SessionState } from '@/api/contract'
+import { sessionQuery, sift } from './filter-sessions'
+import type { LastRun } from './last-runs'
 
-describe('sessionQuery', () => {
-  it('asks for every session, newest first, when nothing is filtered', () => {
-    expect(sessionQuery(INITIAL_SESSION_FILTERS)).toEqual({ sort: SessionSort.SESSION_SORT_NEWEST })
-  })
+const ran = (id: string, phase: RunStatusPhase, state = SessionState.SESSION_STATE_IDLE) => ({ session: { id, state }, run: { status: { phase } } }) as LastRun
 
-  it('sends the state, the agent and the search without its outer spaces', () => {
-    expect(sessionQuery({ query: ' release ', state: SessionState.SESSION_STATE_RUNNING, agentId: 'a1' })).toEqual({
-      states: [SessionState.SESSION_STATE_RUNNING],
-      agentId: 'a1',
-      search: 'release',
-      sort: SessionSort.SESSION_SORT_NEWEST,
-    })
+it('asks the platform for the states behind a view', () => {
+  expect(sessionQuery({ view: 'reply', search: '' })).toEqual({
+    states: [SessionState.SESSION_STATE_REQUIRES_ACTION],
+    agentId: undefined,
+    search: undefined,
+    sort: SessionSort.SESSION_SORT_NEWEST,
   })
+})
 
-  it('does not search for spaces alone', () => {
-    expect(sessionQuery({ ...INITIAL_SESSION_FILTERS, query: '  ' }).search).toBeUndefined()
-  })
+it('does not call a run that stopped to ask a question completed', () => {
+  const sessions = [ran('done', RunStatusPhase.Completed), ran('asking', RunStatusPhase.Completed, SessionState.SESSION_STATE_REQUIRES_ACTION), ran('broke', RunStatusPhase.Failed)]
+  expect(sift('completed', sessions).map(({ session }) => session.id)).toEqual(['done'])
+  expect(sift('failed', sessions).map(({ session }) => session.id)).toEqual(['broke'])
 })

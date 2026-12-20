@@ -19,10 +19,13 @@ export const ARCHIVE_EXTENSIONS = ['.zip', '.tar.gz', '.tgz']
 export const ARCHIVE_NOT_SUPPORTED = 'The archive must be a .zip or .tar.gz file'
 export const GITHUB_URL_NOT_GITHUB = 'The repository must be a public https://github.com URL'
 
-export function emptySkillBundleDraft(bundle?: SkillBundle): SkillBundleDraft {
+/** Blank for a new skill; a new version starts from the current one. An
+ *  archive is always picked again. */
+export function initialSkillBundleDraft(bundle?: SkillBundle): SkillBundleDraft {
+  const source = bundle?.currentVersion.source
   return {
-    name: bundle?.name ?? '', description: bundle?.description ?? '', sourceType: '', inlineContent: '', archive: null, githubUrl: '', githubRef: '',
-    githubPath: '',
+    name: bundle?.name ?? '', description: bundle?.description ?? '', sourceType: source?.type ?? '', inlineContent: source?.inline?.content ?? '', archive: null,
+    githubUrl: source?.github?.url ?? '', githubRef: source?.github?.ref ?? '', githubPath: source?.github?.path ?? '',
   }
 }
 

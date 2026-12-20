@@ -6,7 +6,7 @@ import { ALL_TOOLS, RUNNER_LABEL } from '@/calc/agent-draft'
 import { countOf } from '@/calc/count-of'
 import type { PinnedEnvironment } from '@/calc/environment-choices'
 import { DetailList, DetailRow, Panel } from '@/components/branded'
-import { environmentPath, ROUTES } from '@/lib/routes'
+import { environmentPath, organisationSettingsPath } from '@/lib/routes'
 import { cn } from '@/lib/utils'
 
 /** A list of named things: the name in mono with where it applies beside it,
@@ -75,7 +75,7 @@ export function AgentFacts({
       <Panel title="Configuration">
         <DetailList>
           {/* Configured models have a list and no page of their own. */}
-          <DetailRow label="Model">{modelName ? <OpensInTab to={ROUTES.modelProviders}>{modelName}</OpensInTab> : version.configuredModelId}</DetailRow>
+          <DetailRow label="Model">{modelName ? <OpensInTab to={organisationSettingsPath('models')}>{modelName}</OpensInTab> : version.configuredModelId}</DetailRow>
           <DetailRow label="Runner">{spec.runner && RUNNER_LABEL[spec.runner]}</DetailRow>
           <DetailRow label="Environment">
             {environment ? (
@@ -92,7 +92,7 @@ export function AgentFacts({
         </DetailList>
       </Panel>
       {spec.skillBundles.length > 0 && (
-        <FactPanel title="Skill bundles">
+        <FactPanel title="Skills">
           {spec.skillBundles.map((bundle) => (
             <Fact key={bundle.name} name={bundle.name} where={`Version ${bundle.version}`} />
           ))}

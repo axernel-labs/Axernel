@@ -6,7 +6,7 @@ import { ROUTES, type RoutePath } from '@/lib/routes'
 /** Where GitHub sign-in returns to. The browser holds the cookies, but this
  *  app never saw who signed in, so it asks, then goes on into the console, or
  *  back to sign in when nobody is there. */
-export function AuthCallbackPage({ destination = ROUTES.overview }: { destination?: RoutePath }) {
+export function AuthCallbackPage({ destination = ROUTES.home }: { destination?: RoutePath }) {
   const navigate = useNavigate()
 
   useEffect(() => {

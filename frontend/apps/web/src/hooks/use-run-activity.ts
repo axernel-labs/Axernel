@@ -27,9 +27,9 @@ function isPlatformCode(error: unknown, code: APIErrorCode): boolean {
  *
  * A run still working when this mounts is live: poll it and hold the stream
  * open through the reconnect ladder until it settles. A run that had already
- * settled gets one read and one replay of its stored events; when those are
- * gone (the sandbox was released) its connection is unavailable, a fact about
- * watching, never about the run. `fallback` is the run as the list read it,
+ * settled is read until its usage is recorded, and its stored events are
+ * replayed once; when those are gone (the sandbox was released) its connection
+ * is unavailable, a fact about watching, never about the run. `fallback` is the run as the list read it,
  * shown until the first read of its own lands.
  */
 export function useRunActivity(sessionId: string, fallback: Run) {
@@ -135,7 +135,7 @@ export function useRunActivity(sessionId: string, fallback: Run) {
     }
 
     poll()
-    if (live) pollTimer = setInterval(poll, POLL_INTERVAL_MS)
+    pollTimer = setInterval(poll, POLL_INTERVAL_MS)
     connect()
 
     return () => {

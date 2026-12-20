@@ -31,3 +31,17 @@ export type RoleOption<R extends string> = { value: R; label: string; hint: stri
 export function roleOptions<R extends string>(labels: Record<R, string>, hints: Record<R, string>): RoleOption<R>[] {
   return (Object.keys(labels) as R[]).map((value) => ({ value, label: labels[value], hint: hints[value] }))
 }
+
+const { PROJECT_ROLE_VIEWER: VIEWER, PROJECT_ROLE_AGENT_RUNNER: RUNNER, PROJECT_ROLE_EDITOR: EDITOR, PROJECT_ROLE_ADMIN: ADMIN } = ProjectRole
+
+/** What the platform's default project roles allow, each named from the least
+ *  role that may: every role can do what the ones before it can. */
+export const PROJECT_ABILITIES: { ability: string; roles: ProjectRole[] }[] = [
+  { ability: 'See agents, sessions and usage', roles: [VIEWER, RUNNER, EDITOR, ADMIN] },
+  { ability: 'Start, reply to and cancel runs', roles: [RUNNER, EDITOR, ADMIN] },
+  { ability: 'Upload files', roles: [RUNNER, EDITOR, ADMIN] },
+  { ability: 'Edit agents and environments', roles: [EDITOR, ADMIN] },
+  { ability: 'Add secrets and MCP authorizations', roles: [ADMIN] },
+  { ability: 'Read what tools were sent and answered', roles: [ADMIN] },
+  { ability: 'Manage members and rename the project', roles: [ADMIN] },
+]

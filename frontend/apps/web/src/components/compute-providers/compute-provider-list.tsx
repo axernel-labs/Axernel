@@ -1,13 +1,13 @@
-import { absoluteAge, DataListCell, DataListHeader, DataListName, DataListRow, DataListSkeleton, EmptyState, relativeAge, type SkeletonBar } from '@/components/branded'
+import { DataListCell, DataListHeader, DataListName, DataListRow, DataListSkeleton, EmptyState, type SkeletonBar } from '@/components/branded'
 import { Button } from '@/components/ui/button'
 import type { ComputeProvider } from '@/api/compute-providers'
 import { idleLabel, lifetimeLabel, OWNER_LABEL, TYPE_LABEL, whereItRuns } from './labels'
 
 export type ListStatus = 'loading' | 'ready' | 'error'
 
-const COLUMNS = 'minmax(200px,320px) 110px 110px minmax(160px,1fr) 110px 110px 100px'
+const COLUMNS = 'minmax(0,1.3fr) 100px 80px minmax(0,1fr) 100px 100px'
 const LABELS = [
-  'Name', 'Owner', 'Type', 'Runs on', 'Max lifetime', 'Idle timeout', 'Created',
+  'Name', 'Owner', 'Type', 'Runs on', 'Max lifetime', 'Idle timeout',
 ]
 
 const SKELETON_SHAPE: SkeletonBar[] = [
@@ -17,7 +17,6 @@ const SKELETON_SHAPE: SkeletonBar[] = [
   { w: 180, h: 3 },
   { w: 50, h: 3 },
   { w: 50, h: 3 },
-  { w: 60, h: 3 },
 ]
 
 export function ComputeProviderList({
@@ -68,7 +67,6 @@ export function ComputeProviderList({
           <DataListCell mono title={whereItRuns(provider)}>{whereItRuns(provider)}</DataListCell>
           <DataListCell numeric>{lifetimeLabel(provider.maxLifetimeMinutes)}</DataListCell>
           <DataListCell numeric>{idleLabel(provider.idleTimeoutMinutes)}</DataListCell>
-          <DataListCell title={absoluteAge(provider.createdAt) ?? undefined}>{relativeAge(provider.createdAt)}</DataListCell>
         </DataListRow>
       ))}
     </div>

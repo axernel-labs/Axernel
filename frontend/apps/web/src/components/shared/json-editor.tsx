@@ -30,7 +30,7 @@ function HighlightedText({ value, errorLines }: { value: string; errorLines: num
   )
 }
 
-/** A JSON well, 360 minimum height, with its parse strip along the bottom
+/** A JSON well, 360 high at least unless `className` says otherwise, with its parse strip along the bottom
  *  edge naming either the parse error or the text's size. Expand opens the
  *  same text in a dialog with room for a long schema; both edit one value. */
 export function JsonEditor(props: WellProps) {
@@ -52,6 +52,8 @@ export function JsonEditor(props: WellProps) {
 }
 
 type WellProps = {
+  /** Sizes the well on the page; the dialog has its own size. */
+  className?: string
   value: string
   onChange: (text: string) => void
   error?: string
@@ -73,7 +75,7 @@ function JsonWell({
   label,
   onExpand,
   className,
-}: WellProps & { onExpand?: () => void; className?: string }) {
+}: WellProps & { onExpand?: () => void }) {
   const preRef = useRef<HTMLPreElement>(null)
   const bytes = new TextEncoder().encode(value).length
   const invalid = Boolean(error)
@@ -88,7 +90,7 @@ function JsonWell({
         className,
       )}
     >
-      <div className="relative min-h-[320px] flex-1">
+      <div className="relative flex-1">
         {/* Same font, size, padding and wrapping as the textarea above it,
             so the caret in the transparent text lands on the colored glyph
             underneath rather than beside it. */}

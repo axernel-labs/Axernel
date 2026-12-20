@@ -20,17 +20,12 @@ const SIZES = {
   // §8: the track takes the radius of its own height and the segment takes one
   // rung down, because it sits 2px inside it. Concentric, not coincident: an
   // inset face repeating its container's radius reads as a fatter corner.
-  // **32 is the control rung** (§5), and the 2px well is inside it, so the
-  // segment is 28, not 32. `iconOnly` drops the horizontal padding entirely and
-  // pins the width to that same 28, because a lone glyph in a square is the
-  // shape this control has; `px` on an icon makes a squat rectangle instead.
-  // **Segment inset is 8 at the 32 rung** (board `Segmented: label` 227:1207),
-  // the same 8 every other 32px control takes (field, select, button). It ran
-  // at 13, which is the old button base, so a segmented control and the field
-  // beside it started their labels 5px apart. `sm` takes 10, the same rung the
-  // 28px field and button take.
-  sm: { track: "h-7 rounded-sm p-0.5", segment: "px-2.5 gap-1 rounded-[4px]", iconOnly: "w-6 px-0" },
-  default: { track: "h-8 rounded-md p-0.5", segment: "px-2 gap-1.5 rounded-sm", iconOnly: "w-7 px-0" },
+  // **36 is the control rung** (§5), and the 3px well is inside it, so the
+  // segment is 30. `iconOnly` drops the horizontal padding and pins the width
+  // to that same 30, because a lone glyph in a square is the shape this
+  // control has; `px` on an icon makes a squat rectangle instead.
+  sm: { track: "h-8 rounded-sm p-0.5", segment: "px-2.5 gap-1 rounded-[4px]", iconOnly: "w-7 px-0" },
+  default: { track: "h-9 rounded-[10px] p-[3px]", segment: "px-3 gap-1.5 rounded-[7px]", iconOnly: "w-[30px] px-0" },
 } as const
 
 /**
@@ -183,7 +178,7 @@ export function SegmentedControl<T extends string>({
           aria-hidden
           data-slot="segment-indicator"
           className={cn(
-            "bg-card absolute left-0 inset-y-0.5 shadow-sm",
+            "bg-card dark:bg-[#3B3631] absolute left-0 inset-y-0.5 shadow-sm",
             s.segment.match(/rounded-\S+/)?.[0],
             armed && SELECTION_SLIDE_TRANSITION,
             disabled && "opacity-50",

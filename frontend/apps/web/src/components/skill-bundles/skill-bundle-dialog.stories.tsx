@@ -20,7 +20,7 @@ const dialog = () => within(document.body)
 export const Create: Story = {
   play: async () => {
     await waitFor(async () => expect(dialog().getByRole('dialog')).toBeVisible())
-    await userEvent.click(dialog().getByRole('button', { name: 'Create skill bundle' }))
+    await userEvent.click(dialog().getByRole('button', { name: 'Create skill' }))
     await expect(dialog().getByRole('alert')).toHaveTextContent('Enter a name. Pick where the skills come from')
   },
 }

@@ -127,7 +127,7 @@ export function SearchField({
         aria-hidden
         className={cn(
           "text-fg-muted size-4 flex-none",
-          bare ? "" : "absolute left-2 top-1/2 -translate-y-1/2",
+          bare ? "" : "absolute left-3 top-1/2 -translate-y-1/2",
         )}
       />
       {renderInput ? (

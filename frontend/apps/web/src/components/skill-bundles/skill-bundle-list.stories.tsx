@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { fn } from 'storybook/test'
 import { SkillBundleSourceType } from '@/api/contract'
+import { previewAgents } from '@/preview/handlers/agents'
 import { previewSkillBundles } from '@/preview/handlers/skill-bundles'
 import { SkillBundleList } from './skill-bundle-list'
 
@@ -14,7 +15,7 @@ const meta = {
   title: 'Features/SkillBundles/SkillBundleList',
   component: SkillBundleList,
   tags: ['ai-generated'],
-  args: { status: 'ready', bundles: [GITHUB, ARCHIVE], onOpen: fn(), onCreate: fn(), onReload: fn() },
+  args: { status: 'ready', bundles: [GITHUB, ARCHIVE], agents: previewAgents(), onVersions: fn(), onNewVersion: fn(), onCreate: fn(), onReload: fn() },
 } satisfies Meta<typeof SkillBundleList>
 
 export default meta

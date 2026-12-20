@@ -1,14 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import { SkillBundleSourceType } from '@/api/contract'
-import { ARCHIVE_NOT_SUPPORTED, emptySkillBundleDraft, GITHUB_URL_NOT_GITHUB, skillBundleProblem, toSourceInput, type SkillBundleDraft } from './skill-bundle-draft'
+import type { SkillBundle } from '@/api/skill-bundles'
+import { ARCHIVE_NOT_SUPPORTED, GITHUB_URL_NOT_GITHUB, initialSkillBundleDraft, skillBundleProblem, toSourceInput, type SkillBundleDraft } from './skill-bundle-draft'
 
-const draft = (patch: Partial<SkillBundleDraft>): SkillBundleDraft => ({ ...emptySkillBundleDraft(), name: 'release-writing', ...patch })
+const draft = (patch: Partial<SkillBundleDraft>): SkillBundleDraft => ({ ...initialSkillBundleDraft(), name: 'release-writing', ...patch })
 
 const archive = (name: string) => new File(['zip'], name)
 
 describe('skillBundleProblem', () => {
   it('asks a new bundle for its name and its source at once', () => {
-    expect(skillBundleProblem(emptySkillBundleDraft(), 'create')).toBe('Enter a name. Pick where the skills come from')
+    expect(skillBundleProblem(initialSkillBundleDraft(), 'create')).toBe('Enter a name. Pick where the skills come from')
   })
 
   it('needs no name for a new version', () => {
@@ -46,4 +47,12 @@ describe('toSourceInput', () => {
       github: { url: 'https://github.com/axernel/skills', ref: 'main' },
     })
   })
+})
+
+it.each([
+  [{ type: SkillBundleSourceType.inline, inline: { content: '# Skill' } }, { inlineContent: '# Skill' }],
+  [{ type: SkillBundleSourceType.github, github: { url: 'https://github.com/axernel/skills', ref: 'main', path: 'review' } }, { githubUrl: 'https://github.com/axernel/skills', githubRef: 'main', githubPath: 'review' }],
+])('starts a new version from the current source', (source, expected) => {
+  const bundle = { name: 'review', description: '', currentVersion: { source } } as SkillBundle
+  expect(initialSkillBundleDraft(bundle)).toMatchObject({ sourceType: source.type, ...expected })
 })

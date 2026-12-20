@@ -75,6 +75,14 @@ function remoteTool(client: McpClient, tool: Tool, name: string, submission?: Su
     };
 }
 
+// The gateway puts its registration's name, new on every run, before each tool.
+const registrationPrefix = /^axernel_(?:mcp|oauth)_[0-9a-f]+[-_]/;
+
+export function remoteToolName(server: string, tool: string, names: Set<string>) {
+    const name = createMcpToolName(server, tool.replace(registrationPrefix, ""));
+    return names.has(name) ? createMcpToolName(server, tool, candidate => names.has(candidate)) : name;
+}
+
 export async function connectTools(url: string, credentials: Credentials, submission: Submission) {
     const clients: McpClient[] = [];
     const tools: AgentTool[] = [];
@@ -105,7 +113,7 @@ export async function connectTools(url: string, credentials: Credentials, submis
             if (!connection) continue;
             clients.push(connection.client);
             for (const tool of connection.tools) {
-                const name = createMcpToolName(server.name, tool.name, candidate => names.has(candidate));
+                const name = remoteToolName(server.name, tool.name, names);
                 if (names.has(name)) throw new Error("Duplicate tool name");
                 names.add(name);
                 tools.push(remoteTool(connection.client, tool, name));

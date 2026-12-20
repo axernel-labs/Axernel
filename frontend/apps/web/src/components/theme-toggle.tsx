@@ -28,14 +28,14 @@ export function ThemeToggle({ variant = "secondary", presentation = "icon" }: Th
       <button
         type="button"
         onClick={toggle}
-        // Geometry matches a nav row exactly: 32px, 8px inset, 10px gap, and
+        // Geometry matches a nav row exactly: 34px, 8px inset, 10px gap, and
         // the label at weight 500 in ink. It sits in the same column, so any
         // difference reads as a mistake rather than a distinction.
         //
         // `relative` is load-bearing: the Moon is absolutely positioned, and
         // without a positioned ancestor here it resolves against whatever
         // happens to be positioned further up the tree.
-        className="relative flex h-8 w-full items-center gap-2.5 rounded-md px-2 text-body font-medium text-sidebar-foreground transition-colors hover:bg-[var(--wash-hover)] focus-ring-edge"
+        className="relative flex h-[34px] w-full items-center gap-2.5 rounded-md px-2 text-body font-medium text-sidebar-foreground transition-colors hover:bg-[var(--wash-hover)] focus-ring-edge"
       >
         <Sun className="size-4 shrink-0 rotate-0 scale-100 text-fg-2 transition-all dark:-rotate-90 dark:scale-0" />
         <Moon className="absolute size-4 shrink-0 rotate-90 scale-0 text-fg-2 transition-all dark:rotate-0 dark:scale-100" />
@@ -43,7 +43,10 @@ export function ThemeToggle({ variant = "secondary", presentation = "icon" }: Th
             this level: it would spill past the rail's edge. `rail-x` vacates
             the space and fades with the width rather than snapping. */}
         <span className="rail-x">
-          <span className="truncate">Appearance</span>
+          <span className="truncate">
+            <span className="dark:hidden">Dark theme</span>
+            <span className="hidden dark:inline">Light theme</span>
+          </span>
         </span>
       </button>
     );

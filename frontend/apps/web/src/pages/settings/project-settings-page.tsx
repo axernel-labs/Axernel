@@ -1,0 +1,96 @@
+import { useState, type FormEvent } from 'react'
+import { useSearchParams } from 'react-router-dom'
+import { updateProject } from '@/api/projects'
+import { SDK_DEFAULT_PROJECT } from '@/calc/agent-code'
+import { AlertBanner, FieldShell, PageHeader } from '@/components/branded'
+import { CopyWell } from '@/components/shared/copy-well'
+import { SplitSection } from '@/components/split-screen'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { toast } from '@/components/ui/use-toast'
+import { useCurrentOrganisation } from '@/contexts/current-organisation-context'
+import { useCurrentProject } from '@/contexts/current-project-context'
+import type { ProjectSettingsTab } from '@/lib/routes'
+import { ProjectMembersTab } from './project-members-tab'
+
+const TABS: { value: ProjectSettingsTab; label: string }[] = [
+  { value: 'members', label: 'Members' },
+  { value: 'general', label: 'General' },
+]
+
+/** `/project-settings`: who works in the current project, its name and its id. */
+export function ProjectSettingsPage() {
+  const [searchParams, setSearchParams] = useSearchParams()
+  const { project } = useCurrentProject()
+  const { organisation } = useCurrentOrganisation()
+  const tab = TABS.find(({ value }) => value === searchParams.get('tab'))?.value ?? 'members'
+
+  return (
+    <Tabs value={tab} onValueChange={(next) => setSearchParams({ tab: next }, { replace: true })} className="gap-0">
+      <PageHeader title="Project settings" subtitle={`${project!.name}, in ${organisation!.name}.`} />
+      <TabsList className="mb-7 self-start">
+        {TABS.map(({ value, label }) => (
+          <TabsTrigger key={value} value={value}>
+            {label}
+          </TabsTrigger>
+        ))}
+      </TabsList>
+      <TabsContent value="members">
+        <ProjectMembersTab />
+      </TabsContent>
+      <TabsContent value="general">
+        <GeneralTab />
+      </TabsContent>
+    </Tabs>
+  )
+}
+
+function GeneralTab() {
+  const { project: current, reload } = useCurrentProject()
+  const project = current!
+  const [name, setName] = useState(project.name)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string>()
+  const renamed = name.trim()
+
+  async function rename(event: FormEvent) {
+    event.preventDefault()
+    setSaving(true)
+    setError(undefined)
+    try {
+      const saved = await updateProject(project.id, { name: renamed })
+      toast({ title: `Renamed to ${saved.name}`, variant: 'success' })
+      reload()
+    } catch (refusal) {
+      setError((refusal as Error).message)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <div>
+      <SplitSection title="Name" hint="Shown in the switcher.">
+        <form onSubmit={(event) => void rename(event)} className="max-w-[520px]">
+          <FieldShell label="Project name" htmlFor="project-name" required error={error}>
+            <div className="flex gap-2">
+              <Input id="project-name" value={name} onChange={(event) => setName(event.target.value)} disabled={saving} />
+              <Button type="submit" size="lg" loading={saving} disabled={renamed === '' || renamed === project.name}>
+                Save
+              </Button>
+            </div>
+          </FieldShell>
+        </form>
+        {project.name === SDK_DEFAULT_PROJECT && (
+          <AlertBanner tone="info">
+            Code that asks the SDK for the default project finds it by this name. Rename it and that code stops working until it names the project.
+          </AlertBanner>
+        )}
+      </SplitSection>
+      <SplitSection title="Project ID" hint="For the API and the CLI.">
+        <CopyWell value={project.id} label="project ID" className="max-w-[520px]" />
+      </SplitSection>
+    </div>
+  )
+}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ProjectUsage } from '@/api/usage'
-import { ALL_TIME, costCoverage, formatCost, formatShare, INITIAL_USAGE_FILTERS, UNFILTERED_USAGE, usageDays, usageGaps, usageQuery } from './usage-totals'
+import { ALL_TIME, costCoverage, formatCost, formatShare, INITIAL_USAGE_FILTERS, UNFILTERED_USAGE, usageDays, usageGaps, usageMeasure, usageQuery } from './usage-totals'
 
 const NOW = new Date('2026-12-08T12:00:00Z')
 
@@ -91,4 +91,14 @@ it('names the runs the totals leave out', () => {
 
 it('never rounds a part down to nothing', () => {
   expect(formatShare(1, 1000)).toBe('<1%')
+})
+
+describe('usageMeasure', () => {
+  it('measures by cost once a recorded run was priced', () => {
+    expect(usageMeasure({ recordedRuns: 2, unpricedRuns: 1 }).heading).toBe('Cost')
+  })
+
+  it('falls back to tokens when no run was priced', () => {
+    expect(usageMeasure({ recordedRuns: 2, unpricedRuns: 2 }).heading).toBe('Tokens')
+  })
 })

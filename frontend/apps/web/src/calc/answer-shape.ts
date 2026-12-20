@@ -40,12 +40,55 @@ export function deriveAnswerPlan(value: unknown): AnswerPlan {
   return { kind: 'json', text: JSON.stringify(value, null, 2) }
 }
 
-/** An object answer with its properties in the order the output schema names
- *  them, so the rows read the way the agent's author wrote the contract.
+/** An answer with its properties in the order the output schema names them, at
+ *  every depth, so it reads the way the agent's author wrote the contract.
  *  Properties the schema does not name follow in their own order. */
 export function inSchemaOrder(value: unknown, schema: unknown): unknown {
-  if (!isPlainObject(value) || !isPlainObject(schema) || !isPlainObject(schema.properties)) return value
-  const named = Object.keys(schema.properties).filter((key) => key in value)
+  if (!isPlainObject(schema)) return value
+  if (Array.isArray(value)) return value.map((item) => inSchemaOrder(item, schema.items))
+  const { properties } = schema
+  if (!isPlainObject(value) || !isPlainObject(properties)) return value
+  const named = Object.keys(properties).filter((key) => key in value)
   const rest = Object.keys(value).filter((key) => !named.includes(key))
-  return Object.fromEntries([...named, ...rest].map((key) => [key, value[key]]))
+  return Object.fromEntries([...named, ...rest].map((key) => [key, inSchemaOrder(value[key], properties[key])]))
+}
+
+type Fields = [string, unknown][]
+
+/** The string under the first of `names` the object has, and the other fields. */
+function takeText(fields: Fields, names: string[]): { text?: string; rest: Fields } {
+  const key = names.find((name) => fields.some(([field, value]) => field === name && typeof value === 'string' && value !== ''))
+  return key === undefined ? { rest: fields } : { text: fields.find(([field]) => field === key)![1] as string, rest: fields.filter(([field]) => field !== key) }
+}
+
+/** An object answer as its headline, its plain facts, and a section for each
+ *  list or object in it. Null for an answer that is not an object. */
+export function answerSections(value: unknown): { lead?: string; facts: Fields; sections: Fields } | null {
+  if (!isPlainObject(value)) return null
+  const { text: lead, rest } = takeText(Object.entries(value), ['headline', 'summary'])
+  return { lead, facts: rest.filter(([, field]) => isPrimitive(field)), sections: rest.filter(([, field]) => !isPrimitive(field)) }
+}
+
+/** One object of a list as an entry: its number or id, its title, and what is
+ *  left. Null when it has no title to stand under. */
+export function listEntry(value: unknown): { ref?: string; title: string; rest: Fields } | null {
+  if (!isPlainObject(value)) return null
+  const { text: title, rest } = takeText(Object.entries(value), ['title', 'name'])
+  if (title === undefined) return null
+  const ref = rest.find(([key, field]) => (key === 'number' || key === 'id') && (typeof field === 'number' || typeof field === 'string'))
+  return { ref: ref && String(ref[1]), title, rest: rest.filter((field) => field !== ref) }
+}
+
+/** An input in one line, for where only a reminder of it fits. */
+export function inputSummary(value: unknown): string {
+  const plan = deriveAnswerPlan(value)
+  return plan.kind === 'rows' ? plan.rows.map((row) => row.value).join(', ') : plan.kind === 'prose' ? plan.text : JSON.stringify(value)
+}
+
+/** Text cut at its `code` spans, in order. An unpaired backtick stays text. */
+export function codeSpans(text: string): { text: string; code: boolean }[] {
+  return text
+    .split(/(`[^`\n]+`)/)
+    .filter(Boolean)
+    .map((part) => (/^`[^`\n]+`$/.test(part) ? { text: part.slice(1, -1), code: true } : { text: part, code: false }))
 }

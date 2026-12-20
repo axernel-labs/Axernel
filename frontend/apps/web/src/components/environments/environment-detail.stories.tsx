@@ -4,7 +4,6 @@ import { EnvironmentOwner } from '@/api/contract'
 import type { Environment, EnvironmentVersion } from '@/api/environments'
 import { previewEnvironments } from '@/preview/handlers/environments'
 import { EnvironmentDetail } from './environment-detail'
-import { SheetHost } from '@/test-support/sheet-host'
 
 const [PLATFORM] = previewEnvironments()
 const OLDER: EnvironmentVersion = { ...PLATFORM.currentVersion, id: 'older', version: 1 }
@@ -27,9 +26,7 @@ const meta = {
   tags: ['ai-generated'],
   decorators: [
     (Story) => (
-      <SheetHost>
-        <Story />
-      </SheetHost>
+      <Story />
     ),
   ],
   args: { environment: PROJECT, shown: CURRENT, versions: [OLDER, CURRENT], onShowCurrent: () => {} },

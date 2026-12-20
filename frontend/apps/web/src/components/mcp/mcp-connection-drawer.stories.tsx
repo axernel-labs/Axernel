@@ -15,7 +15,7 @@ const meta = {
 export default meta
 type Story = StoryObj<typeof meta>
 
-/** The connection, then the current project's authorizations for it with their state. */
+/** The current project's authorizations for the connection, with their state. */
 export const HeaderConnection: Story = {
   play: async () => {
     const drawer = within(document.body)

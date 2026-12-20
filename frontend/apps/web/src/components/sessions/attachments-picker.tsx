@@ -41,7 +41,7 @@ export function AttachmentsPicker({
   const [uploading, setUploading] = useState(false)
   const [refusal, setRefusal] = useState<string | null>(null)
 
-  const known = [...uploaded, ...files]
+  const known = [...uploaded, ...files.filter((file) => !uploaded.some(({ id }) => id === file.id))]
   const attached = new Set(value.map((attachment) => attachment.fileId))
   const remaining = known.filter((file) => !attached.has(file.id))
   const full = value.length >= MAX_ATTACHMENTS

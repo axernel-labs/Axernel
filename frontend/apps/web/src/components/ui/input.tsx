@@ -33,11 +33,8 @@ const inputVariants = cva(
   {
     // §5's three heights.
     //
-    // **The 32px field is 8px, from the board's `Field` component: it no
-    // longer shares Button's inset.** A field is a WELL and a button is a FACE:
-    // the button's padding is holding a label off its own edge, the field's is
-    // holding a value off a line. `sm` and `lg` still carry the old button base
-    // (10 / 15) because the board only specifies the 32px field.
+    // A field is a WELL and a button is a FACE: the button's padding holds a
+    // label off its own edge, the field's holds a value off a line.
     //
     // There is no `h-9`. 36px is not a rung on the ladder.
     variants: {
@@ -77,8 +74,8 @@ const inputVariants = cva(
         bare: "bg-transparent outline-none focus-visible:outline-none",
       },
       size: {
-        sm: "h-7 px-2.5",
-        default: "h-8 px-2",
+        sm: "h-8 px-2.5",
+        default: "h-10 px-3",
         lg: "h-10 px-[15px]",
       },
       // The board's `Field` carries the same two shapes as `Button`, for the
@@ -94,11 +91,11 @@ const inputVariants = cva(
         flat: "",
       },
     },
-    // §2: radius is a function of HEIGHT: 28/6 · 32/8 · 40/12.
+    // §2: radius is a function of HEIGHT: 32/6 · 36/9 · 40/9.
     compoundVariants: [
-      { shape: "flat", size: "sm", class: "rounded-sm" },        // 28px
-      { shape: "flat", size: "default", class: "rounded-md" },   // 32px
-      { shape: "flat", size: "lg", class: "rounded-lg" },        // 40px
+      { shape: "flat", size: "sm", class: "rounded-sm" },        // 32px
+      { shape: "flat", size: "default", class: "rounded-md" },   // 40px
+      { shape: "flat", size: "lg", class: "rounded-md" },        // 40px
     ],
     defaultVariants: {
       variant: "default",

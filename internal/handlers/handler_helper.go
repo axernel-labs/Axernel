@@ -126,7 +126,10 @@ func WriteError(ctx context.Context, w http.ResponseWriter, log logger.Logger, e
 		}
 	}
 
-	if status >= http.StatusInternalServerError {
+	switch {
+	case response.Code == string(apperrors.CodeStreamNotReady):
+		log.Debug(ctx, "request came before the run stream was ready: %v", err)
+	case status >= http.StatusInternalServerError:
 		log.Error(ctx, "request failed: %v", err)
 	}
 

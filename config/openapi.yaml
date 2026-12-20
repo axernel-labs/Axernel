@@ -3849,12 +3849,11 @@ components:
     InlineSkillSource:
       type: object
       additionalProperties: false
-      required: [fileId]
+      required: [content]
       properties:
-        fileId:
+        content:
           type: string
-          format: uuid
-          description: Generated archive containing SKILL.md.
+          description: Complete SKILL.md content.
     ArchiveSkillSource:
       type: object
       additionalProperties: false

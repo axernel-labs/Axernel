@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect } from 'storybook/test'
 import { EnvironmentOwner } from '@/api/contract'
 import type { Environment } from '@/api/environments'
+import { previewAgents } from '@/preview/handlers/agents'
 import { previewEnvironments } from '@/preview/handlers/environments'
 import { EnvironmentList } from './environment-list'
 
@@ -19,16 +20,16 @@ const meta = {
   title: 'Features/Environments/EnvironmentList',
   component: EnvironmentList,
   tags: ['ai-generated'],
-  args: { status: 'ready', environments: [PLATFORM, PROJECT], onRowClick: () => {}, onReload: () => {} },
+  args: { status: 'ready', environments: [PLATFORM, PROJECT], agentsUsing: { [PLATFORM.id]: [], [PROJECT.id]: previewAgents() }, onReload: () => {} },
 } satisfies Meta<typeof EnvironmentList>
 
 export default meta
 type Story = StoryObj<typeof meta>
 
-/** Platform and project environments side by side, the owner its own column. */
+/** A built-in environment and the project's own, with what runs in each. */
 export const Populated: Story = {
   play: async ({ canvas }) => {
-    await expect(canvas.getByText('Platform')).toBeVisible()
+    await expect(canvas.getByText('1 agent')).toBeVisible()
     await expect(canvas.getByText('2 CPU, 4 GiB')).toBeVisible()
   },
 }

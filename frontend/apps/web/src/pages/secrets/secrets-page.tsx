@@ -9,6 +9,7 @@ import { SecretList, type SecretListStatus } from '@/components/secrets/secret-l
 import { SecretVersionsDialog } from '@/components/secrets/secret-versions-dialog'
 import { Button } from '@/components/ui/button'
 import { toast } from '@/components/ui/use-toast'
+import { useProjectAgents } from '@/hooks/use-project-agents'
 
 // `null` is closed, `'new'` is creating, a secret is editing that one.
 type DialogTarget = null | 'new' | Secret
@@ -16,6 +17,7 @@ type DialogTarget = null | 'new' | Secret
 /** `/secrets`: the project's secrets, by name and key names. */
 export function SecretsPage() {
   const confirm = useConfirm()
+  const agents = useProjectAgents()
   const [status, setStatus] = useState<SecretListStatus>('loading')
   const [secrets, setSecrets] = useState<Secret[]>([])
   const [target, setTarget] = useState<DialogTarget>(null)
@@ -72,10 +74,11 @@ export function SecretsPage() {
 
   return (
     <>
-      <PageHeader actions={<Button onClick={() => setTarget('new')}>New secret</Button>} />
+      <PageHeader title="Secrets" subtitle="Values agents read as environment variables. Nobody can read them back here." actions={<Button onClick={() => setTarget('new')}>New secret</Button>} />
       <SecretList
         status={status}
         secrets={secrets}
+        agents={agents}
         onOpen={setVersionsOf}
         onEdit={setTarget}
         onDelete={(secret) => void remove(secret)}

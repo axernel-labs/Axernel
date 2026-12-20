@@ -28,7 +28,7 @@ import {
 const SIDEBAR_COOKIE_NAME = "sidebar_state"
 const SIDEBAR_COOKIE_MAX_AGE = 60 * 60 * 24 * 7
 // §12: taken from the `app shell` Figma board, not chosen here.
-const SIDEBAR_WIDTH = "240px"
+const SIDEBAR_WIDTH = "216px"
 const SIDEBAR_WIDTH_MOBILE = "18rem"
 const SIDEBAR_WIDTH_ICON = "56px"
 const SIDEBAR_KEYBOARD_SHORTCUT = "b"
@@ -558,7 +558,7 @@ const sidebarMenuButtonVariants = cva(
       // grey is carried by the icon, never the word (greying the label reads
       // as disabled, and a weight change on select makes the row twitch).
       size: {
-        default: "h-8 text-body font-medium",
+        default: "h-[34px] text-body font-medium",
         sm: "h-7 text-meta",
         lg: "h-10 text-body group-data-[collapsible=icon]:p-0!",
       },

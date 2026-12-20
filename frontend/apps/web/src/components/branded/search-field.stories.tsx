@@ -51,7 +51,7 @@ function Harness({
   )
 }
 
-/** The toolbar face: 32 tall, 300 wide, glyph on the field's own 8px inset. */
+/** The toolbar face: 300 wide, glyph on the field's own 12px inset. */
 export const Default: Story = {
   render: () => <Harness />,
 }
@@ -70,10 +70,8 @@ export const WithValue: Story = {
 }
 
 /**
- * **8 and 8 at 32px** (§8). The glyph sits on the same left inset as a form
- * field's text, so a search box and the input under it share one leading edge,
- * this was 12 for a while against a 32px field that had already moved to 8, and
- * the single search box in the product began 4px right of everything below it.
+ * **12 and 12** (§8). The glyph sits on the same left inset as a form
+ * field's text, so a search box and the input under it share one leading edge.
  */
 export const GlyphSharesTheFieldsInset: Story = {
   render: () => <Harness />,
@@ -84,9 +82,9 @@ export const GlyphSharesTheFieldsInset: Story = {
     const rowBox = row.getBoundingClientRect()
     const glyphBox = glyph.getBoundingClientRect()
     // The inset, and the gap between the glyph and where the text starts.
-    await expect(Math.round(glyphBox.left - rowBox.left)).toBe(8)
+    await expect(Math.round(glyphBox.left - rowBox.left)).toBe(12)
     await expect(Math.round(glyphBox.width)).toBe(16)
-    await expect(Math.round(input.getBoundingClientRect().height)).toBe(32)
+    await expect(Math.round(input.getBoundingClientRect().height)).toBe(40)
   },
 }
 

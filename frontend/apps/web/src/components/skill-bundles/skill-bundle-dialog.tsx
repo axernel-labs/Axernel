@@ -9,7 +9,7 @@ import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import { formatBytes } from '@/calc/format-bytes'
-import { ARCHIVE_EXTENSIONS, emptySkillBundleDraft, skillBundleProblem, type SkillBundleDraft } from '@/calc/skill-bundle-draft'
+import { ARCHIVE_EXTENSIONS, initialSkillBundleDraft, skillBundleProblem, type SkillBundleDraft } from '@/calc/skill-bundle-draft'
 import { SOURCE_LABEL } from './labels'
 
 type TextField = 'name' | 'description' | 'inlineContent' | 'githubUrl' | 'githubRef' | 'githubPath'
@@ -45,7 +45,7 @@ function SkillBundleForm({
   onCancel: () => void
 }) {
   const [bundle] = useState(opened)
-  const [draft, setDraft] = useState(() => emptySkillBundleDraft(bundle))
+  const [draft, setDraft] = useState(() => initialSkillBundleDraft(bundle))
   const picker = useRef<HTMLInputElement>(null)
   const text = (field: TextField) => ({
     id: `skill-bundle-${field}`,
@@ -55,15 +55,15 @@ function SkillBundleForm({
 
   return (
     <DialogForm
-      title={bundle ? `New version of ${bundle.name}` : 'New skill bundle'}
+      title={bundle ? `New version of ${bundle.name}` : 'New skill'}
       description={bundle ? `Saved as version ${bundle.currentVersion.version + 1}. Agents keep the version they pinned.` : undefined}
-      submitLabel={bundle ? 'Save new version' : 'Create skill bundle'}
+      submitLabel={bundle ? 'Save new version' : 'Create skill'}
       problem={skillBundleProblem(draft, bundle ? 'version' : 'create')}
       onSubmit={() => onSubmit(draft)}
       onCancel={onCancel}
     >
       {!bundle && (
-        <FieldShell label="Name" htmlFor="skill-bundle-name" required hint="Agents pin the bundle by it">
+        <FieldShell label="Name" htmlFor="skill-bundle-name" required hint="Agents pin it by name">
           <Input placeholder="release-writing" {...text('name')} />
         </FieldShell>
       )}

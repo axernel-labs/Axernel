@@ -13,7 +13,7 @@ const meta = {
   component: RunComposer,
   args: {
     files: [],
-    locked: false,
+    timeoutMinutes: 15,
     footnote: 'Runs on release-notes version 1.',
     inputSchema: { type: 'object', properties: { topic: { type: 'string' } } },
     mcpConnections: [{ connectionName: 'linear', allowedTools: ['*'] }],
@@ -28,6 +28,11 @@ type Story = StoryObj<typeof meta>
 
 const [authorization] = previewMCPAuthorizations()
 const authorizationsPath = '/api/v1/projects/:projectId/mcp-connections/:connectionId/authorizations'
+
+type Canvas = ReturnType<typeof within>
+
+/** The settings stay folded while the session's own credentials will do. */
+const openSettings = async (canvas: Canvas) => userEvent.click(await canvas.findByRole('button', { name: 'Settings for this run' }))
 
 export const RetryLookup: Story = {
   parameters: {
@@ -110,9 +115,20 @@ export const FailedRefreshAfterDeletion: Story = {
 export const SavedDefault: Story = {
   args: { mcpDefaults: [{ connectionId: authorization.connectionId, authorizationId: authorization.id }] },
   play: async ({ canvas, args }) => {
+    await openSettings(canvas)
     await canvas.findByText(`${authorization.name} (session default)`)
     await userEvent.click(canvas.getByRole('button', { name: 'Send' }))
     await expect(args.submit).toHaveBeenCalledWith({ data: {}, attachments: [] })
+  },
+}
+
+/** The next input can be written while a run works, and not sent. */
+export const WhileRunning: Story = {
+  args: { mcpConnections: [], blockedReason: 'A run is still working. Send this when it finishes.' },
+  play: async ({ canvas }) => {
+    await userEvent.type(canvas.getByLabelText('Topic'), 'Next')
+    await expect(canvas.getByLabelText('Topic')).toHaveValue('Next')
+    await expect(canvas.getByRole('button', { name: 'Send' })).toBeDisabled()
   },
 }
 
@@ -139,6 +155,7 @@ export const NoDefault: Story = {
 export const SingleRunOverride: Story = {
   args: { mcpDefaults: [{ connectionId: authorization.connectionId }] },
   play: async ({ canvas, args }) => {
+    await openSettings(canvas)
     const picker = await canvas.findByRole('combobox', { name: 'linear' })
     await userEvent.click(picker)
     await within(document.body).findByRole('option', { name: authorization.name })
@@ -165,6 +182,7 @@ export const UnavailableOverride: Story = {
     ] },
   },
   play: async ({ canvas }) => {
+    await openSettings(canvas)
     await userEvent.click(await canvas.findByRole('combobox', { name: 'linear' }))
     await within(document.body).findByRole('option', { name: authorization.name })
     await userEvent.keyboard('release{Enter}')
@@ -277,6 +295,7 @@ export const DeletedDefault: Story = {
     ] },
   },
   play: async ({ canvas, args }) => {
+    await openSettings(canvas)
     await canvas.findByText(`${authorization.name} (session default)`)
     await userEvent.type(canvas.getByLabelText('Topic'), 'Keep my draft')
     await userEvent.click(canvas.getByRole('button', { name: 'Send' }))
@@ -299,6 +318,7 @@ export const UnrelatedNotFound: Story = {
     ] },
   },
   play: async ({ canvas }) => {
+    await openSettings(canvas)
     await canvas.findByText(`${authorization.name} (session default)`)
     await userEvent.click(canvas.getByRole('button', { name: 'Send' }))
     await canvas.findByText('File not found.')
@@ -316,6 +336,7 @@ export const OverrideLookupFailed: Story = {
     ] },
   },
   play: async ({ canvas, args }) => {
+    await openSettings(canvas)
     await userEvent.click(await canvas.findByRole('combobox', { name: 'linear' }))
     await within(document.body).findByRole('option', { name: authorization.name })
     await userEvent.keyboard('release{Enter}')

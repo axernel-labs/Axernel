@@ -1,5 +1,5 @@
 import { cn } from "@/lib/utils";
-import { statusVariant, humanise, type StatusDomain, type StatusVariant } from "./status-variant";
+import { statusVariant, statusWord, type StatusDomain, type StatusVariant } from "@/calc/status-variant";
 
 /**
  * Status, said once, as a word (§4, §7).
@@ -16,10 +16,6 @@ import { statusVariant, humanise, type StatusDomain, type StatusVariant } from "
  * No dot. §7: a coloured dot at the left of a row AND the status word in a
  * column is saying it twice. The dot survives only where there is no room for
  * a word, which is not here.
- *
- * **The word alone, on the page's own ground.** Where the status needs a
- * container of its own (a header, where it sits beside a title rather than in
- * a column of its peers), the filled form is `StatusChip`.
  */
 const TONE: Record<StatusVariant, string> = {
   ready: "text-success",
@@ -40,7 +36,7 @@ export function StatusText({
   size?: "meta" | "body";
 }) {
   const variant = statusVariant(domain, state);
-  const word = humanise(state ?? "") || "Unknown";
+  const word = statusWord(domain, state);
 
   return (
     <span

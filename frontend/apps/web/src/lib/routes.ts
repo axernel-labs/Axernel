@@ -11,10 +11,11 @@ export const ROUTES = {
   login: '/login',
 
   // Project screens: behind `ProjectGate`.
-  overview: '/overview',
+  home: '/home',
   sessions: '/sessions',
-  newSession: '/sessions/new',
   session: '/sessions/:sessionId',
+  /** Pick an agent, give it an input, watch the result. `?agentId=` picks one. */
+  runAgent: '/run',
   agents: '/agents',
   newAgent: '/agents/new',
   agent: '/agents/:agentId',
@@ -26,18 +27,15 @@ export const ROUTES = {
   secrets: '/secrets',
   files: '/files',
   usage: '/usage',
+  projectSettings: '/project-settings',
 
   // Organisation screens: need an organisation, not a project.
-  projects: '/projects',
-  project: '/projects/:projectId',
-  projectMembers: '/projects/:projectId/members',
-  organisation: '/organisation',
-  organisationMembers: '/organisation/members',
-  modelProviders: '/model-providers',
-  computeProviders: '/compute-providers',
+  organisationSettings: '/organisation-settings',
   mcpConnections: '/mcp-connections',
-  skillBundles: '/skill-bundles',
+  mcpConnection: '/mcp-connections/:connectionId',
+  skills: '/skills',
 
+  apiTokens: '/api-tokens',
   account: '/account',
 } as const
 
@@ -47,9 +45,8 @@ export function sessionPath(sessionId: string): string {
   return ROUTES.session.replace(':sessionId', encodeURIComponent(sessionId))
 }
 
-/** `/sessions/new`, with the agent to preselect when there is one. */
-export function newSessionPath(agentId?: string): string {
-  return agentId ? `${ROUTES.newSession}?agentId=${encodeURIComponent(agentId)}` : ROUTES.newSession
+export function runAgentPath(agentId: string): string {
+  return `${ROUTES.runAgent}?agentId=${encodeURIComponent(agentId)}`
 }
 
 export function agentPath(agentId: string): string {
@@ -68,10 +65,18 @@ export function editEnvironmentPath(environmentId: string): string {
   return ROUTES.editEnvironment.replace(':environmentId', encodeURIComponent(environmentId))
 }
 
-export function projectPath(projectId: string): string {
-  return ROUTES.project.replace(':projectId', encodeURIComponent(projectId))
+export function mcpConnectionPath(connectionId: string): string {
+  return ROUTES.mcpConnection.replace(':connectionId', encodeURIComponent(connectionId))
 }
 
-export function projectMembersPath(projectId: string): string {
-  return ROUTES.projectMembers.replace(':projectId', encodeURIComponent(projectId))
+/** The tabs of the two settings pages, as their addresses spell them. */
+export type ProjectSettingsTab = 'members' | 'general'
+export type OrganisationSettingsTab = 'projects' | 'models' | 'compute' | 'members'
+
+export function projectSettingsPath(tab: ProjectSettingsTab): string {
+  return `${ROUTES.projectSettings}?tab=${tab}`
+}
+
+export function organisationSettingsPath(tab: OrganisationSettingsTab): string {
+  return `${ROUTES.organisationSettings}?tab=${tab}`
 }

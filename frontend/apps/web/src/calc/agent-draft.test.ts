@@ -83,8 +83,8 @@ describe('agentDraftProblems', () => {
 })
 
 describe('the list problems', () => {
-  it('names a skill bundle listed twice', () => {
-    expect(skillBundlesProblem([{ name: 'changelog', version: 1 }, { name: 'changelog', version: 2 }])).toBe('Skill bundle changelog is listed more than once.')
+  it('names a skill listed twice', () => {
+    expect(skillBundlesProblem([{ name: 'changelog', version: 1 }, { name: 'changelog', version: 2 }])).toBe('Skill changelog is listed more than once.')
   })
 
   it('asks for tool names when a connection does not allow all of them', () => {

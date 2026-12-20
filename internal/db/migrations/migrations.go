@@ -67,4 +67,5 @@ var MigrationList = []*gormigrate.Migration{
 	freeDeletedMCPAuthorizationNames(),
 	addRunUsageProjectIndex(),
 	addSessionProjectIndex(),
+	storeInlineSkillContent(),
 }

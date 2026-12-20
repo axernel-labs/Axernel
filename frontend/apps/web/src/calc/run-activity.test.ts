@@ -35,7 +35,7 @@ describe('applyRunEvent', () => {
       event({ type: RunEventType.tool_started, toolCallId: 't1', toolName: 'write' }),
       event({ type: RunEventType.tool_completed, toolCallId: 't1', toolName: 'write', status: RunEventStatus.failed }),
     ])
-    expect(state.items).toEqual([{ kind: 'tool', id: 'tool:t1', name: 'write', state: 'failed' }])
+    expect(state.items).toEqual([{ kind: 'tool', id: 'tool:t1', callId: 't1', name: 'write', state: 'failed', at: '2026-12-01T09:00:00Z', endedAt: '2026-12-01T09:00:00Z' }])
   })
 
   it('applying a frame already applied returns the same state', () => {

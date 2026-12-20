@@ -10,7 +10,6 @@ import { CurrentAccountProvider } from '../src/contexts/current-account-context'
 import { CurrentOrganisationProvider } from '../src/contexts/current-organisation-context'
 import { CurrentProjectProvider } from '../src/contexts/current-project-context'
 import { PREVIEW_ORG_ID, PREVIEW_PROJECT_ID } from '../src/preview/respond'
-import { SessionBadgeProvider } from '../src/contexts/session-badge-context'
 import { ThemeProvider, THEME_STORAGE_KEY } from '../src/contexts/theme-provider'
 
 // Driven off the globals channel rather than a decorator: decorators wrap
@@ -90,9 +89,7 @@ const preview: Preview = {
       <CurrentAccountProvider>
         <CurrentOrganisationProvider>
           <CurrentProjectProvider>
-            <SessionBadgeProvider>
-              <Story />
-            </SessionBadgeProvider>
+            <Story />
           </CurrentProjectProvider>
         </CurrentOrganisationProvider>
       </CurrentAccountProvider>

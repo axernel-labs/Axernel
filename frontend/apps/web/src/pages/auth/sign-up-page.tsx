@@ -9,7 +9,7 @@ import { ROUTES } from '@/lib/routes'
 export function SignUpPage() {
   const navigate = useNavigate()
   const location = useLocation()
-  const from = (location.state as { from?: string } | null)?.from ?? ROUTES.overview
+  const from = (location.state as { from?: string } | null)?.from ?? ROUTES.home
   const config = useAppConfig()
 
   return (

@@ -114,12 +114,12 @@ function ShellHarness({
   )
 }
 
-// 240px at rest (§12): the width is a shell fact, not a guess off a screenshot.
+// 216px at rest (§12): the width is a shell fact, not a guess off a screenshot.
 export const Expanded: Story = {
   render: () => <ShellHarness />,
   play: async ({ canvasElement }) => {
     const container = canvasElement.querySelector('[data-slot="sidebar-container"]') as HTMLElement
-    await expect(Math.round(container.getBoundingClientRect().width)).toBe(240)
+    await expect(Math.round(container.getBoundingClientRect().width)).toBe(216)
   },
 }
 

@@ -1,39 +1,44 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
-import { listAllEnvironments, type Environment } from '@/api/environments'
+import { Link } from 'react-router-dom'
+import { listAllEnvironmentsWithVersions } from '@/api/environments'
+import { pinnedEnvironment, type EnvironmentChoice } from '@/calc/environment-choices'
 import { PageHeader } from '@/components/branded'
 import { EnvironmentList, type EnvironmentListStatus } from '@/components/environments/environment-list'
 import { Button } from '@/components/ui/button'
-import { environmentPath, ROUTES } from '@/lib/routes'
+import { useProjectAgents } from '@/hooks/use-project-agents'
+import { ROUTES } from '@/lib/routes'
 
 export function EnvironmentsListPage() {
-  const navigate = useNavigate()
   const [status, setStatus] = useState<EnvironmentListStatus>('loading')
-  const [environments, setEnvironments] = useState<Environment[]>([])
+  const [choices, setChoices] = useState<EnvironmentChoice[]>([])
+  const agents = useProjectAgents()
 
   const load = useCallback(() => {
     setStatus('loading')
-    listAllEnvironments().then(
-      (all) => {
-        setEnvironments(all)
+    listAllEnvironmentsWithVersions().then(
+      (found) => {
+        setChoices(found)
         setStatus('ready')
       },
       () => setStatus('error'),
     )
   }, [])
+  const agentsUsing = Object.fromEntries(choices.map(({ environment }) => [environment.id, agents && agents.filter((agent) => pinnedEnvironment(choices, agent.currentVersion.environmentVersionId)?.environment.id === environment.id)]))
 
   useEffect(load, [load])
 
   return (
     <>
       <PageHeader
+        title="Environments"
+        subtitle="The sandbox each run happens in: image, resources and variables."
         actions={
           <Button asChild>
             <Link to={ROUTES.newEnvironment}>New environment</Link>
           </Button>
         }
       />
-      <EnvironmentList status={status} environments={environments} onRowClick={(id) => navigate(environmentPath(id))} onReload={load} />
+      <EnvironmentList status={status} environments={choices.map(({ environment }) => environment)} agentsUsing={agentsUsing} onReload={load} />
     </>
   )
 }

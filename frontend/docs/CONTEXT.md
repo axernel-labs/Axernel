@@ -4,7 +4,7 @@ Single bounded context. The glossary is `.agents/refs/UBIQUITOUS_LANGUAGE.md`; t
 
 ## One word per concept
 
-The backend's entity names are the words, everywhere: screens, routes, components, pages, api modules and the generated types (ADR 9, ADR 10).
+The backend's entity names are the words, everywhere: screens, routes, components, pages, api modules and the generated types (ADR 9, ADR 10). One screen word differs: a skill bundle is a **Skill** (ADR 11).
 
 | Word | On screen | In code (api module) | In the generated types |
 |---|---|---|---|
@@ -22,7 +22,7 @@ The backend's entity names are the words, everywhere: screens, routes, component
 | Compute provider | Compute provider | `ComputeProvider` | `ComputeProvider`, `ComputeProviderType` |
 | MCP connection | MCP connection | `MCPConnection` | `MCPConnection`, `MCPAuthenticationType` |
 | MCP authorization | Authorization | `MCPAuthorization` | `MCPAuthorization` |
-| Skill bundle | Skill bundle | `SkillBundle` | `SkillBundle`, `SkillBundleSourceType` |
+| Skill bundle | Skill, Skills | `SkillBundle` | `SkillBundle`, `SkillBundleSourceType` |
 | Secret | Secret | `Secret`, `SecretVersion` | same |
 | File | File | `PlatformFile` (the DOM owns `File`) | `File` |
 | Artifact | Artifact | `Artifact` | `Artifact`, `ArtifactStatusPhase` |
@@ -41,13 +41,15 @@ On a run the two blocks are labelled **Input** and **Output**: the run's `spec.i
 | Scope | Routes |
 |---|---|
 | Signed out | `/sign-in`, `/sign-up`, `/auth/callback` (GitHub returns here), `/login` (GitHub failure, redirects to `/sign-in?auth_error=`) |
-| Project (behind `ProjectGate`) | `/overview`, `/sessions`, `/sessions/new`, `/sessions/:sessionId`, `/agents`, `/agents/new`, `/agents/:agentId`, `/agents/:agentId/edit`, `/environments`, `/environments/new`, `/environments/:environmentId`, `/environments/:environmentId/edit`, `/secrets`, `/files`, `/usage` |
-| Organisation | `/projects`, `/projects/:projectId/members`, `/organisation/members`, `/model-providers`, `/compute-providers`, `/mcp-connections`, `/skill-bundles` |
-| Account | `/account` |
+| Project (behind `ProjectGate`) | `/home`, `/run`, `/sessions`, `/sessions/:sessionId`, `/agents`, `/agents/new`, `/agents/:agentId`, `/agents/:agentId/edit`, `/environments`, `/environments/new`, `/environments/:environmentId`, `/environments/:environmentId/edit`, `/secrets`, `/files`, `/usage`, `/project-settings` |
+| Organisation | `/mcp-connections`, `/mcp-connections/:connectionId`, `/skills`, `/organisation-settings` |
+| Account | `/api-tokens`, `/account` |
+
+The two settings pages keep their tab in `?tab=`.
 
 ## Scope
 
-The organisation and project the screens are scoped to are ids in `localStorage` (`api/scope.ts`), chosen in the sidebar's two switchers. Resource modules read them: a page calls `listAgents()`, never builds a path. Organisation screens need no project; `/mcp-connections` reads `useCurrentProject()` to show the current project's authorizations when there is one.
+The organisation and project the screens are scoped to are ids in `localStorage` (`api/scope.ts`), chosen in the sidebar's switcher. Resource modules read them: a page calls `listAgents()`, never builds a path. Organisation screens need no project; `/mcp-connections` reads `useCurrentProject()` to show the current project's authorizations when there is one.
 
 ## Mappers
 

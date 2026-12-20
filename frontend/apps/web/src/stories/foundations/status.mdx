@@ -1,35 +1,35 @@
 import { Meta } from '@storybook/addon-docs/blocks'
-import { StatusChip } from '../../components/branded/status-chip'
+import { StatusText } from '../../components/branded/status-text'
 
 <Meta title="Foundations/Status" />
 
 # Status system
 
 Every state the API sends maps to one of five `StatusVariant`s via
-`statusVariant(domain, state)` in `src/components/branded/status-variant.ts`.
+`statusVariant(domain, state)` in `src/calc/status-variant.ts`.
 Each variant is backed by a semantic token triplet (`--*`, `--*-bg`,
 `--*-border`). Never map states to colors ad hoc, add the mapping there.
-`StatusText` (a list row) and `StatusChip` (a header) both read it.
+`StatusText` reads it, in list rows and headers alike.
 
 <div className="flex flex-col gap-3 my-6">
   <div className="flex items-center gap-4">
-    <StatusChip domain="run" state="Completed" />
+    <StatusText domain="run" state="Completed" />
     <span className="text-xs text-muted-foreground">`ready`: success tokens</span>
   </div>
   <div className="flex items-center gap-4">
-    <StatusChip domain="session" state="requires_action" />
+    <StatusText domain="session" state="requires_action" />
     <span className="text-xs text-muted-foreground">`pending`: warn tokens, waiting on someone</span>
   </div>
   <div className="flex items-center gap-4">
-    <StatusChip domain="run" state="Failed" />
+    <StatusText domain="run" state="Failed" />
     <span className="text-xs text-muted-foreground">`error`: danger tokens</span>
   </div>
   <div className="flex items-center gap-4">
-    <StatusChip domain="run" state="Running" />
+    <StatusText domain="run" state="Running" />
     <span className="text-xs text-muted-foreground">`info`: info tokens, in flight</span>
   </div>
   <div className="flex items-center gap-4">
-    <StatusChip domain="session" state="closed" />
+    <StatusText domain="session" state="closed" />
     <span className="text-xs text-muted-foreground">`neutral`: muted ink, inert</span>
   </div>
 </div>

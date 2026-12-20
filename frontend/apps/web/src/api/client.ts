@@ -3,6 +3,9 @@ import { SESSION_EXPIRED } from '@/lib/auth-events'
 
 type ErrorBody = Partial<components['schemas']['APIError']>
 
+/** Fired after the platform accepted a write, so a count can read itself again. */
+export const PLATFORM_WRITTEN = 'axernel-platform-written'
+
 const REFRESH_PATH = '/api/v1/auth/refresh'
 
 // A typed refusal from the platform. A status of undefined means the request
@@ -95,6 +98,7 @@ export async function platformResponse(path: string, options: PlatformFetchOptio
   }
 
   if (!response.ok) throw await platformRequestErrorFromResponse(response)
+  if (options.method && options.method !== 'GET') window.dispatchEvent(new Event(PLATFORM_WRITTEN))
   return response
 }
 

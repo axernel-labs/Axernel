@@ -50,7 +50,7 @@ function Tabs({
 export const TAB_TRIGGER_CLASS = cn(
   // `relative`, and no face of its own: the wash is drawn once by the
   // travelling indicator and the label sits on top of it.
-  "relative inline-flex h-8 items-center justify-center gap-1.5 rounded-md px-3",
+  "relative inline-flex h-[30px] items-center justify-center gap-1.5 rounded-[7px] px-3",
   "text-body font-medium whitespace-nowrap transition-colors duration-150",
   "focus-ring-edge disabled:pointer-events-none disabled:opacity-50",
   "[&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
@@ -60,18 +60,6 @@ export const TAB_TRIGGER_CLASS = cn(
  * The travelling face. Behind the labels, so the ink on top never cross-fades
  * with it. `armed` is false for the first placement only: opening a screen
  * must not slide the face in from the left.
- *
- * **`--well`, the segmented control's track tint: not `--wash-selected`.**
- * Jaseem, August 2026: the selected tab was too heavy. `--wash-selected` is the
- * selection rung of the interaction ladder, built to hold a picked ROW against
- * the rows either side of it; a tab strip has four items and one of them is
- * always lit, so it never needed that much ink to say which. `--well` is the
- * same ink two rungs back (4% against the sheet), and it is the value already
- * standing for "a recess a control sits in".
- *
- * **Only the face changed.** The strip keeps its bare ground, the trigger keeps
- * 32/8, and the box is the same box: a tab strip is navigation on a surface,
- * not a closed choice in a well.
  */
 export function TabIndicator({ box, armed }: { box: { x: number; w: number }; armed: boolean }) {
   return (
@@ -79,7 +67,7 @@ export function TabIndicator({ box, armed }: { box: { x: number; w: number }; ar
       aria-hidden
       data-slot="tab-indicator"
       className={cn(
-        "absolute left-0 top-0 h-8 rounded-md bg-[var(--well)]",
+        "absolute left-0 top-[3px] h-[30px] rounded-[7px] bg-card shadow-sm dark:bg-[#3B3631]",
         armed && SELECTION_SLIDE_TRANSITION,
       )}
       style={{ transform: `translateX(${box.x}px)`, width: box.w }}
@@ -114,14 +102,8 @@ function useActiveTabValue(track: HTMLElement | null) {
 }
 
 /**
- * **The track carries nothing but the travelling face.** No border, no rounding
- * of its own: the only mark on the row is the wash under the tab you are on. A
- * rounded box around a group of tabs is a segmented control, which is a form
- * input that commits a value; tabs are navigation, and drawing them the same
- * way was how one screen ended up with a picker and a nav that looked identical.
- *
- * 2px apart: at 4 in bordered boxes, four navigation targets read as four
- * controls; at 2 with no border they read as one group.
+ * **Tabs wear the segmented control's track.** One recessed ground, one raised
+ * face on it, so a set of views reads as one control wherever it appears.
  *
  * ### The selection travels; it does not blink
  *
@@ -163,10 +145,7 @@ function TabsList({
     <TabsPrimitive.List
       ref={setRefs}
       data-slot="tabs-list"
-      // **No ground of its own.** A tab strip is not a segmented control: the
-      // segment set is a closed choice in a well, and a tab strip is navigation
-      // laid on the surface it belongs to. Only the SELECTED tab is painted.
-      className={cn("relative inline-flex h-8 w-fit items-center gap-0.5", className)}
+      className={cn("relative inline-flex h-9 w-fit items-center gap-0.5 rounded-[10px] bg-[var(--well)] px-[3px]", className)}
       {...props}
     >
       {box && <TabIndicator box={box} armed={armed} />}

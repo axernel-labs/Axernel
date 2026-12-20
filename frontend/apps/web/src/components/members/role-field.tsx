@@ -1,23 +1,22 @@
 import type { RoleOption } from '@/calc/member-roles'
-import { FieldShell } from '@/components/branded'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 
-/** A role picker that says what the chosen role may do. */
-export function RoleField<R extends string>({ id, roles, value, onChange }: { id: string; roles: RoleOption<R>[]; value: R | ''; onChange: (role: R) => void }) {
+/** The roles side by side, each saying what it may do. */
+export function RoleField<R extends string>({ name, roles, value, onChange }: { name: string; roles: RoleOption<R>[]; value: R | ''; onChange: (role: R) => void }) {
   return (
-    <FieldShell label="Role" htmlFor={id} required hint={roles.find((option) => option.value === value)?.hint}>
-      <Select value={value} onValueChange={(role) => onChange(role as R)}>
-        <SelectTrigger id={id} className="w-full">
-          <SelectValue placeholder="Choose a role" />
-        </SelectTrigger>
-        <SelectContent>
-          {roles.map((option) => (
-            <SelectItem key={option.value} value={option.value}>
-              {option.label}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-    </FieldShell>
+    <fieldset>
+      <legend className="mb-1.5 text-body font-medium">Role</legend>
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] gap-2.5">
+        {roles.map((option) => (
+          <label
+            key={option.value}
+            className="flex cursor-pointer flex-col gap-0.5 rounded-lg border border-border px-3.5 py-3 hover:bg-[var(--wash-hover)] has-checked:border-foreground has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ring"
+          >
+            <input type="radio" name={name} value={option.value} checked={option.value === value} onChange={() => onChange(option.value)} className="sr-only" />
+            <span className="text-body font-semibold">{option.label}</span>
+            <span className="text-meta text-fg-muted">{option.hint}</span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
   )
 }

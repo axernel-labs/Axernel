@@ -5,10 +5,9 @@ export type AuditStatus = 'loading' | 'streaming' | 'ended' | 'unavailable'
 
 /**
  * The run's audit records (redacted tool inputs and outputs), read only while
- * `enabled`: the details drawer opens it, and closing the drawer closes the
- * stream. A run still working keeps sending records until it ends. One
- * attempt: a refusal (the sandbox is gone, or not streaming yet) is said, not
- * retried.
+ * `enabled`, so nothing is streamed for a run nobody is looking at. A run still
+ * working keeps sending records until it ends. One attempt: a refusal (the
+ * sandbox is gone, or not streaming yet) is said, not retried.
  */
 export function useRunAudit(sessionId: string, runId: string, enabled: boolean) {
   const [records, setRecords] = useState<AuditRecord[]>([])

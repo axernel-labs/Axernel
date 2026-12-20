@@ -1,0 +1,107 @@
+import { useCallback } from 'react'
+import { X } from 'lucide-react'
+import type { ConfiguredModel } from '@/api/configured-models'
+import type { MCPConnection } from '@/api/mcp-connections'
+import { mcpToolsSummary, NEW_MCP_CONNECTION } from '@/calc/agent-draft'
+import { FieldError, FieldGrid, FieldShell } from '@/components/branded'
+import { OpenInTab } from '@/components/shared/open-in-tab'
+import { SplitSection } from '@/components/split-screen'
+import { Button } from '@/components/ui/button'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Textarea } from '@/components/ui/textarea'
+import { mcpConnectionPath, ROUTES } from '@/lib/routes'
+import { LimitFields, ModelField, NameField, type AgentFields } from './agent-form-fields'
+import { ListEditor } from './list-editor'
+import { SchemaFieldsEditor } from './schema-fields-editor'
+
+/** The agent as a job: what it does, what it takes, what it returns. Every
+ *  field here is also in Advanced, which has the rest. */
+export function AgentFormSimple({ fields, models, connections, onOpenAdvanced }: { fields: AgentFields; models: ConfiguredModel[]; connections: MCPConnection[]; onOpenAdvanced: () => void }) {
+  const { draft, patch, problems, touched, onTouch, onSchemaRowsProblem, disabled } = fields
+  const onInputProblem = useCallback((problem: string | undefined) => onSchemaRowsProblem('input', problem), [onSchemaRowsProblem])
+  const onOutputProblem = useCallback((problem: string | undefined) => onSchemaRowsProblem('output', problem), [onSchemaRowsProblem])
+  return (
+    <>
+      <SplitSection title="The job" hint="Write it the way you would brief a colleague.">
+        <NameField {...fields} />
+        <FieldShell label="What should it do?" htmlFor="agent-instructions" required error={touched.instructions ? problems.instructions : undefined}>
+          <Textarea
+            id="agent-instructions"
+            rows={7}
+            placeholder="Read the merged pull requests and write release notes for customers."
+            value={draft.instructions}
+            onChange={(event) => patch({ instructions: event.target.value })}
+            onBlur={() => onTouch('instructions')}
+            disabled={disabled}
+          />
+        </FieldShell>
+        <ModelField {...fields} models={models} />
+      </SplitSection>
+      <SplitSection title="What you give it" hint="These become the form people fill in to run it.">
+        <SchemaFieldsEditor text={draft.inputSchemaText} onChange={(inputSchemaText) => patch({ inputSchemaText })} blankWhenEmpty onOpenAdvanced={onOpenAdvanced} onProblemChange={onInputProblem} disabled={disabled} />
+      </SplitSection>
+      <SplitSection title="What you get back" hint="Every answer is checked against this.">
+        <SchemaFieldsEditor text={draft.outputSchemaText} onChange={(outputSchemaText) => patch({ outputSchemaText })} blankWhenEmpty={false} onOpenAdvanced={onOpenAdvanced} onProblemChange={onOutputProblem} disabled={disabled} />
+      </SplitSection>
+      <SplitSection title="Tools" hint="MCP connections the agent may call.">
+        <ConnectionList fields={fields} connections={connections} />
+      </SplitSection>
+      <SplitSection title="Limits" hint="Stops a run that goes on too long.">
+        <FieldGrid>
+          <LimitFields {...fields} />
+        </FieldGrid>
+      </SplitSection>
+    </>
+  )
+}
+
+function ConnectionList({ fields: { draft, patch, problems, disabled }, connections }: { fields: AgentFields; connections: MCPConnection[] }) {
+  const rows = draft.mcpConnections
+  const remaining = connections.filter(({ name }) => !rows.some((row) => row.connectionName === name))
+  if (connections.length === 0) {
+    return (
+      <ListEditor addLabel="" onAdd={() => {}} available={false} missing={{ text: 'This organisation has no MCP connections yet.', to: ROUTES.mcpConnections, linkLabel: 'Add one' }}>
+        {null}
+      </ListEditor>
+    )
+  }
+  return (
+    <div className="flex flex-col gap-2.5">
+      {rows.length > 0 && (
+        <ul className="rounded-lg border border-border">
+          {rows.map((row, index) => {
+            const connection = connections.find(({ name }) => name === row.connectionName)
+            return (
+              <li key={index} className="flex items-center gap-3 border-b border-border-subtle py-1.5 pl-3.5 pr-1.5 last:border-b-0">
+                <span className="min-w-0 flex-1 truncate text-body">
+                  <span className="font-medium">{row.connectionName || 'No connection chosen'}</span>
+                  <span className="ml-2 text-meta text-fg-muted">{mcpToolsSummary(row)}</span>
+                </span>
+                {connection && <OpenInTab to={mcpConnectionPath(connection.id)} label={`Open ${connection.name}`} />}
+                <Button type="button" variant="ghost" size="icon" aria-label={`Remove ${row.connectionName}`} disabled={disabled} onClick={() => patch({ mcpConnections: rows.filter((_, at) => at !== index) })}>
+                  <X />
+                </Button>
+              </li>
+            )
+          })}
+        </ul>
+      )}
+      {remaining.length > 0 && (
+        // Keyed on what is left so the trigger returns to its placeholder after each pick.
+        <Select key={remaining.length} disabled={disabled} onValueChange={(connectionName) => patch({ mcpConnections: [...rows, { ...NEW_MCP_CONNECTION, connectionName }] })}>
+          <SelectTrigger aria-label="Add an MCP connection" className="w-full">
+            <SelectValue placeholder="Add an MCP connection" />
+          </SelectTrigger>
+          <SelectContent>
+            {remaining.map(({ id, name }) => (
+              <SelectItem key={id} value={name}>
+                {name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      )}
+      <FieldError>{problems.mcpConnections}</FieldError>
+    </div>
+  )
+}

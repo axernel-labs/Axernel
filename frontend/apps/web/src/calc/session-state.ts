@@ -35,6 +35,8 @@ export function composerState(session: Pick<Session, 'state' | 'requiredActions'
   }
 }
 
+export const SEND_BLOCKED_WHILE_RUNNING = 'A run is still working. Send this when it finishes.'
+
 export const CLOSE_BLOCKED_WHILE_RUNNING = 'A run is still working. Cancel it or wait for it to finish first.'
 
 /** Close is offered on an open session, shown disabled while a run works
@@ -44,12 +46,3 @@ export function closeAction(state: string): 'available' | 'blocked' | 'absent' {
   if (state === SessionState.SESSION_STATE_RUNNING) return 'blocked'
   return 'available'
 }
-
-/** The states the list can be narrowed to, in the order a person thinks of
- *  them: open ones first. */
-export const SESSION_STATE_FILTERS: SessionState[] = [
-  SessionState.SESSION_STATE_RUNNING,
-  SessionState.SESSION_STATE_REQUIRES_ACTION,
-  SessionState.SESSION_STATE_IDLE,
-  SessionState.SESSION_STATE_CLOSED,
-]

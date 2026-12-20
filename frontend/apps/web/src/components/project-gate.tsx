@@ -3,7 +3,7 @@ import { Navigate } from 'react-router-dom'
 import { EmptyState, NoConnectionGlyph } from '@/components/branded'
 import { Button } from '@/components/ui/button'
 import { useCurrentProject } from '@/contexts/current-project-context'
-import { ROUTES } from '@/lib/routes'
+import { organisationSettingsPath } from '@/lib/routes'
 
 /** Keeps a project's screens off the page until there is a project to scope
  *  them to. Keyed on the project, so switching it remounts what is inside and
@@ -22,6 +22,6 @@ export function ProjectGate({ children }: { children: ReactNode }) {
       />
     )
   }
-  if (!project) return <Navigate to={ROUTES.projects} replace />
+  if (!project) return <Navigate to={organisationSettingsPath('projects')} replace />
   return <Fragment key={project.id}>{children}</Fragment>
 }

@@ -74,8 +74,8 @@ const buttonVariants = cva(
       },
       // Three heights, and that is the whole ladder. Height follows DENSITY,
       // never importance: an important button gets filled, not taller.
-      //   sm   28px  chips, in-row actions, anything inside a dense row
-      //   default 32px  page toolbars, dialogs footers: the everyday button
+      //   sm   32px  chips, in-row actions, anything inside a dense row
+      //   default 36px  page toolbars, dialogs footers: the everyday button
       //   lg   40px  form flows only, paired with 40px inputs
       //
       // Horizontal padding is OPTICALLY corrected, not mathematically equal.
@@ -100,16 +100,11 @@ const buttonVariants = cva(
       // A pill needs no curvature correction here: at the vertical midline,
       // where single-line text sits, the rounded edge is at its full extent.
       size: {
-        // **8 and 8, flat.** Every 32px control in the product takes the same
-        // side padding now: field, select, button: so a toolbar reads as one
-        // column start instead of three. This size used to run a 12px base with
-        // an optical trim on the glyph side (9 / 14), which is why a button and
-        // the field next to it never began at the same x.
-        default: "h-8 px-2 has-[svg]:px-2",
-        sm: "h-7 gap-1 px-2.5 has-[svg]:px-2.5 has-[>span>svg:first-child]:not-has-[>span>svg:last-child]:pl-[7px] has-[>span>svg:first-child]:not-has-[>span>svg:last-child]:pr-[12px] has-[>span>svg:last-child]:not-has-[>span>svg:first-child]:pr-[7px] has-[>span>svg:last-child]:not-has-[>span>svg:first-child]:pl-[12px]",
+        default: "h-9 px-3.5 has-[svg]:px-3.5",
+        sm: "h-8 gap-1 px-2.5 has-[svg]:px-2.5 has-[>span>svg:first-child]:not-has-[>span>svg:last-child]:pl-[7px] has-[>span>svg:first-child]:not-has-[>span>svg:last-child]:pr-[12px] has-[>span>svg:last-child]:not-has-[>span>svg:first-child]:pr-[7px] has-[>span>svg:last-child]:not-has-[>span>svg:first-child]:pl-[12px]",
         lg: "h-10 px-[15px] has-[svg]:px-[15px] has-[>span>svg:first-child]:not-has-[>span>svg:last-child]:pl-[12px] has-[>span>svg:first-child]:not-has-[>span>svg:last-child]:pr-[17px] has-[>span>svg:last-child]:not-has-[>span>svg:first-child]:pr-[12px] has-[>span>svg:last-child]:not-has-[>span>svg:first-child]:pl-[17px]",
-        icon: "size-8",
-        "icon-sm": "size-7",
+        icon: "size-9",
+        "icon-sm": "size-8",
       },
       // SHAPE REPORTS THE CLASS OF THE ACTION: not its size. It is the fastest
       // signal on the screen: you read it before you read the label.
@@ -123,9 +118,7 @@ const buttonVariants = cva(
       //         footers, `Save`, `Cancel`. The bulk of every screen.
       //
       // Measured off OpenAI's Platform console across 417 screens: their flat
-      // radius is 6px on a 36px control. Our step is 32px on a 13px base
-      // (§3, §5), so the proportional radius is 5.3: `rounded-sm` is the rung
-      // that lands there, and it is the token chips already use.
+      // radius is 6px on a 36px control. Ours is 9px (§2).
       //
       // `flat` carries NO radius of its own: it defers to the height ladder in
       // §2, set by the compoundVariants below. Anything the same height takes
@@ -141,14 +134,14 @@ const buttonVariants = cva(
         flat: "",
       },
     },
-    // §2: radius is a function of HEIGHT: 28/6 · 32/8 · 40/12.
+    // §2: radius is a function of HEIGHT: 32/6 · 36/9 · 40/12.
     // Three unrelated corner values in one row is the kind of thing the eye
     // catches even when the mind does not.
     compoundVariants: [
-      { shape: "flat", size: "sm", class: "rounded-sm" },          // 28px
-      { shape: "flat", size: "icon-sm", class: "rounded-sm" },     // 28px
-      { shape: "flat", size: "default", class: "rounded-md" },     // 32px
-      { shape: "flat", size: "icon", class: "rounded-md" },        // 32px
+      { shape: "flat", size: "sm", class: "rounded-sm" },          // 32px
+      { shape: "flat", size: "icon-sm", class: "rounded-sm" },     // 32px
+      { shape: "flat", size: "default", class: "rounded-md" },     // 36px
+      { shape: "flat", size: "icon", class: "rounded-md" },        // 36px
       { shape: "flat", size: "lg", class: "rounded-lg" },          // 40px
     ],
     defaultVariants: {

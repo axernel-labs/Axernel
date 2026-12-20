@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { fn } from 'storybook/test'
+import { connectionStanding } from '@/calc/mcp-authorizations'
+import { previewAgents } from '@/preview/handlers/agents'
 import { MCPAuthenticationType } from '@/api/contract'
 import { previewMCPConnections } from '@/preview/handlers/mcp'
 import { MCPConnectionList } from './mcp-connection-list'
@@ -11,14 +12,14 @@ const meta = {
   title: 'Features/MCP/MCPConnectionList',
   component: MCPConnectionList,
   tags: ['ai-generated'],
-  args: { status: 'ready', connections: [LINEAR, DEEPWIKI], onOpen: fn(), onCreate: fn(), onReload: fn() },
+  args: {
+    connections: [LINEAR, DEEPWIKI],
+    standings: new Map([LINEAR, DEEPWIKI].map(({ id, authentication }) => [id, connectionStanding(authentication.type, [])])),
+    agents: previewAgents(),
+  },
 } satisfies Meta<typeof MCPConnectionList>
 
 export default meta
 type Story = StoryObj<typeof meta>
 
 export const Populated: Story = {}
-
-export const Loading: Story = { args: { status: 'loading', connections: [] } }
-
-export const Empty: Story = { args: { connections: [] } }

@@ -7,7 +7,7 @@ const meta = {
   title: 'Features/Files/FileList',
   component: FileList,
   tags: ['ai-generated'],
-  args: { owner: 'project', status: 'ready', files: previewProjectFiles(), onOpen: fn(), onUpload: fn(), onReload: fn() },
+  args: { owner: 'project', status: 'ready', files: previewProjectFiles(), onUpload: fn(), onReload: fn() },
 } satisfies Meta<typeof FileList>
 
 export default meta

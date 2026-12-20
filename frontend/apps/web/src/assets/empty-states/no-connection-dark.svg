@@ -75,12 +75,12 @@
 <path d="M107 48C107 41.3726 112.373 36 119 36H192C198.627 36 204 41.3726 204 48V84C204 90.6274 198.627 96 192 96H119C112.373 96 107 90.6274 107 84V48Z" fill="#1C1B19"/>
 <path d="M192 35.75C198.765 35.75 204.25 41.2345 204.25 48V84C204.25 90.7655 198.765 96.25 192 96.25H119C112.235 96.25 106.75 90.7655 106.75 84V48C106.75 41.2345 112.235 35.75 119 35.75H192Z" stroke="#FFFDF7" stroke-opacity="0.075" stroke-width="0.5"/>
 </g>
-<rect x="116" y="47" width="30" height="6" rx="3" fill="#FF6007"/>
+<rect x="116" y="47" width="30" height="6" rx="3" fill="#F45120"/>
 <rect x="116" y="59" width="45" height="6" rx="3" fill="#FFFDF7" fill-opacity="0.1"/>
 <rect x="116" y="81.5" width="19.5" height="6" rx="3" fill="#FFFDF7" fill-opacity="0.1"/>
 <rect x="141.5" y="81.5" width="15" height="6" rx="3" fill="#FFFDF7" fill-opacity="0.1"/>
 <rect x="162.5" y="81.5" width="19.5" height="6" rx="3" fill="#FFFDF7" fill-opacity="0.1"/>
-<circle cx="192.75" cy="47.75" r="3.75" fill="#FF7A2E"/>
+<circle cx="192.75" cy="47.75" r="3.75" fill="#F45120"/>
 <defs>
 <filter id="filter0_dd_310_15107" x="8.25" y="37.25" width="65.5" height="65.5" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
 <feFlood flood-opacity="0" result="BackgroundImageFix"/>
@@ -115,8 +115,8 @@
 <feBlend mode="normal" in="SourceGraphic" in2="effect2_dropShadow_310_15107" result="shape"/>
 </filter>
 <linearGradient id="paint0_linear_310_15107" x1="10" y1="65.5" x2="97" y2="65.5" gradientUnits="userSpaceOnUse">
-<stop stop-color="#FF6007" stop-opacity="0"/>
-<stop offset="1" stop-color="#FF7A2E"/>
+<stop stop-color="#F45120" stop-opacity="0"/>
+<stop offset="1" stop-color="#F45120"/>
 </linearGradient>
 <clipPath id="clip0_310_15107">
 <rect width="222" height="132" fill="white"/>

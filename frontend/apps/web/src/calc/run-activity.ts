@@ -2,10 +2,12 @@ import { RunEventMode, RunEventStatus, RunEventType, type components } from '@/a
 
 type RunEvent = components['schemas']['RunEvent']
 
-type TextItem = { kind: 'text'; id: string; voice: 'reasoning' | 'message'; text: string; truncated: boolean }
+/** When the platform recorded it. */
+type Recorded = { at: string }
+type TextItem = Recorded & { kind: 'text'; id: string; voice: 'reasoning' | 'message'; text: string; truncated: boolean }
 export type ToolState = 'running' | 'succeeded' | 'failed'
-export type ToolItem = { kind: 'tool'; id: string; name: string; state: ToolState }
-type MarkerItem = { kind: 'marker'; id: string; text: string; tone: 'muted' | 'danger' }
+export type ToolItem = Recorded & { kind: 'tool'; id: string; callId: string; name: string; state: ToolState; endedAt?: string }
+type MarkerItem = Recorded & { kind: 'marker'; id: string; text: string; tone: 'muted' | 'danger' }
 export type ActivityItem = TextItem | ToolItem | MarkerItem
 
 export type ActivityState = {
@@ -26,24 +28,25 @@ const FINISHED_TEXT: Record<string, string> = {
 }
 
 function finishedMarker(event: RunEvent, id: string): MarkerItem {
-  if (event.status === RunEventStatus.failed) return { kind: 'marker', id, text: `The agent failed: ${event.error?.message ?? 'no reason given'}`, tone: 'danger' }
+  const at = event.timestamp
+  if (event.status === RunEventStatus.failed) return { kind: 'marker', id, at, text: `The agent failed: ${event.error?.message ?? 'no reason given'}`, tone: 'danger' }
   const text = FINISHED_TEXT[event.status ?? ''] ?? 'The agent stopped'
-  return { kind: 'marker', id, text: event.reason ? `${text} (${event.reason})` : text, tone: 'muted' }
+  return { kind: 'marker', id, at, text: event.reason ? `${text} (${event.reason})` : text, tone: 'muted' }
 }
 
 function withTool(items: ActivityItem[], event: RunEvent, state: ToolState): ActivityItem[] {
   const id = `tool:${event.toolCallId}`
-  const tool: ToolItem = { kind: 'tool', id, name: event.toolName ?? 'Tool', state }
   const index = items.findIndex((item) => item.id === id)
+  const tool: ToolItem = { kind: 'tool', id, callId: event.toolCallId!, name: event.toolName ?? 'Tool', state, at: items[index]?.at ?? event.timestamp, ...(state === 'running' ? {} : { endedAt: event.timestamp }) }
   return index === -1 ? [...items, tool] : items.map((item, at) => (at === index ? tool : item))
 }
 
 function applyType(items: ActivityItem[], event: RunEvent, id: string): ActivityItem[] {
   switch (event.type) {
     case RunEventType.session_ready:
-      return [...items, { kind: 'marker', id, text: event.mode === RunEventMode.resumed ? 'Sandbox ready, resumed from the checkpoint' : 'Sandbox ready', tone: 'muted' }]
+      return [...items, { kind: 'marker', id, at: event.timestamp, text: event.mode === RunEventMode.resumed ? 'Sandbox ready, resumed from the checkpoint' : 'Sandbox ready', tone: 'muted' }]
     case RunEventType.execution_started:
-      return [...items, { kind: 'marker', id, text: `The agent started${event.runAttempt > 1 ? `, attempt ${event.runAttempt}` : ''}`, tone: 'muted' }]
+      return [...items, { kind: 'marker', id, at: event.timestamp, text: `The agent started${event.runAttempt > 1 ? `, attempt ${event.runAttempt}` : ''}`, tone: 'muted' }]
     case RunEventType.assistant_reasoning:
     case RunEventType.assistant_message:
       // A step that said nothing (the model went straight to a tool) has no line.
@@ -53,6 +56,7 @@ function applyType(items: ActivityItem[], event: RunEvent, id: string): Activity
         {
           kind: 'text',
           id,
+          at: event.timestamp,
           voice: event.type === RunEventType.assistant_reasoning ? 'reasoning' : 'message',
           text: event.text ?? '',
           truncated: event.truncated ?? false,

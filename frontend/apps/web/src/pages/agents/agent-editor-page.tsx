@@ -1,18 +1,17 @@
-import { useEffect, useState } from 'react'
-import { useLocation, useNavigate, useParams } from 'react-router-dom'
-import { getAgent, type Agent } from '@/api/agents'
+import { useEffect, useRef, useState } from 'react'
+import { useNavigate, useParams } from 'react-router-dom'
+import { getAgent, listAllAgents, type Agent } from '@/api/agents'
 import { listAllConfiguredModels, type ConfiguredModel } from '@/api/configured-models'
 import { listAllEnvironmentsWithVersions } from '@/api/environments'
 import { listAllMCPConnections, type MCPConnection } from '@/api/mcp-connections'
 import { isNotFound } from '@/api/refusals'
 import { listAllSecrets, type Secret } from '@/api/secrets'
 import { listAllSkillBundles, type SkillBundle } from '@/api/skill-bundles'
-import { blankAgentDraft, draftFromAgent } from '@/calc/agent-draft'
+import { draftFromAgent, newAgentDraft } from '@/calc/agent-draft'
 import { pinnedEnvironment, type EnvironmentChoice } from '@/calc/environment-choices'
 import { AgentForm } from '@/components/agents/agent-form'
 import { DataListSkeleton, EmptyState } from '@/components/branded'
-import { useBreadcrumb } from '@/hooks/use-breadcrumb'
-import { agentPath, ROUTES } from '@/lib/routes'
+import { agentPath, editAgentPath, ROUTES } from '@/lib/routes'
 
 type Loaded =
   | { status: 'loading' }
@@ -24,19 +23,21 @@ type Loaded =
       skillBundles: SkillBundle[]
       connections: MCPConnection[]
       secrets: Secret[]
+      agents: Agent[]
       existing?: Agent
     }
 
 async function load(agentId: string | undefined): Promise<Loaded> {
-  const [models, environments, skillBundles, connections, secrets, existing] = await Promise.all([
+  const [models, environments, skillBundles, connections, secrets, agents, existing] = await Promise.all([
     listAllConfiguredModels(),
     listAllEnvironmentsWithVersions(),
     listAllSkillBundles(),
     listAllMCPConnections(),
     listAllSecrets(),
+    agentId ? [] : listAllAgents(),
     agentId ? getAgent(agentId) : undefined,
   ])
-  return { status: 'ready', models, environments, skillBundles, connections, secrets, existing }
+  return { status: 'ready', models, environments, skillBundles, connections, secrets, agents, existing }
 }
 
 /** `/agents/new` and `/agents/:agentId/edit`: loads what `AgentForm` needs
@@ -44,25 +45,22 @@ async function load(agentId: string | undefined): Promise<Loaded> {
 export function AgentEditorPage() {
   const { agentId } = useParams<{ agentId: string }>()
   const navigate = useNavigate()
-  const { pathname } = useLocation()
-  const { setCustomLabel } = useBreadcrumb()
   const [loaded, setLoaded] = useState<Loaded>({ status: 'loading' })
 
+  // Trying a new agent creates it, and the form stays open on it under its
+  // own address; reading it back would throw away the run being watched.
+  const createdHere = useRef<string | undefined>(undefined)
+
   useEffect(() => {
+    if (agentId && agentId === createdHere.current) return
+    // Back to it later is a visit like any other: read it.
+    createdHere.current = undefined
     setLoaded({ status: 'loading' })
     load(agentId).then(
-      (result) => {
-        // Editing sits one segment under the agent, so the name labels the
-        // agent's own segment and the trail reads Agents / name / Edit.
-        if (result.status === 'ready') {
-          if (result.existing) setCustomLabel(agentPath(result.existing.id), result.existing.name)
-          else setCustomLabel(pathname, 'New agent')
-        }
-        setLoaded(result)
-      },
+      setLoaded,
       (error: unknown) => setLoaded({ status: 'error', missing: isNotFound(error) }),
     )
-  }, [agentId, pathname, setCustomLabel])
+  }, [agentId])
 
   switch (loaded.status) {
     case 'loading':
@@ -74,15 +72,19 @@ export function AgentEditorPage() {
       const pinned = existing && pinnedEnvironment(environments, existing.currentVersion.environmentVersionId)
       return (
         <AgentForm
-          mode={existing ? 'edit' : 'create'}
           agentId={agentId}
           baseVersion={existing?.currentVersion.version}
-          initialDraft={existing ? draftFromAgent(existing, pinned?.environment.id ?? '') : blankAgentDraft()}
+          initialDraft={existing ? draftFromAgent(existing, pinned?.environment.id ?? '') : newAgentDraft(loaded.models, environments)}
           models={loaded.models}
           environments={environments}
           skillBundles={loaded.skillBundles}
           connections={loaded.connections}
           secrets={loaded.secrets}
+          agents={loaded.agents}
+          onCreated={(created) => {
+            createdHere.current = created.id
+            navigate(editAgentPath(created.id), { replace: true })
+          }}
           onSaved={(saved) => navigate(agentPath(saved.id))}
           onDiscard={() => navigate(agentId ? agentPath(agentId) : ROUTES.agents)}
         />

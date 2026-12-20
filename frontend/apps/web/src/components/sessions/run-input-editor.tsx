@@ -26,7 +26,7 @@ export function RunInputEditor({ input, disabled }: { input: RunInputState; disa
       {input.fields && input.mode === 'fields' ? (
         <InputFields fields={input.fields} values={input.values} errors={input.errors} onChange={input.change} disabled={disabled} />
       ) : (
-        <JsonEditor label="Input JSON" {...input.json} disabled={disabled} />
+        <JsonEditor label="Input JSON" {...input.json} className="min-h-[168px]" disabled={disabled} />
       )}
     </section>
   )

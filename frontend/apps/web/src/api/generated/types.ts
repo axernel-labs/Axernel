@@ -1929,11 +1929,8 @@ export interface components {
             content: string;
         };
         InlineSkillSource: {
-            /**
-             * Format: uuid
-             * @description Generated archive containing SKILL.md.
-             */
-            fileId: string;
+            /** @description Complete SKILL.md content. */
+            content: string;
         };
         ArchiveSkillSource: {
             /**

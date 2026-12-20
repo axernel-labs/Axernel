@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useLocation, useParams, useSearchParams } from 'react-router-dom'
+import { useParams, useSearchParams } from 'react-router-dom'
 import { getAgent, getAgentVersion, listAllAgentVersions, type Agent, type AgentVersion } from '@/api/agents'
 import { listAllConfiguredModels, type ConfiguredModel } from '@/api/configured-models'
 import { listAllEnvironmentsWithVersions } from '@/api/environments'
@@ -8,7 +8,6 @@ import { listAllSecrets, type Secret } from '@/api/secrets'
 import { pinnedEnvironment, type EnvironmentChoice } from '@/calc/environment-choices'
 import { AgentDetail } from '@/components/agents/agent-detail'
 import { DataListSkeleton, EmptyState } from '@/components/branded'
-import { useBreadcrumb } from '@/hooks/use-breadcrumb'
 
 type Loaded =
   | { status: 'loading' }
@@ -30,10 +29,8 @@ async function load(agentId: string): Promise<Loaded> {
 
 export function AgentDetailPage() {
   const { agentId } = useParams<{ agentId: string }>()
-  const { pathname } = useLocation()
-  const [searchParams, setSearchParams] = useSearchParams()
+  const [searchParams] = useSearchParams()
   const versionId = searchParams.get('version')
-  const { setCustomLabel } = useBreadcrumb()
   const [loaded, setLoaded] = useState<Loaded>({ status: 'loading' })
   const [older, setOlder] = useState<Shown>({ status: 'loading' })
 
@@ -43,8 +40,6 @@ export function AgentDetailPage() {
     load(agentId!).then(
       (result) => {
         if (cancelled) return
-        // The header names the page from the address, which holds only an id.
-        if (result.status === 'ready') setCustomLabel(pathname, result.agent.name)
         setLoaded(result)
       },
       (error: unknown) => {
@@ -54,7 +49,7 @@ export function AgentDetailPage() {
     return () => {
       cancelled = true
     }
-  }, [agentId, pathname, setCustomLabel])
+  }, [agentId])
 
   useEffect(() => {
     if (!versionId) return
@@ -89,7 +84,6 @@ export function AgentDetailPage() {
       modelName={loaded.models.find((model) => model.id === shown.version.configuredModelId)?.name}
       environment={pinnedEnvironment(loaded.environments, shown.version.environmentVersionId)}
       secretNames={Object.fromEntries(loaded.secrets.map((secret) => [secret.id, secret.name]))}
-      onShowCurrent={() => setSearchParams({})}
     />
   )
 }

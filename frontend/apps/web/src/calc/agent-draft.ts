@@ -8,7 +8,10 @@ import type {
   EnvironmentSecret,
   UpdateAgentRequest,
 } from '@/api/agents'
+import type { ConfiguredModel } from '@/api/configured-models'
 import { AgentRunner } from '@/api/contract'
+import { countOf } from './count-of'
+import type { EnvironmentChoice } from './environment-choices'
 import { firstDuplicate, VARIABLE_NAME, wholeNumberProblem } from './form-rules'
 import { parseJsonText } from './json-tokens'
 
@@ -81,6 +84,18 @@ export function blankAgentDraft(): AgentDraft {
   }
 }
 
+/** A new agent's draft with a model and an environment already picked, so
+ *  nobody has to choose one before they know why they would. */
+export function newAgentDraft(models: ConfiguredModel[], environments: EnvironmentChoice[]): AgentDraft {
+  const environment = environments[0]?.environment
+  return {
+    ...blankAgentDraft(),
+    configuredModelId: models[0]?.id ?? '',
+    environmentId: environment?.id ?? '',
+    environmentVersionId: environment?.currentVersion.id ?? '',
+  }
+}
+
 export function draftFromAgent(agent: Agent, environmentId: string): AgentDraft {
   const { configuredModelId, environmentVersionId, spec } = agent.currentVersion
   return {
@@ -139,10 +154,15 @@ function toolNames(text: string): string[] {
     .filter(Boolean)
 }
 
+/** "All tools", "3 tools": what a connection row lets the agent use. */
+export function mcpToolsSummary({ allTools, toolsText }: MCPConnectionRow): string {
+  return allTools ? 'All tools' : countOf(toolNames(toolsText).length, 'tool')
+}
+
 export function skillBundlesProblem(rows: SkillBundleRow[]): string | undefined {
-  if (rows.some((row) => !row.name || row.version < 1)) return 'Choose a skill bundle and its version on every row.'
+  if (rows.some((row) => !row.name || row.version < 1)) return 'Choose a skill and its version on every row.'
   const repeated = firstDuplicate(rows.map((row) => row.name))
-  return repeated && `Skill bundle ${repeated} is listed more than once.`
+  return repeated && `Skill ${repeated} is listed more than once.`
 }
 
 export function mcpConnectionsProblem(rows: MCPConnectionRow[]): string | undefined {
@@ -199,8 +219,8 @@ export function hasAgentDraftProblems(problems: AgentDraftProblems): boolean {
   return Object.keys(problems).length > 0
 }
 
-// Only called once `agentDraftProblems` is empty, so every parse succeeds.
-function specFromDraft(draft: AgentDraft): AgentSpec {
+/** Only called once both schemas parse. */
+export function specFromDraft(draft: AgentDraft): AgentSpec {
   const maxOutputTokens = draft.maxOutputTokensText.trim()
   return {
     instructions: draft.instructions,
@@ -246,8 +266,4 @@ export function updateAgentRequestFromDraft(draft: AgentDraft, baseVersion: numb
 /** Versions newest first, for a picker that pins one. */
 export function versionNumbers(current: number): number[] {
   return Array.from({ length: current }, (_, index) => current - index)
-}
-
-export function agentVersionNote(currentVersion: number): string {
-  return `A changed configuration saves version ${currentVersion + 1}. Sessions keep the version they started on.`
 }

@@ -1,12 +1,11 @@
 import { useEffect, useState } from 'react'
-import { useLocation, useNavigate, useParams } from 'react-router-dom'
+import { useNavigate, useParams } from 'react-router-dom'
 import { EnvironmentOwner } from '@/api/contract'
 import { getEnvironment, type Environment } from '@/api/environments'
 import { isNotFound } from '@/api/refusals'
 import { blankEnvironmentDraft, draftFromEnvironment } from '@/calc/environment-draft'
-import { DataListSkeleton, EmptyState } from '@/components/branded'
+import { DataListSkeleton, EmptyState, PageHeader } from '@/components/branded'
 import { EnvironmentForm } from '@/components/environments/environment-form'
-import { useBreadcrumb } from '@/hooks/use-breadcrumb'
 import { environmentPath, ROUTES } from '@/lib/routes'
 
 type Loaded = { status: 'loading' } | { status: 'error'; missing: boolean } | { status: 'ready'; existing?: Environment }
@@ -15,24 +14,16 @@ type Loaded = { status: 'loading' } | { status: 'error'; missing: boolean } | { 
 export function EnvironmentEditorPage() {
   const { environmentId } = useParams<{ environmentId: string }>()
   const navigate = useNavigate()
-  const { pathname } = useLocation()
-  const { setCustomLabel } = useBreadcrumb()
   const [loaded, setLoaded] = useState<Loaded>(environmentId ? { status: 'loading' } : { status: 'ready' })
 
   useEffect(() => {
-    if (!environmentId) {
-      setCustomLabel(pathname, 'New environment')
-      return
-    }
+    if (!environmentId) return
     setLoaded({ status: 'loading' })
     getEnvironment(environmentId).then(
-      (existing) => {
-        setCustomLabel(environmentPath(existing.id), existing.name)
-        setLoaded({ status: 'ready', existing })
-      },
+      (existing) => setLoaded({ status: 'ready', existing }),
       (error: unknown) => setLoaded({ status: 'error', missing: isNotFound(error) }),
     )
-  }, [environmentId, pathname, setCustomLabel])
+  }, [environmentId])
 
   switch (loaded.status) {
     case 'loading':
@@ -45,14 +36,21 @@ export function EnvironmentEditorPage() {
         return <EmptyState title="Platform environments cannot be edited" description="Create a project environment to change the image, resources or variables." />
       }
       return (
-        <EnvironmentForm
-          mode={existing ? 'edit' : 'create'}
-          environmentId={environmentId}
-          baseVersion={existing?.currentVersion.version}
-          initialDraft={existing ? draftFromEnvironment(existing) : blankEnvironmentDraft()}
-          onSaved={(saved) => navigate(environmentPath(saved.id))}
-          onDiscard={() => navigate(environmentId ? environmentPath(environmentId) : ROUTES.environments)}
-        />
+        <>
+          <PageHeader
+            title={existing ? `Edit ${existing.name}` : 'New environment'}
+            subtitle="The sandbox image, resources and variables an agent runs in."
+            back={existing ? { to: environmentPath(existing.id), label: existing.name } : { to: ROUTES.environments, label: 'Environments' }}
+          />
+          <EnvironmentForm
+            mode={existing ? 'edit' : 'create'}
+            environmentId={environmentId}
+            baseVersion={existing?.currentVersion.version}
+            initialDraft={existing ? draftFromEnvironment(existing) : blankEnvironmentDraft()}
+            onSaved={(saved) => navigate(environmentPath(saved.id))}
+            onDiscard={() => navigate(environmentId ? environmentPath(environmentId) : ROUTES.environments)}
+          />
+        </>
       )
     }
   }
