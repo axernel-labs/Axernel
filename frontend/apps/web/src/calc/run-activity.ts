@@ -44,7 +44,7 @@ function withTool(items: ActivityItem[], event: RunEvent, state: ToolState): Act
 function applyType(items: ActivityItem[], event: RunEvent, id: string): ActivityItem[] {
   switch (event.type) {
     case RunEventType.session_ready:
-      return [...items, { kind: 'marker', id, at: event.timestamp, text: event.mode === RunEventMode.resumed ? 'Sandbox ready, resumed from the checkpoint' : 'Sandbox ready', tone: 'muted' }]
+      return [...items, { kind: 'marker', id, at: event.timestamp, text: event.mode === RunEventMode.resumed ? 'Sandbox ready, continuing the conversation' : 'Sandbox ready', tone: 'muted' }]
     case RunEventType.execution_started:
       return [...items, { kind: 'marker', id, at: event.timestamp, text: `The agent started${event.runAttempt > 1 ? `, attempt ${event.runAttempt}` : ''}`, tone: 'muted' }]
     case RunEventType.assistant_reasoning:

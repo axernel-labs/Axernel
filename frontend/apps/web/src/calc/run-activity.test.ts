@@ -48,9 +48,9 @@ describe('applyRunEvent', () => {
     expect(fold([event({}), event({})]).cursor).toBe(`c:${sequence}`)
   })
 
-  it('says a resumed sandbox came back from the checkpoint', () => {
+  it('says a resumed session continues its conversation', () => {
     const [marker] = fold([event({ type: RunEventType.session_ready, mode: RunEventMode.resumed })]).items
-    expect(marker).toMatchObject({ kind: 'marker', text: 'Sandbox ready, resumed from the checkpoint' })
+    expect(marker).toMatchObject({ kind: 'marker', text: 'Sandbox ready, continuing the conversation' })
   })
 
   it('names the failure of a failed execution in the danger tone', () => {
