@@ -1,11 +1,11 @@
 import { useState } from 'react'
 import { Maximize2 } from 'lucide-react'
 import type { ConfiguredModel } from '@/api/configured-models'
-import { AgentRunner } from '@/api/contract'
+import { AgentHarness } from '@/api/contract'
 import type { MCPConnection } from '@/api/mcp-connections'
 import type { Secret } from '@/api/secrets'
 import type { SkillBundle } from '@/api/skill-bundles'
-import { RUNNER_LABEL } from '@/calc/agent-draft'
+import { HARNESS_LABEL } from '@/calc/agent-draft'
 import { EXAMPLE_INPUT_SCHEMA, EXAMPLE_OUTPUT_SCHEMA } from '@/calc/contract-schema'
 import type { EnvironmentChoice } from '@/calc/environment-choices'
 import { ENVIRONMENT_OWNER_LABEL } from '@/calc/environment-draft'
@@ -94,15 +94,15 @@ function RuntimeFields({ fields, models, environments, editing }: { fields: Agen
     <FieldGrid>
       <ModelField {...fields} models={models} span={1} />
       <MaxOutputTokensField {...fields} models={models} />
-      <FieldShell label="Runner" htmlFor="agent-runner" hint={editing && 'Existing sessions keep their original runner.'}>
-        <Select value={draft.runner} onValueChange={(runner) => patch({ runner: runner as AgentRunner })} disabled={disabled}>
-          <SelectTrigger id="agent-runner">
+      <FieldShell label="Harness" htmlFor="agent-harness" hint={editing && 'Existing sessions keep their original harness.'}>
+        <Select value={draft.harness} onValueChange={(harness) => patch({ harness: harness as AgentHarness })} disabled={disabled}>
+          <SelectTrigger id="agent-harness">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            {Object.values(AgentRunner).map((runner) => (
-              <SelectItem key={runner} value={runner}>
-                {RUNNER_LABEL[runner]}
+            {Object.values(AgentHarness).map((harness) => (
+              <SelectItem key={harness} value={harness}>
+                {HARNESS_LABEL[harness]}
               </SelectItem>
             ))}
           </SelectContent>

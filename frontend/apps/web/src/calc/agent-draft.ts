@@ -9,7 +9,7 @@ import type {
   UpdateAgentRequest,
 } from '@/api/agents'
 import type { ConfiguredModel } from '@/api/configured-models'
-import { AgentRunner } from '@/api/contract'
+import { AgentHarness } from '@/api/contract'
 import { countOf } from './count-of'
 import type { EnvironmentChoice } from './environment-choices'
 import { firstDuplicate, VARIABLE_NAME, wholeNumberProblem } from './form-rules'
@@ -27,7 +27,7 @@ export type AgentDraft = {
   name: string
   description: string
   configuredModelId: string
-  runner: AgentRunner
+  harness: AgentHarness
   environmentId: string
   environmentVersionId: string
   instructions: string
@@ -44,9 +44,9 @@ export type AgentDraft = {
   artifacts: ArtifactRow[]
 }
 
-export const RUNNER_LABEL: Record<AgentRunner, string> = {
-  [AgentRunner.pi]: 'Pi',
-  [AgentRunner.strands]: 'Strands',
+export const HARNESS_LABEL: Record<AgentHarness, string> = {
+  [AgentHarness.pi]: 'Pi',
+  [AgentHarness.strands]: 'Strands',
 }
 
 export const NEW_SKILL_BUNDLE: SkillBundleRow = { name: '', version: 0 }
@@ -68,7 +68,7 @@ export function blankAgentDraft(): AgentDraft {
     name: '',
     description: '',
     configuredModelId: '',
-    runner: AgentRunner.pi,
+    harness: AgentHarness.pi,
     environmentId: '',
     environmentVersionId: '',
     instructions: '',
@@ -102,7 +102,7 @@ export function draftFromAgent(agent: Agent, environmentId: string): AgentDraft 
     name: agent.name,
     description: agent.description,
     configuredModelId,
-    runner: spec.runner ?? AgentRunner.pi,
+    harness: spec.harness ?? AgentHarness.pi,
     environmentId,
     environmentVersionId,
     instructions: spec.instructions,
@@ -224,7 +224,7 @@ export function specFromDraft(draft: AgentDraft): AgentSpec {
   const maxOutputTokens = draft.maxOutputTokensText.trim()
   return {
     instructions: draft.instructions,
-    runner: draft.runner,
+    harness: draft.harness,
     ...(draft.inputSchemaText.trim() ? { inputSchema: JSON.parse(draft.inputSchemaText) as Record<string, unknown> } : {}),
     outputSchema: JSON.parse(draft.outputSchemaText) as Record<string, unknown>,
     ...(maxOutputTokens ? { modelSettings: { maxOutputTokens: Number(maxOutputTokens) } } : {}),

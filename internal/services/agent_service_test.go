@@ -53,7 +53,7 @@ func (testAgentReferences) OrganisationID(context.Context, string) (string, erro
 	return "org", nil
 }
 
-var _ = Describe("Agent runner", func() {
+var _ = Describe("Agent harness", func() {
 	ctx := context.Background()
 	var service AgentService
 	var input CreateAgentInput
@@ -94,13 +94,13 @@ var _ = Describe("Agent runner", func() {
 	It("defaults to Pi and creates one new version when switching to Strands", func() {
 		agent, err := service.CreateForProject(ctx, "project", input)
 		Expect(err).NotTo(HaveOccurred())
-		Expect(agent.CurrentVersion.Spec.Runner).To(Equal(models.AgentRunnerPi))
+		Expect(agent.CurrentVersion.Spec.Harness).To(Equal(models.AgentHarnessPi))
 
 		edit := UpdateAgentInput{Name: input.Name, BaseVersion: 1, Version: input.Version}
-		edit.Version.Spec.Runner = models.AgentRunnerStrands
+		edit.Version.Spec.Harness = models.AgentHarnessStrands
 		agent, err = service.UpdateForProject(ctx, "project", agent.ID, edit)
 		Expect(err).NotTo(HaveOccurred())
-		Expect(agent.CurrentVersion.Spec.Runner).To(Equal(models.AgentRunnerStrands))
+		Expect(agent.CurrentVersion.Spec.Harness).To(Equal(models.AgentHarnessStrands))
 
 		edit.BaseVersion = 2
 		agent, err = service.UpdateForProject(ctx, "project", agent.ID, edit)
@@ -109,23 +109,23 @@ var _ = Describe("Agent runner", func() {
 	})
 
 	It("keeps Strands when an edit changes only the instructions", func() {
-		input.Version.Spec.Runner = models.AgentRunnerStrands
+		input.Version.Spec.Harness = models.AgentHarnessStrands
 		agent, err := service.CreateForProject(ctx, "project", input)
 		Expect(err).NotTo(HaveOccurred())
-		Expect(agent.CurrentVersion.Spec.Runner).To(Equal(models.AgentRunnerStrands))
+		Expect(agent.CurrentVersion.Spec.Harness).To(Equal(models.AgentHarnessStrands))
 
 		edit := UpdateAgentInput{Name: input.Name, BaseVersion: 1, Version: input.Version}
-		edit.Version.Spec.Runner = ""
+		edit.Version.Spec.Harness = ""
 		edit.Version.Spec.Instructions = "Review test coverage"
 		agent, err = service.UpdateForProject(ctx, "project", agent.ID, edit)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(agent.CurrentVersion.Spec.Instructions).To(Equal("Review test coverage"))
-		Expect(agent.CurrentVersion.Spec.Runner).To(Equal(models.AgentRunnerStrands))
+		Expect(agent.CurrentVersion.Spec.Harness).To(Equal(models.AgentHarnessStrands))
 	})
 
-	It("rejects unsupported runners", func() {
-		input.Version.Spec.Runner = "opencode"
+	It("rejects unsupported harnesses", func() {
+		input.Version.Spec.Harness = "opencode"
 		_, err := service.CreateForProject(ctx, "project", input)
-		Expect(err).To(MatchError(`Unsupported agent runner "opencode".`))
+		Expect(err).To(MatchError(`Unsupported agent harness "opencode".`))
 	})
 })

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { AgentRunner } from '@/api/contract'
+import { AgentHarness } from '@/api/contract'
 import { agentManifest, callCode, type AgentCall } from './agent-code'
 
 function call(over: Partial<AgentCall> = {}): AgentCall {
@@ -70,7 +70,7 @@ it('writes an agent as a file, without the lists it leaves empty', () => {
   const file = agentManifest(
     { name: 'triage', description: '', model: 'Claude Sonnet', environment: 'python' },
     {
-      runner: AgentRunner.pi,
+      harness: AgentHarness.pi,
       instructions: 'Sort issues.',
       outputSchema: { type: 'object' },
       limits: { maxSteps: 50, timeoutMinutes: 15 },
@@ -80,5 +80,5 @@ it('writes an agent as a file, without the lists it leaves empty', () => {
       artifacts: [],
     },
   )
-  expect(file).toBe('version: v1\nname: triage\nmodel: Claude Sonnet\nenvironment: python\nspec:\n  runner: pi\n  instructions: Sort issues.\n  outputSchema:\n    type: object\n  limits:\n    maxSteps: 50\n    timeoutMinutes: 15')
+  expect(file).toBe('version: v1\nname: triage\nmodel: Claude Sonnet\nenvironment: python\nspec:\n  harness: pi\n  instructions: Sort issues.\n  outputSchema:\n    type: object\n  limits:\n    maxSteps: 50\n    timeoutMinutes: 15')
 })

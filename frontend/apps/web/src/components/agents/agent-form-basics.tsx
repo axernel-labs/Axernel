@@ -64,7 +64,7 @@ export function AgentFormBasics({ fields, models, connections, skillBundles, onO
         </FieldGrid>
       </SplitSection>
       <p className="text-meta text-fg-muted">
-        The description, environment and secrets are in{' '}
+        More settings are in{' '}
         <button type="button" className="underline underline-offset-3 hover:text-foreground" onClick={onOpenAdvanced}>
           Advanced
         </button>

@@ -17,38 +17,38 @@ var _ = Describe("Agents", func() {
 			ContainSubstring(`"configuredModelId":"fast-model-id"`),
 			ContainSubstring(`"environmentVersionId":"python-version-id"`),
 		))
-		Expect(server.createAgent.lastBody()).NotTo(ContainSubstring(`"runner"`))
+		Expect(server.createAgent.lastBody()).NotTo(ContainSubstring(`"harness"`))
 	})
 
-	DescribeTable("creates an agent with the selected runner",
-		func(ctx SpecContext, runner axernel.Runner) {
+	DescribeTable("creates an agent with the selected harness",
+		func(ctx SpecContext, harness axernel.Harness) {
 			server := startFakeServer()
 
 			_, err := server.project().Agents.Create(ctx, axernel.AgentParams{
 				ModelID:              "model-1",
 				EnvironmentVersionID: "environment-1",
-				Runner:               runner,
+				Harness:              harness,
 			})
 
 			Expect(err).NotTo(HaveOccurred())
-			Expect(server.createAgent.lastBody()).To(ContainSubstring(`"runner":"` + string(runner) + `"`))
+			Expect(server.createAgent.lastBody()).To(ContainSubstring(`"harness":"` + string(harness) + `"`))
 		},
-		Entry("Pi", axernel.RunnerPi),
-		Entry("Strands", axernel.RunnerStrands),
+		Entry("Pi", axernel.HarnessPi),
+		Entry("Strands", axernel.HarnessStrands),
 	)
 
 	It("switches an agent from Strands to Pi", func(ctx SpecContext) {
 		server := startFakeServer()
 		agent, err := server.project().Agents.Get(ctx, "agent-1")
 		Expect(err).NotTo(HaveOccurred())
-		Expect(agent.Settings().Runner).To(Equal(axernel.RunnerStrands))
+		Expect(agent.Settings().Harness).To(Equal(axernel.HarnessStrands))
 
 		_, err = agent.Update(ctx, func(settings *axernel.AgentParams) {
-			settings.Runner = axernel.RunnerPi
+			settings.Harness = axernel.HarnessPi
 		})
 
 		Expect(err).NotTo(HaveOccurred())
-		Expect(server.updateAgent.lastBody()).To(ContainSubstring(`"runner":"pi"`))
+		Expect(server.updateAgent.lastBody()).To(ContainSubstring(`"harness":"pi"`))
 	})
 
 	It("keeps every other setting when one is updated", func(ctx SpecContext) {

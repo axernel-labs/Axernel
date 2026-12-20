@@ -13,7 +13,7 @@ import (
 func ConvertCreateAgentRequest(request api.CreateAgentRequest) (services.CreateAgentInput, error) {
 	spec := request.Spec
 	convertedSpec, err := agentSpec(
-		spec.GetRunner(),
+		spec.GetHarness(),
 		spec.Instructions, spec.InputSchema, spec.OutputSchema,
 		spec.ModelSettings, spec.Artifacts, spec.Limits,
 	)
@@ -38,7 +38,7 @@ func ConvertCreateAgentRequest(request api.CreateAgentRequest) (services.CreateA
 func ConvertUpdateAgentRequest(request api.UpdateAgentRequest) (services.UpdateAgentInput, error) {
 	spec := request.Spec
 	convertedSpec, err := agentSpec(
-		spec.GetRunner(),
+		spec.GetHarness(),
 		spec.Instructions, spec.InputSchema, spec.OutputSchema,
 		spec.ModelSettings, spec.Artifacts, spec.Limits,
 	)
@@ -62,7 +62,7 @@ func ConvertUpdateAgentRequest(request api.UpdateAgentRequest) (services.UpdateA
 }
 
 func agentSpec(
-	runner api.AgentRunner,
+	harness api.AgentHarness,
 	instructions string,
 	inputSchema map[string]any,
 	outputSchema map[string]any,
@@ -89,7 +89,7 @@ func agentSpec(
 	}
 
 	return models.AgentSpec{
-		Runner:        models.AgentRunner(runner),
+		Harness:       models.AgentHarness(harness),
 		Instructions:  instructions,
 		InputSchema:   encodedInputSchema,
 		OutputSchema:  encodedOutputSchema,

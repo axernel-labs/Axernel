@@ -2626,10 +2626,10 @@ export interface components {
             createdAt: string;
         };
         /** @enum {string} */
-        AgentRunner: AgentRunner;
-        /** @description Returned by reads and accepted by updates. Updates retain the current runner when it is omitted. Each skill bundle and environment secret must specify its version. */
+        AgentHarness: AgentHarness;
+        /** @description Returned by reads and accepted by updates. Updates retain the current harness when it is omitted. Each skill bundle and environment secret must specify its version. */
         AgentSpec: {
-            runner?: components["schemas"]["AgentRunner"];
+            harness?: components["schemas"]["AgentHarness"];
             instructions: string;
             /** @description Optional JSON Schema document with no external references. */
             inputSchema?: {
@@ -2650,9 +2650,9 @@ export interface components {
             artifacts: components["schemas"]["AgentArtifactRequirement"][];
             limits: components["schemas"]["AgentLimits"];
         };
-        /** @description A new agent specification. The runner defaults to Pi. Skill bundle and environment secret versions may be omitted. */
+        /** @description A new agent specification. The harness defaults to Pi. Skill bundle and environment secret versions may be omitted. */
         CreateAgentSpec: {
-            runner?: components["schemas"]["AgentRunner"];
+            harness?: components["schemas"]["AgentHarness"];
             instructions: string;
             /** @description Optional JSON Schema document with no external references. */
             inputSchema?: {
@@ -6923,7 +6923,7 @@ export enum EnvironmentOwner {
     ENVIRONMENT_OWNER_PLATFORM = "platform",
     ENVIRONMENT_OWNER_PROJECT = "project"
 }
-export enum AgentRunner {
+export enum AgentHarness {
     pi = "pi",
     strands = "strands"
 }

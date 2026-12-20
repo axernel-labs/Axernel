@@ -4967,7 +4967,7 @@ components:
         createdAt:
           type: string
           format: date-time
-    AgentRunner:
+    AgentHarness:
       type: string
       enum: [pi, strands]
     AgentSpec:
@@ -4975,12 +4975,12 @@ components:
       additionalProperties: false
       description: >-
         Returned by reads and accepted by updates.
-        Updates retain the current runner when it is omitted.
+        Updates retain the current harness when it is omitted.
         Each skill bundle and environment secret must specify its version.
       required: [instructions, outputSchema, limits, artifacts, skillBundles, mcpConnections, environmentSecrets]
       properties:
-        runner:
-          $ref: '#/components/schemas/AgentRunner'
+        harness:
+          $ref: '#/components/schemas/AgentHarness'
         instructions:
           type: string
           minLength: 1
@@ -5026,12 +5026,12 @@ components:
       type: object
       additionalProperties: false
       description: >-
-        A new agent specification. The runner defaults to Pi.
+        A new agent specification. The harness defaults to Pi.
         Skill bundle and environment secret versions may be omitted.
       required: [instructions, outputSchema, limits]
       properties:
-        runner:
-          $ref: '#/components/schemas/AgentRunner'
+        harness:
+          $ref: '#/components/schemas/AgentHarness'
         instructions:
           type: string
           minLength: 1

@@ -57,7 +57,7 @@ The organisation and project the screens are scoped to are ids in `localStorage`
 
 ## Banned on screen
 
-Template, engine, harness, capabilities, revision (this API has versions), task, turn, job, workflow. Login (the screen is Sign in; the acts are sign in and sign out). Org as a word a person reads (say Organisation).
+Template, engine, capabilities, revision (this API has versions), task, turn, job, workflow. Login (the screen is Sign in; the acts are sign in and sign out). Org as a word a person reads (say Organisation).
 
 Session means the API's session. Nothing about signing in is called a session; that is the Account and its login session.
 

@@ -1,11 +1,11 @@
 import type { AgentSpec } from '@/api/agents'
-import { AgentRunner } from '@/api/contract'
+import { AgentHarness } from '@/api/contract'
 import { agentManifest, callCode, importCommand, type AgentCall } from './agent-code'
 
 const EXAMPLE_INPUT = { document: '...' }
 
 const EXAMPLE_SPEC: AgentSpec = {
-  runner: AgentRunner.pi,
+  harness: AgentHarness.pi,
   instructions: 'Review the document against the checklist.\nList each problem with where it is and how to fix it.',
   inputSchema: { type: 'object', required: ['document'], properties: { document: { type: 'string' } } },
   outputSchema: { type: 'object', required: ['problems'], properties: { problems: { type: 'array', items: { type: 'string' } } } },

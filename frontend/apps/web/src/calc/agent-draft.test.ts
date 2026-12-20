@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Agent } from '@/api/agents'
-import { AgentRunner } from '@/api/contract'
+import { AgentHarness } from '@/api/contract'
 import {
   agentDraftProblems,
   artifactsProblem,
@@ -38,7 +38,7 @@ function agent(): Agent {
       configuredModelId: 'model-1',
       environmentVersionId: 'environment-version-1',
       spec: {
-        runner: AgentRunner.strands,
+        harness: AgentHarness.strands,
         instructions: 'Write the release notes.',
         outputSchema: { type: 'object' },
         modelSettings: { maxOutputTokens: 2048 },
@@ -110,16 +110,16 @@ describe('the list problems', () => {
 
 describe('requests from a draft', () => {
   it('defaults new agents to Pi and lets the user choose Strands', () => {
-    expect(createAgentRequestFromDraft(completeDraft()).spec.runner).toBe(AgentRunner.pi)
-    expect(createAgentRequestFromDraft(completeDraft({ runner: AgentRunner.strands })).spec.runner).toBe(AgentRunner.strands)
+    expect(createAgentRequestFromDraft(completeDraft()).spec.harness).toBe(AgentHarness.pi)
+    expect(createAgentRequestFromDraft(completeDraft({ harness: AgentHarness.strands })).spec.harness).toBe(AgentHarness.strands)
   })
 
   it('can switch an existing Strands agent to Pi', () => {
     const loaded = agent()
     const draft = draftFromAgent(loaded, 'environment-1')
-    expect(draft.runner).toBe(AgentRunner.strands)
-    draft.runner = AgentRunner.pi
-    expect(updateAgentRequestFromDraft(draft, loaded.currentVersion.version).spec.runner).toBe(AgentRunner.pi)
+    expect(draft.harness).toBe(AgentHarness.strands)
+    draft.harness = AgentHarness.pi
+    expect(updateAgentRequestFromDraft(draft, loaded.currentVersion.version).spec.harness).toBe(AgentHarness.pi)
   })
 
   it('sends the whole spec back unchanged when nothing was edited', () => {
