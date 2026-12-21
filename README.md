@@ -74,6 +74,8 @@ spec:
 
 The `harness` field accepts `pi` or `strands`. New agents use Pi by default. The selected environment must include the harness.
 
+To add tools such as Git, jq or Python to an agent’s sandbox, [create a custom environment](deploy/custom-environments.md).
+
 ### Import the agent
 
 List the available projects. Replace `PROJECT_ID` with the ID of the target project.

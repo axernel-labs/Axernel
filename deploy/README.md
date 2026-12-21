@@ -16,7 +16,9 @@ Compose pulls the backend image. The Docker compute provider preloads the sandbo
 | `quay.io/axernel-labs/axernel` | Backend and web console | `deploy/compose.yaml` (override with `AXERNEL_VERSION` in `deploy/.env`) |
 | `quay.io/axernel-labs/axernel-sb` | Sandbox with the supervisor and both runners | Pinned by digest in `deploy/config/environments.yaml` |
 
-The default sandbox includes Pi and Strands. New agents use Pi unless you select Strands. Changing the runner creates a new agent version. Existing sessions keep their original version.
+The default sandbox includes Pi and Strands. New agents use Pi unless you select Strands. Changing the harness creates a new agent version. Existing sessions keep their original version.
+
+To install tools for one project, [create a custom environment](custom-environments.md). You can leave the platform image unchanged.
 
 To run the backend from this checkout instead, add the build file to every `up`:
 
@@ -26,7 +28,7 @@ docker compose -f deploy/compose.yaml -f deploy/compose.build.yaml up -d --build
 
 The [sandbox image workflow](../.github/workflows/sandbox-image.yml) publishes a new image when the supervisor or either runner changes on `main`. It opens a pull request to update the digest.
 
-To publish a custom image, run the following commands from the repository root. Set `IMAGE` to a public repository you control.
+To rebuild the default sandbox from source, run the following commands from the repository root. Set `IMAGE` to a public repository you control.
 
 ```sh
 IMAGE='<registry>/<name>'
