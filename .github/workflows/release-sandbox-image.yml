@@ -103,12 +103,27 @@ jobs:
           branch="release/sandbox-$VERSION"
           title="Release sandbox image $VERSION"
 
-          git switch -c "$branch"
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          existing=$(gh pr list --base main --head "$branch" --json url --jq '.[].url')
+          if [ -n "$existing" ]; then
+            echo "Pull request already open at $existing"
+            exit 0
+          fi
+
           git add images/sandbox/VERSION images/sandbox/DIGEST
-          git commit -m "$title"
-          git push origin "$branch"
+          remote_branch=$(git ls-remote --heads origin "refs/heads/$branch")
+          if [ -n "$remote_branch" ]; then
+            git fetch origin "$branch"
+            if ! git diff --cached --quiet FETCH_HEAD; then
+              echo "::error::Branch $branch contains different changes"
+              exit 1
+            fi
+          else
+            git switch -c "$branch"
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -m "$title"
+            git push origin "$branch"
+          fi
 
           gh pr create --base main --head "$branch" --title "$title" --body-file - <<EOF
           Release the sandbox image built from $COMMIT.

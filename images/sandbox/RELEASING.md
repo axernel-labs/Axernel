@@ -21,6 +21,8 @@ Use [Semantic Versioning](https://semver.org/) with a `v` prefix. Choose a versi
 
 The workflow opens a pull request with the version in `images/sandbox/VERSION` and the image digest in `images/sandbox/DIGEST`.
 
+If GitHub requests approval for checks on a pull request opened by the workflow, review the changes and select **Approve workflows to run**.
+
 ## Publish the image
 
 Check that the digest in the pull request matches the **Digest** in the build summary. Merge the pull request once the checks pass.
