@@ -1,103 +1,47 @@
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import type { Agent } from '@/api/agents'
-import { DataListHeader, DataListSkeleton, EmptyState, SearchGlyph, type SkeletonBar } from '@/components/branded'
-import { Pagination } from '@/components/shared/pagination'
+import { lastRunSummary, type LastRun } from '@/calc/last-runs'
+import { absoluteAge, DataListActions, DataListCell, DataListName, DataListRow, relativeAge } from '@/components/branded'
+import { RunWord } from '@/components/sessions/session-rows'
 import { Button } from '@/components/ui/button'
-import { ROUTES } from '@/lib/routes'
-import { AGENT_LIST_COLUMNS, AGENT_LIST_LABELS } from './agent-list-columns'
-import { AgentRow } from './agent-row'
+import { agentPath, editAgentPath, runAgentPath } from '@/lib/routes'
 
-export type AgentListStatus = 'loading' | 'ready' | 'error'
+export const AGENT_COLUMNS = 'minmax(0,2fr) minmax(0,1fr) 190px 130px'
 
-const SKELETON_SHAPE: SkeletonBar[] = [
-  [
-    { w: 160, h: 4 },
-    { w: 220, h: 3 },
-  ],
-  { w: 24, h: 3 },
-  { w: 140, h: 3 },
-  { w: 120, h: 3 },
-  { w: 60, h: 3 },
-]
-
-/** The project's agents. `searching` tells an empty search result apart from
- *  a project with no agents, which is the one that offers to create one. */
-export function AgentList({
-  status,
-  agents,
-  searching,
-  modelNames,
-  environmentNames,
-  page,
-  totalPages,
-  onPageChange,
-  onRowClick,
-  onReload,
-}: {
-  status: AgentListStatus
-  agents: Agent[]
-  searching: boolean
-  /** Configured model names by id. */
-  modelNames: Record<string, string>
-  /** Environment names by the version id an agent pins. */
-  environmentNames: Record<string, string>
-  page: number
-  totalPages: number
-  onPageChange: (page: number) => void
-  onRowClick: (agentId: string) => void
-  onReload: () => void
-}) {
-  if (status === 'error') {
-    return (
-      <EmptyState
-        title="Agents could not be loaded"
-        action={
-          <Button variant="outline" onClick={onReload}>
-            Try again
-          </Button>
-        }
-      />
-    )
-  }
-
-  if (status === 'loading') {
-    return (
-      <div className="flex flex-col">
-        <DataListHeader columns={AGENT_LIST_COLUMNS} labels={AGENT_LIST_LABELS} />
-        <DataListSkeleton columns={AGENT_LIST_COLUMNS} shape={SKELETON_SHAPE} rows={5} />
-      </div>
-    )
-  }
-
-  if (agents.length === 0) {
-    return searching ? (
-      <EmptyState icon={<SearchGlyph />} title="No agents match" description="Try another name, or clear the search." />
-    ) : (
-      <EmptyState
-        title="No agents yet"
-        description="An agent pins a model, an environment and the instructions every session of it follows."
-        action={
-          <Button asChild variant="outline">
-            <Link to={ROUTES.newAgent}>New agent</Link>
-          </Button>
-        }
-      />
-    )
-  }
-
+/** One page of the project's agents. How each last ran fills in a moment
+ *  after the rows. */
+export function AgentList({ agents, lastRuns }: { agents: Agent[]; lastRuns: Map<string, LastRun> | null }) {
+  const navigate = useNavigate()
   return (
-    <div className="flex flex-1 flex-col">
-      <DataListHeader columns={AGENT_LIST_COLUMNS} labels={AGENT_LIST_LABELS} />
-      {agents.map((agent) => (
-        <AgentRow
-          key={agent.id}
-          agent={agent}
-          modelName={modelNames[agent.currentVersion.configuredModelId] ?? agent.currentVersion.configuredModelId}
-          environmentName={environmentNames[agent.currentVersion.environmentVersionId] ?? agent.currentVersion.environmentVersionId}
-          onActivate={() => onRowClick(agent.id)}
-        />
-      ))}
-      {totalPages > 1 && <Pagination page={page} totalPages={totalPages} onPageChange={onPageChange} />}
+    <div>
+      {agents.map((agent) => {
+        const { version, spec } = agent.currentVersion
+        const last = lastRuns?.get(agent.id)
+        const { at } = lastRunSummary(last)
+        const connections = spec.mcpConnections.map(({ connectionName }) => connectionName).join(', ')
+        return (
+          <DataListRow key={agent.id} columns={AGENT_COLUMNS} label={agent.name} onActivate={() => navigate(agentPath(agent.id))}>
+            <DataListName name={agent.name} secondary={[`Version ${version}`, agent.description].filter(Boolean).join(' · ')} mono={false} />
+            <DataListCell title={connections}>{connections || 'No connections'}</DataListCell>
+            <div className="flex min-w-0 items-center gap-2">
+              {lastRuns && <RunWord last={last} />}
+              {at && (
+                <span className="truncate text-meta text-fg-muted" title={absoluteAge(at) ?? undefined}>
+                  {relativeAge(at)}
+                </span>
+              )}
+            </div>
+            <DataListActions className="opacity-100">
+              <Button asChild variant="ghost" size="sm">
+                <Link to={editAgentPath(agent.id)} aria-label={`Edit ${agent.name}`}>Edit</Link>
+              </Button>
+              <Button asChild variant="outline" size="sm">
+                <Link to={runAgentPath(agent.id)} aria-label={`Run ${agent.name}`}>Run</Link>
+              </Button>
+            </DataListActions>
+          </DataListRow>
+        )
+      })}
     </div>
   )
 }

@@ -13,7 +13,7 @@ export function RunFailureCard({ outcome }: { outcome: Stopped }) {
     return (
       <div className="w-fit max-w-full rounded-md border border-border-subtle bg-[var(--well)] px-4 py-3">
         <p className="text-body font-medium text-foreground">Cancelled</p>
-        <p className="mt-1 text-meta text-fg-muted">The run was stopped before it finished. Nothing it had not published is kept.</p>
+        <p className="mt-1 text-meta text-fg-muted">This run stopped before it finished.</p>
       </div>
     )
   }
@@ -35,7 +35,7 @@ export function RunFailureCard({ outcome }: { outcome: Stopped }) {
         {outcome.code && <span className="font-mono text-label text-fg-muted">{outcome.code}</span>}
       </div>
       <div className="mt-2.5 rounded-md border border-dashed border-danger-border bg-danger/5 px-3 py-2 font-mono text-meta text-danger">
-        {outcome.message ?? 'The platform gave no reason.'}
+        {outcome.message ?? 'No error details available.'}
       </div>
     </div>
   )

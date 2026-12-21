@@ -5,10 +5,9 @@ export type AuditStatus = 'loading' | 'streaming' | 'ended' | 'unavailable'
 
 /**
  * The run's audit records (redacted tool inputs and outputs), read only while
- * `enabled`: the details drawer opens it, and closing the drawer closes the
- * stream. A run still working keeps sending records until it ends. One
- * attempt: a refusal (the sandbox is gone, or not streaming yet) is said, not
- * retried.
+ * `enabled`, so nothing is streamed for a run nobody is looking at. A run still
+ * working keeps sending records until it ends. One attempt: a refusal (the
+ * sandbox is gone, or not streaming yet) is said, not retried.
  */
 export function useRunAudit(sessionId: string, runId: string, enabled: boolean) {
   const [records, setRecords] = useState<AuditRecord[]>([])
@@ -36,7 +35,7 @@ export function useRunAudit(sessionId: string, runId: string, enabled: boolean) 
         if (controller.signal.aborted) return
         if (stop === 'ended') return setStatus('ended')
         setStatus('unavailable')
-        setMessage('The connection closed before the stream finished. Open the tab again to read it again.')
+        setMessage('The connection closed early. Reopen Audit to reload the records.')
       },
       (error: Error) => {
         if (controller.signal.aborted) return

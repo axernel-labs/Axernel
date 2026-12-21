@@ -1,59 +1,39 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect } from 'storybook/test'
 import { PageHeader } from './page-header'
-
-function Slots() {
-  return (
-    <div>
-      <div id="sheet-identity" />
-      <div id="topnav-actions" />
-      <div id="sheet-toolbar" />
-    </div>
-  )
-}
+import { Button } from '@/components/ui/button'
+import { ROUTES } from '@/lib/routes'
 
 const meta = {
   title: 'Branded/PageHeader',
   component: PageHeader,
-  decorators: [
-    (Story) => (
-      <div>
-        <Slots />
-        <Story />
-      </div>
-    ),
-  ],
 } satisfies Meta<typeof PageHeader>
 
 export default meta
 type Story = StoryObj<typeof meta>
 
-export const Default: Story = {
+export const List: Story = {
+  args: { title: 'Agents', subtitle: '12 in support.', actions: <Button>New agent</Button> },
+}
+
+export const Nested: Story = {
   args: {
-    status: <span>20 sessions</span>,
-    actions: <button type="button">New</button>,
+    title: 'release-notes',
+    subtitle: 'Drafts release notes from merged pull requests.',
+    back: { to: ROUTES.agents, label: 'Agents' },
+    actions: (
+      <>
+        <Button variant="outline">Edit</Button>
+        <Button>Run</Button>
+      </>
+    ),
   },
 }
 
-// status and actions portal into the sheet header's right slot, in order.
-export const PortalsStatusThenActions: Story = {
-  args: {
-    status: <span>20 sessions</span>,
-    actions: <button type="button">New</button>,
-  },
-  play: async ({ canvasElement }) => {
-    const slot = canvasElement.querySelector('#topnav-actions')!
-    const text = slot.textContent ?? ''
-    await expect(text.indexOf('20 sessions')).toBeLessThan(text.indexOf('New'))
-  },
+export const LongTitle: Story = {
+  args: { title: 'an-agent-with-a-name-nobody-will-ever-type-twice-because-it-is-far-too-long-to-read', actions: <Button>Run</Button> },
 }
 
-export const ToolbarOnly: Story = {
-  args: {
-    toolbar: <input placeholder="Search" />,
-  },
-  play: async ({ canvasElement }) => {
-    const slot = canvasElement.querySelector('#sheet-toolbar')!
-    await expect(slot.querySelector('input')).not.toBeNull()
-  },
+/** The line above the title says where the page sits. */
+export const WithEyebrow: Story = {
+  args: { eyebrow: 'Project in Analytical Engines', title: 'Default', subtitle: 'Set up your agents here, then run them from your code.' },
 }

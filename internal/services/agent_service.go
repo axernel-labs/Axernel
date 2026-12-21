@@ -129,8 +129,8 @@ func (s *agentService) CreateForProject(
 		return nil, err
 	}
 
-	if input.Version.Spec.Runner == "" {
-		input.Version.Spec.Runner = models.AgentRunnerPi
+	if input.Version.Spec.Harness == "" {
+		input.Version.Spec.Harness = models.AgentHarnessPi
 	}
 
 	version, err := s.resolveAgentVersion(ctx, projectID, input.Version)
@@ -217,8 +217,8 @@ func (s *agentService) UpdateForProject(
 			return apperrors.Conflict("agent", current.ID)
 		}
 
-		if input.Version.Spec.Runner == "" {
-			input.Version.Spec.Runner = current.CurrentVersion.Spec.Runner
+		if input.Version.Spec.Harness == "" {
+			input.Version.Spec.Harness = current.CurrentVersion.Spec.Harness
 		}
 
 		version, err := s.resolveAgentVersion(txCtx, projectID, input.Version)

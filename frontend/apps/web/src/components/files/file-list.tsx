@@ -1,38 +1,40 @@
 import { fileContentPath, type FileOwner, type PlatformFile } from '@/api/files'
 import { formatBytes } from '@/calc/format-bytes'
-import { absoluteAge, DataListActions, DataListCell, DataListHeader, DataListName, DataListRow, DataListSkeleton, EmptyState, relativeAge, type SkeletonBar } from '@/components/branded'
+import { absoluteAge, DataListCell, DataListHeader, DataListName, DataListSkeleton, EmptyState, DetailRow, relativeAge, SearchField, type SkeletonBar } from '@/components/branded'
+import { CopyWell } from '@/components/shared/copy-well'
 import { DownloadLink } from '@/components/shared/download-link'
+import { ExpandableRow } from '@/components/shared/expandable-row'
+import { Pagination } from '@/components/shared/pagination'
 import { Button } from '@/components/ui/button'
+import { useFinder } from '@/hooks/use-finder'
 
 export type FileListStatus = 'loading' | 'ready' | 'error'
 
-const COLUMNS = 'minmax(180px,420px) minmax(120px,200px) 90px 120px 100px minmax(100px,1fr)'
-const LABELS = ['Name', 'Type', 'Size', 'SHA-256', 'Uploaded', '']
+const COLUMNS = 'minmax(0,1.6fr) minmax(0,1fr) 110px 110px'
+const LABELS = ['File', 'Type', 'Size', 'Uploaded']
 
-const SKELETON_SHAPE: SkeletonBar[] = [{ w: 160, h: 4 }, { w: 100, h: 3 }, { w: 50, h: 3 }, { w: 80, h: 3 }, { w: 60, h: 3 }, null]
-
-const HASH_PREFIX = 12
+const SKELETON_SHAPE: SkeletonBar[] = [{ w: 160, h: 4 }, { w: 100, h: 3 }, { w: 50, h: 3 }, { w: 60, h: 3 }]
 
 const EMPTY_DESCRIPTION: Record<FileOwner, string> = {
-  project: 'Upload a file to attach it to a session or a run. Files cannot be changed once uploaded.',
-  organisation: 'Organisation files are shared by every project, such as a skill bundle archive. Files cannot be changed once uploaded.',
+  project: 'Upload a document or dataset for an agent to use.',
+  organisation: 'Upload a skill archive to share it across projects.',
 }
 
 export function FileList({
   owner,
   status,
   files,
-  onOpen,
   onUpload,
   onReload,
 }: {
   owner: FileOwner
   status: FileListStatus
   files: PlatformFile[]
-  onOpen: (file: PlatformFile) => void
   onUpload: () => void
   onReload: () => void
 }) {
+  const { rows, noMatch, search, pages } = useFinder(files, ({ name, mediaType }) => `${name} ${mediaType}`)
+
   if (status === 'error') {
     return <EmptyState title="Files could not be loaded" action={<Button variant="outline" onClick={onReload}>Try again</Button>} />
   }
@@ -52,29 +54,43 @@ export function FileList({
 
   return (
     <div className="flex flex-col">
+      <SearchField {...search} placeholder="Find a file" label="Find a file" className="mb-4 max-w-[320px]" />
       <DataListHeader columns={COLUMNS} labels={LABELS} />
-      {files.map((file) => (
-        <DataListRow key={file.id} columns={COLUMNS} onActivate={() => onOpen(file)} label={file.name}>
-          <DataListName name={file.name} mono={false} />
-          <DataListCell mono title={file.mediaType}>
-            {file.mediaType}
-          </DataListCell>
-          <DataListCell numeric title={`${file.sizeBytes.toLocaleString('en-US')} bytes`}>
-            {formatBytes(file.sizeBytes)}
-          </DataListCell>
-          <DataListCell mono title={file.sha256}>
-            {file.sha256.slice(0, HASH_PREFIX)}
-          </DataListCell>
-          <DataListCell title={absoluteAge(file.createdAt) ?? undefined}>{relativeAge(file.createdAt)}</DataListCell>
-          <DataListActions className="opacity-100">
-            <Button variant="ghost" size="sm" asChild>
+      {rows.map((file) => (
+        <ExpandableRow
+          key={file.id}
+          columns={COLUMNS}
+          label={file.name}
+          facts={
+            <>
+              <DetailRow label="Size">{`${formatBytes(file.sizeBytes)} (${file.sizeBytes.toLocaleString('en-US')} bytes)`}</DetailRow>
+              <DetailRow label="Uploaded">{absoluteAge(file.createdAt)}</DetailRow>
+              <DetailRow label="File ID">
+                <CopyWell value={file.id} label="file ID" className="w-full" />
+              </DetailRow>
+              <DetailRow label="SHA-256">
+                <CopyWell value={file.sha256} label="SHA-256" className="w-full" />
+              </DetailRow>
+            </>
+          }
+          actions={
+            <Button asChild>
               <DownloadLink href={fileContentPath(owner, file.id)} download={file.name}>
                 Download
               </DownloadLink>
             </Button>
-          </DataListActions>
-        </DataListRow>
+          }
+        >
+          <DataListName name={file.name} mono={false} />
+          <DataListCell mono title={file.mediaType}>
+            {file.mediaType}
+          </DataListCell>
+          <DataListCell numeric>{formatBytes(file.sizeBytes)}</DataListCell>
+          <DataListCell title={absoluteAge(file.createdAt) ?? undefined}>{relativeAge(file.createdAt)}</DataListCell>
+        </ExpandableRow>
       ))}
+      {noMatch && <p className="py-6 text-body text-fg-muted">No matching files</p>}
+      <Pagination {...pages} />
     </div>
   )
 }

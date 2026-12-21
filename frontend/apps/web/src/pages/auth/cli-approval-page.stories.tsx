@@ -17,7 +17,7 @@ export const GrantsTallerThanScreen: Story = {
   play: async ({ canvas }) => {
     await userEvent.click(await canvas.findByLabelText(/^Organisation/))
     await userEvent.click(await screen.findByRole('option', { name: 'Analytical Engines' }))
-    await canvas.findByRole('heading', { name: /Organisation grants/ })
+    await canvas.findByRole('heading', { name: /Organisation permissions/ })
 
     const title = canvas.getByRole('heading', { level: 1 })
     const lastGrant = canvas.getAllByRole('checkbox').at(-1)!
@@ -44,7 +44,7 @@ export const GrantsBehindButtons: Story = {
   play: async ({ canvas }) => {
     await userEvent.click(await canvas.findByLabelText(/^Organisation/))
     await userEvent.click(await screen.findByRole('option', { name: 'Analytical Engines' }))
-    const grant = await canvas.findByRole('checkbox', { name: 'Every sessions grant' })
+    const grant = await canvas.findByRole('checkbox', { name: 'All permissions for sessions' })
     const footer = canvas.getByRole('button', { name: 'Approve' }).parentElement!
     const frame = canvas.getByRole('main')
 
@@ -63,12 +63,12 @@ export const SelectAllGrants: Story = {
   play: async ({ canvas }) => {
     await userEvent.click(await canvas.findByLabelText(/^Organisation/))
     await userEvent.click(await screen.findByRole('option', { name: 'Analytical Engines' }))
-    await userEvent.click(await canvas.findByRole('button', { name: 'Select all project grants' }))
+    await userEvent.click(await canvas.findByRole('button', { name: 'Select all project permissions' }))
 
     await expect(canvas.getByText('5 selected')).toBeVisible()
     await expect(canvas.getByText('0 selected')).toBeVisible()
 
-    await userEvent.click(canvas.getByRole('button', { name: 'Clear all project grants' }))
+    await userEvent.click(canvas.getByRole('button', { name: 'Clear all project permissions' }))
     await expect(canvas.getAllByText('0 selected')).toHaveLength(2)
   },
 }

@@ -35,7 +35,7 @@ describe('applyRunEvent', () => {
       event({ type: RunEventType.tool_started, toolCallId: 't1', toolName: 'write' }),
       event({ type: RunEventType.tool_completed, toolCallId: 't1', toolName: 'write', status: RunEventStatus.failed }),
     ])
-    expect(state.items).toEqual([{ kind: 'tool', id: 'tool:t1', name: 'write', state: 'failed' }])
+    expect(state.items).toEqual([{ kind: 'tool', id: 'tool:t1', callId: 't1', name: 'write', state: 'failed', at: '2026-12-01T09:00:00Z', endedAt: '2026-12-01T09:00:00Z' }])
   })
 
   it('applying a frame already applied returns the same state', () => {
@@ -48,9 +48,9 @@ describe('applyRunEvent', () => {
     expect(fold([event({}), event({})]).cursor).toBe(`c:${sequence}`)
   })
 
-  it('says a resumed sandbox came back from the checkpoint', () => {
+  it('says a resumed session continues its conversation', () => {
     const [marker] = fold([event({ type: RunEventType.session_ready, mode: RunEventMode.resumed })]).items
-    expect(marker).toMatchObject({ kind: 'marker', text: 'Sandbox ready, resumed from the checkpoint' })
+    expect(marker).toMatchObject({ kind: 'marker', text: 'Sandbox ready, continuing the conversation' })
   })
 
   it('names the failure of a failed execution in the danger tone', () => {

@@ -11,7 +11,7 @@ code is wrong**.
 |---|---|
 | **The rules**, what to build and why | **This file** |
 | **Colour**, the ladders, the alphas | **The code.** OKLCH in `index.css` is authored; Figma stores a resolved snapshot (§3) |
-| **Shell geometry**, the numbers | **The `app shell` board** (§12) |
+| **Shell geometry**, the numbers | **The code**, `app-layout.tsx` (§12) |
 
 **Bone** is the warm off-white `#F5F4F1` of the paper frame, and it names the
 restraint rule: nothing decorative (§7). *Bone* already means a skeleton-loading
@@ -406,46 +406,42 @@ alias it, so there is one dial for every blue mark on the board.
 
 ---
 
-## 6. Type, named by job, anchored on 13px
+## 6. Type, named by job, anchored on 14px
 
 Use the token, never `text-[13px]` or `text-sm`.
 
 | Token | Size / line | Job |
 |---|---|---|
-| `text-label` | 11 / 16 | **Being retired.** Group labels, avatar initials |
-| **`text-column`** | **11.5 / 16** | **The floor.** The label above a column of data |
-| `text-meta` | 12 / 16 | Row data, ids, counts, status, timestamps |
-| **`text-body`** | **13 / 20** | **The base.** Nav, buttons, breadcrumbs, prose, inputs |
+| `text-label` | 12 / 16 | Group labels, avatar initials, table headers |
+| `text-column` | 13 / 20 | The label above a column of a list |
+| `text-meta` | 13 / 20 | Row data, ids, counts, status, timestamps, hints |
+| **`text-body`** | **14 / 20** | **The base.** Nav, buttons, prose, inputs |
 | `text-name` | 14 / 20 | The thing you scan a list for, a row's own name |
-| `text-title` | 16 / 24 | A **page's** section titles, and a card's own name. A form group inside a drawer is `name/500` (§11) |
+| `text-title` | 15 / 24 | A page's section titles, and a card's own name |
 | `text-head` | 20 / 28 | Dialog and empty-state headlines |
+| `text-page` | 26 / 32 | The page's own title, once per page |
 
-Every line-height is a multiple of 4. **20px is the ceiling**; if a screen
-genuinely demands larger type, add a rung here deliberately.
-
-**11.5 is the floor and 11 is being retired**, call site by call site, not as a
-sweep. The half pixel is deliberate: 11 reads too small for a header scanned
-across a full-width table, and 12 is `meta`, which is what the **data** in the
-column is set in. **A header must not match its own rows.** The line box stays 16,
-so the header band does not move.
+Every line-height is a multiple of 4. One figure is larger than `text-page`: the
+total on Usage, because that page is opened to read one number.
 
 **A new size token is two edits, not one.** The scale is job-named, so
 `tailwind-merge` classifies any unfamiliar `text-*` as a colour and drops it. The
 rung must be added to `TEXT_SCALE` in `lib/utils.ts` as well as to `index.css`.
 
-### Two weights only: 400 and 500
+### Three weights, each with one job
 
-Six sizes and three weights is eighteen combinations, and nobody can say which of
-`name/600` and `title/500` outranks the other. Two weights makes weight a
-**binary**, *this line is the thing, that line is about it*, and leaves ranking
-to size and colour. **Where 600 sat, use 500**, never 700.
+| Weight | Job |
+|---|---|
+| 400 | What is read: prose, row data, hints |
+| 500 | What is scanned or pressed: a row's name, a button, a label |
+| 600 | What names a place: the page title, a section title, a card's title |
 
-### The page title is a label, not a headline
+Never 700, and never two weights apart by taste inside one job.
 
-**`name/500`, 14px** (§12a). It says which section you are in, and one rung above
-the trail with weight 500 against 400 is enough to read as "you are here".
-**The content is louder than the frame**: a card's own name outranking the header
-is correct, the cards are the page.
+### The page title names the page, at the top of the page
+
+`text-page`, the `h1`, in the content column itself (§12a). There is no header
+band, so the title is content: it is the first thing read and it scrolls away.
 
 Before adding a size, ask whether **weight**, **colour** or **position** can do
 the job.
@@ -594,16 +590,16 @@ own; `DropdownMenuChevron` is exported for triggers built out of a `Button`.
 | `rounded-xl` | 16px | Modals, dialogs, sheets |
 
 **Radius is a function of HEIGHT.** Anything the same height takes the same
-radius, so a 32px button, input and select sit in a row without their corners
+radius, so a small button, input and select sit in a row without their corners
 disagreeing.
 
 | Control height | Radius |
 |---|---|
-| ~22px | **4px**, `rounded-xs` |
-| 20px | 6px, `rounded-sm`, **chips only** |
-| 28px | 6px, `rounded-sm` |
-| **32px** | **8px**, `rounded-md` |
-| 40px | 12px, `rounded-lg` |
+| ~22px | 4px, `rounded-xs` |
+| 32px | 6px |
+| **36px** | **9px** |
+| 40px, a field | 9px |
+| 40px, a button | 12px |
 
 `rounded-xs` is deliberately not `full`: a pill is right for a status word
 standing on its own, and a row of pills inside a rounded rectangle reads as
@@ -613,16 +609,16 @@ lozenges. `rounded-full` is **not a rung on this ladder**, it is the Button's
 **Inputs match their buttons.** A field and the button beside it are the same
 height, whatever rung they are on.
 
-### Control heights, 28 / 32 / 40
+### Control heights, 32 / 36 / 40
 
 | Height | For |
 |---|---|
-| 28px | Chips, in-row actions, anything inside a dense row |
-| **32px** | **The default, and that includes form fields**, toolbars, dialog and drawer footers, sidebar rows, every input, select and switch row |
-| 40px | **Rare.** A single major control that has to be the one thing on its surface |
+| 32px | `sm`: in-row actions, toolbars inside a card, the small segmented control |
+| **36px** | **The default button** and the default segmented control |
+| **40px** | **Every form field and search field**, and the `lg` button when it is the one thing on its surface |
 
 **Height follows density, never importance.** An important button gets
-**filled**, not taller. Chrome bands are not on this ladder; §12 owns them.
+**filled**, not taller.
 
 ### Fields sit on a two-column grid and fill their cell
 
@@ -924,10 +920,9 @@ with a `Confirm` behind it, not a sentence.
 No box, no shadow, no card per item. **The list is not boxed either**; a border
 around the whole table is the same mistake at a larger scale.
 
-A list or picker whose items fit on one screen gets **no search field**. Search
-is for a list you cannot see the end of; above a short one it is a control that
-answers a question nobody asked. The agent picker on new session is the case:
-the agents fit, so they are simply listed.
+A project can hold a hundred agents, so **every list that can grow has a search
+field and pages of 20** (`useFinder` for a list already loaded, the server's
+own paging for sessions). A picker inside a form does the same once it is long.
 
 ### The row is ONE component, and it is not `Table`
 
@@ -943,7 +938,7 @@ which is a fork wearing a primitive's name.
 
 | | |
 |---|---|
-| Row | **64px**, `px-2`, no rule, hover wash, inset focus ring |
+| Row | at least **64px**, `px-3` on `-mx-3`, hover wash, inset focus ring |
 | Column gap | **20px** |
 | Header | `text-column` `fg-muted`, 8 above / 8 sides / 8 below, one 1px rule, **0 gap to the first row** |
 | Name | `text-name` **14/20 weight 500** |
@@ -980,19 +975,15 @@ identity may stay on the second line.
 its qualifiers, because a card is read one at a time while a table is read down a
 column.
 
-### There is no rule between rows
+### Rows that open get a rule; rows that lead somewhere do not
 
-**A separator has to earn its place by GROUPING**, and in a 64px row with 28px
-between rows and 0px inside one, space is already doing all of the work.
+Space groups a 64px row well enough, so a list whose rows are links has no
+rules. A row that **opens in place** (`ExpandableRow`) has one above it, because
+its panel sits between two rows and needs an edge on both sides.
 
-| What stays | |
-|---|---|
-| **The rule under the column header** | Not a separator: it is the chrome/content boundary |
-| **The hover wash** | Row extent on approach |
-| **The sheet edge** | The list's only outer boundary |
-
-**Bring the rule back if a compact row mode lands.** At ~8px between rows the
-grouping argument reverses. The condition is the density, not the taste.
+The panel is a `--well` card: the facts behind the row at the left, what can be
+done with it at the right, the main action last. Environments, secrets, files
+and skills use it, so "what is this and who uses it" never leaves the list.
 
 ### A form's sections are separated by space, not by a rule
 
@@ -1077,26 +1068,17 @@ room for a word.
 
 ### How the segmented control is built
 
-Both the track and the selected segment carry a hairline, and **the track has no
-padding.** A bordered segment inset inside a bordered track puts two edges 2px
-apart, which reads as a doubled line rather than a raised surface. The fix is to
-drop the track's padding, not the segment's border: the segment runs flush,
-`overflow-hidden` trims its square corners to the track's radius, and the only
-line you see between two segments is the divider. **The divider belongs to the
-selected segment**, drawn as its own left/right edge, or a separate rule
-eventually sits next to that edge and doubles it.
+A recessed track with a raised segment inside it. Tabs are drawn the same way,
+so "which view of this" looks one way everywhere.
 
-| Property | Value |
-|---|---|
-| Track | `--well` + hairline, radius by height (§8), **no padding** |
-| Segment | The sheet's own white when selected |
-| **Selected segment, lift** | **`shadow-sm`**, the one raised piece of content in the product (§5). Clipped on three sides, so it reads along the divider only |
-| **Selected segment, radius** | The track's rung on the outer corners it owns, so the *shadow* follows the curve |
-| Selection | **Ink vs `fg-muted`**, never opacity; a dimmed icon reads as disabled |
+| Property | `sm` | default |
+|---|---|---|
+| Track | 32px, radius 6, padding 2 | 36px, radius 10, padding 3 |
+| Segment | radius 4 | radius 7 |
 
-The track is **not** a grey well with its own fill: with a hairline around it the
-control already reads as a control, and a darker fill under the white segment
-makes the unselected side look switched off.
+The track is `--well`; the selected segment is the sheet's own colour with
+`shadow-sm`. **Selection is ink against `fg-muted`**, never opacity; a dimmed
+label reads as disabled.
 
 ### Toolbars, many ghosts, exactly one fill
 
@@ -1113,67 +1095,52 @@ Eight actions with eight boxes is a wall with no primary.
 
 ## 12. The shell, frame, sidebar and sheet
 
-**Source of truth: the `app shell` board in Figma.** If code and the board
-disagree, the board wins and the code is fixed.
+**Source of truth: `components/app-layout.tsx` and `components/app-sidebar.tsx`.**
 
 | Property | Value |
 |---|---|
-| Sidebar, expanded | **240px** |
+| Sidebar, expanded | **216px** |
 | Sidebar, collapsed | **56px** |
-| Gap, rail → sheet | **2px** |
-| Sheet inset | **12px** on the other three edges |
-| **Sheet content inset** | **16px**, the same edge the header uses |
-| **Brand lockup ↔ page title** | **Same centreline** |
-| Sheet radius | **12px** (`rounded-lg`) |
-| Sheet fill | `surface/sheet`, white |
-| Sheet edge | 1px `border-subtle`, **as an `outline`** |
-| Sheet elevation | **`shadow-md`** |
-| Frame fill | `surface/frame` |
-| Divider between sidebar and sheet | **None.** The sheet is a card and carries its own edge |
+| Sheet inset | **8px** above, below and at the right |
+| Sheet radius | **14px** |
+| Sheet fill | `--card` |
+| Sheet edge | 1px `--border`, no shadow |
+| Frame fill | `--background` |
 
-### The sheet's edge is an outline, never a border
+### Two page shapes
 
-A `border` participates in layout, and a 1px border pushes the header row down by
-1px and breaks the centreline. **Use `outline`** (Figma: stroke align, outside),
-or a `box-shadow` ring: it paints outside the box, follows the radius, and costs
-the layout nothing.
+| Shape | For | Built with |
+|---|---|---|
+| **Column** | Lists, details, settings, Home | `PageColumn`: 1080px, centred, 32 at the sides, 40 above |
+| **Split screen** | The thing being worked on, and a panel that answers: agent editor, run page, a session | `SplitScreen`: 860px of content centred in the left side, the panel at the right, each scrolling by itself |
 
-- **The 2px gap to the rail is load-bearing, not decorative.** An outline paints
-  outside the box, so with the two columns flush its left edge lands under the
-  `fixed` sidebar and is clipped away.
-- **The edge is `border-subtle` (6%), not the 11% hairline**, because the shadow
-  does the separating and the line only describes the shape.
-
-### The two planes line up across the seam
-
-The brand lockup and the page title **share a centreline**, which is the entire
-reason the sidebar head and the sheet header are related at all.
-
-```
-title  row centre = 12 gutter + 16 padding + 16 = 44
-lockup row centre = 28 lead-in             + 16 = 44
-```
-
-The sidebar is `fixed` and ignores the wrapper's padding, so it pays its gutter
-internally as 28px of lead-in. **The seam carries no border**, which is also what
-makes this arithmetic work. If the gutter or the header padding changes, this
-number changes with it.
+A page uses one or the other. A table that does not fit 1080 drops a column or
+folds it under the name; the column never widens.
 
 ### The sidebar
 
 | Group | Holds |
 |---|---|
-| *(no label)* | **Sessions · Agents**, these are the product; a label above the first item is furniture |
-| **Account** | **Usage · Settings**, what a member configures or reads for themselves |
+| *(top)* | The mark, the organisation and project switcher, Search (Ctrl/Cmd+K) |
+| **Project** | Home, Agents, Sessions, Environments, Secrets, Files, Usage, Project settings |
+| **Organisation** | MCP connections, Skills, Organisation settings |
+| *(foot)* | API tokens, the theme, the account |
 
-Grouped by **who touches it** (§1), not by what kind of object it is. The footer
-holds **Appearance** and the account block; global helpers live in the frame,
-never on the sheet.
+Grouped by **what the screen is scoped to**, so switching project changes the
+first group and nothing else. A list shows its count. Orange belongs to the mark
+and to nothing else in the shell.
 
 **Collapsing the rail changes WIDTH and nothing else.** Every row, group block
 and the footer sit on identical y in both states. A label that vacates by
 collapsing its own height drags every group below it upward mid-animation, and
-two axes moving at once reads as a jump rather than a collapse.
+two axes moving at once reads as a jump rather than a collapse. Ctrl/Cmd+B
+collapses it by hand; there is no button for it.
+
+### The palette reaches everything
+
+Ctrl/Cmd+K finds a page, an agent, a session, a connection, a project or a
+settings tab, and puts what can be done to the agent on screen first. A new
+destination is added to it in the same change that adds the route.
 
 ### Collapsing the rail is choreographed, not switched
 
@@ -1189,188 +1156,28 @@ and is clipped by its own overflow (`rail-x` / `rail-x-in` / `rail-y` /
 
 ---
 
-## 12a. The sheet header, two parts
+## 12a. The page header
 
-**The top of the sheet is the header**, not a bar sitting on it. There is exactly
-**one** per screen and it has two parts.
+**The header is the first thing in the page, not a band above it.** One
+component, `PageHeader`, on every column page; `SplitScreen` draws its own.
 
-| Part | Job | Holds |
-|---|---|---|
-| **1, the title row** | *Identifies the section* | The collapse toggle, the page title, the page's actions |
-| **2, the toolbar row** | *The tools for that section* | Search, filters, sort, whatever the section needs |
-
-**Part 2 is conditional.** A page with nothing to filter renders the title row
-alone. Both are the same component.
-
-| Property | Single row | Double row |
-|---|---|---|
-| Band height | **64px** | **108px** |
-| Row height | 32px | 32px each |
-| Padding | 16px top and bottom | 16px top, **12px between rows**, 16px bottom |
-| Horizontal inset | **16px** both ends | **16px** both ends |
-
-**The outer padding is 16 and the row gap is 12 on purpose**: 16 is the sheet's
-own margin, 12 is the distance between two rows of controls. Making them equal
-is what makes the band read as cluttered.
-
-| Property | Value |
+| Part | Rule |
 |---|---|
-| Background | **Opaque** `surface/sheet`; content scrolls **under** the bar |
-| Divider | **1px `--border` hairline along the bottom**, full sheet width, not inset to the padding |
-| Fade under the bar | **None.** Content is **cut** by the hairline as it scrolls under |
-| Position | `sticky top-0`, inside the scroll container |
+| **Back link** | Only on a page opened from a list: the list's name, above the title |
+| **Title** | `text-page`. The section's name on a list, the object's own name on its page |
+| **Subtitle** | One line: what the page holds, or the object's description |
+| **Identity** | A status word beside the title, when the object has one |
+| **Actions** | Right, on the title's baseline: one filled button, one `outline`, then a kebab. Destructive actions live in the kebab |
 
-### The dissolve, parked, not deleted
+A search field and filters sit in the page, directly above the list they act on.
 
-Instead of a hairline, a bar can let content **dissolve** into it: 8px of the
-bar's own colour fading to transparent on its underside, so a row sliding under
-is never sliced.
+A split screen's title is 18px in a bar with a hairline under it, because the
+content scrolls beneath it. Its actions are always in view.
 
-```html
-<!-- directly under the bar; `-mb-2` cancels its own height so it costs no flow -->
-<div aria-hidden class="pointer-events-none -mb-2 h-2 bg-gradient-to-b from-card to-transparent" />
-```
+### Content dissolves or is cut, never both
 
-| Use | |
-|---|---|
-| **Dissolve** | The boundary should be felt, not seen. Nothing below is a separate region |
-| **Hairline** | The boundary is structural: chrome above, content below |
-
-**Never both**, the two mechanisms answer the same question and cancel each
-other. Reach for the dissolve wherever content scrolls under something that
-should not announce an edge: a live activity stream, a log tail, the top of a
-long dialog body.
-
-**Title row, left**
-
-| Element | Spec |
-|---|---|
-| Collapse toggle | 32×32 icon button, 16px glyph, `fg-2`, chrome, not content |
-| Toggle → title | **6px** |
-| **Page title** | **`name/500`**, 14px medium, ink. One rung above the trail's 13/400, which is the whole requirement: the title is chrome, not a headline (§6) |
-| Trail, when nested | 13px weight 400 `fg-2`, `/` separator at `fg-2`/50% |
-
-**Title row, right**
-
-| Element | Spec |
-|---|---|
-| Actions | 32px on the control ladder |
-| Between actions | **8px** |
-| Label type | **`text-body`, the Button's own.** The band sets no type: a container rule outranks the button's own class, so a call site cannot opt out, and there is no 14px button |
-| Kebab | 32×32 icon button, always last |
-
-**No count.** The rows are the count; a number above them restates what is
-already on screen.
-
-**Toolbar row**
-
-| Element | Spec |
-|---|---|
-| Search field | **300px**, 32px tall |
-| Right cluster | Filters, then sort, **6px** between controls |
-| Everything here | `flat` (§9) |
-
-The **slots and the spacing** are the rule, not the specific controls.
-
-### Budget, the title row only
-
-**One primary · one secondary · one kebab.** Everything past that goes in the
-kebab. The toolbar row has no budget, but §9 still binds: **the page gets one
-filled button in total.** If the title row has it, the toolbar row has none.
-
-### What the header never holds
-
-| Not this | Why | Where it goes |
-|---|---|---|
-| Docs, theme, account, product-wide search | About the **product**, not the page | The paper frame |
-| Explanatory sentences | You need the explanation when there is **nothing yet** | The empty state |
-| Entity metadata, ids, created date | Reference, not orientation | The page body |
-| Back links **on a nested page** (`← Sessions`, `← All agents`) | The breadcrumb **is** the way up | Deleted, but see journeys below |
-| Destructive actions | The bar is on screen the entire time you scroll | The kebab |
-
-Filters, sort and search are about the page and survive the scroll, so they
-belong in part 2.
-
-### Two tests before anything goes in
-
-| Test | |
-|---|---|
-| **Does it survive the scroll?** | Anything tied to a scroll position fails |
-| **Is it about the page, or the product?** | About the product → the grey frame |
-| **Is it already on screen?** | A count of the rows below it is |
-
-### The title names the SECTION, and an in-page selection never renames it
-
-A page with a selector inside it, a rail of objects, a list beside a detail, any
-master/detail split, is tempting to title with whatever is selected.
-
-| | |
-|---|---|
-| **The title is a landmark, not a readout** | A landmark that moves as you click around the page stops being one |
-| **The selector already says which one** | Repeating it in the title is duplication one band up |
-| **So the selection is named in the BODY** | Lead the body's context line with the object's name at `name/500` ink, with its machine string beside it in `mono/meta` `fg-muted` |
-
-This does not touch journeys or nested pages, which are different places.
-
-### Scaling to a new page
-
-| Page type | Actions |
-|---|---|
-| **List**: Sessions, Agents | `+ New <thing>` |
-| **Detail**: a session, an agent | One primary verb, rest in the kebab. Its status goes **beside the title**, not here |
-| **Form / journey** | The footer owns its buttons |
-| **Empty or errored** | The recovery action lives in the empty state |
-
-**An empty right side is correct**, not unfinished.
-
-**There is no `Home` crumb.** Every top-level destination is one click away in
-the sidebar, and a top-level page shows its title alone. Consequence: **any new
-page must be reachable at a named path**; a bare `/` route has nothing to title
-itself with.
-
-### A journey has an exit; a nested page has a trail
-
-A **journey** is not a place. It is a task you launched from a main screen and
-will either finish or abandon, and the thing it needs is an exit.
-
-| Page type | Header left | The test |
-|---|---|---|
-| **Journey, one step**, `New session` | **Back arrow, then the title alone. No trail** | You are *leaving a task* |
-| **Journey, several steps** | **Back arrow, then the PATH** | You are *inside a task and need to know where* |
-| **Nested page**, `Agents / release-notes / Edit` | **Trail, no back arrow** | You are *climbing a hierarchy* |
-
-| | Says | Already covered by |
-|---|---|---|
-| Crumb | *where you are* | The sidebar, permanently |
-| Back arrow | **this is a task you can leave** | Nothing else |
-
-A crumb is a location; an arrow is an exit. **The cost, stated:** on the 56px
-collapsed rail the sidebar's word is not visible, only the highlighted icon.
-Accepted; the arrow carries the exit.
-
-| Rule | |
-|---|---|
-| **Order** | Collapse toggle · **hairline divider** · back · title. The divider separates chrome belonging to the **shell** from chrome belonging to **this journey** |
-| Divider | 1px `border`, **20px tall**, centred in the 32px row |
-| Back | 32×32 icon button, 16px `ArrowLeft`, `fg-2`, same rung as the collapse toggle |
-| **Where it goes** | **Back through history**, so it returns you the way you came. Deep-linked with no history, it falls back to the journey's origin |
-| Not a journey | A nested page keeps the trail and gets **no** arrow. Never both |
-
-### The journey's path
-
-`Task / Step`: the task, then the step you are on. A step's own name alone does
-not say which task you are in, and the sidebar cannot say it either.
-
-| | |
-|---|---|
-| **In a DRAWER, the path IS the way back** | Every crumb behind the current one is a target. This applies to drawers only |
-| **Steps behind you are `fg-muted`, the step you are on is ink** | **Colour alone separates them**; every step is `title/500`. A 400 step beside a 500 one reads as two type styles rather than as one path |
-| **Separator is `/`**, the same mark the sheet's trail uses | Nobody sees two marks at once, so nobody can recover a distinction from the glyph; they only register that the product punctuates itself two ways |
-| **One step gets no path** | A path of one is a title with punctuation |
-
-**A page-level journey keeps its arrow**, because a page shows the title alone
-and has no path to click. The rule is *a path makes the arrow redundant*, not
-*arrows are wrong*.
+Where content scrolls under something, use a hairline when the boundary is
+structural and an 8px fade when it should be felt and not seen. Never both.
 
 ### The drawer's crumbs go back, and the arrow comes off
 
@@ -1417,11 +1224,11 @@ and tablet layouts are out of scope.
 
 | Width | Sidebar | Sheet |
 |---|---|---|
-| **≥ 1280** | Expanded, **240px** | Fills the remainder, 12px inset |
-| **1024 to 1280** | Collapses to the **56px** rail | Fills the remainder; the rail buys the content 184px |
+| **≥ 1280** | Expanded, **216px** | Fills the remainder, 8px inset |
+| **1024 to 1280** | Collapses to the **56px** rail | Fills the remainder; the rail buys the content 160px |
 | **< 1024** | Out of scope | Out of scope |
 
-The collapse is also **manual** at any width.
+The collapse is also **manual** at any width, with Ctrl/Cmd+B.
 
 ---
 
@@ -1527,17 +1334,16 @@ failure scrolls away from the button that produced it.
 about a journey's step pip and **does not reach a background process**; see the
 readout rule below.
 
-### Adding a thing is a drawer, never a dialog
+### Adding a thing opens a form in the page
 
-**A dialog is never an add.** It is a decision: one question, two answers. If the
-answer is an *object*, it is a drawer. **A dialog that scrolls has already
-answered the question**: grep for `overflow-y-auto` on a `DialogContent` and you
-have found a drawer. **And one field is not an argument for a dialog**: the rung
-describes the *question* and the rule is about the *answer*.
+| What is added | Where |
+|---|---|
+| **An object a few fields describe** (a project, a member, an MCP connection) | `DialogForm inline`: a card between the page header and the list it adds to. The list stays in view, and the header's button toggles it |
+| **An object with its own editor** (an agent, an environment) | Its own page |
+| **A wait the person cannot control, or something created from inside another form** (an API token shown once, an MCP authorization while filling in a run) | A drawer |
+| **A short record with its own draft rules** (a secret, a skill, a model provider) | A dialog |
 
-**Every add is 480.** A drawer picks its rung once; a width that changes mid-task
-reads as a different surface opening. `work` (640) is earned by a second column,
-never by more content.
+Every add drawer is 480.
 
 ### A footer holds the primary alone
 
@@ -1657,16 +1463,10 @@ when it is.
 | Loading and skeletons | Define per journey |
 | Failure and error loudness | Per journey, by severity |
 | Toast stacking | Duration is settled (§13); how several stack is not |
-| Split detail layout | Add if a journey demands it |
-| Content column at very wide widths | Figma specifies 1440. Whether the sheet's content caps or spans at 2560 is unanswered |
 | Hover, focus and pressed states for the shell | Figma carries rest states only; these are derived in code from §4 and §9 |
 | The auth screens | To be decided |
 | **The focus gap on dark faces** | It was justified by ink being invisible there. A blue ring is not, so the gap may now be redundant on `default` / `destructive` / `inverse` |
 | **The dark region shadow** | In light the shadow does visible work on a white ground; on dark's near-black it does almost none, so the hairline carries the edge alone. Not yet judged in dark |
-| **The semibold sweep** | §6 is settled at two weights and the drawer is conformant; roughly sixty call sites still ship 600. The ones to look at rather than replace are where 600 sat beside 500 **at the same size** |
-| **The 11px retirement** | `text-label` stays on the scale until its call sites have moved. Explicitly not a sweep |
-| **The brand band** | The board says 64px with the lockup centred; the code ships `h-[76px]`, `pt-[28px] pb-4`, not centred. Only the code's version satisfies §12's centreline arithmetic. Resolve against the board before the next shell change; until then the centreline is the thing that must not break |
-| **The sheet header band is two numbers** | §12a says 64 single / 108 double at a 16 inset. The board's list-page template ships 100 at a 12 inset. One of the two is stale, and §12's centreline arithmetic is the tiebreak |
 | **The drawer title's rung** | §13's table says `title/500` (16); `DrawerHeader` ships `name/500` (14), which ties the drawer's own object name with a `FormSection` heading inside it (§11). The fix touches every drawer's header height, so nobody has called it |
 | **Figma's Button is fixed-width** | All 50 variants are `FIXED` at 80, so switching either icon boolean overflows the label. Hugging would reflow every Button instance on the board |
 

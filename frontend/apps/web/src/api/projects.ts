@@ -35,12 +35,9 @@ export function listAllProjects(orgId?: string): Promise<Project[]> {
   return fetchAllPages((page, pageSize) => listProjects(page, pageSize, orgId))
 }
 
-export async function createProject(input: CreateProjectRequest): Promise<Project> {
-  return platformFetch<Project>(`${organisationPath()}/projects`, { method: 'POST', body: JSON.stringify(input) })
-}
-
-export async function getProject(projectId: string): Promise<Project> {
-  return platformFetch<Project>(projectById(projectId))
+/** In the current organisation, or the one named. */
+export async function createProject(input: CreateProjectRequest, orgId?: string): Promise<Project> {
+  return platformFetch<Project>(`${organisationPath(orgId)}/projects`, { method: 'POST', body: JSON.stringify(input) })
 }
 
 export async function updateProject(projectId: string, input: UpdateProjectRequest): Promise<Project> {

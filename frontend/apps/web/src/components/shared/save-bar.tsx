@@ -1,20 +1,6 @@
-import { useEffect, useState, type ReactNode } from 'react'
-import { createPortal } from 'react-dom'
+import type { ReactNode } from 'react'
 
-/** A form's Discard/primary bar. Renders nothing where it is mounted; it
- *  portals into `app-layout.tsx`'s `#page-sticky-bar` slot, the same way
- *  `PageHeader` portals a page's actions into the sheet header. */
+/** A long form's Discard and primary action, kept in reach as the page scrolls. */
 export function SaveBar({ children }: { children: ReactNode }) {
-  const [slot, setSlot] = useState<HTMLElement | null>(null)
-
-  useEffect(() => {
-    setSlot(document.getElementById('page-sticky-bar'))
-  }, [])
-
-  if (!slot) return null
-
-  return createPortal(
-    <div className="flex items-center gap-3 border-b border-border-subtle bg-card px-5 py-3">{children}</div>,
-    slot,
-  )
+  return <div className="sticky top-0 z-20 -mx-3 mb-4 flex items-center gap-3 border-b border-border bg-card px-3 py-3">{children}</div>
 }

@@ -10,9 +10,6 @@ export const SOURCE_LABEL: Record<SkillBundleSourceType, string> = {
 /** The machine address of a source: the folder at its ref as GitHub links
  *  it, or the organisation file the skills are stored in. */
 export function sourceAddress(source: SkillBundleSource): string {
-  if (source.github) return `${source.github.url.replace(/\/+$/, '')}/tree/${source.github.ref}${source.github.path ? `/${source.github.path}` : ''}`
-  return source.archive?.fileId ?? source.inline?.fileId ?? ''
+  if (source.github) return `${source.github.url.replace(/(\.git)?\/*$/, '')}/tree/${source.github.ref}${source.github.path ? `/${source.github.path}` : ''}`
+  return source.archive?.fileId ?? ''
 }
-
-/** The organisation file holding the skills, when the platform stores one. */
-export const storedFileId = (source: SkillBundleSource) => source.archive?.fileId ?? source.inline?.fileId

@@ -24,7 +24,7 @@ export function listAllConfiguredModels(): Promise<ConfiguredModel[]> {
 export async function createConfiguredModel(input: CreateConfiguredModelRequest): Promise<ConfiguredModel> {
   return withRefusals(
     platformFetch<ConfiguredModel>(modelsPath(), { method: 'POST', body: JSON.stringify(input) }),
-    { [APIErrorCode.already_exists]: `A configured model named ${input.name} already exists in this organisation. Pick another name.` },
+    { [APIErrorCode.already_exists]: `A model named ${input.name} already exists in this organisation. Pick another name.` },
   )
 }
 

@@ -28,7 +28,7 @@ function report(conditions: Condition[] | undefined, type: string, pending: Cond
 
 /** Whether the gateway has this provider's current configuration and key. */
 export function modelProviderSync(provider: ModelProvider): ConditionReport {
-  return report(provider.status.conditions, GATEWAY_SYNCED, { reason: SYNC_PENDING, message: 'Waiting for the gateway to take this provider.' }, provider.generation)
+  return report(provider.status.conditions, GATEWAY_SYNCED, { reason: SYNC_PENDING, message: 'Waiting for the gateway to sync this provider.' }, provider.generation)
 }
 
 /** Whether the provider accepted the stored API key when the platform last checked it. */

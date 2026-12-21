@@ -97,16 +97,16 @@ export function CLIApprovalPage() {
 
   return (
     <AuthFrame title="Approve CLI sign-in" wide>
-      <p className="break-words text-body text-fg-2">Signed in as {account?.email}. Enter the code from your terminal and choose what the CLI can access. Its access ends after 30 days.</p>
-      <AlertBanner tone="info">Only enter a code from a terminal you started yourself just now. Whoever gave you the code gets the access you approve here.</AlertBanner>
+      <p className="break-words text-body text-fg-2">Signed in as {account?.email}. Choose what the CLI can access for the next 30 days.</p>
+      <AlertBanner tone="info">Only enter a code you got by running <code>axernel login</code> yourself. If someone sent you a code, close this page. Approving it gives them access.</AlertBanner>
       <form aria-label="Approve CLI sign-in" className="@container flex flex-col" onSubmit={approve}>
         <fieldset disabled={pending !== null} className="flex min-w-0 flex-col gap-4">
           <div className="grid grid-cols-1 gap-4 @[900px]:grid-cols-2 @[900px]:gap-x-10">
             <FieldShell label="Code" htmlFor="cli-user-code" required span={1}>
               <Input id="cli-user-code" autoComplete="off" spellCheck={false} maxLength={32} placeholder="ABCDE-FGHIJ" value={userCode} onChange={(event) => { setUserCode(event.target.value); setFailure(null) }} />
             </FieldShell>
-            {choices === 'loading' && <p className="text-body text-fg-2" role="status">Loading organisations and grants…</p>}
-            {choices === 'error' && <AlertBanner tone="danger">Organisations and grants could not be loaded. Reload the page to try again.</AlertBanner>}
+            {choices === 'loading' && <p className="text-body text-fg-2" role="status">Loading organisations and permissions…</p>}
+            {choices === 'error' && <AlertBanner tone="danger">Couldn’t load organisations and permissions. Reload the page to try again.</AlertBanner>}
             {typeof choices !== 'string' && (
               <FieldShell label="Organisation" htmlFor="cli-organisation" required span={1}>
                 <Select value={organisationId} onValueChange={chooseOrganisation} disabled={!choices.organisations.length}>
@@ -126,7 +126,7 @@ export function CLIApprovalPage() {
                 projects={projects}
                 grants={choices.grants}
                 draft={scope}
-                projectDescription="Limits project access and discovery to the selected projects."
+                projectDescription="The CLI can only see and access the projects you select."
                 onChange={(patch) => {
                   setScope((current) => ({ ...current, ...patch }))
                   setFailure(null)

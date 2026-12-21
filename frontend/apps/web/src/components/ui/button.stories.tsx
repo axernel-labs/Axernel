@@ -22,7 +22,7 @@ const meta = {
       control: 'select',
       options: ['sm', 'default', 'lg', 'icon', 'icon-sm'],
       table: { defaultValue: { summary: 'default' }, category: 'Appearance' },
-      description: 'Height follows density, never importance: sm 28 · default 32 · lg 40.',
+      description: 'Height follows density, never importance: sm 32 · default 36 · lg 40.',
     },
     shape: {
       control: 'inline-radio',
@@ -112,9 +112,9 @@ export const FlatRadiusTracksHeight: Story = {
     </div>
   ),
   play: async ({ canvas }) => {
-    // §2: anything the same height takes the same radius: 28/6 · 32/8 · 40/12.
+    // §2: anything the same height takes the same radius: 32/6 · 36/9 · 40/12.
     // A flat button has to match the input and the select beside it in a row.
-    const expected = { sm: 6, default: 8, lg: 12 } as const
+    const expected = { sm: 6, default: 9, lg: 12 } as const
     for (const [size, px] of Object.entries(expected)) {
       const el = canvas.getByRole('button', { name: size })
       await expect(parseFloat(getComputedStyle(el).borderRadius)).toBe(px)
@@ -225,9 +225,9 @@ export const DisabledContract: Story = {
       // The cursor is only reachable while the element still takes the pointer.
       await expect(style.pointerEvents).not.toBe('none')
       // Shape kept: the default `flat` shape must survive being switched off.
-      // A 32px control sits on the 8px rung (§8), and a disabled button that
+      // A 36px control sits on the 9px rung (§8), and a disabled button that
       // loses its corner reads as a rendering fault rather than a refusal.
-      await expect(parseFloat(style.borderRadius)).toBe(8)
+      await expect(parseFloat(style.borderRadius)).toBe(9)
       // No press travel: depth exists only while you are touching it (§6).
       // `outline` rests as a CARD now, so it legitimately carries
       // `elevation/sm`. What a disabled button must never show is the press

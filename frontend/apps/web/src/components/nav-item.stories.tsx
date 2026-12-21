@@ -8,12 +8,12 @@ import type { NavItem as NavItemData } from './nav-items'
 
 const item: NavItemData = { label: 'Sessions', path: ROUTES.sessions, icon: ListChecks }
 
-function Harness({ badge }: { badge?: number }) {
+function Harness({ count }: { count?: number }) {
   return (
     <SidebarProvider>
       <div className="w-60">
         <SidebarMenu>
-          <NavItem item={item} badge={badge} />
+          <NavItem item={item} count={count} />
         </SidebarMenu>
       </div>
     </SidebarProvider>
@@ -40,12 +40,10 @@ export const Active: Story = {
   },
 }
 
-/** A count reaches the row as a badge, positioned beside the label rather
- *  than folded into its accessible name. */
+/** The count is read out with the destination it belongs to. */
 export const WithBadge: Story = {
-  args: { badge: 3 },
+  args: { count: 3 },
   play: async ({ canvas }) => {
-    await expect(canvas.getByRole('link', { name: 'Sessions' })).toBeInTheDocument()
-    await expect(canvas.getByText('3')).toBeVisible()
+    await expect(canvas.getByRole('link', { name: 'Sessions 3' })).toBeVisible()
   },
 }

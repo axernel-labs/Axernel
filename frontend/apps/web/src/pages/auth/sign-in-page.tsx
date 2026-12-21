@@ -12,7 +12,7 @@ export function SignInPage() {
   const location = useLocation()
   const [params] = useSearchParams()
   const state = location.state as { from?: string; notice?: string } | null
-  const from = state?.from ?? ROUTES.overview
+  const from = state?.from ?? ROUTES.home
   const config = useAppConfig()
   // A failed GitHub sign-in lands here with the platform's reason.
   const githubError = params.get('auth_error')

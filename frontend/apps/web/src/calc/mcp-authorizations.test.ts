@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { MCPAuthenticationType, MCPAuthorizationConditionStatus } from '@/api/contract'
 import type { MCPAuthorization } from '@/api/mcp-authorizations'
-import { resolveMCPAuthorizations } from './mcp-authorizations'
+import { connectionStanding, resolveMCPAuthorizations } from './mcp-authorizations'
 import { submissionFor } from './pending-submission'
 import { DISCOVERY_SUCCEEDED, READY } from './resource-condition'
 
@@ -140,5 +140,20 @@ describe('availability of session defaults', () => {
       expect(resolveMCPAuthorizations([github], saved, { g: 'write' }).problems).toHaveLength(1)
     }
     expect(resolveMCPAuthorizations([github], [], {}).problems).toHaveLength(1)
+  })
+})
+
+describe('connectionStanding', () => {
+  const refused = authorization('old', 'Old', 'CredentialsRejected')
+
+  it.each([
+    ['needs nothing without authentication', MCPAuthenticationType.none, [], { label: 'No credentials needed', ok: true }],
+    ['asks for a first authorization', MCPAuthenticationType.headers, [], { label: 'No authorization yet', ok: false }],
+    ['ignores one that is being deleted', MCPAuthenticationType.headers, [{ ...authorization('a', 'A'), deletionTimestamp: at }], { label: 'No authorization yet', ok: false }],
+    ['flags credentials that never worked', MCPAuthenticationType.headers, [refused], { label: 'Needs attention', ok: false }],
+    ['counts the ones that work', MCPAuthenticationType.headers, [authorization('a', 'A'), refused], { label: '1 of 2 ready', ok: true }],
+    ['says ready when all work', MCPAuthenticationType.headers, [authorization('a', 'A')], { label: '1 ready', ok: true }],
+  ])('%s', (_, type, authorizations, expected) => {
+    expect(connectionStanding(type, authorizations)).toEqual(expected)
   })
 })

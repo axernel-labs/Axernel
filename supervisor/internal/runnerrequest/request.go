@@ -20,7 +20,7 @@ const (
 	toolSecretPrefix      = "AXERNEL_TOOL_SECRET_"
 	modelKeyVariable      = "AXERNEL_MODEL_API_KEY"
 	mcpGatewayKeyVariable = "AXERNEL_MCP_GATEWAY_KEY"
-	mcpGatewayServerName  = "bifrost"
+	mcpGatewayServerName  = "axernel"
 )
 
 var environmentName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)

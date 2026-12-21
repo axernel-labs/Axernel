@@ -18,7 +18,7 @@ export async function signUp(input: SignupRequest): Promise<Account> {
     platformFetch<SignedInUser>('/api/v1/auth/signup', { method: 'POST', body: JSON.stringify(input), skipRefresh: true }),
     {
       [APIErrorCode.account_exists]: 'An account with this email already exists',
-      [APIErrorCode.signup_disabled]: 'Sign up is turned off on this platform',
+      [APIErrorCode.signup_disabled]: 'Account creation is disabled',
     },
   )
   const account = mapUser(response.user)
@@ -29,7 +29,7 @@ export async function signUp(input: SignupRequest): Promise<Account> {
 export async function signIn(input: LoginRequest): Promise<Account> {
   const response = await withRefusals(
     platformFetch<SignedInUser>('/api/v1/auth/login', { method: 'POST', body: JSON.stringify(input), skipRefresh: true }),
-    { [APIErrorCode.unauthenticated]: 'The email or password is not right' },
+    { [APIErrorCode.unauthenticated]: 'Incorrect email or password.' },
   )
   const account = mapUser(response.user)
   setCurrentAccount(account)
@@ -56,10 +56,10 @@ const GITHUB_ERRORS: Record<string, string> = {
   oauth_denied: 'GitHub sign-in was cancelled.',
   [APIErrorCode.oauth_state_invalid]: 'The GitHub sign-in could not be verified. Try again.',
   [APIErrorCode.oauth_state_expired]: 'The GitHub sign-in took too long. Try again.',
-  [APIErrorCode.oauth_provider_failed]: 'GitHub did not answer. Try again.',
+  [APIErrorCode.oauth_provider_failed]: 'Couldn’t reach GitHub. Try again.',
   [APIErrorCode.oauth_email_unverified]: 'Your GitHub email is not verified.',
   [APIErrorCode.account_exists]: 'An account with this email already exists. Sign in with your password.',
-  [APIErrorCode.signup_disabled]: 'Sign up is turned off on this platform.',
+  [APIErrorCode.signup_disabled]: 'Account creation is disabled.',
 }
 
 export function githubSignInError(code: string): string {

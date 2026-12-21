@@ -14,10 +14,10 @@ import (
 	"encoding/json"
 )
 
-// AgentSpec Returned by reads and accepted by updates. Updates retain the current runner when it is omitted. Each skill bundle and environment secret must specify its version.
+// AgentSpec Returned by reads and accepted by updates. Updates retain the current harness when it is omitted. Each skill bundle and environment secret must specify its version.
 type AgentSpec struct {
-	Runner       *AgentRunner `json:"runner,omitempty"`
-	Instructions string       `json:"instructions"`
+	Harness      *AgentHarness `json:"harness,omitempty"`
+	Instructions string        `json:"instructions"`
 	// Optional JSON Schema document with no external references.
 	InputSchema map[string]interface{} `json:"inputSchema,omitempty"`
 	// Required JSON Schema document with no external references.
@@ -58,36 +58,36 @@ func NewAgentSpecWithDefaults() *AgentSpec {
 	return &this
 }
 
-// GetRunner returns the Runner field value if set, zero value otherwise.
-func (o *AgentSpec) GetRunner() AgentRunner {
-	if o == nil || o.Runner == nil {
-		var ret AgentRunner
+// GetHarness returns the Harness field value if set, zero value otherwise.
+func (o *AgentSpec) GetHarness() AgentHarness {
+	if o == nil || o.Harness == nil {
+		var ret AgentHarness
 		return ret
 	}
-	return *o.Runner
+	return *o.Harness
 }
 
-// GetRunnerOk returns a tuple with the Runner field value if set, nil otherwise
+// GetHarnessOk returns a tuple with the Harness field value if set, nil otherwise
 // and a boolean to check if the value has been set.
-func (o *AgentSpec) GetRunnerOk() (*AgentRunner, bool) {
-	if o == nil || o.Runner == nil {
+func (o *AgentSpec) GetHarnessOk() (*AgentHarness, bool) {
+	if o == nil || o.Harness == nil {
 		return nil, false
 	}
-	return o.Runner, true
+	return o.Harness, true
 }
 
-// HasRunner returns a boolean if a field has been set.
-func (o *AgentSpec) HasRunner() bool {
-	if o != nil && o.Runner != nil {
+// HasHarness returns a boolean if a field has been set.
+func (o *AgentSpec) HasHarness() bool {
+	if o != nil && o.Harness != nil {
 		return true
 	}
 
 	return false
 }
 
-// SetRunner gets a reference to the given AgentRunner and assigns it to the Runner field.
-func (o *AgentSpec) SetRunner(v AgentRunner) {
-	o.Runner = &v
+// SetHarness gets a reference to the given AgentHarness and assigns it to the Harness field.
+func (o *AgentSpec) SetHarness(v AgentHarness) {
+	o.Harness = &v
 }
 
 // GetInstructions returns the Instructions field value
@@ -324,8 +324,8 @@ func (o *AgentSpec) SetLimits(v AgentLimits) {
 
 func (o AgentSpec) MarshalJSON() ([]byte, error) {
 	toSerialize := map[string]interface{}{}
-	if o.Runner != nil {
-		toSerialize["runner"] = o.Runner
+	if o.Harness != nil {
+		toSerialize["harness"] = o.Harness
 	}
 	if true {
 		toSerialize["instructions"] = o.Instructions

@@ -17,7 +17,7 @@ function secretsPath(): string {
 const REFUSALS: Refusals = {
   [APIErrorCode.already_exists]: 'A secret with this name already exists in the project. Pick another name.',
   [APIErrorCode.conflict]: 'Someone saved this secret while you were editing. Close and open it again to edit the newest version.',
-  [APIErrorCode.secret_in_use]: 'An agent uses this secret. Give the agent another secret first, then delete this one.',
+  [APIErrorCode.secret_in_use]: 'A current agent version or an open session uses this secret. Update the agent or close the affected sessions before deleting it.',
 }
 
 /** Values are never returned: a secret reads as its name and key names. */

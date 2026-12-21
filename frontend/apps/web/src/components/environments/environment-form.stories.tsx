@@ -4,7 +4,6 @@ import { APIErrorCode, EnvironmentOwner } from '@/api/contract'
 import { blankEnvironmentDraft, draftFromEnvironment } from '@/calc/environment-draft'
 import { previewEnvironments } from '@/preview/handlers/environments'
 import { EnvironmentForm } from './environment-form'
-import { SheetHost } from '@/test-support/sheet-host'
 
 const [PLATFORM] = previewEnvironments()
 const PROJECT = { ...PLATFORM, owner: EnvironmentOwner.ENVIRONMENT_OWNER_PROJECT, name: 'python-data' }
@@ -15,9 +14,7 @@ const meta = {
   tags: ['ai-generated'],
   decorators: [
     (Story) => (
-      <SheetHost>
-        <Story />
-      </SheetHost>
+      <Story />
     ),
   ],
   args: {

@@ -28,20 +28,6 @@ export function phaseStages(phase: string): RailStage[] {
   }))
 }
 
-export type RunRailMark = { tone: 'ok' | 'amber' | 'err' | 'muted'; shape: 'solid' | 'ring' | 'spinner' }
-
-const SETTLED_MARK: Partial<Record<string, RunRailMark>> = {
-  [RunStatusPhase.Completed]: { tone: 'ok', shape: 'solid' },
-  [RunStatusPhase.Failed]: { tone: 'err', shape: 'ring' },
-  [RunStatusPhase.Cancelled]: { tone: 'muted', shape: 'ring' },
-}
-
-/** A run's mark on the session timeline: solid once it finished, a hollow
- *  ring when it never did, the spinner while it is in flight. */
-export function runRailMark(phase: string): RunRailMark {
-  return SETTLED_MARK[phase] ?? { tone: 'muted', shape: 'spinner' }
-}
-
 /** Where a failed run stopped, read from how far it got: before the agent
  *  started it was still preparing, before the agent finished it was running,
  *  after that it was publishing. */

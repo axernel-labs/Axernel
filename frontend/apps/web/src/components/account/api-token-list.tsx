@@ -1,24 +1,25 @@
 import type { APIToken } from '@/api/users'
-import { expiryLabel, TOKEN_STATE, tokenState } from '@/calc/api-token-draft'
+import { expiryLabel, TOKEN_STATE, tokenState, type TokenState } from '@/calc/api-token-draft'
 import { countOf } from '@/calc/count-of'
 import { absoluteAge, DataListActions, DataListCell, DataListHeader, DataListName, DataListRow, DataListSkeleton, EmptyState, relativeAge, type SkeletonBar } from '@/components/branded'
 import { Button } from '@/components/ui/button'
-import { cn } from '@/lib/utils'
 
 export type APITokenListStatus = 'loading' | 'ready' | 'error'
 
 const COLUMNS = 'minmax(180px,280px) 80px minmax(0,1fr) 96px 96px 80px'
 const LABELS = ['Name', 'State', 'Scope', 'Created', 'Expires', '']
 
+const STATE_TONE: Record<TokenState, string> = { active: 'text-success', expired: 'text-fg-muted', revoked: 'text-danger' }
+
 const SKELETON_SHAPE: SkeletonBar[] = [[{ w: 120, h: 4 }, { w: 80, h: 3 }], { w: 48, h: 3 }, { w: 200, h: 3 }, { w: 60, h: 3 }, { w: 60, h: 3 }, null]
 
 function scope(token: APIToken, projectNames: Map<string, string>): string {
   const projects = token.projectIds.map((id) => projectNames.get(id) ?? id)
   const parts = [
-    token.projectGrants.length > 0 && `${countOf(token.projectGrants.length, 'project grant')} on ${projects.length === 1 ? projects[0] : countOf(projects.length, 'project')}`,
-    token.organisationGrants.length > 0 && countOf(token.organisationGrants.length, 'organisation grant'),
+    token.projectGrants.length > 0 && `${countOf(token.projectGrants.length, 'project permission')} on ${projects.length === 1 ? projects[0] : countOf(projects.length, 'project')}`,
+    token.organisationGrants.length > 0 && countOf(token.organisationGrants.length, 'organisation permission'),
   ].filter(Boolean)
-  return parts.length ? parts.join(' · ') : 'No grants'
+  return parts.length ? parts.join(' · ') : 'No permissions'
 }
 
 /** The account's API tokens in the current organisation, newest first, revoked and expired ones included. */
@@ -56,7 +57,7 @@ export function APITokenList({
     return (
       <EmptyState
         title="No API tokens yet"
-        description="A token lets a script call the platform as you, limited to the projects and grants you choose."
+        description="Choose which projects a script can access and what it can do."
         action={<Button variant="outline" onClick={onCreate}>New API token</Button>}
       />
     )
@@ -71,11 +72,11 @@ export function APITokenList({
         return (
           <DataListRow key={token.id} columns={COLUMNS}>
             <DataListName name={token.name} secondary={`${token.displayPrefix}…`} />
-            <DataListCell className={cn(state === 'active' ? 'text-success' : 'text-fg-muted')}>{TOKEN_STATE[state]}</DataListCell>
+            <DataListCell className={STATE_TONE[state]}>{TOKEN_STATE[state]}</DataListCell>
             <DataListCell title={grants}>{scope(token, projectNames)}</DataListCell>
             <DataListCell title={absoluteAge(token.createdAt) ?? undefined}>{relativeAge(token.createdAt)}</DataListCell>
             <DataListCell title={token.expiresAt ? (absoluteAge(token.expiresAt) ?? undefined) : undefined}>
-              {expiryLabel(token.expiresAt)}
+              {state === 'revoked' ? '-' : expiryLabel(token.expiresAt)}
             </DataListCell>
             <DataListActions className="opacity-100">
               {state !== 'revoked' && (

@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"io"
@@ -281,12 +282,40 @@ func (s *skillBundleService) prepareSupervisorSkill(
 	case models.SkillBundleSourceGitHub:
 		return supervisorGitSource(*version.Source.GitHub), nil
 	case models.SkillBundleSourceInline:
-		return s.uploadSkillArchive(ctx, instance, versionID, version.Source.Inline.FileID)
+		return s.uploadInlineSkill(ctx, instance, versionID, version.Source.Inline.Content)
 	case models.SkillBundleSourceArchive:
 		return s.uploadSkillArchive(ctx, instance, versionID, version.Source.Archive.FileID)
 	default:
 		return supervisor.SkillSource{}, fmt.Errorf("unsupported skill bundle source %q", version.Source.Type)
 	}
+}
+
+func (s *skillBundleService) uploadInlineSkill(
+	ctx context.Context,
+	instance *models.ComputeInstance,
+	versionID string,
+	content string,
+) (supervisor.SkillSource, error) {
+	archive, err := createInlineSkillArchive(content)
+	if err != nil {
+		return supervisor.SkillSource{}, err
+	}
+
+	destination := path.Join(models.ComputeInstanceSkillBundlesDirectory, versionID+".zip")
+	if err := s.computeProvider.Upload(ctx, instance, compute.UploadFile{
+		DestinationPath: destination,
+		Mode:            0600,
+		Content:         bytes.NewReader(archive),
+	}); err != nil {
+		return supervisor.SkillSource{}, err
+	}
+
+	checksum := fmt.Sprintf("%x", sha256.Sum256(archive))
+	return supervisor.ArchiveSkillSourceAsSkillSource(
+		&supervisor.ArchiveSkillSource{
+			Archive: supervisor.SkillArchive{Path: destination, Sha256: &checksum},
+		},
+	), nil
 }
 
 func (s *skillBundleService) uploadSkillArchive(
@@ -434,7 +463,10 @@ func (s *skillBundleService) prepareSource(
 ) (models.SkillBundleSource, error) {
 	switch input.Type {
 	case models.SkillBundleSourceInline:
-		return s.prepareInlineSource(ctx, orgID, *input.Inline)
+		return models.SkillBundleSource{
+			Type:   models.SkillBundleSourceInline,
+			Inline: &models.InlineSkillSource{Content: input.Inline.Content},
+		}, nil
 	case models.SkillBundleSourceArchive:
 		return s.prepareArchiveSource(ctx, orgID, *input.Archive)
 	case models.SkillBundleSourceGitHub:
@@ -446,31 +478,6 @@ func (s *skillBundleService) prepareSource(
 	default:
 		return models.SkillBundleSource{}, apperrors.InvalidRequest("Skill bundle source type is unsupported.")
 	}
-}
-
-func (s *skillBundleService) prepareInlineSource(
-	ctx context.Context,
-	orgID string,
-	input validator.InlineSkillSourceInput,
-) (models.SkillBundleSource, error) {
-	archive, err := createInlineSkillArchive(input.Content)
-	if err != nil {
-		return models.SkillBundleSource{}, err
-	}
-
-	file, err := s.files.UploadForOrganisation(ctx, orgID, UploadFileInput{
-		Name:      "skill.zip",
-		MediaType: "application/zip",
-		Content:   bytes.NewReader(archive),
-	})
-	if err != nil {
-		return models.SkillBundleSource{}, err
-	}
-
-	return models.SkillBundleSource{
-		Type:   models.SkillBundleSourceInline,
-		Inline: &models.InlineSkillSource{FileID: file.ID},
-	}, nil
 }
 
 func (s *skillBundleService) prepareArchiveSource(

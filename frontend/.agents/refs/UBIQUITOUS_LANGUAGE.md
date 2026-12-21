@@ -43,7 +43,7 @@ Axernel UI is the web console for the Axernel agent execution platform (`config/
 | **Limits** | AgentLimits | `maxSteps` and `timeoutMinutes` for one run. | Budget |
 | **Environment secret** | EnvironmentSecret | A project secret key set as an environment variable for the agent's tools, pinned to a secret version. | Env var, credential binding |
 | **Artifact requirement** | AgentArtifactRequirement | One file the agent must or may publish: name, file name, required, media type. | Output rule |
-| **Skill bundle** | SkillBundle | An organisation's versioned set of skills (a SKILL.md, an archive file or a GitHub path) an agent pins by name and version. | Plugin, prompt pack |
+| **Skill bundle** | SkillBundle | An organisation's versioned set of skills (a SKILL.md, an archive file or a GitHub path) an agent pins by name and version. On screen: Skill. | Plugin, prompt pack |
 | **MCP connection** | MCPConnection | An organisation's MCP server: endpoint, transport, authentication (`none`, `headers`, `oauth`). An agent allows some or all of its tools. | Integration, MCP server |
 | **MCP authorization** | MCPAuthorization | A project's stored credentials for one MCP connection: headers, or OAuth consent through `connect`. Verified by tool discovery. | Token, login |
 | **Secret** | Secret | A project's named, versioned set of key-value pairs. Values are written, never returned; a version shows its key names. | Env, variable |

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { RunStatusPhase } from '@/api/contract'
-import { failedDuring, formatCountdown, phaseStages, runRailMark, secondsBetween, secondsLeft } from './run-phase'
+import { failedDuring, formatCountdown, phaseStages, secondsBetween, secondsLeft } from './run-phase'
 
 describe('phaseStages', () => {
   it('lands the marks before the current phase and leaves the ones after it to do', () => {
@@ -9,17 +9,6 @@ describe('phaseStages', () => {
 
   it('marks every stage done once the run reached a terminal phase', () => {
     expect(phaseStages(RunStatusPhase.Completed).map((stage) => stage.status)).toEqual(['done', 'done', 'done', 'done'])
-  })
-})
-
-describe('runRailMark', () => {
-  it.each([
-    [RunStatusPhase.Completed, { tone: 'ok', shape: 'solid' }],
-    [RunStatusPhase.Failed, { tone: 'err', shape: 'ring' }],
-    [RunStatusPhase.Cancelled, { tone: 'muted', shape: 'ring' }],
-    [RunStatusPhase.Preparing, { tone: 'muted', shape: 'spinner' }],
-  ])('marks a %s run', (phase, mark) => {
-    expect(runRailMark(phase)).toEqual(mark)
   })
 })
 

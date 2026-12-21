@@ -33,7 +33,7 @@ export const Default: Story = {
 }
 
 /** §2: radius is a function of HEIGHT, and the ladder binds selects exactly as
- *  it binds buttons and inputs: 28/6 · 32/8 · 40/12. Mirrors Input's
+ *  it binds buttons and inputs: 32/6 · 40/9. Mirrors Input's
  *  RadiusTracksHeight. */
 export const RadiusTracksHeight: Story = {
   render: () => (
@@ -53,7 +53,7 @@ export const RadiusTracksHeight: Story = {
     </div>
   ),
   play: async ({ canvas }) => {
-    const expected = { sm: [28, 6], default: [32, 8], lg: [40, 12] } as const
+    const expected = { sm: [32, 6], default: [40, 9], lg: [40, 9] } as const
     for (const [size, [height, radius]] of Object.entries(expected)) {
       const el = canvas.getByRole('combobox', { name: size })
       const style = getComputedStyle(el)
@@ -123,15 +123,15 @@ export const HoverMovesTheLineAndOpenHoldsIt: Story = {
     // It never borrows the wash ladder: that is for faces transparent at rest.
     await expect(trigger.className).not.toContain('wash-hover')
 
-    // Board geometry for the 32px rung: sheet ground, 1px hairline,
-    // `elevation/sm`, 12/8 inset, 6px gap, 13/20 medium.
+    // Board geometry for the 40px rung: sheet ground, 1px hairline,
+    // `elevation/sm`, 12 inset, 6px gap, 13/20 medium.
     const cs = getComputedStyle(trigger)
-    await expect(trigger.getBoundingClientRect().height).toBe(32)
+    await expect(trigger.getBoundingClientRect().height).toBe(40)
     await expect(cs.backgroundColor).toBe('rgb(255, 255, 255)')
     await expect(cs.outlineWidth).toBe('1px')
     await expect(cs.boxShadow).not.toBe('none')
-    await expect(cs.paddingLeft).toBe('8px')
-    await expect(cs.paddingRight).toBe('8px')
+    await expect(cs.paddingLeft).toBe('12px')
+    await expect(cs.paddingRight).toBe('12px')
     await expect(cs.columnGap).toBe('6px')
     // **400, not 500.** A value is the content; the label above it is what is
     // ABOUT the content, and §6's weight binary gives 500 to the label alone.
@@ -195,7 +195,7 @@ export const BoardShapes: Story = {
     await expect(p.paddingLeft).toBe(f.paddingLeft)
     // ...different corner. `rounded-full` resolves to an effectively infinite
     // px value, so the pill is asserted as "at least half the height".
-    await expect(parseFloat(f.borderTopLeftRadius)).toBe(8)
+    await expect(parseFloat(f.borderTopLeftRadius)).toBe(9)
     await expect(parseFloat(p.borderTopLeftRadius)).toBeGreaterThanOrEqual(16)
   },
 }

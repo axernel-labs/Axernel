@@ -19,7 +19,7 @@ export function OrganisationGate({ children }: { children: ReactNode }) {
         icon={<NoConnectionGlyph />}
         className="h-screen gap-6"
         title="Your organisations did not load"
-        description="The platform did not answer. Try again in a moment."
+        description="Try again in a moment."
         action={<Button onClick={reload}>Try again</Button>}
       />
     )

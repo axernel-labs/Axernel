@@ -1,62 +1,37 @@
-import { absoluteAge, DataListCell, DataListHeader, DataListName, DataListRow, DataListSkeleton, EmptyState, relativeAge, type SkeletonBar } from '@/components/branded'
-import { Button } from '@/components/ui/button'
+import { useNavigate } from 'react-router-dom'
+import type { Agent } from '@/api/agents'
 import type { MCPConnection } from '@/api/mcp-connections'
+import { DataListCell, DataListName, DataListRow, SearchField } from '@/components/branded'
+import { Pagination } from '@/components/shared/pagination'
+import { usedByLabel } from '@/components/shared/used-by'
+import { useFinder } from '@/hooks/use-finder'
+import { cn } from '@/lib/utils'
+import { mcpConnectionPath } from '@/lib/routes'
 import { AUTHENTICATION_LABEL } from './labels'
 
-export type ListStatus = 'loading' | 'ready' | 'error'
+export const CONNECTION_COLUMNS = 'minmax(0,1.6fr) 130px minmax(0,1.3fr) 110px'
 
-const COLUMNS = 'minmax(200px,320px) minmax(200px,1fr) 120px 100px'
-const LABELS = ['Name', 'Endpoint URL', 'Authentication', 'Created']
-
-const SKELETON_SHAPE: SkeletonBar[] = [[{ w: 120, h: 4 }, { w: 200, h: 3 }], { w: 220, h: 3 }, { w: 60, h: 3 }, { w: 60, h: 3 }]
-
-export function MCPConnectionList({
-  status,
-  connections,
-  onOpen,
-  onCreate,
-  onReload,
-}: {
-  status: ListStatus
-  connections: MCPConnection[]
-  onOpen: (connection: MCPConnection) => void
-  onCreate: () => void
-  onReload: () => void
-}) {
-  if (status === 'error') {
-    return <EmptyState title="MCP connections could not be loaded" action={<Button variant="outline" onClick={onReload}>Try again</Button>} />
-  }
-
-  if (status === 'loading') {
-    return (
-      <div className="flex flex-col">
-        <DataListHeader columns={COLUMNS} labels={LABELS} />
-        <DataListSkeleton columns={COLUMNS} shape={SKELETON_SHAPE} rows={3} />
-      </div>
-    )
-  }
-
-  if (connections.length === 0) {
-    return (
-      <EmptyState
-        title="No MCP connections yet"
-        description="An MCP connection is an MCP server this organisation's agents can call tools on."
-        action={<Button variant="outline" onClick={onCreate}>New MCP connection</Button>}
-      />
-    )
-  }
-
+/** The organisation's connections, with whether the current project can use
+ *  each. `standings` fill in a moment after the rows. */
+export function MCPConnectionList({ connections, standings, agents }: { connections: MCPConnection[]; standings: Map<string, { label: string; ok: boolean }>; agents: Agent[] | null }) {
+  const navigate = useNavigate()
+  const { rows, noMatch, search, pages } = useFinder(connections, ({ name, description, endpointUrl }) => `${name} ${description} ${endpointUrl}`)
   return (
-    <div className="flex flex-col">
-      <DataListHeader columns={COLUMNS} labels={LABELS} />
-      {connections.map((connection) => (
-        <DataListRow key={connection.id} columns={COLUMNS} onActivate={() => onOpen(connection)} label={connection.name}>
-          <DataListName name={connection.name} secondary={connection.description || undefined} mono={false} />
-          <DataListCell mono title={connection.endpointUrl}>{connection.endpointUrl}</DataListCell>
-          <DataListCell>{AUTHENTICATION_LABEL[connection.authentication.type]}</DataListCell>
-          <DataListCell title={absoluteAge(connection.createdAt) ?? undefined}>{relativeAge(connection.createdAt)}</DataListCell>
-        </DataListRow>
-      ))}
-    </div>
+    <>
+      <SearchField {...search} placeholder="Find a connection" label="Find a connection" className="mb-3 max-w-[320px]" />
+      {rows.map(({ id, name, endpointUrl, authentication }) => {
+        const standing = standings.get(id)
+        return (
+          <DataListRow key={id} columns={CONNECTION_COLUMNS} label={name} onActivate={() => navigate(mcpConnectionPath(id))}>
+            <DataListName name={name} secondary={endpointUrl} mono={false} />
+            <DataListCell>{AUTHENTICATION_LABEL[authentication.type]}</DataListCell>
+            <DataListCell className={cn(standing && !standing.ok && 'text-warn')}>{standing?.label}</DataListCell>
+            <DataListCell>{usedByLabel(agents && agents.filter((agent) => agent.currentVersion.spec.mcpConnections.some(({ connectionName }) => connectionName === name)))}</DataListCell>
+          </DataListRow>
+        )
+      })}
+      {noMatch && <p className="py-6 text-body text-fg-muted">No matching connections</p>}
+      <Pagination {...pages} />
+    </>
   )
 }

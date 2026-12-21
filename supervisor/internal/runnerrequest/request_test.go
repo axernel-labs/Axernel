@@ -291,7 +291,7 @@ var _ = Describe("building a runner request", func() {
 		Expect(json.Unmarshal(prepared.Request, &value)).To(Succeed())
 		Expect(value.SecretEnvironmentVariables).To(Equal([]string{"GH_TOKEN"}))
 		Expect(value.Configuration.MCPServers).To(MatchJSON(`{
-			"bifrost": {
+			"axernel": {
 				"transport": "streamable-http",
 				"url": "http://bifrost:8080/mcp",
 				"headers": {"x-bf-vk": "${AXERNEL_MCP_GATEWAY_KEY}"},

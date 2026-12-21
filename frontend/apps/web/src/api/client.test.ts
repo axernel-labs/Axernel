@@ -56,7 +56,7 @@ describe('platformFetch', () => {
     server.use(http.get(CURRENT_USER, () => HttpResponse.error()))
 
     await expect(platformFetch('/api/v1/users/current')).rejects.toMatchObject({
-      message: 'Could not reach the platform', status: undefined,
+      message: 'Couldn’t connect to Axernel.', status: undefined,
     })
   })
 

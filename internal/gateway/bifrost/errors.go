@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strings"
 )
 
 const maxAPIErrorResponseBytes = 64 * 1024
@@ -41,6 +42,13 @@ func IsAlreadyExists(err error) bool {
 
 func IsRejected(err error) bool {
 	return hasStatusCode(err, http.StatusBadRequest) || hasStatusCode(err, http.StatusUnprocessableEntity)
+}
+
+// Bifrost reports a refused private address only in its message.
+func IsPrivateAddressBlocked(err error) bool {
+	var apiError *APIError
+	return errors.As(err, &apiError) &&
+		strings.Contains(apiError.upstreamMessage, "blocked connection to non-public address")
 }
 
 func IsServerError(err error) bool {

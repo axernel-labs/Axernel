@@ -16,17 +16,15 @@ export const Default: Story = {}
 export const Sizes: Story = {
   render: (args) => (
     <div className="flex w-72 flex-col gap-3">
-      <Input {...args} size="sm" placeholder="sm: 28px" />
-      <Input {...args} size="default" placeholder="default: 32px" />
+      <Input {...args} size="sm" placeholder="sm: 32px" />
+      <Input {...args} size="default" placeholder="default: 40px" />
       <Input {...args} size="lg" placeholder="lg: 40px" />
     </div>
   ),
 }
 
 /** §2: radius is a function of HEIGHT, and the ladder binds inputs exactly as
- *  it binds buttons: 28/6 · 32/8 · 40/12. The Input used to run a single 8px
- *  corner across every height, so a 28px field in a toolbar sat 2px rounder
- *  than the 28px button next to it. Mirrors Button's FlatRadiusTracksHeight. */
+ *  it binds buttons: 32/6 · 40/9. Mirrors Button's FlatRadiusTracksHeight. */
 export const RadiusTracksHeight: Story = {
   render: () => (
     <div className="flex w-72 flex-col gap-3">
@@ -36,7 +34,7 @@ export const RadiusTracksHeight: Story = {
     </div>
   ),
   play: async ({ canvas }) => {
-    const expected = { sm: [28, 6], default: [32, 8], lg: [40, 12] } as const
+    const expected = { sm: [32, 6], default: [40, 9], lg: [40, 9] } as const
     for (const [size, [height, radius]] of Object.entries(expected)) {
       const el = canvas.getByRole('textbox', { name: size })
       const style = getComputedStyle(el)
@@ -142,7 +140,7 @@ export const KeyboardFocusOutline: Story = {
 }
 
 /** **The board's `Field`: all eight variants** (`Shape × State`, node 21:191).
- *  Two shapes, four states, one 32px height. Hover and focus are driven by the
+ *  Two shapes, four states, one 40px height. Hover and focus are driven by the
  *  play function rather than mocked with classes, so what is asserted is the
  *  real cascade and not a picture of it. */
 export const BoardField: Story = {
@@ -164,18 +162,18 @@ export const BoardField: Story = {
     </div>
   ),
   play: async ({ canvas }) => {
-    // Board: 32px tall, 8px inset, pill 999 / flat 8.
+    // Board: 40px tall, 12px inset, pill 999 / flat 9.
     for (const shape of ['pill', 'flat'] as const) {
       const el = canvas.getByLabelText(`${shape}-default`)
       const cs = getComputedStyle(el)
-      await expect(el.getBoundingClientRect().height).toBe(32)
-      await expect(cs.paddingLeft).toBe('8px')
-      await expect(cs.paddingRight).toBe('8px')
+      await expect(el.getBoundingClientRect().height).toBe(40)
+      await expect(cs.paddingLeft).toBe('12px')
+      await expect(cs.paddingRight).toBe('12px')
       // `rounded-full` resolves to an effectively infinite px value, so a pill
       // is asserted as "at least half the height" rather than a literal number.
       const radius = parseFloat(cs.borderTopLeftRadius)
-      if (shape === 'pill') await expect(radius).toBeGreaterThanOrEqual(16)
-      else await expect(radius).toBe(8)
+      if (shape === 'pill') await expect(radius).toBeGreaterThanOrEqual(20)
+      else await expect(radius).toBe(9)
     }
 
     // Hover is NOT asserted here. Synthetic pointer events do not put an

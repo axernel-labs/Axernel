@@ -16,17 +16,17 @@ import (
 
 // InlineSkillSource struct for InlineSkillSource
 type InlineSkillSource struct {
-	// Generated archive containing SKILL.md.
-	FileId string `json:"fileId"`
+	// Complete SKILL.md content.
+	Content string `json:"content"`
 }
 
 // NewInlineSkillSource instantiates a new InlineSkillSource object
 // This constructor will assign default values to properties that have it defined,
 // and makes sure properties required by API are set, but the set of arguments
 // will change when the set of required properties is changed
-func NewInlineSkillSource(fileId string) *InlineSkillSource {
+func NewInlineSkillSource(content string) *InlineSkillSource {
 	this := InlineSkillSource{}
-	this.FileId = fileId
+	this.Content = content
 	return &this
 }
 
@@ -38,34 +38,34 @@ func NewInlineSkillSourceWithDefaults() *InlineSkillSource {
 	return &this
 }
 
-// GetFileId returns the FileId field value
-func (o *InlineSkillSource) GetFileId() string {
+// GetContent returns the Content field value
+func (o *InlineSkillSource) GetContent() string {
 	if o == nil {
 		var ret string
 		return ret
 	}
 
-	return o.FileId
+	return o.Content
 }
 
-// GetFileIdOk returns a tuple with the FileId field value
+// GetContentOk returns a tuple with the Content field value
 // and a boolean to check if the value has been set.
-func (o *InlineSkillSource) GetFileIdOk() (*string, bool) {
+func (o *InlineSkillSource) GetContentOk() (*string, bool) {
 	if o == nil {
 		return nil, false
 	}
-	return &o.FileId, true
+	return &o.Content, true
 }
 
-// SetFileId sets field value
-func (o *InlineSkillSource) SetFileId(v string) {
-	o.FileId = v
+// SetContent sets field value
+func (o *InlineSkillSource) SetContent(v string) {
+	o.Content = v
 }
 
 func (o InlineSkillSource) MarshalJSON() ([]byte, error) {
 	toSerialize := map[string]interface{}{}
 	if true {
-		toSerialize["fileId"] = o.FileId
+		toSerialize["content"] = o.Content
 	}
 	return json.Marshal(toSerialize)
 }

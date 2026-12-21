@@ -24,11 +24,7 @@ function SelectValue({
 }
 
 // Same ladder as Button and Input: §2 makes radius a function of HEIGHT, so a
-// 28px select takes 6px and a 32px select takes 8px. The trigger previously ran
-// a single `rounded-md` across both heights, which put a 28px select in a
-// toolbar with corners 2px rounder than the 28px button beside it.
-//
-// The inset matches the Button/Input base for the same height (10 / 12 / 15).
+// select takes the same corner and inset as the input beside it.
 const selectTriggerVariants = cva(
   // **A select is a raised card**: the sheet ground, the hairline, and
   // `elevation/sm`. It reads as a small surface standing on the page, and
@@ -52,13 +48,9 @@ const selectTriggerVariants = cva(
   "[outline-width:1px] [outline-style:solid] [outline-color:var(--border)] data-[placeholder]:text-fg-muted [&_svg:not([class*='text-'])]:text-fg-2 aria-invalid:[outline-color:var(--danger)] bg-card shadow-sm flex w-fit items-center justify-between gap-1.5 py-0 text-body font-normal whitespace-nowrap transition-[color,box-shadow,background-color,border-color] hover:[outline-color:var(--border-strong)] data-[state=open]:[outline-color:var(--border-strong)] disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:[outline-color:var(--border)] *:data-[slot=select-value]:line-clamp-1 *:data-[slot=select-value]:flex *:data-[slot=select-value]:items-center *:data-[slot=select-value]:gap-2 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-3.5 focus-ring-edge",
   {
     variants: {
-      // **8 and 8 at 32px, like every other control.** The board's Select node
-      // still reads `pl-[12px] pr-[8px]`; the flat 8 supersedes it, so that one
-      // rung of the board needs updating. `sm` and `lg` keep the old inset:
-      // only the 32px rung is unified.
       size: {
-        sm: "h-7 px-2.5",
-        default: "h-8 px-2",
+        sm: "h-8 px-2.5",
+        default: "h-10 px-3",
         lg: "h-10 px-[15px]",
       },
       shape: {
@@ -66,11 +58,11 @@ const selectTriggerVariants = cva(
         flat: "",
       },
     },
-    // §2: radius is a function of HEIGHT: 28/6 · 32/8 · 40/12.
+    // §2: radius is a function of HEIGHT: 32/6 · 36/9 · 40/9.
     compoundVariants: [
-      { shape: "flat", size: "sm", class: "rounded-sm" },        // 28px
-      { shape: "flat", size: "default", class: "rounded-md" },   // 32px
-      { shape: "flat", size: "lg", class: "rounded-lg" },        // 40px
+      { shape: "flat", size: "sm", class: "rounded-sm" },        // 32px
+      { shape: "flat", size: "default", class: "rounded-md" },   // 40px
+      { shape: "flat", size: "lg", class: "rounded-md" },        // 40px
     ],
     defaultVariants: {
       size: "default",

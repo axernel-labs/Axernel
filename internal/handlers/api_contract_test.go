@@ -1,7 +1,10 @@
 package handlers
 
 import (
+	"bytes"
+	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -14,6 +17,7 @@ import (
 	"github.com/axernel-labs/axernel/internal/presenters"
 	"github.com/axernel-labs/axernel/internal/services"
 	"github.com/axernel-labs/axernel/internal/stores"
+	"github.com/axernel-labs/axernel/pkg/logger"
 	"github.com/gorilla/mux"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -152,3 +156,15 @@ func contractErrorCodes() []string {
 	Expect(yaml.Unmarshal(raw, &contract)).To(Succeed())
 	return contract.Components.Schemas.APIError.Properties.Code.Enum
 }
+
+var _ = DescribeTable("logs a refused run stream",
+	func(err error, logged bool) {
+		var logs bytes.Buffer
+		response := httptest.NewRecorder()
+		WriteError(context.Background(), response, logger.NewLoggerWithWriter(&logs), err)
+		Expect(response.Code).To(Equal(http.StatusServiceUnavailable))
+		Expect(bytes.Contains(logs.Bytes(), []byte(`"level":"error"`))).To(Equal(logged))
+	},
+	Entry("not as an error while the sandbox starts", apperrors.StreamNotReady(), false),
+	Entry("as an error once it breaks", apperrors.StreamUnavailable(errors.New("connection reset")), true),
+)

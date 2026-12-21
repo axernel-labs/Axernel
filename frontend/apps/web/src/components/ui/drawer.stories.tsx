@@ -200,12 +200,12 @@ export const TheHeaderOwnsTheBand: Story = {
     await expect(within(header).queryByRole('button', { name: 'Back' })).toBeNull()
     await expect(within(header).getAllByRole('button')).toHaveLength(1)
 
-    // The close is the 32 rung at radius 8: `size="icon"` on the ordinary
+    // The close is the 36 rung at radius 9: `size="icon"` on the ordinary
     // Button, not a second component built to look like one.
     const r = close.getBoundingClientRect()
-    await expect(Math.round(r.width)).toBe(32)
-    await expect(Math.round(r.height)).toBe(32)
-    await expect(getComputedStyle(close).borderRadius).toBe('8px')
+    await expect(Math.round(r.width)).toBe(36)
+    await expect(Math.round(r.height)).toBe(36)
+    await expect(getComputedStyle(close).borderRadius).toBe('9px')
 
     // **The path starts on the 20 column.**
     await expect(Math.round(path.getBoundingClientRect().left - box.left)).toBe(20)

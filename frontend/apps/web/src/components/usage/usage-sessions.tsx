@@ -1,12 +1,12 @@
 import type { ProjectUsage, UsageTotals } from '@/api/usage'
 import { formatCost, formatShare, runCount, totalTokens } from '@/calc/usage-totals'
-import { absoluteAge, DataListCell, DataListHeader, DataListName, DataListRow, EyebrowLabel, relativeAge } from '@/components/branded'
+import { absoluteAge, DataListCell, DataListHeader, DataListName, DataListRow, relativeAge, SectionHeader } from '@/components/branded'
 
 const COLUMNS = 'minmax(160px,1fr) 48px 88px 116px 72px'
 const LABELS = ['Session', 'Runs', 'Tokens', 'Cost', 'Started']
 
 function runsNote({ recordedRuns, pendingRuns, unavailableRuns }: UsageTotals): string | undefined {
-  const parts = [pendingRuns > 0 && `${pendingRuns} still measuring`, unavailableRuns > 0 && `${unavailableRuns} not measurable`].filter(Boolean)
+  const parts = [pendingRuns > 0 && `${pendingRuns} pending`, unavailableRuns > 0 && `${unavailableRuns} unavailable`].filter(Boolean)
   return parts.length ? `${recordedRuns} recorded, ${parts.join(', ')}` : undefined
 }
 
@@ -25,8 +25,8 @@ export function UsageSessions({
   onOpen: (sessionId: string) => void
 }) {
   return (
-    <section className="flex flex-col gap-3">
-      <EyebrowLabel tone="muted">Top sessions by tokens</EyebrowLabel>
+    <section>
+      <SectionHeader title="Top sessions by tokens" />
       <div className="flex flex-col">
         <DataListHeader columns={COLUMNS} labels={LABELS} />
         {sessions.map(({ sessionId, name, agentId, createdAt, usage }) => {

@@ -14,11 +14,14 @@ export function VersionHistory({
   versions,
   currentId,
   shownId,
+  currentSearch = '',
   className,
 }: {
   versions: VersionEntry[]
   currentId: string
   shownId: string
+  /** The query that shows the current version, where it is not simply none. */
+  currentSearch?: string
   className?: string
 }) {
   return (
@@ -29,7 +32,7 @@ export function VersionHistory({
           return (
             <li key={entry.id}>
               <Link
-                to={{ search: entry.id === currentId ? '' : `?version=${encodeURIComponent(entry.id)}` }}
+                to={{ search: entry.id === currentId ? currentSearch : `?version=${encodeURIComponent(entry.id)}` }}
                 aria-current={shown ? 'page' : undefined}
                 className={cn(
                   'focus-ring-edge flex h-8 items-center justify-between gap-3 rounded-md px-2 text-body transition-colors hover:bg-[var(--wash-hover)]',

@@ -1,30 +1,42 @@
-import { absoluteAge, DataListCell, DataListHeader, DataListName, DataListRow, DataListSkeleton, EmptyState, relativeAge, type SkeletonBar } from '@/components/branded'
+import { absoluteAge, DataListCell, DataListHeader, DataListName, DataListSkeleton, EmptyState, DetailRow, relativeAge, SearchField, type SkeletonBar } from '@/components/branded'
+import { ExpandableRow } from '@/components/shared/expandable-row'
+import { Pagination } from '@/components/shared/pagination'
+import { usedByLabel, UsedByLinks } from '@/components/shared/used-by'
 import { Button } from '@/components/ui/button'
+import { useFinder } from '@/hooks/use-finder'
+import type { Agent } from '@/api/agents'
 import type { SkillBundle } from '@/api/skill-bundles'
 import { SOURCE_LABEL, sourceAddress } from './labels'
 
 export type ListStatus = 'loading' | 'ready' | 'error'
 
-const COLUMNS = 'minmax(200px,320px) 90px 120px minmax(160px,1fr) 100px'
-const LABELS = ['Name', 'Version', 'Source', 'From', 'Updated']
+const COLUMNS = 'minmax(0,1.8fr) minmax(0,1fr) 110px 150px'
+const LABELS = ['Skill', 'Source', 'Used by', 'Version']
 
-const SKELETON_SHAPE: SkeletonBar[] = [[{ w: 140, h: 4 }, { w: 200, h: 3 }], { w: 60, h: 3 }, { w: 80, h: 3 }, { w: 220, h: 3 }, { w: 60, h: 3 }]
+const SKELETON_SHAPE: SkeletonBar[] = [[{ w: 140, h: 4 }, { w: 200, h: 3 }], { w: 80, h: 3 }, { w: 60, h: 3 }, { w: 80, h: 3 }]
 
 export function SkillBundleList({
   status,
   bundles,
-  onOpen,
+  agents,
+  onVersions,
+  onNewVersion,
   onCreate,
   onReload,
 }: {
   status: ListStatus
   bundles: SkillBundle[]
-  onOpen: (bundle: SkillBundle) => void
+  /** The current project's, for "Used by": a skill belongs to the organisation. */
+  agents: Agent[] | null
+  onVersions: (bundle: SkillBundle) => void
+  onNewVersion: (bundle: SkillBundle) => void
   onCreate: () => void
   onReload: () => void
 }) {
+  const { rows, noMatch, search, pages } = useFinder(bundles, ({ name, description }) => `${name} ${description}`)
+
   if (status === 'error') {
-    return <EmptyState title="Skill bundles could not be loaded" action={<Button variant="outline" onClick={onReload}>Try again</Button>} />
+    return <EmptyState title="Skills could not be loaded" action={<Button variant="outline" onClick={onReload}>Try again</Button>} />
   }
 
   if (status === 'loading') {
@@ -39,28 +51,58 @@ export function SkillBundleList({
   if (bundles.length === 0) {
     return (
       <EmptyState
-        title="No skill bundles yet"
-        description="A skill bundle is a versioned set of skills, each a SKILL.md, that agents pin by name and version."
-        action={<Button variant="outline" onClick={onCreate}>New skill bundle</Button>}
+        title="No skills yet"
+        description="Add a SKILL.md file to share instructions, such as a release notes style guide."
+        action={<Button variant="outline" onClick={onCreate}>New skill</Button>}
       />
     )
   }
 
   return (
     <div className="flex flex-col">
+      <SearchField {...search} placeholder="Find a skill" label="Find a skill" className="mb-4 max-w-[320px]" />
       <DataListHeader columns={COLUMNS} labels={LABELS} />
-      {bundles.map((bundle) => {
+      {rows.map((bundle) => {
         const { source, version } = bundle.currentVersion
+        const using = agents && agents.filter(({ currentVersion }) => currentVersion.spec.skillBundles.some(({ name }) => name === bundle.name))
         return (
-          <DataListRow key={bundle.id} columns={COLUMNS} onActivate={() => onOpen(bundle)} label={bundle.name}>
+          <ExpandableRow
+            key={bundle.id}
+            columns={COLUMNS}
+            label={bundle.name}
+            facts={
+              <>
+                {!source.inline && (
+                  <DetailRow label="From">
+                    <span className="font-mono text-meta [overflow-wrap:anywhere]">{sourceAddress(source)}</span>
+                  </DetailRow>
+                )}
+                <DetailRow label="Saved">{absoluteAge(bundle.updatedAt)}</DetailRow>
+                {using && using.length > 0 && (
+                  <DetailRow label="Used by">
+                    <UsedByLinks agents={using} />
+                  </DetailRow>
+                )}
+              </>
+            }
+            actions={
+              <>
+                <Button variant="outline" onClick={() => onVersions(bundle)}>
+                  Versions
+                </Button>
+                <Button onClick={() => onNewVersion(bundle)}>New version</Button>
+              </>
+            }
+          >
             <DataListName name={bundle.name} secondary={bundle.description || undefined} mono={false} />
-            <DataListCell numeric>{`Version ${version}`}</DataListCell>
             <DataListCell>{SOURCE_LABEL[source.type]}</DataListCell>
-            <DataListCell mono className="text-fg-2" title={sourceAddress(source)}>{sourceAddress(source)}</DataListCell>
-            <DataListCell title={absoluteAge(bundle.updatedAt) ?? undefined}>{relativeAge(bundle.updatedAt)}</DataListCell>
-          </DataListRow>
+            <DataListCell>{usedByLabel(using)}</DataListCell>
+            <DataListCell title={absoluteAge(bundle.updatedAt) ?? undefined}>{`Version ${version}, ${relativeAge(bundle.updatedAt)}`}</DataListCell>
+          </ExpandableRow>
         )
       })}
+      {noMatch && <p className="py-6 text-body text-fg-muted">No matching skills</p>}
+      <Pagination {...pages} />
     </div>
   )
 }

@@ -6,9 +6,8 @@ type SkillBundle = components['schemas']['SkillBundle']
 type CreateSkillBundleRequest = components['schemas']['CreateSkillBundleRequest']
 type UpdateSkillBundleRequest = components['schemas']['UpdateSkillBundleRequest']
 
-// An inline source is stored as a generated archive, named by file id.
 const stored = (source: CreateSkillBundleRequest['source']) =>
-  source.inline ? { type: source.type, inline: { fileId: newId() } } : { ...source, inline: undefined }
+  source.inline ? { type: source.type, inline: { content: source.inline.content } } : { ...source, inline: undefined }
 
 export const previewSkillBundles = (): SkillBundle[] => [
   {

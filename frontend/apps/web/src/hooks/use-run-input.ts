@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { prefillText } from '@/calc/contract-schema'
 import { formData, formDraft, formFields, initialValues, type FormValues } from '@/calc/schema-form'
+import { parseJsonText } from '@/calc/json-tokens'
 import { useRunInputJson } from './use-run-input-json'
 
 export type InputMode = 'fields' | 'json'
@@ -63,7 +64,14 @@ export function useRunInput(schema: unknown, carried?: unknown) {
     setChecked(false)
   }
 
-  return { fields, mode, switchTo, values, errors, change, json: json.editor, attempt, reset }
+  /** The input as it stands, checked by nobody: for showing, never sending. */
+  function current(): unknown {
+    if (mode === 'fields' && fields) return formDraft(fields, values)
+    const parsed = parseJsonText(json.editor.value)
+    return parsed.ok ? parsed.value : {}
+  }
+
+  return { fields, mode, switchTo, values, errors, change, json: json.editor, attempt, current, reset }
 }
 
 export type RunInputState = ReturnType<typeof useRunInput>

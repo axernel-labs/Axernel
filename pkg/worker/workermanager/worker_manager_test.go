@@ -276,6 +276,43 @@ var _ = Describe("worker manager", func() {
 		Eventually(started, time.Second).Should(Receive())
 		Eventually(started, time.Second).Should(Receive())
 	})
+
+	DescribeTable("logs a failure by how often it has been retried",
+		func(earlierFailures int, level string) {
+			var logs bytes.Buffer
+			w.execute = func(context.Context, worker.Operand) (worker.Result, error) {
+				return worker.Result{}, errors.New("sandbox is not listening")
+			}
+			manager := NewWorkerManager(WorkerManagerSpec{
+				MaxConcurrentReconciles: 1,
+				Logger:                  logger.NewLoggerWithWriter(&logs),
+			})
+			for range earlierFailures {
+				w.WorkQueue().AddRateLimited(operand)
+			}
+			w.EnqueueNow(operand)
+
+			Expect(manager.processNext(context.Background(), w)).To(BeTrue())
+			Expect(logs.String()).To(ContainSubstring(`"level":"` + level + `"`))
+		},
+		Entry("a first failure is a warning", 0, "warning"),
+		Entry("a failure that keeps coming back is an error", retriesBeforeError, "error"),
+	)
+
+	It("logs a panic as an error the first time", func() {
+		var logs bytes.Buffer
+		w.execute = func(context.Context, worker.Operand) (worker.Result, error) {
+			panic("nil map")
+		}
+		manager := NewWorkerManager(WorkerManagerSpec{
+			MaxConcurrentReconciles: 1,
+			Logger:                  logger.NewLoggerWithWriter(&logs),
+		})
+		w.EnqueueNow(operand)
+
+		Expect(manager.processNext(context.Background(), w)).To(BeTrue())
+		Expect(logs.String()).To(ContainSubstring(`"level":"error"`))
+	})
 })
 
 var _ = Describe("enqueue after commit", func() {

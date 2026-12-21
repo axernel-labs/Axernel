@@ -4,8 +4,8 @@
 <rect x="11.75" y="10" width="42" height="42" rx="21" fill="white"/>
 <rect x="11.375" y="9.625" width="42.75" height="42.75" rx="21.375" stroke="#352300" stroke-opacity="0.06" stroke-width="0.75"/>
 </g>
-<path d="M38.75 36.9998L35.8567 34.1064" stroke="#FF6007" stroke-width="1.33333" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M32.0833 35.6667C35.0289 35.6667 37.4167 33.2789 37.4167 30.3333C37.4167 27.3878 35.0289 25 32.0833 25C29.1378 25 26.75 27.3878 26.75 30.3333C26.75 33.2789 29.1378 35.6667 32.0833 35.6667Z" stroke="#FF6007" stroke-width="1.33333" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M38.75 36.9998L35.8567 34.1064" stroke="#F45120" stroke-width="1.33333" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M32.0833 35.6667C35.0289 35.6667 37.4167 33.2789 37.4167 30.3333C37.4167 27.3878 35.0289 25 32.0833 25C29.1378 25 26.75 27.3878 26.75 30.3333C26.75 33.2789 29.1378 35.6667 32.0833 35.6667Z" stroke="#F45120" stroke-width="1.33333" stroke-linecap="round" stroke-linejoin="round"/>
 <defs>
 <filter id="filter0_dd_317_15308" x="0" y="2.25" width="65.5" height="65.5" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
 <feFlood flood-opacity="0" result="BackgroundImageFix"/>

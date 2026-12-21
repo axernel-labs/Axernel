@@ -18,6 +18,7 @@ export function DialogForm({
   problem,
   onSubmit,
   onCancel,
+  inline = false,
   children,
 }: {
   title: string
@@ -27,6 +28,8 @@ export function DialogForm({
   problem: string | null
   onSubmit: () => Promise<void>
   onCancel: () => void
+  /** Draws the form as a card in the page, above the list it adds to. */
+  inline?: boolean
   children: ReactNode
 }) {
   const [failure, setFailure] = useState<string | null>(null)
@@ -47,11 +50,34 @@ export function DialogForm({
     try {
       await onSubmit()
     } catch (error) {
-      setFailure(error instanceof Error ? error.message : 'The platform refused the request')
+      setFailure(error instanceof Error ? error.message : 'The request failed.')
     } finally {
       inFlight.current = false
       setSubmitting(false)
     }
+  }
+
+  if (inline) {
+    return (
+      <form aria-label={title} noValidate className="mb-6 flex flex-col gap-5 rounded-lg border border-border bg-card p-5" onSubmit={(event) => void submit(event)}>
+        <div>
+          <h2 className="text-title font-semibold">{title}</h2>
+          {description && <p className="mt-0.5 text-meta text-fg-muted">{description}</p>}
+        </div>
+        {children}
+        <div role="alert" className="empty:hidden">
+          {failure && <FieldError className="mt-0">{failure}</FieldError>}
+        </div>
+        <div className="flex gap-2">
+          <Button type="submit" loading={submitting}>
+            {submitLabel}
+          </Button>
+          <Button type="button" variant="outline" onClick={onCancel}>
+            Cancel
+          </Button>
+        </div>
+      </form>
+    )
   }
 
   return (

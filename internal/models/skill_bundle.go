@@ -37,7 +37,7 @@ type SkillBundleSource struct {
 }
 
 type InlineSkillSource struct {
-	FileID string `gorm:"type:uuid" json:"fileId"`
+	Content string `json:"content"`
 }
 
 type ArchiveSkillSource struct {

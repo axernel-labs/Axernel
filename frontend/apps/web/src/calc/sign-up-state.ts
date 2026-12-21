@@ -1,3 +1,5 @@
+import { passwordProblem } from './form-rules'
+
 export type SignUpDraft = { orgName: string; name: string; email: string; password: string }
 
 type SignUpSubmit = { status: 'idle' } | { status: 'submitting' } | { status: 'failed'; message: string }
@@ -12,15 +14,9 @@ export type SignUpAction =
   | { type: 'submit started' }
   | { type: 'submit failed'; message: string }
 
-// The backend's own floor (`SignupRequest` password), said before
-// the request rather than after it.
-export const MIN_PASSWORD_LENGTH = 8
-
 export const MISSING_ORG_NAME = 'Enter an organisation name'
 
 export const MISSING_FIELDS = 'Enter your name, email and a password'
-
-export const PASSWORD_TOO_SHORT = `Password must be at least ${MIN_PASSWORD_LENGTH} characters`
 
 const IDLE: SignUpSubmit = { status: 'idle' }
 
@@ -47,6 +43,5 @@ export function signUpProblem(state: SignUpState): string | null {
   const { orgName, name, email, password } = state.draft
   if (!orgName.trim()) return MISSING_ORG_NAME
   if (!name.trim() || !email.trim() || !password) return MISSING_FIELDS
-  if (password.length < MIN_PASSWORD_LENGTH) return PASSWORD_TOO_SHORT
-  return null
+  return passwordProblem(password)
 }

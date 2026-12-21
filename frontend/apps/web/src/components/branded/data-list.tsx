@@ -16,15 +16,12 @@ import { cn } from "@/lib/utils";
  *
  * | | |
  * |---|---|
- * | Row | 64px, `px-2`, no rule, hover wash, inset focus ring |
+ * | Row | at least 64px, `px-3`, no rule, hover wash, inset focus ring. `-mx-3`, so the text lines up with the page and the wash runs past it |
  * | Column gap | **20px** |
- * | Header | `text-column` 11.5/16 **`fg-muted`**, chrome, inset 8 above / 8 sides / 8 below, one 1px rule, **0 gap to the first row** |
+ * | Header | `text-column` 13/20 **`fg-muted`**, one 1px rule, **0 gap to the first row** |
  * | Name | `text-name` 14/20 weight 500, `foreground` |
- * | Second line | `text-meta` 12/16 `fg-muted` |
- * | Every other cell | `text-meta` 12/16 **`foreground`**: it is data, not caption |
- *
- * The header's 8px above is `-mt-2` against the sheet's 16px content inset: a
- * column header is chrome and sits tighter to the band than content does.
+ * | Second line | `text-meta` 13/20 `fg-muted` |
+ * | Every other cell | `text-meta` 13/20 `fg-muted`: the name is what a person scans for |
  */
 
 /**
@@ -52,7 +49,7 @@ export function DataListHeader({
       data-slot="data-list-header"
       className={cn(
         listGrid(columns).className,
-        "-mt-2 border-b border-border-subtle px-2 pb-2 text-column text-fg-muted",
+        "-mx-3 border-b border-border-subtle px-3 pb-2 text-column text-fg-muted",
       )}
       style={listGrid(columns).style}
     >
@@ -67,6 +64,7 @@ export function DataListRow({
   columns,
   onActivate,
   label,
+  expanded,
   className,
   children,
   ...rest
@@ -77,6 +75,8 @@ export function DataListRow({
   onActivate?: () => void;
   /** Required when `onActivate` is set: what the row announces. */
   label?: string;
+  /** Set on a row that opens in place rather than leading somewhere. */
+  expanded?: boolean;
   className?: string;
   children: React.ReactNode;
 } & Omit<React.ComponentProps<"div">, "onClick" | "onKeyDown" | "children">) {
@@ -86,22 +86,23 @@ export function DataListRow({
       data-slot="data-list-row"
       {...(onActivate
         ? {
-          role: "link",
+          role: expanded === undefined ? "link" : "button",
+          "aria-expanded": expanded,
           tabIndex: 0,
           "aria-label": label,
           onClick: onActivate,
           onKeyDown: (e: React.KeyboardEvent) => {
-            if (e.key === "Enter") onActivate();
+            if (e.key !== "Enter" && (e.key !== " " || expanded === undefined)) return;
+            e.preventDefault();
+            onActivate();
           },
         }
         : {})}
       style={{ ...listGrid(columns).style, ...rest.style }}
       className={cn(
         listGrid(columns).className,
-        "group/row h-16 px-2 transition-colors",
+        "group/row -mx-3 min-h-16 rounded-[10px] px-3 py-3 transition-colors",
         onActivate && "cursor-pointer",
-        // The row is full-bleed, so its ring runs inward: an outside ring
-        // would be clipped by the sheet and lose a side.
         "hover:bg-[var(--wash-hover)] focus-ring-inset",
         className,
       )}
@@ -155,14 +156,7 @@ export function DataListName({
 }
 
 /**
- * Any other cell: 12/16, **primary ink**, truncating. `mono` for machine values.
- *
- * **Data is `foreground`, chrome is `fg-muted`.** The header stays muted
- * because a header is chrome; what it labels is the thing you came to read.
- *
- * A call site may still drop a cell to `fg-2` where it is genuinely
- * supporting rather than primary; previews does it for the repository name,
- * which qualifies the environment beside it.
+ * Any other cell: 13/20, muted, truncating. `mono` for machine values.
  */
 export function DataListCell({
   children,
@@ -180,7 +174,7 @@ export function DataListCell({
   return (
     <div
       className={cn(
-        "truncate text-meta text-foreground",
+        "truncate text-meta text-fg-muted",
         mono && "font-mono",
         numeric && "tabular-nums",
         className,
@@ -261,7 +255,7 @@ export function DataListSkeleton({
   return (
     <div aria-hidden data-slot="data-list-skeleton">
       {Array.from({ length: rows }, (_, i) => (
-        <div key={i} className={cn(listGrid(columns).className, "h-16 px-2")} style={listGrid(columns).style}>
+        <div key={i} className={cn(listGrid(columns).className, "-mx-3 h-16 px-3")} style={listGrid(columns).style}>
           {shape.map((s, j) => {
             if (!s) return <div key={j} />;
             if (Array.isArray(s)) {

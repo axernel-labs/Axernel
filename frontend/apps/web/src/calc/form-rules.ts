@@ -1,3 +1,12 @@
+export const MIN_PASSWORD_LENGTH = 12
+export const PASSWORD_TOO_SHORT = `Password must be at least ${MIN_PASSWORD_LENGTH} characters.`
+
+export function passwordProblem(password: string): string | null {
+  if (Array.from(password).length < MIN_PASSWORD_LENGTH) return PASSWORD_TOO_SHORT
+  if (new TextEncoder().encode(password).length > 72) return 'Password exceeds 72 bytes. Try a shorter password.'
+  return null
+}
+
 /** An environment variable's name: letters, digits and underscores, not starting with a digit. */
 export const VARIABLE_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/
 

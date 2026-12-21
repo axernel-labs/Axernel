@@ -16,7 +16,7 @@ export const USAGE_PERIOD_OPTIONS: { value: UsagePeriod; label: string }[] = [
 
 export type UsageFilters = { period: UsagePeriod; agentId: string }
 
-export const INITIAL_USAGE_FILTERS: UsageFilters = { period: '30', agentId: ALL_AGENTS }
+export const INITIAL_USAGE_FILTERS: UsageFilters = { period: '14', agentId: ALL_AGENTS }
 export const UNFILTERED_USAGE: UsageFilters = { period: ALL_TIME, agentId: ALL_AGENTS }
 
 function sameFilters(a: UsageFilters, b: UsageFilters): boolean {
@@ -140,3 +140,17 @@ export function formatShare(part: number, whole: number): string {
 export function dayLabel(day: string): string {
   return new Date(`${day}T00:00:00.000Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })
 }
+
+/** What the page measures by: money once any run was priced, tokens until
+ *  then, so a project on unpriced models still sees where its usage went. */
+export function usageMeasure({ recordedRuns, unpricedRuns }: Pick<UsageTotals, 'recordedRuns' | 'unpricedRuns'>) {
+  const byCost = recordedRuns > unpricedRuns
+  return {
+    byCost,
+    heading: byCost ? 'Estimated cost' : 'Tokens',
+    valueOf: (usage: UsageTotals) => (byCost ? Number(usage.costUsd) : totalTokens(usage)),
+    format: (usage: UsageTotals) => (byCost ? formatCost(usage) : `${formatCompact(totalTokens(usage))} tokens`),
+  }
+}
+
+export type UsageMeasure = ReturnType<typeof usageMeasure>

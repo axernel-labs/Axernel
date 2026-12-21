@@ -25,7 +25,7 @@ export function SignInForm({ signupOffered, returnTo, onSubmit }: { signupOffere
     try {
       await onSubmit(state.draft)
     } catch (error) {
-      dispatch({ type: 'submit failed', message: error instanceof Error ? error.message : 'Signing in did not work' })
+      dispatch({ type: 'submit failed', message: error instanceof Error ? error.message : 'Couldn’t sign in. Try again.' })
     }
   }
 

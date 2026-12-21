@@ -16,7 +16,7 @@ export type ConfiguredModelDraft = {
 }
 
 export const TOKENS_NOT_WHOLE = 'Token limits must be whole numbers of at least 1'
-export const LIMITS_OUT_OF_ORDER = 'The default output limit cannot exceed the output ceiling, and neither can exceed the context window'
+export const LIMITS_OUT_OF_ORDER = 'Default output tokens can’t exceed the maximum. Both limits must fit within the context window'
 
 export const emptyConfiguredModelDraft = (): ConfiguredModelDraft => ({
   providerId: '', modelId: '', name: '', contextWindowLimit: '', maxOutputTokens: '', defaultMaxOutputTokens: '',
@@ -34,7 +34,7 @@ function limits(draft: ConfiguredModelDraft) {
 export function configuredModelProblem(draft: ConfiguredModelDraft): string | null {
   const prices = pricingProblem(draft.pricing)
   const missing = missingSentence('Enter', [
-    ...(draft.modelId.trim() ? [] : ['a model id']),
+    ...(draft.modelId.trim() ? [] : ['a model ID']),
     ...(draft.name.trim() ? [] : ['a name']),
     ...(draft.contextWindowLimit.trim() ? [] : ['a context window']),
     ...prices.missing,

@@ -2,10 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { listAllAgents, type Agent } from '@/api/agents'
 import { getProjectUsage, type ProjectUsage } from '@/api/usage'
-import { costCoverage, formatCompact, formatCost, INITIAL_USAGE_FILTERS, isUnfiltered, runCount, totalTokens, UNFILTERED_USAGE, usageDays, usageGaps, usageQuery } from '@/calc/usage-totals'
+import { countOf } from '@/calc/count-of'
+import { costCoverage, formatCompact, INITIAL_USAGE_FILTERS, isUnfiltered, runCount, totalTokens, UNFILTERED_USAGE, usageDays, usageGaps, usageMeasure, usageQuery } from '@/calc/usage-totals'
 import { DataListSkeleton, EmptyState, PageHeader } from '@/components/branded'
 import { UsageByAgent } from '@/components/usage/usage-by-agent'
-import { UsageFigures } from '@/components/usage/usage-figures'
 import { UsageSessions } from '@/components/usage/usage-sessions'
 import { UsageToolbar } from '@/components/usage/usage-toolbar'
 import { UsageTrend } from '@/components/usage/usage-trend'
@@ -18,41 +18,23 @@ function UsageReport({ usage, days, agentNames }: { usage: ProjectUsage; days: P
   const navigate = useNavigate()
   const { totals, byAgent, sessions } = usage
   const tokens = totalTokens(totals)
-  const gaps = usageGaps(totals)
+  const measure = usageMeasure(totals)
   return (
-    // Two columns only once the main one keeps the 640px the session list
-    // needs. Below that the aside dissolves into the flow.
-    <div className="grid gap-x-10 gap-y-10 @[960px]:grid-cols-[minmax(0,1fr)_280px] @[960px]:grid-rows-[auto_auto_1fr]">
-      <UsageFigures
-        className="grid-cols-[repeat(3,minmax(0,13rem))]"
-        figures={[
-          {
-            label: 'Runs',
-            value: runCount(totals),
-            note: gaps.length ? gaps.join(' · ') : `${formatCompact(totals.recordedRuns === 0 ? 0 : Math.round(tokens / totals.recordedRuns))} tokens a run`,
-          },
-          { label: 'Sessions', value: totals.sessions, note: byAgent.length === 1 ? 'with 1 agent' : `across ${byAgent.length} agents` },
-          {
-            label: 'Tokens',
-            value: formatCompact(tokens),
-            title: tokens.toLocaleString('en-US'),
-            note: `${formatCompact(totals.inputTokens)} in, ${formatCompact(totals.outputTokens)} out`,
-          },
-        ]}
-      />
-      <aside className="contents @[960px]:row-span-3 @[960px]:flex @[960px]:flex-col @[960px]:gap-10">
-        <div className="flex flex-col gap-3">
-          <UsageFigures figures={[{ label: 'Estimated cost', value: formatCost(totals), note: costCoverage(totals) }]} />
-          <p className="text-meta text-fg-muted">The platform's estimate from each configured model's prices, not what you are billed. Runs still being measured are not in it yet.</p>
-        </div>
-        <UsageByAgent agents={byAgent} agentNames={agentNames} periodTokens={tokens} />
-      </aside>
-      <div className="min-w-0">
-        <UsageTrend days={days} truncated={usage.byDay[0]?.day < days[0].day} />
+    <div className="flex flex-col gap-9">
+      <div>
+        <p className="text-meta text-fg-muted">{measure.heading}</p>
+        <p className="flex flex-wrap items-baseline gap-3">
+          <span className="text-[40px] font-semibold leading-none tracking-[-0.03em] tabular-nums">{measure.format(totals)}</span>
+          <span className="text-body text-fg-muted">{`across ${countOf(runCount(totals), 'run')} in ${countOf(totals.sessions, 'session')}`}</span>
+        </p>
+        <p className="mt-3 text-meta text-fg-muted" title={`${tokens.toLocaleString('en-US')} tokens`}>
+          {[`${formatCompact(totals.inputTokens)} tokens in, ${formatCompact(totals.outputTokens)} out`, costCoverage(totals), ...usageGaps(totals)].join(' · ')}
+        </p>
+        {measure.byCost && <p className="text-meta text-fg-muted">Based on model prices. Your provider’s bill may differ.</p>}
       </div>
-      <div className="min-w-0">
-        <UsageSessions sessions={sessions} agentNames={agentNames} periodTokens={tokens} onOpen={(id) => navigate(sessionPath(id))} />
-      </div>
+      <UsageTrend days={days} measure={measure} truncated={usage.byDay[0]?.day < days[0].day} />
+      <UsageByAgent agents={byAgent} agentNames={agentNames} measure={measure} />
+      <UsageSessions sessions={sessions} agentNames={agentNames} periodTokens={tokens} onOpen={(id) => navigate(sessionPath(id))} />
     </div>
   )
 }
@@ -90,8 +72,8 @@ export function UsagePage() {
   const agentNames = useMemo(() => new Map(agents.map((agent) => [agent.id, agent.name])), [agents])
 
   return (
-    <div className="@container flex max-w-[1440px] flex-col gap-10 px-2.5 py-2">
-      <PageHeader />
+    <div className="flex flex-col gap-6">
+      <PageHeader title="Usage" />
       <UsageToolbar filters={filters} onFiltersChange={setFilters} agents={agents} />
       {loaded.status === 'loading' && <DataListSkeleton columns="minmax(0,1fr)" shape={[{ w: 240, h: 4 }]} rows={6} />}
       {loaded.status === 'error' && <EmptyState title="Usage could not be loaded" action={<Button variant="outline" onClick={load}>Try again</Button>} />}
@@ -102,8 +84,7 @@ export function UsagePage() {
           <EmptyState title="No usage yet" description="Usage appears here once a session has run." />
         ) : (
           <EmptyState
-            title="Nothing ran in this period"
-            description="No run fits these filters."
+            title="No runs match these filters"
             action={
               <Button variant="outline" onClick={() => setFilters(UNFILTERED_USAGE)}>
                 Show all time, all agents

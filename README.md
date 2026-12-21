@@ -54,7 +54,7 @@ name: capital-finder
 model: deepseek-v4.1-flash
 environment: default
 spec:
-  runner: pi
+  harness: pi
   instructions: Answer the question briefly.
   inputSchema:
     type: object
@@ -72,7 +72,7 @@ spec:
     timeoutMinutes: 5
 ```
 
-The `runner` field accepts `pi` or `strands`. New agents use Pi by default. The selected environment must include the runner.
+The `harness` field accepts `pi` or `strands`. New agents use Pi by default. The selected environment must include the harness.
 
 ### Import the agent
 

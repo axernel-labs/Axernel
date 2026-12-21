@@ -16,11 +16,11 @@ it('groups grants by resource in the order given', () => {
 
 describe('apiTokenProblems', () => {
   it('lists everything missing at once', () => {
-    expect(apiTokenProblems(initialAPITokenDraft())).toEqual(['enter a name', 'choose at least one grant'])
+    expect(apiTokenProblems(initialAPITokenDraft())).toEqual(['enter a name', 'choose at least one permission'])
   })
 
   it('asks for a project when a project grant is chosen', () => {
-    expect(apiTokenProblems({ ...initialAPITokenDraft(), name: 'CI', projectGrants: ['runs:read'] })).toEqual(['choose the projects the project grants apply to'])
+    expect(apiTokenProblems({ ...initialAPITokenDraft(), name: 'CI', projectGrants: ['runs:read'] })).toEqual(['select at least one project for the project permissions'])
   })
 })
 
@@ -41,7 +41,7 @@ describe('toCreateAPIToken', () => {
 describe('CLI approval scope', () => {
   it('requires a project when a project grant is selected', () => {
     expect(tokenScopeProblems({ ...initialAPITokenScope(), projectGrants: ['agents:create'] }))
-      .toEqual(['choose the projects the project grants apply to'])
+      .toEqual(['select at least one project for the project permissions'])
   })
 
   it('allows an organisation grant with selected projects', () => {

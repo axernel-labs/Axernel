@@ -1,7 +1,9 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, userEvent } from 'storybook/test'
+import { expect, userEvent, within } from 'storybook/test'
 import { APIErrorCode } from '@/api/contract'
-import { blankAgentDraft, draftFromAgent } from '@/calc/agent-draft'
+import { draftFromAgent, newAgentDraft } from '@/calc/agent-draft'
+import { ConfirmProvider } from '@/components/branded'
+import { ProjectGate } from '@/components/project-gate'
 import { previewAgents } from '@/preview/handlers/agents'
 import { previewConfiguredModels } from '@/preview/handlers/configured-models'
 import { previewEnvironments } from '@/preview/handlers/environments'
@@ -9,7 +11,6 @@ import { previewMCPConnections } from '@/preview/handlers/mcp'
 import { previewSecrets } from '@/preview/handlers/secrets'
 import { previewSkillBundles } from '@/preview/handlers/skill-bundles'
 import { AgentForm } from './agent-form'
-import { SheetHost } from '@/test-support/sheet-host'
 
 const [AGENT] = previewAgents()
 const ENVIRONMENTS = previewEnvironments().map((environment) => ({ environment, versions: [environment.currentVersion] }))
@@ -22,14 +23,18 @@ const meta = {
   tags: ['ai-generated'],
   decorators: [
     (Story) => (
-      <SheetHost>
-        <Story />
-      </SheetHost>
+      <div className="h-[900px]">
+        <ProjectGate>
+          <ConfirmProvider>
+            <Story />
+          </ConfirmProvider>
+        </ProjectGate>
+      </div>
     ),
   ],
   args: {
-    mode: 'create',
-    initialDraft: blankAgentDraft(),
+    initialDraft: newAgentDraft(previewConfiguredModels(), ENVIRONMENTS),
+    agents: [AGENT],
     models: previewConfiguredModels(),
     environments: ENVIRONMENTS,
     skillBundles: previewSkillBundles(),
@@ -38,6 +43,7 @@ const meta = {
     create: async () => AGENT,
     update: async () => AGENT,
     reload: async () => AGENT,
+    onCreated: () => {},
     onSaved: () => {},
     onDiscard: () => {},
   },
@@ -46,14 +52,54 @@ const meta = {
 export default meta
 type Story = StoryObj<typeof meta>
 
-/** A blank draft: every required field is still to be filled in. */
-export const Create: Story = {}
+/** A template fills the rows, and the try panel asks for the same fields. */
+export const Create: Story = {
+  play: async ({ canvas }) => {
+    await userEvent.click(await canvas.findByRole('button', { name: /Research a topic/ }))
+    await expect(canvas.getByLabelText('Name of topic')).toHaveValue('topic')
+    await expect(canvas.getByLabelText(/^Topic/)).toHaveValue('Durable execution engines')
+  },
+}
+
+/** A starting point never replaces typing without asking. */
+export const StartOverAsks: Story = {
+  play: async ({ canvas }) => {
+    const job = await canvas.findByRole('textbox', { name: /Instructions/ })
+    await userEvent.type(job, 'Summarise the week')
+    await userEvent.click(canvas.getByRole('button', { name: /Research a topic/ }))
+    const dialog = within(await within(document.body).findByRole('alertdialog'))
+    await userEvent.click(dialog.getByRole('button', { name: 'Cancel' }))
+    await expect(job).toHaveValue('Summarise the week')
+  },
+}
+
+/** Changing the schema keeps what was written to try it with. */
+export const SchemaChangeKeepsInput: Story = {
+  play: async ({ canvas }) => {
+    await userEvent.click(await canvas.findByRole('button', { name: /Research a topic/ }))
+    const topic = canvas.getByLabelText(/^Topic/)
+    await userEvent.clear(topic)
+    await userEvent.type(topic, 'Queues')
+    await userEvent.type(canvas.getByLabelText('Name of summary'), 's')
+    await userEvent.type(canvas.getByDisplayValue('What to look into'), ' today')
+    await expect(canvas.getByLabelText(/^Topic/)).toHaveValue('Queues')
+  },
+}
+
+/** A schema with more than rows can say is left to Advanced. */
+export const RichSchema: Story = {
+  args: { initialDraft: { ...newAgentDraft(previewConfiguredModels(), ENVIRONMENTS), inputSchemaText: '{"type":"object","properties":{"a":{"type":"object"}}}' } },
+  play: async ({ canvas }) => {
+    await userEvent.click(await canvas.findByRole('button', { name: 'Open in Advanced' }))
+    await expect(canvas.getByLabelText('Input schema')).toBeVisible()
+  },
+}
 
 /** An existing agent, its whole spec loaded into the fields. */
 export const Edit: Story = {
-  args: { mode: 'edit', agentId: AGENT.id, baseVersion: 1, initialDraft: draftFromAgent(AGENT, ENVIRONMENTS[0].environment.id) },
+  args: { agentId: AGENT.id, baseVersion: 1, initialDraft: draftFromAgent(AGENT, ENVIRONMENTS[0].environment.id) },
   play: async ({ canvas }) => {
-    await expect(canvas.getByLabelText(/^Name/)).toHaveValue(AGENT.name)
+    await expect(await canvas.findByRole('textbox', { name: 'Name' })).toHaveValue(AGENT.name)
   },
 }
 
@@ -66,7 +112,7 @@ export const Refused: Story = {
     },
   },
   play: async ({ canvas }) => {
-    await userEvent.click(canvas.getByRole('button', { name: 'Save' }))
+    await userEvent.click(await canvas.findByRole('button', { name: 'Save version 2' }))
     await expect(await canvas.findByText('Output schema is invalid.')).toBeVisible()
   },
 }
@@ -80,7 +126,19 @@ export const Conflict: Story = {
     },
   },
   play: async ({ canvas }) => {
-    await userEvent.click(canvas.getByRole('button', { name: 'Save' }))
-    await expect(await canvas.findByRole('button', { name: 'Use the latest version' })).toBeVisible()
+    await userEvent.click(await canvas.findByRole('button', { name: 'Save version 2' }))
+    await expect(await canvas.findByRole('button', { name: 'Keep my draft' })).toBeVisible()
+  },
+}
+
+/** Two output fields with one name block saving, and the form says why. */
+export const DuplicateFieldBlocksSave: Story = {
+  play: async ({ canvas }) => {
+    await userEvent.click(await canvas.findByRole('button', { name: /Research a topic/ }))
+    const sources = canvas.getByLabelText('Name of sources')
+    await userEvent.clear(sources)
+    await userEvent.type(sources, 'summary')
+    await expect(canvas.getByText('Two fields are called summary. Rename one.')).toBeVisible()
+    await expect(canvas.getByRole('button', { name: 'Create agent' })).toBeDisabled()
   },
 }

@@ -33,7 +33,7 @@ function Versions({ secret: opened, onClose }: { secret: Secret; onClose: () => 
     <div className="grid gap-8">
       <DialogHeader>
         <DialogTitle>{secret.name}</DialogTitle>
-        <DialogDescription>Each save with new values makes a version. Agents pin a version, so older ones stay readable by name.</DialogDescription>
+        <DialogDescription>Agents keep using their selected version until you update them. Only key names are shown.</DialogDescription>
       </DialogHeader>
       <DialogBody>
         {loaded.status === 'error' ? (

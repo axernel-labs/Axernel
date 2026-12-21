@@ -32,7 +32,7 @@ export function RequestErrorCard({
   }
 
   return (
-    <Panel title="Request error" invalid>
+    <Panel invalid>
       <p className="text-body text-danger">{message}</p>
       {(action || requestId) && (
         <div className="mt-3 flex items-center gap-2.5">
@@ -40,9 +40,9 @@ export function RequestErrorCard({
           {requestId && (
             <>
               <Button type="button" variant="ghost" size="sm" onClick={() => void onCopy()}>
-                {copied ? 'Copied' : 'Copy request id'}
+                {copied ? 'Copied' : 'Copy request ID'}
               </Button>
-              <span className="text-label text-fg-muted">{`request id ${requestId}`}</span>
+              <span className="text-label text-fg-muted">{`Request ID ${requestId}`}</span>
             </>
           )}
         </div>

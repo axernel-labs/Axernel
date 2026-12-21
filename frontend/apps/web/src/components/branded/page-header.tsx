@@ -1,88 +1,46 @@
-import { useEffect, useState } from "react";
-import { createPortal } from "react-dom";
-
-interface PageHeaderProps {
-  eyebrow?: React.ReactNode;
-  title?: React.ReactNode;
-  status?: React.ReactNode;
-  /**
-   * A fact that belongs to the **title**, not to the row: portals in 12px
-   * after the breadcrumb instead of into the far right.
-   *
-   * `status` is the right slot and stays that way: `20 agents` describes what
-   * the page is showing and belongs with the tools that change it. A DETAIL
-   * page's status describes the object the title names, and 1200px away from
-   * that name it has nothing to attach to.
-   */
-  identity?: React.ReactNode;
-  subtitle?: React.ReactNode;
-  actions?: React.ReactNode;
-  /**
-   * The section's tools: search, filters, sort, the view toggle. Portals into
-   * the header's second row (§12a). Omit it and the row collapses itself, so
-   * the band is 56px instead of 100px with no height maths anywhere.
-   */
-  toolbar?: React.ReactNode;
-  /** Accepted for call-site compatibility; the bar centres its own row. */
-  actionsAlign?: "start" | "center";
-  className?: string;
-}
+import type { ReactNode } from 'react'
+import { Link } from 'react-router-dom'
 
 /**
- * A page's contribution to the sheet header (§8).
- *
- * **It renders nothing where you put it.** The sheet has exactly one header,
- * the 52px bar at its top, so this portals `status` and `actions` into that
- * bar's right slot and puts no band on the page.
- *
- * Three props are accepted and **ignored**, so the fifteen existing call sites
- * still compile while they are cleaned up one at a time:
- *
- * - `title`: the bar takes the page title from the breadcrumb's last segment.
- *   A page that needs a different word registers it with `setCustomLabel`.
- * - `eyebrow`: an orange "Platform" over a title reports nothing.
- * - `subtitle`: explanatory copy belongs to the empty state, where you
- *   actually need it. Once the list has rows, the rows explain themselves.
- *
- * Order matters: `status` is the page's one fact, `actions` follow it.
- *
- * `toolbar` is the header's **second** row (§12a) and portals into its own slot.
- * A page's tools belong to the sheet the same way its actions do.
+ * A page's title and what you can do from it, at the top of the page itself:
+ * the sheet has no header band. `back` names the list this page was opened
+ * from.
  */
-export function PageHeader({ status, identity, actions, toolbar }: PageHeaderProps) {
-  const [slots, setSlots] = useState<{
-    identity: HTMLElement | null;
-    actions: HTMLElement | null;
-    toolbar: HTMLElement | null;
-  }>({
-    identity: null,
-    actions: null,
-    toolbar: null,
-  });
-
-  useEffect(() => {
-    setSlots({
-      identity: document.getElementById("sheet-identity"),
-      actions: document.getElementById("topnav-actions"),
-      toolbar: document.getElementById("sheet-toolbar"),
-    });
-  }, []);
-
+export function PageHeader({
+  eyebrow,
+  title,
+  subtitle,
+  back,
+  identity,
+  actions,
+}: {
+  /** What kind of thing the title names, said above it. */
+  eyebrow?: string
+  title: ReactNode
+  subtitle?: ReactNode
+  back?: { to: string; label: string }
+  /** A fact about the thing the title names, such as its status. */
+  identity?: ReactNode
+  actions?: ReactNode
+}) {
   return (
-    <>
-      {slots.identity && identity && createPortal(identity, slots.identity)}
-      {slots.actions &&
-        (status || actions) &&
-        createPortal(
-          <>
-            {/* 8px comes from the slot's own gap; this adds the 4px that takes
-                the fact-to-action distance to the 12px §12a asks for. */}
-            {status && <span className="mr-1 flex items-center">{status}</span>}
-            {actions}
-          </>,
-          slots.actions,
-        )}
-      {slots.toolbar && toolbar && createPortal(toolbar, slots.toolbar)}
-    </>
-  );
+    <header className="mb-7">
+      {back && (
+        <Link to={back.to} className="focus-ring-edge mb-2 inline-flex rounded-sm text-body font-medium text-fg-muted underline underline-offset-4 hover:text-foreground">
+          {back.label}
+        </Link>
+      )}
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div className="min-w-0 max-w-full flex-[1_1_320px]">
+          {eyebrow && <p className="mb-1 text-meta font-medium text-fg-muted">{eyebrow}</p>}
+          <div className="flex flex-wrap items-center gap-3">
+            <h1 className="min-w-0 text-page font-semibold [overflow-wrap:anywhere]">{title}</h1>
+            {identity}
+          </div>
+          {subtitle && <p className="mt-1.5 max-w-[760px] text-body text-fg-muted">{subtitle}</p>}
+        </div>
+        {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+      </div>
+    </header>
+  )
 }

@@ -28,7 +28,7 @@ export function listAllSkillBundles(): Promise<SkillBundle[]> {
 export async function createSkillBundle(input: CreateSkillBundleRequest): Promise<SkillBundle> {
   return withRefusals(
     platformFetch<SkillBundle>(bundlesPath(), { method: 'POST', body: JSON.stringify(input) }),
-    { [APIErrorCode.already_exists]: `A skill bundle named ${input.name} already exists. Pick another name, or open it and save a new version.` },
+    { [APIErrorCode.already_exists]: `A skill named ${input.name} already exists. Pick another name, or open it and save a new version.` },
   )
 }
 

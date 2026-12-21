@@ -86,7 +86,7 @@ export function SecretsEditor({
             <FieldShell span={1} label="Key" htmlFor={id('key')}>
               <Select value={row.key} onValueChange={(key) => patch(index, { key })} disabled={disabled || !secret}>
                 <SelectTrigger id={id('key')} className="font-mono">
-                  <SelectValue placeholder="Choose a secret first" />
+                  <SelectValue placeholder={secret ? 'Choose a key' : 'Choose a secret first'} />
                 </SelectTrigger>
                 <SelectContent>
                   {keys.map((key) => (

@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import type { ProjectUsage } from '@/api/usage'
+import { usageMeasure } from '@/calc/usage-totals'
 import { UsageByAgent } from './usage-by-agent'
 
 const agent = (agentId: string, inputTokens: number, unpricedRuns = 0): ProjectUsage['byAgent'][number] => ({
@@ -14,11 +15,10 @@ const meta = {
   title: 'Features/Usage/UsageByAgent',
   component: UsageByAgent,
   tags: ['ai-generated'],
-  decorators: [(Story) => <div className="w-[280px]"><Story /></div>],
   args: {
     agents: [agent('a', 42_000), agent('b', 9_000, 1)],
     agentNames: new Map([['a', 'Release notes'], ['b', 'Triage']]),
-    periodTokens: 51_800,
+    measure: usageMeasure(agent('a', 42_000).usage),
   },
 } satisfies Meta<typeof UsageByAgent>
 

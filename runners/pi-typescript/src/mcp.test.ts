@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { validateToolArguments } from "@earendil-works/pi-ai";
-import { submissionParameters } from "./mcp.js";
+import { remoteToolName, submissionParameters } from "./mcp.js";
 import { submissionName } from "./submission.js";
 
 test("declares the result type without coercing nested data or moving the root of local references", () => {
@@ -27,4 +27,14 @@ test("declares the result type without coercing nested data or moving the root o
         const call = { type: "toolCall" as const, name: tool.name, id: "one", arguments: args };
         assert.deepEqual(validateToolArguments(tool, call), args);
     }
+});
+
+test("names a gateway tool without its registration, unless two connections offer the same tool", () => {
+    const first = "axernel_oauth_" + "a".repeat(32) + "-get_latest_release";
+    const second = "axernel_mcp_" + "b".repeat(24) + "-get_latest_release";
+    const name = remoteToolName("axernel", first, new Set());
+    assert.equal(name, "mcp__axernel__get_latest_release");
+    const other = remoteToolName("axernel", second, new Set([name]));
+    assert.notEqual(other, name);
+    assert.ok(other.length <= 64);
 });

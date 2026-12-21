@@ -3,6 +3,9 @@ import { SESSION_EXPIRED } from '@/lib/auth-events'
 
 type ErrorBody = Partial<components['schemas']['APIError']>
 
+/** Fired after the platform accepted a write, so a count can read itself again. */
+export const PLATFORM_WRITTEN = 'axernel-platform-written'
+
 const REFRESH_PATH = '/api/v1/auth/refresh'
 
 // A typed refusal from the platform. A status of undefined means the request
@@ -22,7 +25,7 @@ export class PlatformRequestError extends Error {
 
 async function platformRequestErrorFromResponse(response: Response): Promise<PlatformRequestError> {
   const body = (await response.json().catch(() => undefined)) as ErrorBody | undefined
-  return new PlatformRequestError(body?.message ?? 'The platform refused the request', response.status, body?.code)
+  return new PlatformRequestError(body?.message ?? 'The request failed.', response.status, body?.code)
 }
 
 export type PlatformFetchOptions = Omit<RequestInit, 'headers' | 'credentials'> & {
@@ -47,7 +50,7 @@ async function send(path: string, { headers, skipRefresh: _, ...init }: Platform
       },
     })
   } catch {
-    throw new PlatformRequestError('Could not reach the platform')
+    throw new PlatformRequestError('Couldn’t connect to Axernel.')
   }
 }
 
@@ -95,6 +98,7 @@ export async function platformResponse(path: string, options: PlatformFetchOptio
   }
 
   if (!response.ok) throw await platformRequestErrorFromResponse(response)
+  if (options.method && options.method !== 'GET') window.dispatchEvent(new Event(PLATFORM_WRITTEN))
   return response
 }
 

@@ -124,7 +124,7 @@ export const HeadersAreNotUppercase: Story = {
     const head = canvas.getByRole('columnheader', { name: 'Needs attention' })
     const style = getComputedStyle(head)
     await expect(style.textTransform).toBe('none')
-    await expect(parseFloat(style.fontSize)).toBe(11)
+    await expect(parseFloat(style.fontSize)).toBe(12)
     // The rendered text keeps its sentence case: no CSS is faking it back.
     await expect(head.textContent).toBe('Needs attention')
     // USD stays uppercase because the word is: §7's initialism exception.

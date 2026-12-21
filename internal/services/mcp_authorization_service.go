@@ -450,6 +450,9 @@ func (s *mcpAuthorizationService) Connect(
 		AllowedTools:     []string{"*"},
 		Configuration:    configuration,
 	})
+	if bifrost.IsPrivateAddressBlocked(err) {
+		return nil, apperrors.MCPOAuthAddressBlocked(err)
+	}
 	if bifrost.IsRejected(err) || bifrost.IsServerError(err) {
 		return nil, apperrors.MCPOAuthStartFailed(err)
 	}

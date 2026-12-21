@@ -1,12 +1,14 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { fileContentPath } from '@/api/files'
 import { getSkillBundle, listAllSkillBundleVersions, type SkillBundle, type SkillBundleVersion } from '@/api/skill-bundles'
+import { isWebAddress } from '@/calc/web-address'
 import { absoluteAge, AlertBanner, DetailList, DetailRow, FormSection, relativeAge } from '@/components/branded'
 import { Button } from '@/components/ui/button'
 import { Drawer, DrawerActions, DrawerBody, DrawerContent, DrawerFooter, DrawerHeader } from '@/components/ui/drawer'
 import { Skeleton } from '@/components/ui/skeleton'
 import { DownloadLink } from '@/components/shared/download-link'
-import { SOURCE_LABEL, storedFileId } from './labels'
+import { SOURCE_LABEL, sourceAddress } from './labels'
+import { SkillText } from './skill-text'
 
 type Loaded = { status: 'loading' } | { status: 'ready'; bundle: SkillBundle; versions: SkillBundleVersion[] } | { status: 'error'; message: string }
 
@@ -43,7 +45,7 @@ function BundleDetail({ bundleId, onNewVersion }: { bundleId: string; onNewVersi
   if (loaded.status !== 'ready') {
     return (
       <>
-        <DrawerHeader title="Skill bundle" />
+        <DrawerHeader title="Skill" />
         <DrawerBody>{loaded.status === 'loading' ? <Skeleton className="h-40 w-full" /> : <AlertBanner>{loaded.message}</AlertBanner>}</DrawerBody>
       </>
     )
@@ -59,14 +61,16 @@ function BundleDetail({ bundleId, onNewVersion }: { bundleId: string; onNewVersi
       <DrawerBody className="gap-0 p-0">
         <FormSection label={`Version ${current.version}`} state="current">
           <VersionDetail version={current}>
-            <DetailRow label="Bundle id">
+            <DetailRow label="Skill ID">
               <span className="truncate font-mono text-fg-2">{bundle.id}</span>
             </DetailRow>
           </VersionDetail>
+          {current.source.inline && <SkillText text={current.source.inline.content} defaultOpen />}
         </FormSection>
         {earlier.map((saved) => (
           <FormSection key={saved.id} label={`Version ${saved.version}`}>
             <VersionDetail version={saved} />
+            {saved.source.inline && <SkillText text={saved.source.inline.content} />}
           </FormSection>
         ))}
       </DrawerBody>
@@ -81,14 +85,20 @@ function BundleDetail({ bundleId, onNewVersion }: { bundleId: string; onNewVersi
 
 /** Where one version's skills come from and when it was saved. `children` are further rows. */
 function VersionDetail({ version: { source, createdAt }, children }: { version: SkillBundleVersion; children?: ReactNode }) {
-  const fileId = storedFileId(source)
+  const fileId = source.archive?.fileId
   return (
     <DetailList>
       <DetailRow label="Source">{SOURCE_LABEL[source.type]}</DetailRow>
       {source.github && (
         <>
           <DetailRow label="Repository" title={source.github.url}>
-            <span className="truncate font-mono">{source.github.url}</span>
+            {isWebAddress(source.github.url) ? (
+              <a href={sourceAddress(source)} target="_blank" rel="noreferrer" className="truncate font-mono underline decoration-border-strong underline-offset-2 hover:decoration-foreground">
+                {source.github.url}
+              </a>
+            ) : (
+              <span className="truncate font-mono">{source.github.url}</span>
+            )}
           </DetailRow>
           <DetailRow label="Branch or tag" title={source.github.ref}>
             <span className="truncate font-mono">{source.github.ref}</span>

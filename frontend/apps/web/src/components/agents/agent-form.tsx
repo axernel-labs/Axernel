@@ -1,356 +1,199 @@
-import { useState } from 'react'
-import { Maximize2 } from 'lucide-react'
+import { useCallback, useState } from 'react'
 import { createAgent as apiCreateAgent, getAgent as apiGetAgent, updateAgent as apiUpdateAgent, type Agent } from '@/api/agents'
-import type { ConfiguredModel } from '@/api/configured-models'
-import { AgentRunner } from '@/api/contract'
-import type { MCPConnection } from '@/api/mcp-connections'
-import type { Secret } from '@/api/secrets'
-import type { SkillBundle } from '@/api/skill-bundles'
+import { agentManifest, importCommand } from '@/calc/agent-code'
 import {
   agentDraftProblems,
-  agentVersionNote,
   createAgentRequestFromDraft,
+  draftFromAgent,
   hasAgentDraftProblems,
-  RUNNER_LABEL,
+  specFromDraft,
   updateAgentRequestFromDraft,
   type AgentDraft,
 } from '@/calc/agent-draft'
-import { EXAMPLE_INPUT_SCHEMA, EXAMPLE_OUTPUT_SCHEMA } from '@/calc/contract-schema'
-import type { EnvironmentChoice } from '@/calc/environment-choices'
-import { ENVIRONMENT_OWNER_LABEL } from '@/calc/environment-draft'
-import { AlertBanner, BlockedAction, FieldError, FieldGrid, FieldShell, FormSection, reasonList } from '@/components/branded'
-import { JsonEditor } from '@/components/shared/json-editor'
-import { OpenInTab } from '@/components/shared/open-in-tab'
+import { codingAgentPrompt } from '@/calc/coding-agent-prompt'
+import { pinnedEnvironment } from '@/calc/environment-choices'
+import { AlertBanner, BlockedAction, reasonList, useConfirm } from '@/components/branded'
+import { CodeBlock } from '@/components/shared/code-block'
+import { CopyWell } from '@/components/shared/copy-well'
 import { RequestErrorCard } from '@/components/shared/request-error-card'
-import { SaveBar } from '@/components/shared/save-bar'
+import { SplitScreen } from '@/components/split-screen'
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { Input } from '@/components/ui/input'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { Textarea } from '@/components/ui/textarea'
+import { SegmentedControl, type SegmentedControlOption } from '@/components/ui/segmented-control'
+import { useCurrentProject } from '@/contexts/current-project-context'
 import { useVersionedSave } from '@/hooks/use-versioned-save'
-import { environmentPath, ROUTES } from '@/lib/routes'
-import { ArtifactsEditor } from './artifacts-editor'
-import { MCPConnectionsEditor } from './mcp-connections-editor'
-import { SecretsEditor } from './secrets-editor'
-import { SkillBundlesEditor } from './skill-bundles-editor'
+import { AgentFormAdvanced, type AgentFormResources } from './agent-form-advanced'
+import type { AgentFields, SchemaSide } from './agent-form-fields'
+import { AgentFormBasics } from './agent-form-basics'
+import { StartFrom } from './start-from'
+import { TryIt } from './try-it'
 
-export type AgentFormMode = 'create' | 'edit'
+type View = 'basics' | 'advanced' | 'yaml'
+
+const VIEWS: SegmentedControlOption<View>[] = [
+  { value: 'basics', label: 'Basics' },
+  { value: 'advanced', label: 'Advanced' },
+  { value: 'yaml', label: 'View YAML' },
+]
+// The Basics sections the schemas are edited in.
+const SCHEMA_SIDE_TITLE: Record<SchemaSide, string> = { input: 'Input', output: 'Output' }
 
 /** `/agents/new` and `/agents/:agentId/edit`, one form for both. `create`,
  *  `update` and `reload` are the one seam to the network, so a story fakes
  *  the whole flow with plain async functions. */
 export function AgentForm({
-  mode,
   agentId,
   baseVersion: initialBaseVersion,
   initialDraft,
-  models,
-  environments,
-  skillBundles,
-  connections,
-  secrets,
+  agents,
   create = apiCreateAgent,
   update = apiUpdateAgent,
   reload = apiGetAgent,
+  onCreated,
   onSaved,
   onDiscard,
-}: {
-  mode: AgentFormMode
+  ...resources
+}: AgentFormResources & {
+  /** Absent until the agent has been created. */
   agentId?: string
   /** Edit only: the version this draft was loaded from. */
   baseVersion?: number
   initialDraft: AgentDraft
-  models: ConfiguredModel[]
-  environments: EnvironmentChoice[]
-  skillBundles: SkillBundle[]
-  connections: MCPConnection[]
-  secrets: Secret[]
+  /** The project's agents, for a new one to copy. */
+  agents: Agent[]
   create?: typeof apiCreateAgent
   update?: typeof apiUpdateAgent
   reload?: typeof apiGetAgent
+  /** Created by a try, with the form still open on it. */
+  onCreated: (agent: Agent) => void
   onSaved: (agent: Agent) => void
   onDiscard: () => void
 }) {
-  const { draft, patchDraft, baseVersion, nameError, requestError, conflict, reloading, submitting, failureSlot, handleSave, handleReload } = useVersionedSave({
+  const { models, environments, connections } = resources
+  const project = useCurrentProject().project!
+  const confirm = useConfirm()
+  const [schemaRowsProblems, setSchemaRowsProblems] = useState<Partial<Record<SchemaSide, string>>>({})
+  const onSchemaRowsProblem = useCallback((side: SchemaSide, problem: string | undefined) => setSchemaRowsProblems((before) => (before[side] === problem ? before : { ...before, [side]: problem })), [])
+  const rowsReasons = Object.entries(schemaRowsProblems).flatMap(([side, problem]) => (problem ? [`${SCHEMA_SIDE_TITLE[side as SchemaSide]}: ${problem}`] : []))
+  const { draft, patchDraft, baseVersion, nameError, requestError, conflict, reloading, submitting, failureSlot, saveDraft, handleSave, handleReload } = useVersionedSave({
     initialDraft,
     initialBaseVersion,
-    blocked: (current) => hasAgentDraftProblems(agentDraftProblems(current)),
-    save: (current, base) => (mode === 'create' ? create(createAgentRequestFromDraft(current)) : update(agentId!, updateAgentRequestFromDraft(current, base!))),
+    blocked: (current) => hasAgentDraftProblems(agentDraftProblems(current)) || rowsReasons.length > 0,
+    save: (current, base) => (agentId ? update(agentId, updateAgentRequestFromDraft(current, base!)) : create(createAgentRequestFromDraft(current))),
     reload: () => reload(agentId!),
     reloadFailure: 'The agent could not be reloaded.',
     onSaved,
   })
-  const [instructionsExpanded, setInstructionsExpanded] = useState(false)
-  const [touched, setTouched] = useState<{ name?: boolean; instructions?: boolean }>({})
+  const [view, setView] = useState<View>('basics')
+  const [touched, setTouched] = useState<AgentFields['touched']>({})
+  const [example, setExample] = useState<Record<string, unknown>>()
+  /** The draft as the last starting point left it: anything else was typed. */
+  const [started, setStarted] = useState(initialDraft)
+  const [savedDraft, setSavedDraft] = useState(agentId ? initialDraft : null)
 
   const problems = agentDraftProblems(draft)
-  const environment = environments.find((choice) => choice.environment.id === draft.environmentId)
+  const reasons = [...Object.values(problems), ...rowsReasons]
+  const fields: AgentFields = { draft, patch: patchDraft, problems, nameError, touched, onTouch: (field) => setTouched((before) => ({ ...before, [field]: true })), onSchemaRowsProblem, disabled: submitting }
+  const unsaved = draft !== savedDraft
 
+  async function saveToTry(): Promise<Agent | null> {
+    const saved = await saveDraft()
+    if (!saved) return null
+    setSavedDraft(draft)
+    if (!agentId) onCreated(saved)
+    return saved
+  }
+
+  /** False when there was typing to lose and the person kept it. */
+  async function startFrom(title: string, start: Partial<AgentDraft>, nextExample?: Record<string, unknown>): Promise<boolean> {
+    const typed = JSON.stringify(draft) !== JSON.stringify(started)
+    if (typed && !(await confirm({ title: `Start from ${title}?`, description: 'This replaces your unsaved changes.', confirmLabel: 'Replace draft' }))) return false
+    setStarted({ ...draft, ...start })
+    patchDraft(start)
+    setExample(nextExample)
+    return true
+  }
+
+  function copyAgent(agent: Agent) {
+    const pinned = pinnedEnvironment(environments, agent.currentVersion.environmentVersionId)
+    return startFrom(agent.name, { ...draftFromAgent(agent, pinned?.environment.id ?? ''), name: `${agent.name}-copy` })
+  }
+
+  const nextVersion = (baseVersion ?? 0) + 1
   return (
-    <div className="flex flex-col gap-6">
-      <SaveBar>
-        <Button type="button" variant="outline" onClick={onDiscard} disabled={submitting}>
-          Discard
-        </Button>
-        <BlockedAction reason={reasonList(Object.values(problems))}>
-          <Button type="button" onClick={() => void handleSave()} loading={submitting} loadingText={mode === 'create' ? 'Creating agent' : 'Saving'}>
-            {mode === 'create' ? 'Create agent' : 'Save'}
+    <SplitScreen
+      title={agentId ? `Edit ${initialDraft.name || draft.name}` : 'New agent'}
+      asideLabel="Try it"
+      actions={
+        <>
+          <SegmentedControl options={VIEWS} value={view} onValueChange={setView} aria-label="Edit as" />
+          <Button type="button" variant="ghost" onClick={onDiscard} disabled={submitting}>
+            Discard
           </Button>
-        </BlockedAction>
-        {mode === 'edit' && baseVersion !== undefined && <span className="text-meta text-fg-muted">{agentVersionNote(baseVersion)}</span>}
-      </SaveBar>
-
-      <div ref={failureSlot} className="mx-5 flex scroll-mt-40 flex-col gap-4 empty:hidden">
+          <BlockedAction reason={reasonList(reasons)}>
+            <Button type="button" onClick={() => void handleSave()} loading={submitting} loadingText={agentId ? 'Saving' : 'Creating agent'}>
+              {agentId ? `Save version ${nextVersion}` : 'Create agent'}
+            </Button>
+          </BlockedAction>
+        </>
+      }
+      aside={
+        <TryIt
+          inputSchemaText={draft.inputSchemaText}
+          outputSchemaText={draft.outputSchemaText}
+          connectionNames={draft.mcpConnections.map(({ connectionName }) => connectionName)}
+          example={example}
+          problems={reasons}
+          saveNote={unsaved ? `Saves version ${nextVersion} as the default for new sessions, then starts a run.` : `Runs version ${baseVersion}.`}
+          submitLabel={unsaved ? 'Save and run' : 'Run'}
+          save={saveToTry}
+        />
+      }
+    >
+      <div ref={failureSlot} className="flex flex-col gap-4 pt-5 empty:hidden">
         {conflict && (
-          <AlertBanner tone="danger" action={{ label: 'Use the latest version', onClick: () => void handleReload(), disabled: reloading }}>
-            Someone saved this agent since you opened it. Your changes are kept; save them on top of the latest version, or discard them.
+          <AlertBanner tone="danger" action={{ label: 'Keep my draft', onClick: () => void handleReload(), disabled: reloading }}>
+            Someone saved a newer version. Saving your draft can overwrite their changes. Discard your draft to start from the latest version.
           </AlertBanner>
         )}
         {requestError && <RequestErrorCard message={requestError} />}
       </div>
-
-      <div className="@container flex max-w-[1040px] flex-col">
-        <FormSection label="Setup">
-          <FieldGrid>
-            <FieldShell span={1} label="Name" htmlFor="agent-name" required error={nameError ?? (touched.name ? problems.name : undefined)}>
-              <Input
-                id="agent-name"
-                placeholder="release-notes"
-                value={draft.name}
-                onChange={(e) => patchDraft({ name: e.target.value })}
-                onBlur={() => setTouched((t) => ({ ...t, name: true }))}
-                disabled={submitting}
-              />
-            </FieldShell>
-            <FieldShell span={1} label="Description" htmlFor="agent-description">
-              <Input
-                id="agent-description"
-                placeholder="Drafts release notes from merged pull requests."
-                value={draft.description}
-                onChange={(e) => patchDraft({ description: e.target.value })}
-                disabled={submitting}
-              />
-            </FieldShell>
-            <FieldShell span={1} label="Model" htmlFor="agent-model" required>
-              <div className="flex items-center gap-2">
-                <Select value={draft.configuredModelId} onValueChange={(configuredModelId) => patchDraft({ configuredModelId })} disabled={submitting}>
-                  <SelectTrigger id="agent-model" className="min-w-0 flex-1">
-                    <SelectValue placeholder="Choose a model" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {models.map((model) => (
-                      <SelectItem key={model.id} value={model.id}>
-                        {model.name}
-                        <span className="font-mono text-fg-muted">{model.modelId}</span>
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                {/* Configured models have a list and no page of their own. */}
-                {draft.configuredModelId && <OpenInTab to={ROUTES.modelProviders} label="Open model providers" />}
-              </div>
-              {models.length === 0 && <p className="text-meta text-fg-muted">This organisation has no configured models yet. Add one under Model providers.</p>}
-            </FieldShell>
-            <FieldShell
-              span={1}
-              label="Max output tokens"
-              htmlFor="agent-max-output-tokens"
-              error={problems.maxOutputTokens}
-              hint="Leave blank for the model's own limit."
-            >
-              <Input
-                id="agent-max-output-tokens"
-                inputMode="numeric"
-                placeholder="4096"
-                value={draft.maxOutputTokensText}
-                onChange={(e) => patchDraft({ maxOutputTokensText: e.target.value })}
-                disabled={submitting}
-              />
-            </FieldShell>
-            <FieldShell label="Runner" htmlFor="agent-runner" hint={mode === 'edit' ? 'Existing sessions keep their original runner.' : undefined}>
-              <Select value={draft.runner} onValueChange={(runner) => patchDraft({ runner: runner as AgentRunner })} disabled={submitting}>
-                <SelectTrigger id="agent-runner">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {Object.values(AgentRunner).map((runner) => (
-                    <SelectItem key={runner} value={runner}>
-                      {RUNNER_LABEL[runner]}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </FieldShell>
-            <FieldShell span={1} label="Environment" htmlFor="agent-environment" required>
-              <div className="flex items-center gap-2">
-                <Select
-                  value={draft.environmentId}
-                  onValueChange={(environmentId) =>
-                    patchDraft({ environmentId, environmentVersionId: environments.find((choice) => choice.environment.id === environmentId)!.environment.currentVersion.id })
-                  }
-                  disabled={submitting}
-                >
-                  <SelectTrigger id="agent-environment" className="min-w-0 flex-1">
-                    <SelectValue placeholder="Choose an environment" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {environments.map(({ environment: candidate }) => (
-                      <SelectItem key={candidate.id} value={candidate.id}>
-                        {candidate.name}
-                        <span className="text-fg-muted">{ENVIRONMENT_OWNER_LABEL[candidate.owner]}</span>
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                {environment && <OpenInTab to={environmentPath(environment.environment.id)} label="Open environment" />}
-              </div>
-            </FieldShell>
-            <FieldShell span={1} label="Environment version" htmlFor="agent-environment-version" hint="Sessions run on this version until the agent is edited.">
-              <Select value={draft.environmentVersionId} onValueChange={(environmentVersionId) => patchDraft({ environmentVersionId })} disabled={submitting || !environment}>
-                <SelectTrigger id="agent-environment-version">
-                  <SelectValue placeholder="Choose an environment first" />
-                </SelectTrigger>
-                <SelectContent>
-                  {environment?.versions
-                    .slice()
-                    .reverse()
-                    .map((version) => (
-                      <SelectItem key={version.id} value={version.id}>
-                        {version.id === environment.environment.currentVersion.id ? `Version ${version.version}, current` : `Version ${version.version}`}
-                      </SelectItem>
-                    ))}
-                </SelectContent>
-              </Select>
-            </FieldShell>
-            <FieldShell span={1} label="Step limit" htmlFor="agent-max-steps" required error={problems.maxSteps} hint="Model steps one run may take.">
-              <Input
-                id="agent-max-steps"
-                type="number"
-                min={1}
-                // A cleared field is 0 in the draft; shown blank, it can be emptied and retyped.
-                value={draft.maxSteps || ''}
-                onChange={(e) => patchDraft({ maxSteps: Number(e.target.value) })}
-                disabled={submitting}
-                aria-invalid={Boolean(problems.maxSteps)}
-              />
-            </FieldShell>
-            <FieldShell span={1} label="Time limit" htmlFor="agent-timeout" required error={problems.timeoutMinutes} hint="Minutes one run may take.">
-              <Input
-                id="agent-timeout"
-                type="number"
-                min={1}
-                value={draft.timeoutMinutes || ''}
-                onChange={(e) => patchDraft({ timeoutMinutes: Number(e.target.value) })}
-                disabled={submitting}
-                aria-invalid={Boolean(problems.timeoutMinutes)}
-              />
-            </FieldShell>
-          </FieldGrid>
-        </FormSection>
-
-        <FormSection
-          label="Instructions"
-          description="What the agent is told before every run."
-          actions={
-            <Button type="button" variant="ghost" size="sm" className="text-fg-muted" onClick={() => setInstructionsExpanded(true)}>
-              <Maximize2 aria-hidden />
-              Expand
-            </Button>
-          }
-        >
-          <div className="space-y-1">
-            <Textarea
-              aria-label="Instructions"
-              variant="well"
-              aria-invalid={Boolean(touched.instructions && problems.instructions)}
-              rows={10}
-              value={draft.instructions}
-              onChange={(e) => patchDraft({ instructions: e.target.value })}
-              onBlur={() => setTouched((t) => ({ ...t, instructions: true }))}
-              disabled={submitting}
-              spellCheck={false}
-              className="min-h-[240px] rounded-md"
+      {view === 'basics' && (
+        <>
+          {!agentId && (
+            <StartFrom
+              agents={agents}
+              prompt={codingAgentPrompt({
+                project,
+                model: models[0]?.name ?? 'MODEL_NAME',
+                environment: environments[0]?.environment.name ?? 'ENVIRONMENT_NAME',
+                connections: connections.map(({ name }) => name),
+              })}
+              onTemplate={(template) => (template ? startFrom(template.title, template.draft, template.example) : startFrom('a blank agent', initialDraft))}
+              onCopyAgent={copyAgent}
             />
-            <FieldError>{touched.instructions ? problems.instructions : undefined}</FieldError>
-          </div>
-          <Dialog open={instructionsExpanded} onOpenChange={setInstructionsExpanded}>
-            <DialogContent size="work" className="sm:max-w-[1100px]">
-              <DialogHeader>
-                <DialogTitle>Instructions</DialogTitle>
-                <DialogDescription className="sr-only">The same text, with more room.</DialogDescription>
-              </DialogHeader>
-              <Textarea
-                aria-label="Instructions, expanded"
-                variant="well"
-                value={draft.instructions}
-                onChange={(e) => patchDraft({ instructions: e.target.value })}
-                disabled={submitting}
-                spellCheck={false}
-                className="min-h-[70vh] rounded-md"
-              />
-            </DialogContent>
-          </Dialog>
-        </FormSection>
+          )}
+          <AgentFormBasics fields={fields} models={models} connections={connections} skillBundles={resources.skillBundles} onOpenAdvanced={() => setView('advanced')} />
+        </>
+      )}
+      {view === 'advanced' && <AgentFormAdvanced {...resources} fields={fields} editing={agentId !== undefined} />}
+      {view === 'yaml' && <AgentYaml draft={draft} resources={resources} blocked={Boolean(problems.inputSchema ?? problems.outputSchema)} projectId={project.id} />}
+    </SplitScreen>
+  )
+}
 
-        <FormSection
-          label="Contracts"
-          description="JSON Schemas for what a run takes in and what it answers with. Leave the input schema blank for a run that takes no data."
-          actions={
-            <>
-              <Button type="button" variant="ghost" size="sm" disabled={submitting} onClick={() => patchDraft({ inputSchemaText: JSON.stringify(EXAMPLE_INPUT_SCHEMA, null, 2) })}>
-                Example input schema
-              </Button>
-              <Button type="button" variant="ghost" size="sm" disabled={submitting} onClick={() => patchDraft({ outputSchemaText: JSON.stringify(EXAMPLE_OUTPUT_SCHEMA, null, 2) })}>
-                Example output schema
-              </Button>
-            </>
-          }
-        >
-          <div className="grid grid-cols-1 gap-4 @[900px]:grid-cols-2">
-            <FieldShell span={1} label="Input schema" htmlFor="agent-input-schema">
-              <JsonEditor
-                label="Input schema"
-                value={draft.inputSchemaText}
-                onChange={(text) => patchDraft({ inputSchemaText: text })}
-                error={problems.inputSchema}
-                disabled={submitting}
-              />
-            </FieldShell>
-            <FieldShell span={1} label="Output schema" htmlFor="agent-output-schema" required>
-              <JsonEditor
-                label="Output schema"
-                value={draft.outputSchemaText}
-                onChange={(text) => patchDraft({ outputSchemaText: text })}
-                error={problems.outputSchema}
-                disabled={submitting}
-              />
-            </FieldShell>
-          </div>
-        </FormSection>
-
-        <div className="grid grid-cols-1 @[900px]:grid-cols-2">
-          <FormSection label="Skill bundles" description="Skills the agent can use, each at a pinned version." className="@[900px]:border-b-0">
-            <SkillBundlesEditor rows={draft.skillBundles} onChange={(rows) => patchDraft({ skillBundles: rows })} bundles={skillBundles} disabled={submitting} />
-            <FieldError>{problems.skillBundles}</FieldError>
-          </FormSection>
-          <FormSection label="MCP connections" description="Tool servers the agent may call." className="@[900px]:border-b-0">
-            <MCPConnectionsEditor rows={draft.mcpConnections} onChange={(rows) => patchDraft({ mcpConnections: rows })} connections={connections} disabled={submitting} />
-            <FieldError>{problems.mcpConnections}</FieldError>
-          </FormSection>
-        </div>
-
-        <div className="grid grid-cols-1 border-t border-border-subtle @[900px]:grid-cols-2">
-          <FormSection label="Environment secrets" description="Project secrets set as environment variables for the agent's tools." className="@[900px]:border-b-0">
-            <SecretsEditor rows={draft.secrets} onChange={(rows) => patchDraft({ secrets: rows })} secrets={secrets} disabled={submitting} />
-            <FieldError>{problems.secrets}</FieldError>
-          </FormSection>
-          <FormSection label="Artifacts" description="Files the agent publishes with its answer." className="@[900px]:border-b-0">
-            <ArtifactsEditor rows={draft.artifacts} onChange={(rows) => patchDraft({ artifacts: rows })} disabled={submitting} />
-            <FieldError>{problems.artifacts}</FieldError>
-          </FormSection>
-        </div>
-      </div>
+function AgentYaml({ draft, resources: { models, environments }, blocked, projectId }: { draft: AgentDraft; resources: AgentFormResources; blocked: boolean; projectId: string }) {
+  if (blocked) return <p className="py-6.5 text-body text-fg-muted">A schema has an error. Fix it in Advanced to see the file.</p>
+  const names = {
+    name: draft.name.trim() || 'AGENT_NAME',
+    description: draft.description.trim(),
+    model: models.find(({ id }) => id === draft.configuredModelId)?.name ?? 'MODEL_NAME',
+    environment: environments.find(({ environment }) => environment.id === draft.environmentId)?.environment.name ?? 'ENVIRONMENT_NAME',
+  }
+  return (
+    <div className="flex flex-col gap-4 py-6.5">
+      <p className="text-body">Replace any placeholder names, save the file as <code>agent.yaml</code> and run the import command below.</p>
+      <CodeBlock code={agentManifest(names, specFromDraft(draft))} label="Agent file" />
+      <CopyWell value={importCommand(projectId)} label="import command" />
     </div>
   )
 }

@@ -74,7 +74,7 @@ function SecretForm({ secret: opened, onSubmit, onCancel }: { secret?: Secret; o
           required={!secret}
           hint={
             secret
-              ? `Entering values saves version ${secret.currentVersion.version + 1} with exactly these keys. Leave empty to keep version ${secret.currentVersion.version}.`
+              ? `Enter every key you want in version ${secret.currentVersion.version + 1}. Omitted keys won’t carry over. Leave all rows blank to keep version ${secret.currentVersion.version}.`
               : 'Stored by the platform and never shown again'
           }
         >

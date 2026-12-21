@@ -21,11 +21,11 @@ type Story = StoryObj<typeof meta>
 
 export const Default: Story = {
   play: async ({ canvas }) => {
-    await expect(canvas.getByRole('heading', { name: 'Sessions' })).toBeInTheDocument()
+    await expect(canvas.getByRole('link', { name: 'Sessions' })).toHaveAttribute('aria-current', 'page')
   },
 }
 
-/** The title row's own toggle collapses the expanded sidebar to the same
+/** Ctrl or Cmd with B collapses the expanded sidebar to the same
  *  56px rail the icon-only state always measures. The width change is
  *  transitioned, so it is awaited rather than read the instant the class
  *  flips. Pinned expanded rather than relying on the test viewport crossing
@@ -33,10 +33,10 @@ export const Default: Story = {
  *  test. */
 export const ManualToggleCollapsesToRail: Story = {
   args: { defaultSidebarOpen: true },
-  play: async ({ canvasElement, canvas }) => {
+  play: async ({ canvasElement }) => {
     const container = canvasElement.querySelector<HTMLElement>('[data-slot="sidebar-container"]')!
-    await expect(container.getBoundingClientRect().width).toBe(240)
-    await userEvent.click(canvas.getByRole('button', { name: 'Toggle Sidebar' }))
+    await expect(container.getBoundingClientRect().width).toBe(216)
+    await userEvent.keyboard('{Control>}b{/Control}')
     await waitFor(() => expect(container.getBoundingClientRect().width).toBe(56))
   },
 }

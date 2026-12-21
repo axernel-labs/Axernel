@@ -33,7 +33,7 @@ export function UsageToolbar({
       </Select>
       {hasUsageFilters(filters) && (
         <Button variant="ghost" onClick={() => onFiltersChange(INITIAL_USAGE_FILTERS)}>
-          Clear filters
+          Reset filters
         </Button>
       )}
     </div>

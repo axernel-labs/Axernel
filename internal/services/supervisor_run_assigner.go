@@ -513,7 +513,7 @@ func buildSupervisorAssignment(input supervisorAssignmentInput) (supervisor.Assi
 			SessionId:         input.RunnerSessionID,
 			Input:             buildSupervisorInput(input.Run.Spec.Input, input.SessionAttachments, input.RunAttachments),
 			Agent: supervisor.AgentSpec{
-				Runner:           string(input.AgentVersion.Spec.Runner),
+				Runner:           string(input.AgentVersion.Spec.Harness),
 				Instructions:     input.AgentVersion.Spec.Instructions,
 				OutputSchema:     outputSchema,
 				EnvironmentTools: buildSupervisorEnvironmentTools(input.Environment.Spec.Tools),

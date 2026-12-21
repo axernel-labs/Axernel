@@ -20,7 +20,7 @@ const dialog = () => within(document.body)
 export const Create: Story = {
   play: async () => {
     await waitFor(async () => expect(dialog().getByRole('dialog')).toBeVisible())
-    await userEvent.click(dialog().getByRole('button', { name: 'Create skill bundle' }))
+    await userEvent.click(dialog().getByRole('button', { name: 'Create skill' }))
     await expect(dialog().getByRole('alert')).toHaveTextContent('Enter a name. Pick where the skills come from')
   },
 }
@@ -30,7 +30,7 @@ export const NewVersion: Story = {
   args: { bundle: BUNDLE },
   play: async () => {
     await waitFor(async () => expect(dialog().getByRole('dialog')).toBeVisible())
-    await expect(dialog().getByText(`Saved as version ${BUNDLE.currentVersion.version + 1}. Agents keep the version they pinned.`)).toBeVisible()
+    await expect(dialog().getByText(`Saves version ${BUNDLE.currentVersion.version + 1}. Existing agents keep their selected version.`)).toBeVisible()
     await expect(dialog().getByLabelText(/^Description/)).toHaveValue(BUNDLE.description)
   },
 }

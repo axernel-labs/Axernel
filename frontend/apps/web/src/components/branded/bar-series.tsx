@@ -11,11 +11,11 @@ export type SeriesBar = {
 
 const AXIS_STEPS = 3;
 const MAX_X_LABELS = 5;
-const COMPACT = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 });
+const COMPACT = new Intl.NumberFormat("en-US", { notation: "compact", maximumSignificantDigits: 2 });
 
 /** The smallest of 1, 2, 3, 5 times a power of ten that fits the peak in `AXIS_STEPS` steps. */
 function axisStep(peak: number): number {
-  const raw = Math.max(peak, 1) / AXIS_STEPS;
+  const raw = (peak || AXIS_STEPS) / AXIS_STEPS;
   const magnitude = 10 ** Math.floor(Math.log10(raw));
   return magnitude * ([1, 2, 3, 5].find((nice) => nice * magnitude >= raw) ?? 10);
 }

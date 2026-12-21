@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { listAllFiles, uploadFile, type FileOwner, type PlatformFile } from '@/api/files'
 import { AlertBanner, PageHeader } from '@/components/branded'
-import { FileDetailsDialog } from '@/components/files/file-details-dialog'
 import { FileList, type FileListStatus } from '@/components/files/file-list'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -21,7 +20,6 @@ export function FilesPage() {
   const [files, setFiles] = useState<PlatformFile[]>([])
   const [uploading, setUploading] = useState(false)
   const [refusal, setRefusal] = useState<string | null>(null)
-  const [opened, setOpened] = useState<PlatformFile | null>(null)
   // The tab open now: an upload that finishes after a tab switch reloads only its own tab.
   const openTab = useRef(owner)
   // Only the newest read may fill the list: switching tabs leaves the old tab's read in flight.
@@ -51,7 +49,7 @@ export function FilesPage() {
     setUploading(true)
     try {
       await uploadFile(target, file)
-      toast({ title: `Uploaded ${file.name} to the ${target}'s files`, variant: 'success' })
+      toast({ title: `Uploaded ${file.name} to ${target} files`, variant: 'success' })
       if (openTab.current === target) reload()
     } catch (error) {
       setRefusal((error as Error).message)
@@ -72,21 +70,23 @@ export function FilesPage() {
       }}
     >
       <PageHeader
-        toolbar={
-          <TabsList>
-            {OWNERS.map((tab) => (
-              <TabsTrigger key={tab.value} value={tab.value}>
-                {tab.label}
-              </TabsTrigger>
-            ))}
-          </TabsList>
-        }
+        title="Files"
+        subtitle={owner === 'project'
+          ? 'Attach project files to sessions and runs. Uploaded files can’t be edited.'
+          : 'All projects in this organisation can use these files. Uploaded files can’t be edited.'}
         actions={
           <Button loading={uploading} loadingText="Uploading" onClick={choose}>
             Upload file
           </Button>
         }
       />
+      <TabsList className="mb-5 self-start">
+        {OWNERS.map((tab) => (
+          <TabsTrigger key={tab.value} value={tab.value}>
+            {tab.label}
+          </TabsTrigger>
+        ))}
+      </TabsList>
       <input
         ref={picker}
         type="file"
@@ -100,12 +100,11 @@ export function FilesPage() {
         }}
       />
       {refusal && (
-        <div className="px-4 pb-2">
+        <div className="pb-2">
           <AlertBanner>{refusal}</AlertBanner>
         </div>
       )}
-      <FileList owner={owner} status={status} files={files} onOpen={setOpened} onUpload={choose} onReload={reload} />
-      <FileDetailsDialog owner={owner} file={opened} onOpenChange={(open) => !open && setOpened(null)} />
+      <FileList owner={owner} status={status} files={files} onUpload={choose} onReload={reload} />
     </Tabs>
   )
 }

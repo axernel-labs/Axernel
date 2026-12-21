@@ -9,14 +9,14 @@ import { ROUTES } from '@/lib/routes'
 export function SignUpPage() {
   const navigate = useNavigate()
   const location = useLocation()
-  const from = (location.state as { from?: string } | null)?.from ?? ROUTES.overview
+  const from = (location.state as { from?: string } | null)?.from ?? ROUTES.home
   const config = useAppConfig()
 
   return (
     <AuthFrame title="Create account">
       {config && !config.signupEnabled && (
         <p className="text-body text-fg-2">
-          Sign up is turned off on this platform. Already have an account?{' '}
+          Account creation is disabled.{' '}
           <Link to={ROUTES.signIn} state={{ from }} className="text-foreground underline">Sign in</Link>
         </p>
       )}

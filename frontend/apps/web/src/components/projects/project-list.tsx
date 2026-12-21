@@ -1,22 +1,23 @@
 import type { Project } from '@/api/projects'
-import { absoluteAge, DataListActions, DataListCell, DataListHeader, DataListName, DataListRow, DataListSkeleton, EmptyState, relativeAge, type SkeletonBar } from '@/components/branded'
+import { absoluteAge, DataListActions, DataListCell, DataListHeader, DataListName, DataListRow, DataListSkeleton, EmptyState, relativeAge, SearchField, type SkeletonBar } from '@/components/branded'
+import { Pagination } from '@/components/shared/pagination'
 import { Button } from '@/components/ui/button'
+import { useFinder } from '@/hooks/use-finder'
 
 export type ProjectListStatus = 'loading' | 'ready' | 'error'
 
-const COLUMNS = 'minmax(200px,320px) minmax(0,1fr) 100px 100px 136px'
-const LABELS = ['Name', 'Id', 'Created', 'Updated', '']
+const COLUMNS = 'minmax(0,1fr) 130px auto'
+const LABELS = ['Project', 'Created', '']
 
-const SKELETON_SHAPE: SkeletonBar[] = [{ w: 160, h: 4 }, { w: 220, h: 3 }, { w: 60, h: 3 }, { w: 60, h: 3 }, null]
+const SKELETON_SHAPE: SkeletonBar[] = [[{ w: 160, h: 4 }, { w: 220, h: 3 }], { w: 60, h: 3 }, null]
 
-/** The organisation's projects. A row opens its members; the current one says so. */
+/** The organisation's projects, with their ids for the API and the CLI. */
 export function ProjectList({
   status,
   projects,
   currentId,
   onOpen,
-  onSelect,
-  onRename,
+  onSettings,
   onCreate,
   onReload,
 }: {
@@ -24,11 +25,12 @@ export function ProjectList({
   projects: Project[]
   currentId: string | null
   onOpen: (project: Project) => void
-  onSelect: (id: string) => void
-  onRename: (project: Project) => void
+  onSettings: (project: Project) => void
   onCreate: () => void
   onReload: () => void
 }) {
+  const { rows, noMatch, search, pages } = useFinder(projects, ({ name, id }) => `${name} ${id}`)
+
   if (status === 'error') {
     return <EmptyState title="Projects could not be loaded" action={<Button variant="outline" onClick={onReload}>Try again</Button>} />
   }
@@ -54,27 +56,23 @@ export function ProjectList({
 
   return (
     <div className="flex flex-col">
-      <DataListHeader columns={COLUMNS} labels={LABELS} />
-      {projects.map((project) => (
-        <DataListRow key={project.id} columns={COLUMNS} onActivate={() => onOpen(project)} label={`${project.name} members`}>
-          <DataListName name={project.name} secondary={project.id === currentId ? 'Current project' : undefined} mono={false} />
-          <DataListCell mono className="text-fg-2" title={project.id}>
-            {project.id}
-          </DataListCell>
+      <SearchField {...search} placeholder="Find a project" label="Find a project" className="mb-4 max-w-[320px]" />
+      {rows.map((project) => (
+        <DataListRow key={project.id} columns={COLUMNS}>
+          <DataListName name={project.id === currentId ? `${project.name} (current)` : project.name} secondary={project.id} />
           <DataListCell title={absoluteAge(project.createdAt) ?? undefined}>{relativeAge(project.createdAt)}</DataListCell>
-          <DataListCell title={absoluteAge(project.updatedAt) ?? undefined}>{relativeAge(project.updatedAt)}</DataListCell>
           <DataListActions className="opacity-100">
-            {project.id !== currentId && (
-              <Button variant="ghost" size="sm" onClick={() => onSelect(project.id)}>
-                Use
-              </Button>
-            )}
-            <Button variant="ghost" size="sm" onClick={() => onRename(project)}>
-              Rename
+            <Button variant="ghost" size="sm" aria-label={`Settings of ${project.name}`} onClick={() => onSettings(project)}>
+              Settings
+            </Button>
+            <Button variant="outline" size="sm" aria-label={`Open ${project.name}`} onClick={() => onOpen(project)}>
+              Open
             </Button>
           </DataListActions>
         </DataListRow>
       ))}
+      {noMatch && <p className="py-6 text-body text-fg-muted">No matching projects</p>}
+      <Pagination {...pages} />
     </div>
   )
 }

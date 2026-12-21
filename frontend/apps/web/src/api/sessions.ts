@@ -4,7 +4,7 @@ import { MCP_CREDENTIAL_REFUSALS } from './mcp-authorizations'
 import { CLOSE_BLOCKED_WHILE_RUNNING } from '@/calc/session-state'
 import { MAX_PAGE_SIZE, pageQuery, type Page } from './pagination'
 import { withRefusals } from './refusals'
-import { getCurrentProjectId, projectPath, seg } from './scope'
+import { projectPath, seg } from './scope'
 
 export type Session = components['schemas']['Session']
 export type SessionUsage = components['schemas']['SessionUsage']
@@ -47,11 +47,6 @@ export async function createSession(input: CreateSessionRequest): Promise<Sessio
     platformFetch<Session>(sessionsPath(), { method: 'POST', body: JSON.stringify(input) }),
     MCP_CREDENTIAL_REFUSALS,
   )
-}
-
-/** Whether this tab still shows the session's project. */
-export function isInCurrentProject(session: Session): boolean {
-  return session.projectId === getCurrentProjectId()
 }
 
 export async function getSession(sessionId: string): Promise<Session> {

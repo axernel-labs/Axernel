@@ -7,11 +7,11 @@ import (
 	"github.com/axernel-labs/axernel/sdk/go/api"
 )
 
-type Runner string
+type Harness string
 
 const (
-	RunnerPi      Runner = "pi"
-	RunnerStrands Runner = "strands"
+	HarnessPi      Harness = "pi"
+	HarnessStrands Harness = "strands"
 )
 
 type AgentParams struct {
@@ -25,8 +25,8 @@ type AgentParams struct {
 	Environment          string
 	EnvironmentVersionID string
 
-	// Runner defaults to Pi on creation. Updates retain the current runner when empty.
-	Runner Runner
+	// Harness defaults to Pi on creation. Updates retain the current harness when empty.
+	Harness Harness
 
 	Instructions string
 	// InputSchema is optional. Without it, a run accepts any input.
@@ -107,7 +107,7 @@ func (p AgentParams) copy() AgentParams {
 
 func (p AgentParams) createRequest() api.CreateAgentRequest {
 	spec := api.CreateAgentSpec{
-		Runner:         p.runner(),
+		Harness:        p.harness(),
 		Instructions:   p.Instructions,
 		InputSchema:    p.InputSchema,
 		OutputSchema:   p.OutputSchema,
@@ -137,7 +137,7 @@ func (p AgentParams) createRequest() api.CreateAgentRequest {
 
 func (p AgentParams) updateRequest(baseVersion int) api.UpdateAgentRequest {
 	spec := api.AgentSpec{
-		Runner:             p.runner(),
+		Harness:            p.harness(),
 		Instructions:       p.Instructions,
 		InputSchema:        p.InputSchema,
 		OutputSchema:       p.OutputSchema,
@@ -168,11 +168,11 @@ func (p AgentParams) updateRequest(baseVersion int) api.UpdateAgentRequest {
 	}
 }
 
-func (p AgentParams) runner() *api.AgentRunner {
-	if p.Runner == "" {
+func (p AgentParams) harness() *api.AgentHarness {
+	if p.Harness == "" {
 		return nil
 	}
-	return api.AgentRunner(p.Runner).Ptr()
+	return api.AgentHarness(p.Harness).Ptr()
 }
 
 func (p AgentParams) limits() api.AgentLimits {
@@ -216,7 +216,7 @@ func agentSettings(agent *api.Agent) AgentParams {
 		Description:          agent.Description,
 		ModelID:              version.ConfiguredModelId,
 		EnvironmentVersionID: version.EnvironmentVersionId,
-		Runner:               Runner(version.Spec.GetRunner()),
+		Harness:              Harness(version.Spec.GetHarness()),
 		Instructions:         version.Spec.Instructions,
 		InputSchema:          version.Spec.InputSchema,
 		OutputSchema:         version.Spec.OutputSchema,

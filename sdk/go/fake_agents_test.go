@@ -46,7 +46,7 @@ func updateRequestWithInstructions(instructions string) string {
 
 func agentSpecJSON(instructions string) string {
 	return fmt.Sprintf(`{
-		"runner": "strands",
+		"harness": "strands",
 		"instructions": %q,
 		"inputSchema": {"type": "object"},
 		"outputSchema": {"type": "string"},

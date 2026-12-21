@@ -9,7 +9,7 @@ import { saveFailure } from '@/calc/save-failure'
  * sits in the sticky bar, so a failure at the top of a scrolled form is
  * brought into view.
  */
-export function useVersionedSave<Draft extends object, Saved>({
+export function useVersionedSave<Draft extends object, Saved extends { currentVersion: { version: number } }>({
   initialDraft,
   initialBaseVersion,
   blocked,
@@ -49,22 +49,32 @@ export function useVersionedSave<Draft extends object, Saved>({
     if ('name' in patch) setNameError(undefined)
   }
 
-  async function handleSave() {
-    if (submittingRef.current || blocked(draft)) return
+  /** Saves and stays on the form: the next save is based on this one. Null
+   *  when nothing was saved; the form says why. */
+  async function saveDraft(): Promise<Saved | null> {
+    if (submittingRef.current || blocked(draft)) return null
     submittingRef.current = true
     setSubmitting(true)
     setRequestError(undefined)
     try {
-      onSaved(await save(draft, baseVersion))
+      const saved = await save(draft, baseVersion)
+      setBaseVersion(saved.currentVersion.version)
+      return saved
     } catch (error) {
       const failure = saveFailure(error)
       if (failure.kind === 'conflict') setConflict(true)
       else if (failure.kind === 'name') setNameError(failure.message)
       else setRequestError(failure.message)
+      return null
     } finally {
       submittingRef.current = false
       setSubmitting(false)
     }
+  }
+
+  async function handleSave() {
+    const saved = await saveDraft()
+    if (saved) onSaved(saved)
   }
 
   // Typed values stay as they are: only the version this save is based on moves.
@@ -81,5 +91,5 @@ export function useVersionedSave<Draft extends object, Saved>({
     }
   }
 
-  return { draft, patchDraft, baseVersion, nameError, requestError, conflict, reloading, submitting, failureSlot, handleSave, handleReload }
+  return { draft, patchDraft, baseVersion, nameError, requestError, conflict, reloading, submitting, failureSlot, saveDraft, handleSave, handleReload }
 }

@@ -2,11 +2,11 @@ import type { ReactNode } from 'react'
 import { ExternalLink } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import type { AgentVersion } from '@/api/agents'
-import { ALL_TOOLS, RUNNER_LABEL } from '@/calc/agent-draft'
+import { ALL_TOOLS, HARNESS_LABEL } from '@/calc/agent-draft'
 import { countOf } from '@/calc/count-of'
 import type { PinnedEnvironment } from '@/calc/environment-choices'
 import { DetailList, DetailRow, Panel } from '@/components/branded'
-import { environmentPath, ROUTES } from '@/lib/routes'
+import { environmentPath, organisationSettingsPath } from '@/lib/routes'
 import { cn } from '@/lib/utils'
 
 /** A list of named things: the name in mono with where it applies beside it,
@@ -57,26 +57,30 @@ function OpensInTab({ to, children }: { to: string; children: string }) {
 export function AgentFacts({
   version,
   modelName,
+  defaultMaxOutputTokens,
   environment,
   secretNames,
   className,
 }: {
   version: AgentVersion
   modelName?: string
+  defaultMaxOutputTokens?: number
   environment?: PinnedEnvironment
   /** Project secret names by id. */
   secretNames: Record<string, string>
   className?: string
 }) {
   const { spec } = version
+  const outputLimit = spec.modelSettings?.maxOutputTokens?.toLocaleString('en-US')
+  const modelDefault = defaultMaxOutputTokens ? `${defaultMaxOutputTokens.toLocaleString('en-US')} (model default)` : 'Model default'
 
   return (
     <div className={cn('flex flex-col gap-4', className)}>
       <Panel title="Configuration">
         <DetailList>
           {/* Configured models have a list and no page of their own. */}
-          <DetailRow label="Model">{modelName ? <OpensInTab to={ROUTES.modelProviders}>{modelName}</OpensInTab> : version.configuredModelId}</DetailRow>
-          <DetailRow label="Runner">{spec.runner && RUNNER_LABEL[spec.runner]}</DetailRow>
+          <DetailRow label="Model">{modelName ? <OpensInTab to={organisationSettingsPath('models')}>{modelName}</OpensInTab> : version.configuredModelId}</DetailRow>
+          <DetailRow label="Harness">{spec.harness && HARNESS_LABEL[spec.harness]}</DetailRow>
           <DetailRow label="Environment">
             {environment ? (
               <OpensInTab to={`${environmentPath(environment.environment.id)}?version=${encodeURIComponent(environment.version.id)}`}>
@@ -88,11 +92,11 @@ export function AgentFacts({
           </DetailRow>
           <DetailRow label="Step limit">{countOf(spec.limits.maxSteps, 'step')}</DetailRow>
           <DetailRow label="Time limit">{countOf(spec.limits.timeoutMinutes, 'minute')}</DetailRow>
-          <DetailRow label="Output tokens">{spec.modelSettings?.maxOutputTokens?.toLocaleString('en-US') ?? "The model's own limit"}</DetailRow>
+          <DetailRow label="Output limit per request">{outputLimit ?? modelDefault}</DetailRow>
         </DetailList>
       </Panel>
       {spec.skillBundles.length > 0 && (
-        <FactPanel title="Skill bundles">
+        <FactPanel title="Skills">
           {spec.skillBundles.map((bundle) => (
             <Fact key={bundle.name} name={bundle.name} where={`Version ${bundle.version}`} />
           ))}

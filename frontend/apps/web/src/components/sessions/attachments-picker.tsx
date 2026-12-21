@@ -41,7 +41,7 @@ export function AttachmentsPicker({
   const [uploading, setUploading] = useState(false)
   const [refusal, setRefusal] = useState<string | null>(null)
 
-  const known = [...uploaded, ...files]
+  const known = [...uploaded, ...files.filter((file) => !uploaded.some(({ id }) => id === file.id))]
   const attached = new Set(value.map((attachment) => attachment.fileId))
   const remaining = known.filter((file) => !attached.has(file.id))
   const full = value.length >= MAX_ATTACHMENTS
@@ -85,7 +85,7 @@ export function AttachmentsPicker({
         </div>
       ))}
       {full ? (
-        <p className="text-meta text-fg-muted">{MAX_ATTACHMENTS} files is the most one session or run can take.</p>
+        <p className="text-meta text-fg-muted">You can attach up to {MAX_ATTACHMENTS} files.</p>
       ) : (
         <div className="flex flex-wrap items-center gap-2">
           {remaining.length > 0 && (

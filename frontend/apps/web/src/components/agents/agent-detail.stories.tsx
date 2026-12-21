@@ -1,10 +1,10 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect } from 'storybook/test'
 import type { AgentVersion } from '@/api/agents'
+import { ProjectGate } from '@/components/project-gate'
 import { previewAgents } from '@/preview/handlers/agents'
 import { previewEnvironments } from '@/preview/handlers/environments'
 import { AgentDetail } from './agent-detail'
-import { SheetHost } from '@/test-support/sheet-host'
 
 const [AGENT] = previewAgents()
 const [ENVIRONMENT] = previewEnvironments()
@@ -35,9 +35,9 @@ const meta = {
   tags: ['ai-generated'],
   decorators: [
     (Story) => (
-      <SheetHost>
+      <ProjectGate>
         <Story />
-      </SheetHost>
+      </ProjectGate>
     ),
   ],
   args: {
@@ -47,7 +47,6 @@ const meta = {
     modelName: 'Claude Sonnet',
     environment: { environment: ENVIRONMENT, version: ENVIRONMENT.currentVersion },
     secretNames: { 'secret-1': 'github' },
-    onShowCurrent: () => {},
   },
 } satisfies Meta<typeof AgentDetail>
 
@@ -55,18 +54,28 @@ export default meta
 type Story = StoryObj<typeof meta>
 
 /** Every reference the spec can carry, each in its own panel beside the text. */
-export const Current: Story = {
+export const Setup: Story = {
+  parameters: { router: { initialEntries: ['/?tab=setup'] } },
   play: async ({ canvas }) => {
-    await expect(canvas.getByText('github, key token')).toBeVisible()
+    await expect(await canvas.findByText('github, key token')).toBeVisible()
     await expect(canvas.queryByRole('status')).not.toBeInTheDocument()
   },
 }
 
 /** An older version says it is not the one sessions start on. */
 export const OlderVersion: Story = {
+  parameters: { router: { initialEntries: ['/?version=older-version'] } },
   args: { shown: OLDER },
   play: async ({ canvas }) => {
-    await expect(canvas.getByRole('status')).toHaveTextContent('You are reading version 1. Version 2 is current')
+    await expect(await canvas.findByRole('status')).toHaveTextContent('Viewing version 1. New sessions use version 2 by default.')
     await expect(canvas.getByText('List the merged pull requests.')).toBeVisible()
+  },
+}
+
+/** The code and the file come from the agent itself. */
+export const UseInCode: Story = {
+  parameters: { router: { initialEntries: ['/?tab=code&language=yaml'] } },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByRole('region', { name: 'Agent file' })).toHaveTextContent('connectionName: github')
   },
 }

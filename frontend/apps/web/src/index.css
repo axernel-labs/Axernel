@@ -11,21 +11,21 @@
 
 :root {
   /* ── Bone light, warm neutrals mixed toward ink #191714 ── */
-  --background: #F5F4F1;
-  --foreground: #191714;
+  --background: #F4F3F0;
+  --foreground: #1D1B18;
   --card: #FFFFFF;
-  --card-foreground: #191714;
+  --card-foreground: #1D1B18;
   --popover: #FFFFFF;
-  --popover-foreground: #191714;
-  --primary: #191714;                    /* black is the only action colour */
-  --primary-hover: #33302A;
+  --popover-foreground: #1D1B18;
+  --primary: #1D1B18;                    /* black is the only action colour */
+  --primary-hover: #3B3631;
   --primary-press: #0D0C0A;              /* pressed: darker than rest (see Polaris) */
   --primary-foreground: #FFFFFF;
   --secondary: #FAF9F6;                  /* surface-2 */
   --secondary-foreground: #191714;
-  --muted: #F0EEE9;                      /* hover wash */
+  --muted: #F1EFEB;                      /* hover wash */
   --muted-foreground: #5C574E;           /* ink-dim, readable secondary (AA 6.5:1) */
-  --accent: #F0EEE9;
+  --accent: #F1EFEB;
   --accent-foreground: #191714;
   --destructive: #BE3B2D;
   --destructive-foreground: #FFFFFF;
@@ -49,15 +49,15 @@
      palette, going colder as they got stronger. The derived ink holds the
      warmth all the way up the ladder (#E9E7E3 → #DBD7D1). */
   --line-ink: 53 35 0;
-  --border-subtle: rgb(var(--line-ink) / 0.06);  /* inside a control */
-  --border: rgb(var(--line-ink) / 0.11);         /* the hairline */
-  --border-strong: rgb(var(--line-ink) / 0.18);  /* hover, emphasis */
+  --border-subtle: rgb(var(--line-ink) / 0.08);  /* inside a control */
+  --border: rgb(var(--line-ink) / 0.12);         /* the hairline */
+  --border-strong: rgb(var(--line-ink) / 0.20);  /* hover, emphasis */
   /* A field is a grey WELL, not a white box (§3). It was #FFFFFF, white on the
      white sheet, held by a hairline alone, which made the search field the
      quietest thing in a toolbar it should lead. Decided on the board by drawing
      the whole toolbar row both ways over the table it sits on. Same value as
      --control, and dark already agreed. */
-  --input: #F7F6F3;
+  --input: #FAF9F6;
 
   /* ── Focus, a ring drawn as a SHADOW, and the gap is the exception ──
      Drawn as box-shadow, never `outline`: a shadow follows the radius, stacks,
@@ -102,13 +102,13 @@
     inset 0 0 0 calc(var(--ring-offset) + var(--ring-width)) var(--ring);
 
   /* ── Brand orange, a voice (eyebrows, wires, mark), never an action ── */
-  --brand: #FF6007;
+  --brand: #F45120;
   --brand-hover: #E0530A;
   --brand-press: #C74A09;
   --brand-darker: var(--brand-hover);
-  --brand-bg: rgba(255, 96, 7, 0.09);
-  --brand-bg-hover: rgba(255, 96, 7, 0.16);
-  --brand-border: rgba(255, 96, 7, 0.30);
+  --brand-bg: rgba(244, 81, 32, 0.09);
+  --brand-bg-hover: rgba(244, 81, 32, 0.16);
+  --brand-border: rgba(244, 81, 32, 0.30);
 
   /* ── Change, the accent blue, and it is NOT the brand ──────────────────
      Every mark that means "this differs from what is deployed", the dirty
@@ -148,7 +148,7 @@
      it is now solved against. Warmth held (R-B = 15, same as before), only
      lightness moved. Now 4.83:1 on the wash, 5.18 on the input fill, 5.60 on
      white. The type scale puts this tier at 12px, where AA needs 4.5:1. */
-  --fg-muted: #6D675E;
+  --fg-muted: #6B665D;
   /* ink-ghost, DISABLED ONLY, in both themes. 1.81:1 on the input fill and
      1.69:1 on the hover wash, which WCAG permits for disabled controls and
      permits for nothing else. Placeholder text is NOT exempt: it needs 4.5:1,
@@ -172,16 +172,16 @@
      Every ink rung clears 4.5:1 on its own fill, measured, not assumed:
      success 4.60 · warn 4.65 · danger 4.96 · info 4.71. The old one-value
      tokens failed this (warn 3.88, info 4.08). */
-  --success: #04814A;
-  --success-bg: rgba(50, 232, 141, 0.12);
+  --success: #1F6B3C;
+  --success-bg: #E6F3EB;
   --success-border: rgba(8, 163, 94, 0.55);
-  --warn: #9F6204;
-  --warn-bg: rgba(250, 182, 78, 0.12);
+  --warn: #744800;
+  --warn-bg: #FFF4DB;
   --warn-border: rgba(188, 120, 5, 0.55);
-  --danger: #C93224;
-  --danger-bg: rgba(255, 172, 159, 0.12);
+  --danger: #A32A1F;
+  --danger-bg: #FDECE9;
   --danger-border: rgba(229, 78, 61, 0.55);
-  --info: #3368DF;
+  --info: #2457B4;
   --info-bg: rgba(167, 197, 255, 0.12);
   --info-border: rgba(73, 129, 250, 0.55);
 
@@ -204,7 +204,7 @@
   --syntax-literal: #7C5CA8;
   --syntax-punct: var(--fg-muted);
 
-  --sidebar: #F5F4F1;                    /* chrome sits on the field */
+  --sidebar: #F4F3F0;                    /* chrome sits on the field */
   --sidebar-foreground: #191714;
   --sidebar-primary: #191714;
   --sidebar-primary-foreground: #FFFFFF;
@@ -226,7 +226,7 @@
      One tint for all of them, deliberately: a track, a switch, a chip and a
      selected tab are the same idea, a shape cut INTO the plane rather than
      laid on it, and one value is what keeps them reading that way. */
-  --well: rgba(25, 23, 20, 0.04);
+  --well: #F1EFEB;
   --wash-pressed: rgba(25, 23, 20, 0.12);
   --sidebar-accent: var(--wash-selected);
   --sidebar-accent-foreground: #191714;
@@ -264,8 +264,8 @@
     inset -1px 0 2px 0 rgba(0, 0, 0, 0.38),
     inset 0 2px 3px 0 rgba(0, 0, 0, 0.62);
   --press: inset 0 2px 5px rgba(25, 23, 20, 0.16), inset 0 1px 2px rgba(25, 23, 20, 0.10);
-  --control: #F7F6F3;                    /* raised-control fill (D5) */
-  --control-hover: #FAF9F6;
+  --control: #FAF9F6;                    /* raised-control fill (D5) */
+  --control-hover: #F1EFEB;
   --ctl-h-l: 40px;
   --ctl-px-l: 15px;
 
@@ -347,8 +347,8 @@
   --grid-bold: rgba(25, 23, 20, 0.5);
 
   /* ── Terminal / code surfaces, dark in both themes ── */
-  --code-bg: #181611;
-  --code-fg: #A9A399;
+  --code-bg: #1D1B19;
+  --code-fg: #EFECE6;
 
   --font-sans: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
   --font-serif: "Fraunces Variable", Georgia, serif;
@@ -499,11 +499,11 @@
   --ink-c: 0.008;                        /* ← the warmth of every dark ink tier */
   --ink-h: 85;
 
-  --background: oklch(18.3% var(--ground-c) var(--ground-h));
-  --foreground: oklch(95.0% var(--ink-c) var(--ink-h));
-  --card: oklch(22.2% var(--ground-c) var(--ground-h));
+  --background: #0E0D0C;
+  --foreground: #F1EEE8;
+  --card: #161513;
   --card-foreground: var(--foreground);
-  --popover: oklch(23.2% var(--ground-c) var(--ground-h));
+  --popover: #1C1A18;
   --popover-foreground: var(--foreground);
   /* --primary is a near-white FACE, not ink, a ground (§3), so it stays put
      and does not follow --ink-c. */
@@ -511,9 +511,9 @@
   --primary-hover: #FFFFFF;
   --primary-press: #D8D3CA;              /* dark theme inverts: pressed is dimmer */
   --primary-foreground: #0D0C0A;
-  --secondary: oklch(25.2% var(--ground-c) var(--ground-h));
+  --secondary: #1C1A18;
   --secondary-foreground: var(--foreground);
-  --muted: oklch(27.7% var(--ground-c) var(--ground-h));  /* hover wash */
+  --muted: #262320;  /* hover wash */
   --muted-foreground: var(--fg-2);
   /* Light pairs --accent WITH --muted; dark had drifted to its own khaki
      (chroma 0.0125), so a hovered menu item was the yellowest thing on screen.
@@ -546,9 +546,9 @@
      its surroundings than the parity maths accounts for. Raised to 0.065 by
      eye against the real control, and kept there deliberately. */
   --line-ink: 255 253 247;
-  --border-subtle: rgb(var(--line-ink) / 0.065);
-  --border: rgb(var(--line-ink) / 0.075);
-  --border-strong: rgb(var(--line-ink) / 0.13);
+  --border-subtle: rgb(var(--line-ink) / 0.085);
+  --border: rgb(var(--line-ink) / 0.115);
+  --border-strong: rgb(var(--line-ink) / 0.19);
   /* A field takes the SAME fill as a control, the way light already has it
      (both #F7F6F3). Dark had --input one rung BELOW the card and --control one
      rung above, so a search field and the select beside it in the same toolbar
@@ -561,13 +561,13 @@
                                             way round in dark. Now the accent blue. */
 
   /* Brand stays orange in dark, the app's brand marks/eyebrows must not go near-white */
-  --brand: #FF7A2E;
-  --brand-hover: #FF6007;
+  --brand: #FF693C;
+  --brand-hover: #F76A3F;
   --brand-press: #E0530A;
   --brand-darker: var(--brand-hover);
-  --brand-bg: rgba(255, 122, 46, 0.10);
-  --brand-bg-hover: rgba(255, 122, 46, 0.18);
-  --brand-border: rgba(255, 122, 46, 0.30);
+  --brand-bg: rgba(244, 81, 32, 0.10);
+  --brand-bg-hover: rgba(244, 81, 32, 0.18);
+  --brand-border: rgba(244, 81, 32, 0.30);
 
   /* `--change` needs no dark value: it aliases `--ring`, which is redefined
      just above. Only the two alphas are restated, on the dark accent. */
@@ -587,8 +587,8 @@
      apart, so the ladder still reads as a ladder.
      Turning --ink-c does not move lightness, so the dial cannot break
      contrast. Never retune a tier by picking a hex. */
-  --fg-2: oklch(71.8% var(--ink-c) var(--ink-h));
-  --fg-muted: oklch(65.5% var(--ink-c) var(--ink-h));
+  --fg-2: #BDB6AB;
+  --fg-muted: #A39C91;
   --fg-ghost: oklch(41.1% var(--ink-c) var(--ink-h));
 
   /* Dark collapses the light ladder to ONE rung. Over a near-black ground the
@@ -597,16 +597,16 @@
      hue holds its most chroma without going neon, and each clears 6:1 on its
      own fill (vs light's 4.6-5.0). Alphas stay 12% / 55% so the two themes
      share one mechanic even though they don't share one value. */
-  --success: #4BD190;
-  --success-bg: rgba(75, 209, 144, 0.12);
+  --success: #7FD29A;
+  --success-bg: #16291D;
   --success-border: rgba(75, 209, 144, 0.55);
-  --warn: #ECA40A;
-  --warn-bg: rgba(236, 164, 10, 0.12);
+  --warn: #F2C46B;
+  --warn-bg: #2F2511;
   --warn-border: rgba(236, 164, 10, 0.55);
-  --danger: #FF9181;
-  --danger-bg: rgba(255, 145, 129, 0.12);
+  --danger: #FF9C8F;
+  --danger-bg: #341B18;
   --danger-border: rgba(255, 145, 129, 0.55);
-  --info: #8FB3FF;
+  --info: #8DB4FF;
   --info-bg: rgba(143, 179, 255, 0.12);
   --info-border: rgba(143, 179, 255, 0.55);
 
@@ -633,7 +633,7 @@
   /* RESTORED. Dark's well is 16% BLACK, not an ink tint: a dark ground has no
      room to go lighter, so its recess is CUT rather than washed. That is why
      this is not the light value flipped. */
-  --well: rgba(0, 0, 0, 0.16);
+  --well: #262320;
   --wash-pressed: rgba(255, 253, 247, 0.13);
   --sidebar-accent: var(--wash-selected);
   --sidebar-accent-foreground: var(--foreground);
@@ -687,7 +687,7 @@
   --grid-bold: rgba(255, 253, 247, 0.3);
 
   /* ── Terminal / code surfaces, dark in both themes ── */
-  --code-bg: #181611;
+  --code-bg: #0E0D0C;
   --code-fg: #A9A399;
 
   /* Same four rungs, same aliases, see the light block. */
@@ -810,38 +810,43 @@
   --font-serif: var(--font-serif);
 
   /* ── Product type scale ──────────────────────────────────────────────
-     Anchored on 13px body, the interface size. Named by JOB, not by size,
+     Anchored on 14px body, the interface size. Named by JOB, not by size,
      so a call site declares what the text IS and cannot drift.
 
      Every line-height is a multiple of 4, so text blocks land on the same
      rhythm as the 4px spacing grid and never push a row off by a pixel.
 
-       label   11 / 16   group labels, avatar initials, overline
-       meta    12 / 16   row data, branch, counts, status, timestamps
-       body    13 / 20   BASE. Nav, buttons, breadcrumbs, prose, inputs
+       label   12 / 16   group labels, avatar initials, overline
+       meta    13 / 20   row data, counts, status, timestamps
+       body    14 / 20   BASE. Nav, buttons, prose, inputs
        name    14 / 20   the thing you scan a list for
-       title   16 / 24   page and section titles, the largest type we ship
+       title   15 / 24   section titles inside a page
        head    20 / 28   dialogs and empty-state headlines only
+       page    26 / 32   a page's one title
 
-     Nothing above 20px exists in the product. Display type is the website's.
+     Only a usage total is larger. Display type is the website's.
      Weights: 400 default · 500 interactive/emphasis · 600 titles. Only three. */
-  --text-label: 11px;
+  --text-label: 12px;
   --text-label--line-height: 16px;
   /* RESTORED. `text-column` is used by the stack list's headers, DataList, the
      deployments timeline, the split console and the canvas node's summary,
      without this token the utility is never generated and all of them silently
      fall back to inherited size. */
-  --text-column: 11.5px;
-  --text-column--line-height: 16px;
-  --text-meta: 12px;
-  --text-meta--line-height: 16px;
-  --text-body: 13px;
+  --text-column: 13px;
+  --text-column--line-height: 20px;
+  --text-meta: 13px;
+  --text-meta--line-height: 20px;
+  --text-body: 14px;
   --text-body--line-height: 20px;
   --text-name: 14px;
   --text-name--line-height: 20px;
-  --text-title: 16px;
+  --text-title: 15px;
   --text-title--line-height: 24px;
   --text-title--letter-spacing: -0.005em;
+  --text-page: 26px;
+  --text-page--line-height: 32px;
+  --text-page--letter-spacing: -0.02em;
+  --text-page--font-weight: 600;
   --text-head: 20px;
   --text-head--line-height: 28px;
   --text-head--letter-spacing: -0.01em;
@@ -851,7 +856,7 @@
 
        xs   4px   a token INSIDE a control, a chip in a multi-select field
        sm   6px   chips, badges, tags, icon hit-areas
-       md   8px   THE DEFAULT, list rows, menu items, nav items, inputs
+       md   9px   THE DEFAULT, list rows, menu items, nav items, inputs
        lg  12px   cards, panels, the content sheet
        xl  16px   modals, dialogs, sheets, popovers
 
@@ -874,7 +879,7 @@
      is why every control on the old screens looked identical. */
   --radius-xs: 4px;
   --radius-sm: 6px;
-  --radius-md: 8px;
+  --radius-md: 9px;
   --radius-lg: 12px;
   --radius-xl: 16px;
 
@@ -1300,21 +1305,20 @@ body {
     transition: opacity 140ms ease-out 90ms;
   }
 
-  /* The lockup is ONE drawing: the cube sits at the left of the viewBox and the
+  /* The lockup is ONE drawing: the mark sits at the left of the viewBox and the
      wordmark runs off to its right. So collapsing it is a CLIP, not a swap,
-     the frame closes from the right and stops at the cube's edge, which means
-     the cube itself never moves a pixel. Cross-fading two SVGs instead made the
+     the frame closes from the right and stops at the mark's edge, which means
+     the mark itself never moves a pixel. Cross-fading two SVGs instead made the
      mark appear to slide in from the right.
 
-     Both ends are known widths here, so `max-width` costs nothing: 23.2px is
-     where the cube ends at this render size, the mark occupies 66.25 of the
-     lockup's 301-unit viewBox, and 105.5 × 66.25 / 301 = 23.2. */
+     Both ends are known widths here, so `max-width` costs nothing: at 24px
+     high the lockup is 107.3px wide and the mark is its first 24px. */
   .rail-logo {
-    max-width: 106px;
+    max-width: 108px;
     transition: max-width var(--rail-duration) var(--ease-panel);
   }
   [data-collapsible="icon"] .rail-logo {
-    max-width: 23.2px;
+    max-width: 24px;
   }
 
   /* ── The peer sheet, on the rail's own clock ────────────────────────────

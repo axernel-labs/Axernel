@@ -1,13 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_PROVIDER, sessionRequest, type SessionDraft } from './session-draft'
+import { blankSessionSettings, sessionRequest, sessionSettingsSummary, type SessionDraft } from './session-draft'
 
 const draft = (overrides: Partial<SessionDraft>): SessionDraft => ({
-  name: '',
+  ...blankSessionSettings(),
   agentVersionId: 'v1',
-  computeProviderId: DEFAULT_PROVIDER,
-  idleTimeout: '',
-  checkpointEnabled: true,
-  attachments: [],
   ...overrides,
 })
 
@@ -26,9 +22,20 @@ describe('sessionRequest', () => {
 
   it.each([
     ['an idle timeout that is not whole minutes', { idleTimeout: '1.5' }, 'idleTimeout'],
-    ['a blank provider id', { computeProviderId: ' ' }, 'computeProviderId'],
+    ['a label with no name', { metadata: [{ key: '', value: 'acme' }] }, 'metadata'],
+    ['a secret whose name is no variable', { secrets: [{ key: 'my-token', value: 'x' }] }, 'secrets'],
   ])('refuses %s', (_, overrides, field) => {
     const check = sessionRequest(draft(overrides))
     expect(check.ok ? [] : Object.keys(check.errors)).toEqual([field])
   })
+})
+
+it('sends labels and secrets, and skips rows left blank', () => {
+  const check = sessionRequest(draft({ metadata: [{ key: 'customer', value: 'acme' }, { key: '', value: '' }], secrets: [{ key: 'TOKEN', value: 'x' }] }))
+  expect(check).toMatchObject({ ok: true, request: { metadata: { customer: 'acme' }, secrets: { TOKEN: 'x' } } })
+})
+
+it('says what a closed settings group holds', () => {
+  expect(sessionSettingsSummary(blankSessionSettings())).toBe('Defaults')
+  expect(sessionSettingsSummary({ ...blankSessionSettings(), name: 'Q3', secrets: [{ key: 'TOKEN', value: 'x' }] })).toBe('Sets a name and 1 secret')
 })

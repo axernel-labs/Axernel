@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { deriveAnswerPlan, inSchemaOrder } from './answer-shape'
+import { answerSections, codeSpans, deriveAnswerPlan, inSchemaOrder, inputSummary, listEntry } from './answer-shape'
 
 describe('deriveAnswerPlan', () => {
   it('a bare string becomes prose', () => {
@@ -48,7 +48,53 @@ describe('inSchemaOrder', () => {
     expect(Object.keys(inSchemaOrder({ extra: 1, confidence: 'high', answer: 'Canberra' }, schema) as object)).toEqual(['answer', 'confidence', 'extra'])
   })
 
+  it('orders the objects inside a list too', () => {
+    const schema = { properties: { issues: { items: { properties: { number: {}, title: {} } } } } }
+    const ordered = inSchemaOrder({ issues: [{ title: 'Crash', number: 7 }] }, schema) as { issues: object[] }
+    expect(Object.keys(ordered.issues[0])).toEqual(['number', 'title'])
+  })
+
   it('leaves a value that is not an object as it is', () => {
     expect(inSchemaOrder('Canberra', { properties: {} })).toBe('Canberra')
   })
+})
+
+describe('answerSections', () => {
+  it('leads with the headline, then facts, then a section for each list or object', () => {
+    expect(answerSections({ issues: [1], latestRelease: 'v1.9.1', headline: 'Eight fixes merged.' })).toEqual({
+      lead: 'Eight fixes merged.',
+      facts: [['latestRelease', 'v1.9.1']],
+      sections: [['issues', [1]]],
+    })
+  })
+
+  it('has no lead when nothing in the answer is a headline', () => {
+    expect(answerSections({ count: 2 })).toEqual({ lead: undefined, facts: [['count', 2]], sections: [] })
+  })
+})
+
+describe('listEntry', () => {
+  it('stands an object under its title, with its number beside it', () => {
+    expect(listEntry({ number: 1600, title: 'Client aborts', reason: 'A server can crash it.' })).toEqual({
+      ref: '1600',
+      title: 'Client aborts',
+      rest: [['reason', 'A server can crash it.']],
+    })
+  })
+
+  it('is null for an object with no title', () => {
+    expect(listEntry({ number: 1 })).toBeNull()
+  })
+})
+
+it('sums an input up in one line', () => {
+  expect(inputSummary({ owner: 'modelcontextprotocol', repo: 'go-sdk' })).toBe('modelcontextprotocol, go-sdk')
+})
+
+it('finds code spans and leaves an unpaired backtick alone', () => {
+  expect(codeSpans('Use `core` or a ` here')).toEqual([
+    { text: 'Use ', code: false },
+    { text: 'core', code: true },
+    { text: ' or a ` here', code: false },
+  ])
 })
