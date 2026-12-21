@@ -98,9 +98,9 @@ and [Strands](../runners/strands-python/README.md) runners. Use the `pi` or
 Run the following commands from the repository root.
 
 ```sh
-docker build -f supervisor/Dockerfile -t axernel-supervisor:local .
-docker build -f supervisor/Dockerfile --target pi -t axernel-supervisor:pi .
-docker build -f supervisor/Dockerfile --target strands -t axernel-supervisor:strands .
+docker build -f images/sandbox/Dockerfile -t axernel-supervisor:local .
+docker build -f images/sandbox/Dockerfile --target pi -t axernel-supervisor:pi .
+docker build -f images/sandbox/Dockerfile --target strands -t axernel-supervisor:strands .
 ```
 
 The supervisor starts the runner specified by the assigned agent version.

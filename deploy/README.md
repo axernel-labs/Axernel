@@ -24,14 +24,14 @@ To run the backend from this checkout instead, add the build file to every `up`:
 docker compose -f deploy/compose.yaml -f deploy/compose.build.yaml up -d --build
 ```
 
-The [sandbox image workflow](../.github/workflows/sandbox-image.yml) publishes a new image when the supervisor or either runner changes on `main`. It opens a pull request to update the digest.
+The [sandbox image workflow](https://github.com/axernel-labs/Axernel/actions/workflows/sandbox-image.yml) publishes development builds to Quay under `sha-<commit>` tags. These builds leave the default environment unchanged.
 
 To publish a custom image, run the following commands from the repository root. Set `IMAGE` to a public repository you control.
 
 ```sh
 IMAGE='<registry>/<name>'
 TAG=sha-$(git rev-parse --short HEAD)
-docker buildx build --platform linux/amd64,linux/arm64 -f supervisor/Dockerfile \
+docker buildx build --platform linux/amd64,linux/arm64 -f images/sandbox/Dockerfile \
   -t "$IMAGE:$TAG" --push .
 docker buildx imagetools inspect "$IMAGE:$TAG"
 ```
@@ -139,7 +139,7 @@ Sessions can run their sandboxes on [Modal](https://modal.com) instead of the lo
 The `default` environment's image already works on Modal. To use your own build, push it to a **public** repository (private registries are not supported yet); Modal needs `linux/amd64`:
 
 ```sh
-docker build --platform linux/amd64 -f supervisor/Dockerfile -t <registry>/<name>:<tag> .
+docker build --platform linux/amd64 -f images/sandbox/Dockerfile -t <registry>/<name>:<tag> .
 docker push <registry>/<name>:<tag>
 ```
 

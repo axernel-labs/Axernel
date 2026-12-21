@@ -1,0 +1,275 @@
+name: Release sandbox image
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Sandbox version (for example, v0.3.0)
+        required: true
+        type: string
+      commit:
+        description: Short or full SHA of the main branch commit that built the image
+        required: true
+        type: string
+  pull_request:
+    branches: [main]
+    paths:
+      - images/sandbox/VERSION
+      - images/sandbox/DIGEST
+  push:
+    branches: [main]
+    paths:
+      - images/sandbox/VERSION
+      - images/sandbox/DIGEST
+
+permissions:
+  contents: read
+
+env:
+  IMAGE: quay.io/axernel-labs/axernel-sb
+
+jobs:
+  prepare:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      VERSION: ${{ inputs.version }}
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: docker/setup-buildx-action@v4
+
+      - name: Resolve source commit
+        id: source
+        env:
+          SOURCE: ${{ inputs.commit }}
+        run: |
+          if [[ ! "$SOURCE" =~ ^[0-9a-f]{7,40}$ ]]; then
+            echo "::error::Enter a short or full commit SHA"
+            exit 1
+          fi
+
+          if ! commit=$(git rev-parse --verify --quiet "$SOURCE^{commit}"); then
+            echo "::error::Commit $SOURCE is unknown or ambiguous"
+            exit 1
+          fi
+
+          if ! git merge-base --is-ancestor "$commit" HEAD; then
+            echo "::error::Commit $SOURCE is not on main"
+            exit 1
+          fi
+
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+
+      - name: Inspect sandbox image
+        id: image
+        env:
+          COMMIT: ${{ steps.source.outputs.commit }}
+        run: |
+          source .github/scripts/sandbox-image.sh
+          digest=$(image_digest "$IMAGE:sha-$COMMIT")
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+
+      - name: Prepare release files
+        env:
+          DIGEST: ${{ steps.image.outputs.digest }}
+        run: |
+          version_file=images/sandbox/VERSION
+          digest_file=images/sandbox/DIGEST
+          previous=""
+          if [ -f "$version_file" ]; then
+            previous=$(cat "$version_file")
+          fi
+
+          go run .github/scripts/sandbox-version.go "$previous" "$VERSION" "$DIGEST"
+
+          echo "$VERSION" > "$version_file"
+          echo "$DIGEST" > "$digest_file"
+
+      - name: Open release pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMIT: ${{ steps.source.outputs.commit }}
+          DIGEST: ${{ steps.image.outputs.digest }}
+        run: |
+          branch="release/sandbox-$VERSION"
+          title="Release sandbox image $VERSION"
+
+          existing=$(gh pr list --base main --head "$branch" --json url --jq '.[].url')
+          if [ -n "$existing" ]; then
+            echo "Pull request already open at $existing"
+            exit 0
+          fi
+
+          git add images/sandbox/VERSION images/sandbox/DIGEST
+          remote_branch=$(git ls-remote --heads origin "refs/heads/$branch")
+          if [ -n "$remote_branch" ]; then
+            git fetch origin "$branch"
+            if ! git diff --cached --quiet FETCH_HEAD; then
+              echo "::error::Branch $branch contains different changes"
+              exit 1
+            fi
+          else
+            git switch -c "$branch"
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -m "$title"
+            git push origin "$branch"
+          fi
+
+          gh pr create --base main --head "$branch" --title "$title" --body-file - <<EOF
+          Release the sandbox image built from $COMMIT.
+
+          Image digest: \`$DIGEST\`
+          EOF
+
+  verify:
+    if: github.event_name != 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.release.outputs.version }}
+      digest: ${{ steps.release.outputs.digest }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: docker/setup-buildx-action@v4
+
+      - name: Verify sandbox release
+        id: release
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          source .github/scripts/sandbox-image.sh
+          previous=""
+          if git cat-file -e "$BASE_SHA:images/sandbox/VERSION" 2>/dev/null; then
+            previous=$(git show "$BASE_SHA:images/sandbox/VERSION")
+          fi
+
+          version=$(cat images/sandbox/VERSION)
+          digest=$(cat images/sandbox/DIGEST)
+          go run .github/scripts/sandbox-version.go "$previous" "$version" "$digest"
+          image_digest "$IMAGE@$digest"
+          go run .github/scripts/sandbox-tag.go "$IMAGE" "$version" "$digest"
+
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+
+  publish:
+    needs: verify
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    concurrency: sandbox-release
+    env:
+      VERSION: ${{ needs.verify.outputs.version }}
+      DIGEST: ${{ needs.verify.outputs.digest }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          registry: quay.io
+          username: ${{ secrets.QUAY_USERNAME }}
+          password: ${{ secrets.QUAY_PASSWORD }}
+
+      - name: Publish sandbox image
+        run: |
+          status=$(go run .github/scripts/sandbox-tag.go "$IMAGE" "$VERSION" "$DIGEST")
+          if [ "$status" = published ]; then
+            echo "$IMAGE:$VERSION already points to $DIGEST"
+            exit 0
+          fi
+
+          docker buildx imagetools create --tag "$IMAGE:$VERSION" "$IMAGE@$DIGEST"
+
+      - name: Verify published image
+        run: |
+          source .github/scripts/sandbox-image.sh
+          published=$(image_digest "$IMAGE:$VERSION")
+          if [ "$published" != "$DIGEST" ]; then
+            echo "::error::$IMAGE:$VERSION points to $published, expected $DIGEST"
+            exit 1
+          fi
+          echo "Published $IMAGE:$VERSION at $DIGEST"
+
+  update:
+    needs: [verify, publish]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      VERSION: ${{ needs.verify.outputs.version }}
+      DIGEST: ${{ needs.verify.outputs.digest }}
+      ENVIRONMENTS: deploy/config/environments.yaml
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+
+      - name: Update the default environment
+        id: update
+        run: |
+          main_version=$(cat images/sandbox/VERSION)
+          main_digest=$(cat images/sandbox/DIGEST)
+          if [[ "$main_version" != "$VERSION" || "$main_digest" != "$DIGEST" ]]; then
+            echo "The sandbox release on main has changed. Skipping $VERSION."
+            exit 0
+          fi
+
+          image_path='.environments[] | select(.name == "default") | .spec.image'
+          current=$(yq -er "$image_path" "$ENVIRONMENTS")
+          if [[ ! "$current" =~ ^"$IMAGE@sha256:"[0-9a-f]{64}$ ]]; then
+            echo "::error::Expected one default environment pinned to $IMAGE by digest"
+            exit 1
+          fi
+          if [ "$current" = "$IMAGE@$DIGEST" ]; then
+            echo "The default environment already uses $DIGEST"
+            exit 0
+          fi
+
+          export NEW_IMAGE="$IMAGE@$DIGEST"
+          yq -i "($image_path) = strenv(NEW_IMAGE)" "$ENVIRONMENTS"
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+
+      - name: Open a pull request for the default environment
+        if: steps.update.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          branch="update/sandbox-$VERSION"
+          title="Use sandbox image $VERSION in the default environment"
+          existing=$(gh pr list --base main --head "$branch" --json url --jq '.[].url')
+          if [ -n "$existing" ]; then
+            echo "Pull request already open at $existing"
+            exit 0
+          fi
+
+          remote_branch=$(git ls-remote --heads origin "refs/heads/$branch")
+          if [ -n "$remote_branch" ]; then
+            git fetch origin "$branch"
+            git diff --exit-code FETCH_HEAD -- "$ENVIRONMENTS"
+          else
+            git switch -c "$branch"
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -m "$title" -- "$ENVIRONMENTS"
+            git push origin "$branch"
+          fi
+
+          gh pr create --base main --head "$branch" --title "$title" \
+            --body "Pin the default environment to the published image \`$IMAGE:$VERSION\`."
