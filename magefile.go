@@ -104,7 +104,7 @@ func (Test) SupervisorIntegration(ctx context.Context) error {
 // Supervisor builds the image used by the integration suite.
 func (Build) Supervisor(ctx context.Context) error {
 	command := exec.CommandContext(ctx, containerRuntime(), "build",
-		"-f", "supervisor/Dockerfile", "-t", supervisorIntegrationImage, ".")
+		"-f", "images/sandbox/Dockerfile", "-t", supervisorIntegrationImage, ".")
 	command.Stdout = os.Stdout
 	command.Stderr = os.Stderr
 	if err := command.Run(); err != nil {

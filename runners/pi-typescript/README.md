@@ -17,7 +17,7 @@ Build the sandbox from the repository root and run the supervisor integration
 tests against the resulting image.
 
 ```sh
-docker build -f supervisor/Dockerfile --target pi -t axernel-supervisor:pi .
+docker build -f images/sandbox/Dockerfile --target pi -t axernel-supervisor:pi .
 AXERNEL_TEST_IMAGE=axernel-supervisor:pi CONTAINER_RUNTIME=docker \
   go test -tags=integration -count=1 -timeout=20m ./supervisor/integration
 ```

@@ -41,7 +41,7 @@ docker build -t axernel-strands-python:local .
 For the complete sandbox, build from the repository root:
 
 ```sh
-docker build -f supervisor/Dockerfile -t axernel-supervisor:local .
+docker build -f images/sandbox/Dockerfile -t axernel-supervisor:local .
 ```
 
 That image contains `/axernel/bin/supervisor` and `/axernel/bin/strands-runner`,
