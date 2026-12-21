@@ -68,8 +68,8 @@ github.com/aws/aws-sdk-go-v2/service/sts v1.51.0 h1:Zpnqa6XtrNzXZnwbdCqHOXpXhMsa
 github.com/aws/aws-sdk-go-v2/service/sts v1.51.0/go.mod h1:/8JRcdTt//hG0Q4BTmGbuOplT7ABe+5rdtqUHqXvYIM=
 github.com/aws/smithy-go v1.28.1 h1:R/nXH00c8qcfCzQVELtRw+eLQWtzv+VAIEFJ1/xxXlQ=
 github.com/aws/smithy-go v1.28.1/go.mod h1:YE2RhdIuDbA5E5bTdciG9KrW3+TiEONeUWCqxX9i1Fc=
-github.com/axernel-labs/axernel/sdk/go v0.1.0 h1:Bp/dAj12++2dS8j6aY/94C0scI1avLp4+R5FFdBmTFM=
-github.com/axernel-labs/axernel/sdk/go v0.1.0/go.mod h1:Bu2jjN+BXOxhPkccRv27aBY9Ju/fqpzV6yDSTW8EMeM=
+github.com/axernel-labs/axernel/sdk/go v0.2.0 h1:rLeFGXLJ4nn3RYhT4R7IvuJHuWDkJMVN8pTj4XjnD7k=
+github.com/axernel-labs/axernel/sdk/go v0.2.0/go.mod h1:Bu2jjN+BXOxhPkccRv27aBY9Ju/fqpzV6yDSTW8EMeM=
 github.com/bmatcuk/doublestar/v4 v4.6.1 h1:FH9SifrbvJhnlQpztAx++wlkk70QBf0iBWDwNy7PA4I=
 github.com/bmatcuk/doublestar/v4 v4.6.1/go.mod h1:xBQ8jztBU6kakFMg+8WGxn0c6z1fTSPVIjEY1Wr7jzc=
 github.com/bodgit/plumbing v1.3.0 h1:pf9Itz1JOQgn7vEOE7v7nlEfBykYqvUYioC61TwWCFU=
