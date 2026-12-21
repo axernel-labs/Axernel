@@ -12,6 +12,16 @@ func storeInlineSkillContent() *gormigrate.Migration {
 		ID: "202612170001_store_inline_skill_content",
 		Migrate: func(tx *gorm.DB) error {
 			if err := tx.Exec(`
+				UPDATE skill_bundle_versions
+				SET source_type = 'archive',
+				    source_archive_file_id = source_inline_file_id,
+				    source_inline_file_id = NULL
+				WHERE source_type = 'inline'
+			`).Error; err != nil {
+				return fmt.Errorf("preserve existing inline skills as archives: %w", err)
+			}
+
+			if err := tx.Exec(`
 				ALTER TABLE skill_bundle_versions
 				DROP CONSTRAINT skill_bundle_versions_source_check,
 				DROP COLUMN source_inline_file_id,
