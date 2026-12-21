@@ -85,7 +85,7 @@ func MCPAuthorizationInUse(authorizationID string) *Error {
 func MCPOAuthAddressBlocked(cause error) *Error {
 	return &Error{
 		Code:    CodeInvalidRequest,
-		Message: "The MCP gateway blocks OAuth to private network addresses, so the server was not contacted. Use a public address.",
+		Message: "The MCP gateway blocks OAuth requests to private addresses. Use a public address.",
 		Cause:   cause,
 	}
 }

@@ -35,7 +35,8 @@ var _ = Describe("StartMCPOAuth", func() {
 	It("recognises a private address the gateway blocked", func() {
 		gateway := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 			w.WriteHeader(http.StatusBadRequest)
-			_, _ = w.Write([]byte(`{"error":{"message":"OAuth discovery failed: blocked connection to non-public address 10.0.0.1"}}`))
+			body := `{"error":{"message":"OAuth discovery failed: blocked connection to non-public address 10.0.0.1"}}`
+			_, _ = w.Write([]byte(body))
 		}))
 		defer gateway.Close()
 		client := bifrost.NewClient(bifrost.ClientSpec{AdminURL: gateway.URL, HTTPClient: gateway.Client()})
