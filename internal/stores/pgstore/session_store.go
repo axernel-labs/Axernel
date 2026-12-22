@@ -258,3 +258,17 @@ func (s *sessionStore) SetRunnerSessionID(
 	}
 	return nil
 }
+
+func (s *sessionStore) ClearRunnerSessionID(ctx context.Context, sessionID string) error {
+	database := s.sessionFactory.New(ctx)
+	result := database.Model(&models.Session{}).
+		Where("id = ?", sessionID).
+		Update("status", gorm.Expr("status - 'runnerSessionId'"))
+	if result.Error != nil {
+		return translateDatabaseError("clear runner session ID", result.Error)
+	}
+	if result.RowsAffected == 0 {
+		return translateDatabaseError("clear runner session ID", gorm.ErrRecordNotFound)
+	}
+	return nil
+}

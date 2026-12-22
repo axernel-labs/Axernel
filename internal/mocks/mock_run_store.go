@@ -104,19 +104,19 @@ func (mr *MockRunStoreMockRecorder) GetForUpdate(ctx, runID any) *gomock.Call {
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetForUpdate", reflect.TypeOf((*MockRunStore)(nil).GetForUpdate), ctx, runID)
 }
 
-// HasExecutedRun mocks base method.
-func (m *MockRunStore) HasExecutedRun(ctx context.Context, sessionID string) (bool, error) {
+// HasEarlierSuccessfulRun mocks base method.
+func (m *MockRunStore) HasEarlierSuccessfulRun(ctx context.Context, sessionID, runID string) (bool, error) {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "HasExecutedRun", ctx, sessionID)
+	ret := m.ctrl.Call(m, "HasEarlierSuccessfulRun", ctx, sessionID, runID)
 	ret0, _ := ret[0].(bool)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
 
-// HasExecutedRun indicates an expected call of HasExecutedRun.
-func (mr *MockRunStoreMockRecorder) HasExecutedRun(ctx, sessionID any) *gomock.Call {
+// HasEarlierSuccessfulRun indicates an expected call of HasEarlierSuccessfulRun.
+func (mr *MockRunStoreMockRecorder) HasEarlierSuccessfulRun(ctx, sessionID, runID any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "HasExecutedRun", reflect.TypeOf((*MockRunStore)(nil).HasExecutedRun), ctx, sessionID)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "HasEarlierSuccessfulRun", reflect.TypeOf((*MockRunStore)(nil).HasEarlierSuccessfulRun), ctx, sessionID, runID)
 }
 
 // HasUnfinishedRun mocks base method.

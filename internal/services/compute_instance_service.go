@@ -223,6 +223,11 @@ func (s *computeInstanceService) createInstanceAndAssociateWithSession(
 	if err := s.sessionsStore.SetCurrentComputeInstance(ctx, session.ID, instance.ID); err != nil {
 		return nil, err
 	}
+	// The old conversation went with the old sandbox, so forget its ID.
+	// A restored sandbox gets its ID from the checkpoint instead.
+	if err := s.sessionsStore.ClearRunnerSessionID(ctx, session.ID); err != nil {
+		return nil, err
+	}
 
 	return instance, nil
 }
