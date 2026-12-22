@@ -9,6 +9,7 @@ const (
 	RunFailureDirectModelAPIFormatUnsupported = "direct_model_api_format_unsupported"
 	RunFailureModelGatewayAccess              = "model_gateway_access_invalid"
 	RunFailureMCPAccessInvalid                = "mcp_access_invalid"
+	RunFailureComputeInstanceLost             = "compute_instance_lost"
 	RunFailureComputeInstanceRecordMissing    = "compute_instance_record_missing"
 	RunFailureSessionComputeReferenceMissing  = "session_compute_reference_missing"
 	RunFailureSessionStateUnavailable         = "session_state_unavailable"
@@ -114,6 +115,17 @@ func SessionStateUnavailable(sessionID string) *TerminalRunError {
 		Message: fmt.Sprintf(
 			"Session %q cannot continue because its compute instance is unavailable and no retained checkpoint exists.",
 			sessionID,
+		),
+	}
+}
+
+func ComputeInstanceLost(runID string) *TerminalRunError {
+	return &TerminalRunError{
+		Code: RunFailureComputeInstanceLost,
+		Message: fmt.Sprintf(
+			"Run %q lost its compute instance after it started, and the session has no checkpoint to restart from. "+
+				"Start a new run to try again.",
+			runID,
 		),
 	}
 }

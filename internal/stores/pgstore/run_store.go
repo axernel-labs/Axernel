@@ -271,7 +271,7 @@ func (s *runStore) UpdateStatus(ctx context.Context, runID string, status models
 	return nil
 }
 
-func (s *runStore) HasExecutedRun(ctx context.Context, sessionID string) (bool, error) {
+func (s *runStore) HasEarlierSuccessfulRun(ctx context.Context, sessionID string, runID string) (bool, error) {
 	database := s.sessionFactory.New(ctx)
 
 	var exists bool
@@ -279,21 +279,15 @@ func (s *runStore) HasExecutedRun(ctx context.Context, sessionID string) (bool, 
 		SELECT EXISTS (
 			SELECT 1
 			FROM runs
-			CROSS JOIN LATERAL jsonb_array_elements(
-				COALESCE(runs.status->'conditions', '[]'::jsonb)
-			) AS run_condition
-			WHERE runs.session_id = ?
-				AND run_condition->>'type' IN (?, ?)
-				AND run_condition->>'status' = ?
+			WHERE session_id = ?
+				AND id <> ?
+				AND status @> '{"conditions":[{"type":"ExecutionCompleted","status":"True"}]}'
+				AND NOT status @> '{"conditions":[{"type":"Failed","status":"True"}]}'
+				AND NOT status @> '{"conditions":[{"type":"Cancelled","status":"True"}]}'
 		)
-	`,
-		sessionID,
-		models.RunExecutionStartedCondition,
-		models.RunExecutionCompletedCondition,
-		metav1.ConditionTrue,
-	).Scan(&exists).Error
+	`, sessionID, runID).Scan(&exists).Error
 	if err != nil {
-		return false, translateDatabaseError("check session execution history", err)
+		return false, translateDatabaseError("check session for an earlier successful run", err)
 	}
 
 	return exists, nil

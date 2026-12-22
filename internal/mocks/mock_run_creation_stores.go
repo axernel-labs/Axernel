@@ -44,6 +44,20 @@ func (m *MockSessionStore) EXPECT() *MockSessionStoreMockRecorder {
 	return m.recorder
 }
 
+// ClearRunnerSessionID mocks base method.
+func (m *MockSessionStore) ClearRunnerSessionID(ctx context.Context, sessionID string) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "ClearRunnerSessionID", ctx, sessionID)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// ClearRunnerSessionID indicates an expected call of ClearRunnerSessionID.
+func (mr *MockSessionStoreMockRecorder) ClearRunnerSessionID(ctx, sessionID any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ClearRunnerSessionID", reflect.TypeOf((*MockSessionStore)(nil).ClearRunnerSessionID), ctx, sessionID)
+}
+
 // Create mocks base method.
 func (m *MockSessionStore) Create(ctx context.Context, session *models.Session) (*models.Session, error) {
 	m.ctrl.T.Helper()

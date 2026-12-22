@@ -94,8 +94,10 @@ func (r *computeReconciler) reconcileSelectedComputeInstance(
 
 func (r *computeReconciler) selectNewInstanceStartup(
 	ctx context.Context,
+	run *models.Run,
 	session *models.Session,
 ) (ComputeInstanceStartup, error) {
+	// Pick up from the last checkpoint if there is one.
 	checkpointRunID := session.Status.LatestCheckpointRunID
 	if checkpointRunID != nil {
 		return ComputeInstanceStartup{
@@ -106,14 +108,20 @@ func (r *computeReconciler) selectNewInstanceStartup(
 		}, nil
 	}
 
-	sessionHasExecuted, err := r.runsStore.HasExecutedRun(ctx, session.ID)
+	hasEarlierSuccessfulRun, err := r.runsStore.HasEarlierSuccessfulRun(ctx, session.ID, run.ID)
 	if err != nil {
 		return ComputeInstanceStartup{}, err
 	}
-	if sessionHasExecuted {
+	// Starting empty would silently forget that run's work.
+	if hasEarlierSuccessfulRun {
 		return ComputeInstanceStartup{}, apperrors.SessionStateUnavailable(session.ID)
 	}
+	// This run lost its sandbox midway. Repeating it could redo its actions or loop forever.
+	if run.Status.HasExecutionStarted() {
+		return ComputeInstanceStartup{}, apperrors.ComputeInstanceLost(run.ID)
+	}
 
+	// Nothing to lose, so start empty.
 	return ComputeInstanceStartup{
 		Mode: models.ComputeInstanceStartupDefault,
 	}, nil
@@ -169,7 +177,7 @@ func (r *computeReconciler) buildNewInstanceInput(
 		)
 	}
 
-	startup, err := r.selectNewInstanceStartup(ctx, session)
+	startup, err := r.selectNewInstanceStartup(ctx, run, session)
 	if err != nil {
 		return CreateComputeInstanceInput{}, err
 	}

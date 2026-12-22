@@ -34,6 +34,7 @@ type SessionStore interface {
 	) (*PaginatedResult[models.Session], error)
 
 	SetRunnerSessionID(ctx context.Context, sessionID string, runnerSessionID string) error
+	ClearRunnerSessionID(ctx context.Context, sessionID string) error
 	SetLatestCheckpointRun(ctx context.Context, sessionID string, checkpointRunID string) error
 	Create(ctx context.Context, session *models.Session) (*models.Session, error)
 	Get(ctx context.Context, sessionID string) (*models.Session, error)

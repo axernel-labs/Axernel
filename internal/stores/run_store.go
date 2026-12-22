@@ -18,7 +18,8 @@ type RunStore interface {
 		params ListParams,
 	) (*PaginatedResult[models.Run], error)
 
-	HasExecutedRun(ctx context.Context, sessionID string) (bool, error)
+	// Also counts runs that ended by asking for input or saying they couldn't finish.
+	HasEarlierSuccessfulRun(ctx context.Context, sessionID string, runID string) (bool, error)
 	GetForUpdate(ctx context.Context, runID string) (*models.Run, error)
 	UpdateStatus(ctx context.Context, runID string, status models.RunStatus) error
 	ListUnfinishedIDs(ctx context.Context) ([]string, error)
