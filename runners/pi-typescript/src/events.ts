@@ -1,6 +1,5 @@
-import { writeFileSync } from "node:fs";
 import { compile } from "@earendil-works/pi-schema";
-import { boundedText, maxRecordBytes, toolCall, type ToolStatus, type WriteLine } from "./output.js";
+import { boundedText, maxRecordBytes, toolCall, type ToolStatus } from "./output.js";
 import { protocolVersion, requestFormats, sessionIdSchema } from "./request.js";
 
 const isSessionId = compile(sessionIdSchema).check;
@@ -26,53 +25,55 @@ type RunnerEvent =
     | { type: "tool.completed"; toolCallId: string; toolName: string; status: ToolStatus }
     | ({ type: "execution.finished" } & Outcome);
 
-function writeToStdout(line: string): void {
-    writeFileSync(1, line);
+function writeToStdout(line: string): Promise<void> {
+    return new Promise((resolve, reject) => {
+        process.stdout.write(line, error => {
+            if (error) reject(error);
+            else resolve();
+        });
+    });
 }
 
 export class EventWriter {
-    private readonly runId: string;
-    private readonly runAttempt: number;
-    private readonly writeLine: WriteLine;
     private sequence = 1;
     sessionId?: string;
     private state: "open" | "finished" | "failed" = "open";
 
-    constructor(runId: string, runAttempt: number, writeLine: WriteLine = writeToStdout) {
-        this.runId = runId;
-        this.runAttempt = runAttempt;
-        this.writeLine = writeLine;
-    }
+    constructor(
+        private readonly runId: string,
+        private readonly runAttempt: number,
+        private readonly writeLine: (line: string) => void | Promise<void> = writeToStdout,
+    ) {}
 
-    sessionReady(sessionId: string, mode: SessionMode): void {
+    async sessionReady(sessionId: string, mode: SessionMode): Promise<void> {
         if (!isSessionId(sessionId)) {
             throw new Error("Invalid session ID");
         }
-        this.write({ type: "session.ready", sessionId, mode });
+        await this.write({ type: "session.ready", sessionId, mode });
         this.sessionId = sessionId;
     }
 
-    executionStarted(): void {
-        this.write({ type: "execution.started" });
+    async executionStarted(): Promise<void> {
+        await this.write({ type: "execution.started" });
     }
 
-    assistantMessage(text: string, truncated = false): void {
-        this.write({ type: "assistant.message", ...boundedText(text, truncated) });
+    async assistantMessage(text: string, truncated = false): Promise<void> {
+        await this.write({ type: "assistant.message", ...boundedText(text, truncated) });
     }
 
-    assistantReasoning(text: string, truncated = false): void {
-        this.write({ type: "assistant.reasoning", ...boundedText(text, truncated) });
+    async assistantReasoning(text: string, truncated = false): Promise<void> {
+        await this.write({ type: "assistant.reasoning", ...boundedText(text, truncated) });
     }
 
-    toolStarted(toolCallId: string, toolName: string): void {
-        this.write({ type: "tool.started", ...toolCall(toolCallId, toolName) });
+    async toolStarted(toolCallId: string, toolName: string): Promise<void> {
+        await this.write({ type: "tool.started", ...toolCall(toolCallId, toolName) });
     }
 
-    toolCompleted(toolCallId: string, toolName: string, status: ToolStatus): void {
-        this.write({ type: "tool.completed", ...toolCall(toolCallId, toolName), status });
+    async toolCompleted(toolCallId: string, toolName: string, status: ToolStatus): Promise<void> {
+        await this.write({ type: "tool.completed", ...toolCall(toolCallId, toolName), status });
     }
 
-    finish(outcome: Outcome): void {
+    async finish(outcome: Outcome): Promise<void> {
         if (outcome.sessionId !== null && !isSessionId(outcome.sessionId)) {
             throw new Error("Invalid session ID");
         }
@@ -82,11 +83,11 @@ export class EventWriter {
         if (outcome.status === "cancelled" && !requestFormats.nonBlank(outcome.reason)) {
             throw new Error("Invalid cancellation reason");
         }
-        this.write({ ...outcome, type: "execution.finished" });
+        await this.write({ ...outcome, type: "execution.finished" });
         this.state = "finished";
     }
 
-    private write(event: RunnerEvent): void {
+    private async write(event: RunnerEvent): Promise<void> {
         if (this.state !== "open") {
             throw new Error("Runner event stream has " + this.state);
         }
@@ -106,7 +107,7 @@ export class EventWriter {
         }
 
         try {
-            this.writeLine(json + "\n");
+            await this.writeLine(json + "\n");
         } catch (error) {
             this.state = "failed";
             throw error;

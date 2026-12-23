@@ -34,8 +34,10 @@ Tool calls execute in order. Once the supervisor accepts a submission, the
 runner blocks subsequent calls in the same model response.
 
 [model.ts](src/model.ts) sends OpenAI-compatible chat requests through the
-assigned gateway. Each request counts toward the run's step limit, including
-requests interrupted by a restart. The supervisor enforces the deadline.
+assigned gateway. Each model call counts as one step, even if the runner
+restarts before the call finishes. Pi retries transient provider errors up
+to twice before streaming begins. These HTTP retries share the original
+step. The supervisor enforces the deadline.
 The runner adds the remaining time and call budget to the current request
 without saving them in the conversation.
 
@@ -56,15 +58,18 @@ explicit stop terminates the group. Job IDs expire when the attempt ends.
 execution. The runner writes a single history. Each entry after the first must
 refer to the preceding entry as its parent.
 
-On restart, the runner checks the saved input and tool results for the
-interrupted run. Each call must have one result with the same ID and tool name
-in the same turn. A later turn can reuse the ID. If a result is missing,
-recovery stops. Check the external service before starting another run.
+On restart, the runner checks the saved input and tool results. Each result
+must match a call in the same turn by ID and tool name. A later turn can
+reuse the ID.
 
-During a run, a lost MCP reply leaves the outcome unknown. The runner tells
-the model to check the external state before repeating the call. It never
-replays the call automatically. The supervisor handles submissions separately.
-Only an explicit acceptance completes the run.
+If the last turn contains calls without results, the runner records an
+interruption for each outstanding call and resumes the conversation. The
+model can then check whether the operation completed. The same guidance
+applies when an MCP response is lost during execution. The runner never
+repeats a call automatically.
+
+The supervisor handles submissions separately. Only an explicit acceptance
+completes the run.
 
 Tool calls in a single model response share a text preview allowance. The
 runner subtracts the estimated size of the system prompt and tool definitions

@@ -8,6 +8,7 @@ import { execute } from "./runner.js";
 
 async function main(): Promise<number> {
     const controller = new AbortController();
+    process.stdout.on("error", error => controller.abort(error));
     process.once("SIGTERM", () => controller.abort());
     process.once("SIGINT", () => controller.abort());
 
@@ -17,7 +18,7 @@ async function main(): Promise<number> {
     } catch (error) {
         if (!(error instanceof InvalidRequest)) throw error;
         if (error.runId && error.runAttempt) {
-            new EventWriter(error.runId, error.runAttempt).finish({
+            await new EventWriter(error.runId, error.runAttempt).finish({
                 status: "failed", sessionId: null,
                 error: { code: "INVALID_REQUEST", message: error.message },
             });
@@ -49,7 +50,7 @@ async function main(): Promise<number> {
         outcome = { status: "failed", sessionId: outcome.sessionId,
             error: { code: "OUTPUT_FAILED", message: "Runner audit output failed." } };
     }
-    events.finish(outcome);
+    await events.finish(outcome);
     if (outcome.status === "cancelled") return 130;
     return outcome.status === "failed" ? 1 : 0;
 }

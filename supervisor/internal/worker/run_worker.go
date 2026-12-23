@@ -189,8 +189,17 @@ func (w *RunWorker) reconcileStoppedRunner(
 			)
 		}
 		if run.Status.RunAttempt > 0 {
-			w.logger.WithField("run_id", run.ID).
-				Warn(ctx, "runner stopped without a final event or accepted submission; retry requested")
+			fields := map[string]any{
+				"run_id":                 run.ID,
+				"run_attempt":            run.Status.RunAttempt,
+				"process_phase":          process.Phase,
+				"execution_acknowledged": hasAcknowledgedExecution(run.Status),
+			}
+			if err := process.Observation.ExitError; err != nil {
+				fields["exit_error"] = err.Error()
+			}
+			w.logger.WithFields(fields).
+				Warn(ctx, "runner stopped without a final event or accepted submission")
 		}
 		return w.startNextAttempt(ctx, run)
 	case runoutcome.Failed:

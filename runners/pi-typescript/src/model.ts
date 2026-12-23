@@ -26,7 +26,7 @@ export function createModel(settings: RunnerRequest["model"], key: string) {
         ...options,
         apiKey: key,
         maxTokens: options?.maxTokens ?? settings.maxOutputTokens,
-        maxRetries: 0,
+        maxRetries: 2,
         onPayload(payload) {
             if (settings.reasoningEffort && payload && typeof payload === "object") {
                 return { ...payload, reasoning_effort: settings.reasoningEffort };
