@@ -156,6 +156,11 @@ func (r *supervisorPreparationReconciler) reconcileCheckpointRestore(
 	return subReconcilerResult{}, err
 }
 
+func hasUnfinishedRestore(instance *models.ComputeInstance) bool {
+	restore := instance.Spec.CheckpointRestore
+	return restore != nil && !checkpointRestorationCompleted(instance, restore.CheckpointRunID)
+}
+
 func checkpointRestorationCompleted(instance *models.ComputeInstance, checkpointRunID string) bool {
 	if instance.Status.RestoredCheckpointRunID == nil {
 		return false

@@ -46,8 +46,8 @@ func (r *cleanupReconciler) ReconcileCleanup(
 	if err != nil {
 		return worker.Result{}, err
 	}
-	if run.Status.IsFailed() && instance != nil {
-		removed, err := r.removeFailedComputeInstance(ctx, run.ID, instance)
+	if instance != nil && !canReuseComputeInstance(run, instance) {
+		removed, err := r.removeComputeInstance(ctx, run.ID, instance)
 		if err != nil {
 			return worker.Result{}, err
 		}
@@ -98,7 +98,21 @@ func (r *cleanupReconciler) revokeRunAccess(ctx context.Context, runID string) e
 	return r.mcpAccess.InternalRevokeRunAccess(ctx, runID)
 }
 
-func (r *cleanupReconciler) removeFailedComputeInstance(
+// canReuseComputeInstance reports whether the session's next run can use this sandbox.
+func canReuseComputeInstance(run *models.Run, instance *models.ComputeInstance) bool {
+	switch {
+	case run.Status.IsFailed():
+		// The run may have left the sandbox in a bad state.
+		return false
+	case hasUnfinishedRestore(instance):
+		// The sandbox may be missing files from the checkpoint.
+		return false
+	default:
+		return true
+	}
+}
+
+func (r *cleanupReconciler) removeComputeInstance(
 	ctx context.Context,
 	runID string,
 	instance *models.ComputeInstance,
@@ -110,7 +124,7 @@ func (r *cleanupReconciler) removeFailedComputeInstance(
 	}
 	observed, err := r.computeProvider.Inspect(ctx, instance)
 	if err != nil {
-		return false, fmt.Errorf("inspect compute instance %s during failure cleanup: %w", instance.ID, err)
+		return false, fmt.Errorf("inspect compute instance %s during cleanup: %w", instance.ID, err)
 	}
 	return observed.State == compute.InstanceAbsent, nil
 }
