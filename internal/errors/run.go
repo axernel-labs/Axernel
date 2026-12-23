@@ -10,6 +10,7 @@ const (
 	RunFailureModelGatewayAccess              = "model_gateway_access_invalid"
 	RunFailureMCPAccessInvalid                = "mcp_access_invalid"
 	RunFailureComputeInstanceLost             = "compute_instance_lost"
+	RunFailureComputeInstanceLimitExhausted   = "compute_instance_limit_exhausted"
 	RunFailureComputeInstanceRecordMissing    = "compute_instance_record_missing"
 	RunFailureSessionComputeReferenceMissing  = "session_compute_reference_missing"
 	RunFailureSessionStateUnavailable         = "session_state_unavailable"
@@ -127,6 +128,13 @@ func ComputeInstanceLost(runID string) *TerminalRunError {
 				"Start a new run to try again.",
 			runID,
 		),
+	}
+}
+
+func ComputeInstanceLimitExhausted(runID string, limit int) *TerminalRunError {
+	return &TerminalRunError{
+		Code:    RunFailureComputeInstanceLimitExhausted,
+		Message: fmt.Sprintf("Run %q exhausted its limit of %d compute instances.", runID, limit),
 	}
 }
 

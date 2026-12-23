@@ -139,38 +139,6 @@ func (s *runStore) GetByIdempotencyKey(
 	return &run, nil
 }
 
-func (s *runStore) RecordComputeInstance(
-	ctx context.Context,
-	runID string,
-	computeInstanceID string,
-) error {
-	database := s.sessionFactory.New(ctx)
-
-	result := database.Model(&models.Run{}).
-		Where("id = ?", runID).
-		Update(
-			"status",
-			gorm.Expr(
-				"jsonb_set(status, '{computeInstanceId}', to_jsonb(?::text))",
-				computeInstanceID,
-			),
-		)
-	if result.Error != nil {
-		return translateDatabaseError(
-			"record run compute instance",
-			result.Error,
-		)
-	}
-	if result.RowsAffected == 0 {
-		return translateDatabaseError(
-			"record run compute instance",
-			gorm.ErrRecordNotFound,
-		)
-	}
-
-	return nil
-}
-
 func (s *runStore) ListUnfinishedIDs(ctx context.Context) ([]string, error) {
 	database := s.sessionFactory.New(ctx)
 
