@@ -630,7 +630,12 @@ func (s *runService) InternalRecordComputeInstance(
 	computeInstanceID string,
 ) error {
 	_, err := s.updateRunStatus(ctx, runID, func(status *models.RunStatus) {
+		// Already recorded, so don't count it twice.
+		if status.ComputeInstanceID != nil && *status.ComputeInstanceID == computeInstanceID {
+			return
+		}
 		status.ComputeInstanceID = &computeInstanceID
+		status.ComputeInstancesUsed++
 	})
 	return err
 }

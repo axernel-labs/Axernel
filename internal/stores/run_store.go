@@ -24,11 +24,6 @@ type RunStore interface {
 	UpdateStatus(ctx context.Context, runID string, status models.RunStatus) error
 	ListUnfinishedIDs(ctx context.Context) ([]string, error)
 	ListUnfinishedIDsForSession(ctx context.Context, sessionID string) ([]string, error)
-	RecordComputeInstance(
-		ctx context.Context,
-		runID string,
-		computeInstanceID string,
-	) error
 	Create(ctx context.Context, run *models.Run) (*models.Run, error)
 	Get(ctx context.Context, runID string) (*models.Run, error)
 	HasUnfinishedRun(ctx context.Context, sessionID string) (bool, error)

@@ -239,20 +239,6 @@ func (mr *MockRunStoreMockRecorder) ListUnfinishedIDsForSession(ctx, sessionID a
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ListUnfinishedIDsForSession", reflect.TypeOf((*MockRunStore)(nil).ListUnfinishedIDsForSession), ctx, sessionID)
 }
 
-// RecordComputeInstance mocks base method.
-func (m *MockRunStore) RecordComputeInstance(ctx context.Context, runID, computeInstanceID string) error {
-	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "RecordComputeInstance", ctx, runID, computeInstanceID)
-	ret0, _ := ret[0].(error)
-	return ret0
-}
-
-// RecordComputeInstance indicates an expected call of RecordComputeInstance.
-func (mr *MockRunStoreMockRecorder) RecordComputeInstance(ctx, runID, computeInstanceID any) *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "RecordComputeInstance", reflect.TypeOf((*MockRunStore)(nil).RecordComputeInstance), ctx, runID, computeInstanceID)
-}
-
 // UpdateCancellationRequestedAt mocks base method.
 func (m *MockRunStore) UpdateCancellationRequestedAt(ctx context.Context, runID string, requestedAt time.Time) error {
 	m.ctrl.T.Helper()

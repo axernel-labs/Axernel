@@ -44,6 +44,7 @@ type RunReplyAnswer struct {
 
 type RunStatus struct {
 	ComputeInstanceID    *string            `json:"computeInstanceId,omitempty"`
+	ComputeInstancesUsed int                `json:"computeInstancesUsed,omitempty"`
 	Phase                RunPhase           `json:"phase"`
 	Conditions           []metav1.Condition `json:"conditions,omitempty"`
 	Submission           *RunSubmission     `json:"submission,omitempty"`

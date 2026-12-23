@@ -694,6 +694,34 @@ var _ = Describe("Run retrieval", func() {
 	})
 })
 
+var _ = Describe("Recording a run's compute instance", func() {
+	It("counts each instance once", func() {
+		ctx := context.Background()
+		controller := gomock.NewController(GinkgoT())
+		runsStore := mocks.NewMockRunStore(controller)
+		atomic := mocks.NewMockAtomicExecutor(controller)
+		service := &runService{runsStore: runsStore, atomicExecutor: atomic}
+		run := &models.Run{ID: "run-1"}
+
+		atomic.EXPECT().WithTransaction(ctx, gomock.Any()).DoAndReturn(
+			func(ctx context.Context, fn func(context.Context) error) error { return fn(ctx) },
+		).Times(3)
+		runsStore.EXPECT().GetForUpdate(ctx, run.ID).Return(run, nil).Times(3)
+		runsStore.EXPECT().UpdateStatus(ctx, run.ID, gomock.Any()).DoAndReturn(
+			func(_ context.Context, _ string, status models.RunStatus) error {
+				run.Status = status
+				return nil
+			},
+		).Times(2)
+
+		for _, instanceID := range []string{"instance-1", "instance-1", "instance-2"} {
+			Expect(service.InternalRecordComputeInstance(ctx, run.ID, instanceID)).To(Succeed())
+		}
+
+		Expect(run.Status.ComputeInstancesUsed).To(Equal(2))
+	})
+})
+
 func replyForHashing() *models.RunReply {
 	return &models.RunReply{
 		ToRunID: "run-1",

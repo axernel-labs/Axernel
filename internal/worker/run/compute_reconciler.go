@@ -13,6 +13,9 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
+// Includes the first one, so a run gets two replacements.
+const maxComputeInstancesPerRun = 3
+
 type computeReconciler struct {
 	runsStore        stores.RunStore
 	providersStore   stores.ComputeProviderStore
@@ -97,6 +100,11 @@ func (r *computeReconciler) selectNewInstanceStartup(
 	run *models.Run,
 	session *models.Session,
 ) (ComputeInstanceStartup, error) {
+	// The run may be crashing its sandboxes, so don't keep replacing them.
+	if run.Status.ComputeInstancesUsed >= maxComputeInstancesPerRun {
+		return ComputeInstanceStartup{}, apperrors.ComputeInstanceLimitExhausted(run.ID, maxComputeInstancesPerRun)
+	}
+
 	// Pick up from the last checkpoint if there is one.
 	checkpointRunID := session.Status.LatestCheckpointRunID
 	if checkpointRunID != nil {

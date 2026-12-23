@@ -76,4 +76,23 @@ var _ = Describe("Choosing how a new sandbox starts", func() {
 
 		Expect(err).To(MatchError(apperrors.ComputeInstanceLost(run.ID)))
 	})
+
+	It("still replaces a sandbox below the limit", func() {
+		session.Status.LatestCheckpointRunID = ptr.To("run-1")
+		run.Status.ComputeInstancesUsed = maxComputeInstancesPerRun - 1
+
+		startup, err := reconciler.selectNewInstanceStartup(context.Background(), run, session)
+
+		Expect(err).NotTo(HaveOccurred())
+		Expect(startup.CheckpointRestore).To(Equal(&models.CheckpointRestoreSpec{CheckpointRunID: "run-1"}))
+	})
+
+	It("stops replacing sandboxes at the limit, even with a checkpoint", func() {
+		session.Status.LatestCheckpointRunID = ptr.To("run-1")
+		run.Status.ComputeInstancesUsed = maxComputeInstancesPerRun
+
+		_, err := reconciler.selectNewInstanceStartup(context.Background(), run, session)
+
+		Expect(err).To(MatchError(apperrors.ComputeInstanceLimitExhausted(run.ID, maxComputeInstancesPerRun)))
+	})
 })
