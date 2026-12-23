@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/axernel-labs/axernel/supervisor/internal/checkpoints"
@@ -103,14 +104,29 @@ var _ = Describe("capturing workspace and session state", func() {
 		Expect(entries["sessions"].header.Typeflag).To(Equal(byte(tar.TypeDir)))
 	})
 
-	It("leaves the previous checkpoint untouched when writing fails", func() {
-		Expect(capturer.Capture(ctx, spec)).To(Succeed())
-		previous, err := os.ReadFile(spec.DestinationPath)
-		Expect(err).NotTo(HaveOccurred())
-		// Unix sockets cannot be represented in a tar archive.
+	It("leaves out sockets and pipes", func() {
 		listener, err := net.Listen("unix", filepath.Join(spec.WorkspaceDirectory, "tool.sock"))
 		Expect(err).NotTo(HaveOccurred())
 		DeferCleanup(listener.Close)
+		Expect(syscall.Mkfifo(filepath.Join(spec.WorkspaceDirectory, "tool.pipe"), 0600)).To(Succeed())
+		Expect(os.WriteFile(filepath.Join(spec.WorkspaceDirectory, "notes.md"), []byte("notes"), 0600)).To(Succeed())
+
+		Expect(capturer.Capture(ctx, spec)).To(Succeed())
+
+		entries := readCheckpoint(spec.DestinationPath)
+		Expect(entries["workspace/notes.md"].content).To(Equal("notes"))
+		Expect(entries).NotTo(HaveKey("workspace/tool.sock"))
+		Expect(entries).NotTo(HaveKey("workspace/tool.pipe"))
+	})
+
+	It("leaves the previous checkpoint untouched when writing fails", func() {
+		if os.Geteuid() == 0 {
+			Skip("root can read every file")
+		}
+		Expect(capturer.Capture(ctx, spec)).To(Succeed())
+		previous, err := os.ReadFile(spec.DestinationPath)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(os.WriteFile(filepath.Join(spec.WorkspaceDirectory, "private"), nil, 0000)).To(Succeed())
 		Expect(capturer.Capture(ctx, spec)).NotTo(Succeed())
 		current, err := os.ReadFile(spec.DestinationPath)
 		Expect(err).NotTo(HaveOccurred())

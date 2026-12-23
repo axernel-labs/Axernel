@@ -89,9 +89,18 @@ func checkpointFiles(ctx context.Context, spec CaptureSpec) ([]archives.FileInfo
 		if err != nil {
 			return nil, fmt.Errorf("list %s files: %w", src.archiveRoot, err)
 		}
-		files = append(files, entries...)
+		for _, entry := range entries {
+			if canRestore(entry.Mode()) {
+				files = append(files, entry)
+			}
+		}
 	}
 	return files, nil
+}
+
+// Sockets, pipes and devices can't be restored, so leave them out.
+func canRestore(mode os.FileMode) bool {
+	return mode.IsRegular() || mode.IsDir() || mode&os.ModeSymlink != 0
 }
 
 func createTemporaryCheckpoint(destinationPath string) (*os.File, error) {
