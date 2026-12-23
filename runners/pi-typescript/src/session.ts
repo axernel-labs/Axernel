@@ -3,7 +3,7 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { SessionManager, type SessionEntry } from "@earendil-works/pi-coding-agent";
 import { RunFailure } from "./failure.js";
-import type { RunnerRequest } from "./request.js";
+import { requestFormats, type RunnerRequest } from "./request.js";
 
 export function openSession(request: RunnerRequest): SessionManager {
     const { runId, sessionId, workingDirectory } = request;
@@ -99,13 +99,15 @@ export function prepareInput(session: SessionManager, request: RunnerRequest, pr
         return;
     }
 
-    validateToolResults(runEntries);
+    const pending = findPendingToolCalls(runEntries);
+    recordInterruptedToolCalls(session, pending);
+
     if (session.buildSessionContext().messages.at(-1)?.role === "assistant") {
         throw new RunFailure("SUBMISSION_MISSING", "The previous attempt ended without a submission.");
     }
 }
 
-function validateToolResults(entries: SessionEntry[]): void {
+function findPendingToolCalls(entries: SessionEntry[]): Map<string, string> {
     const pending = new Map<string, string>();
     const missingResult = "A tool result is missing. Check its effects before retrying.";
 
@@ -129,14 +131,47 @@ function validateToolResults(entries: SessionEntry[]): void {
         for (const block of message.content) {
             if (!block?.type) throw new RunFailure("SESSION_CORRUPT", "Invalid saved content block.");
             if (block.type !== "toolCall") continue;
-            if (typeof block.id !== "string" || !block.id || pending.has(block.id)) {
+            if (typeof block.id !== "string" || !requestFormats.nonBlank(block.id) || pending.has(block.id)) {
                 throw new RunFailure("SESSION_CORRUPT", "Invalid or duplicate tool call in a saved turn.");
             }
-            if (typeof block.name !== "string" || !block.name) {
-                throw new RunFailure("SESSION_CORRUPT", "Missing tool name in a saved turn.");
+            if (typeof block.name !== "string" || !requestFormats.nonBlank(block.name)) {
+                throw new RunFailure("SESSION_CORRUPT", "Invalid tool name in a saved turn.");
+            }
+            const args = block.arguments;
+            if (args === null || typeof args !== "object" || Array.isArray(args)) {
+                throw new RunFailure("SESSION_CORRUPT", "Invalid tool arguments in a saved turn.");
             }
             pending.set(block.id, block.name);
         }
     }
-    if (pending.size > 0) throw new RunFailure("SESSION_CORRUPT", missingResult);
+    return pending;
+}
+
+function recordInterruptedToolCalls(
+    session: SessionManager,
+    pending: Map<string, string>,
+): void {
+    const text =
+        "Execution was interrupted before the result was saved. " +
+        "The operation may have completed. Check its effects before " +
+        "repeating it. If you cannot verify the outcome and repeating " +
+        "the operation could cause harm, ask the user.";
+
+    try {
+        for (const [toolCallId, toolName] of pending) {
+            session.appendMessage({
+                role: "toolResult",
+                toolCallId,
+                toolName,
+                isError: true,
+                content: [{ type: "text", text }],
+                timestamp: Date.now(),
+            });
+        }
+    } catch {
+        throw new RunFailure(
+            "SESSION_SAVE_FAILED",
+            "Cannot save interrupted tool results.",
+        );
+    }
 }

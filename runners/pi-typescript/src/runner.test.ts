@@ -182,6 +182,38 @@ for (const reason of ["length", "stop"]) {
     });
 }
 
+test("two transient provider errors can recover within one model step", async t => {
+    const requests: ChatRequest[] = [];
+    const fixture = await setup(t, (body, res) => {
+        requests.push(body);
+        if (requests.length <= 2) {
+            const status = requests.length === 1 ? 429 : 503;
+            res.writeHead(status, { "retry-after-ms": "1" }).end();
+            return;
+        }
+        answer(res, [call(0, submissionName, { kind: "result", value: {} })]);
+    });
+
+    const outcome = await fixture.run();
+    assert.equal(outcome.status, "completed");
+    assert.equal(requests.length, 3);
+    assert.deepEqual(requests[1], requests[0]);
+    assert.deepEqual(requests[2], requests[0]);
+    assert.equal(fixture.submissions(), 1);
+});
+
+test("stops after two provider retries", async t => {
+    let attempts = 0;
+    const fixture = await setup(t, (_, res) => {
+        attempts++;
+        res.writeHead(503, { "retry-after-ms": "1" }).end();
+    });
+
+    await assert.rejects(fixture.run(), { code: "MODEL_FAILED" });
+    assert.equal(attempts, 3);
+    assert.equal(fixture.submissions(), 0);
+});
+
 test("restarting after the final model request does not grant another call", async t => {
     let calls = 0;
     const fixture = await setup(t, (_, res) => {

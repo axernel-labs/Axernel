@@ -72,8 +72,8 @@ test("background output is redacted before preview, audit and persistence", asyn
     const writer = new AuditWriter("test", 1, line => audit.push(line));
     const save = observe(session, events, writer, { redact, servers: [], modelKey: "test", toolEnv: {} });
     const call = { toolCallId: "two", toolName: "shell_job", isError: false };
-    save({ type: "tool_execution_end", ...call, result });
-    save({ type: "message_end", message: { role: "toolResult", ...call, ...result, timestamp: 1 } });
+    await save({ type: "tool_execution_end", ...call, result });
+    await save({ type: "message_end", message: { role: "toolResult", ...call, ...result, timestamp: 1 } });
     for (const text of [
         JSON.stringify(last), JSON.stringify(result), audit.join(""),
         readFileSync(session.getSessionFile()!, "utf8"), readFileSync(join(logs, readdirSync(logs)[0]), "utf8"),

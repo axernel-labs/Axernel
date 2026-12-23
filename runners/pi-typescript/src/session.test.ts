@@ -100,7 +100,6 @@ test("resumes a saved tool result without repeating an uncertain call", t => {
         model: "example", stopReason: "toolUse", usage: { ...cost, totalTokens: 0, cost: { ...cost, total: 0 } },
         content: [{ type: "toolCall", name: "write", id: "call-1", arguments: {} }],
     });
-    assert.throws(() => prepareInput(openSession(resume), resume, "hello"), /tool result is missing/);
     session.appendMessage({
         role: "toolResult", toolCallId: "call-1", toolName: "write", timestamp: Date.now(),
         isError: false, content: [{ type: "text", text: "saved" }],
@@ -130,6 +129,10 @@ test("recovery matches each result to one tool call in the same turn", async t =
         "duplicate call ID": [{ ...write, content: [call, call] }, result],
         "empty call ID": [{ ...write, content: [{ ...call, id: "" }] }, { ...result, toolCallId: "" }],
         "empty tool name": [{ ...write, content: [{ ...call, name: "" }] }, { ...result, toolName: "" }],
+        "blank call ID": [{ ...write, content: [{ ...call, id: "  " }] }],
+        "blank tool name": [{ ...write, content: [{ ...call, name: "  " }] }],
+        "oversized call ID": [{ ...write, content: [{ ...call, id: "x".repeat(4097) }] }],
+        "oversized tool name": [{ ...write, content: [{ ...call, name: "é".repeat(2049) }] }],
         "wrong tool": [write, { ...result, toolName: "read" }],
         "unknown call ID": [write, { ...result, toolCallId: "unknown" }, result],
         "duplicate result": [write, result, result],
@@ -146,6 +149,76 @@ test("recovery matches each result to one tool call in the same turn", async t =
             assert.throws(() => prepareInput(openSession(resume), resume, "task"), { code: "SESSION_CORRUPT" });
         });
     }
+
+    await t.test("rejects malformed arguments before recording any interruption", t => {
+        const request = requestFor(t);
+        const session = openSession(request);
+        prepareInput(session, request, "task");
+        session.appendMessage({ ...write, content: [call, { ...call, id: "call-2" }] });
+
+        const file = session.getSessionFile()!;
+        const lines = readFileSync(file, "utf8").trimEnd().split("\n");
+        const last = JSON.parse(lines.pop()!);
+        for (const args of [undefined, null, [], "invalid"]) {
+            last.message.content[1].arguments = args;
+            const history = [...lines, JSON.stringify(last), ""].join("\n");
+            writeFileSync(file, history);
+            assert.throws(() => prepareInput(openSession(request), request, "task"), { code: "SESSION_CORRUPT" });
+            assert.equal(readFileSync(file, "utf8"), history);
+        }
+    });
+
+    await t.test("recovers two pending calls once before acknowledgement", t => {
+        const request = requestFor(t);
+        const session = openSession(request);
+        prepareInput(session, request, "task");
+        const second = { ...call, id: "call-2", name: "publish" };
+        session.appendMessage({ ...write, content: [call, second] });
+
+        for (const runAttempt of [2, 3]) {
+            const retry = { ...request, runAttempt };
+            prepareInput(openSession(retry), retry, "task");
+            const messages = openSession(retry).buildSessionContext().messages;
+            assert.equal(messages.length, 4);
+            const results = messages.filter(message => message.role === "toolResult");
+            assert.deepEqual(results.map(result => result.toolCallId), [call.id, second.id]);
+            assert.deepEqual(results.map(result => result.toolName), [call.name, second.name]);
+            assert.ok(results.every(result => result.isError));
+        }
+    });
+
+    await t.test("recovers only the interrupted tool calls", t => {
+        const request = requestFor(t);
+        const session = openSession(request);
+        prepareInput(session, request, "task");
+
+        const second = { ...call, id: "call-2", name: "publish" };
+        session.appendMessage({ ...write, content: [call, second] });
+        session.appendMessage(result);
+
+        const resume = {
+            ...request,
+            sessionId: session.getSessionId(),
+            resumeInterrupted: true,
+        };
+
+        const restored = openSession(resume);
+        prepareInput(restored, resume, "task");
+
+        const messages = restored.buildSessionContext().messages;
+        assert.equal(messages.length, 4);
+        assert.deepEqual(messages[2], result);
+
+        const interrupted = messages.at(-1);
+        assert.ok(interrupted?.role === "toolResult");
+        assert.equal(interrupted.toolCallId, second.id);
+        assert.equal(interrupted.toolName, second.name);
+        assert.equal(interrupted.isError, true);
+
+        const retry = openSession(resume);
+        prepareInput(retry, resume, "task");
+        assert.deepEqual(retry.buildSessionContext().messages, messages);
+    });
 
     await t.test("a later turn can reuse a completed call ID", t => {
         const request = requestFor(t);
@@ -252,5 +325,12 @@ test("redaction keeps the pending tool call recognizable after a restart", t => 
     const resume = { ...request, sessionId: session.getSessionId(), resumeInterrupted: true };
     const restored = openSession(resume);
     assert.doesNotMatch(JSON.stringify(restored.getEntries()), /sensitive/);
-    assert.throws(() => prepareInput(restored, resume, "task"), /tool result is missing/);
+    prepareInput(restored, resume, "task");
+
+    const recovered = restored.buildSessionContext().messages.at(-1);
+    assert.ok(recovered?.role === "toolResult");
+    assert.equal(recovered.toolCallId, "call-1");
+    assert.equal(recovered.toolName, "write");
+    assert.equal(recovered.isError, true);
+    assert.doesNotMatch(JSON.stringify(restored.getEntries()), /sensitive/);
 });

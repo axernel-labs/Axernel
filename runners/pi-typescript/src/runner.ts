@@ -39,8 +39,8 @@ export async function execute(
         ];
         const resumed = request.sessionId !== undefined || session.getEntries().length > 0;
         prepareInput(session, request, userPrompt(request, keys.redact));
-        events.sessionReady(sessionId, resumed ? "resumed" : "fresh");
-        events.executionStarted();
+        await events.sessionReady(sessionId, resumed ? "resumed" : "fresh");
+        await events.executionStarted();
         const onAgentEvent = observe(session, events, audit, keys);
         const budget = restoreCallBudget(session, request, signal);
 

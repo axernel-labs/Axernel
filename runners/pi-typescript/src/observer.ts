@@ -33,11 +33,11 @@ export function savedMessage(message: AssistantMessage | ToolResultMessage, reda
 
 export function observe(session: SessionManager, events: EventWriter, audit: AuditWriter, secrets: Credentials) {
     const { redact } = secrets;
-    return (event: AgentEvent) => {
+    return async (event: AgentEvent) => {
         if (event.type === "tool_execution_start") {
             const id = redact.text(event.toolCallId);
             const name = redact.text(event.toolName);
-            events.toolStarted(id, name);
+            await events.toolStarted(id, name);
             audit.toolInput(id, name, redact.clean(event.args));
         }
         if (event.type === "tool_execution_end") {
@@ -50,7 +50,7 @@ export function observe(session: SessionManager, events: EventWriter, audit: Aud
                 (block: { type: string }) => block.type !== "text"
             );
             audit.toolOutput(id, name, status, content, truncated);
-            events.toolCompleted(id, name, status);
+            await events.toolCompleted(id, name, status);
         }
 
         if (event.type !== "message_end") return;
@@ -69,8 +69,8 @@ export function observe(session: SessionManager, events: EventWriter, audit: Aud
                 if (block.type === "text") text += block.text;
                 if (block.type === "thinking" && !block.redacted) reasoning += block.thinking;
             }
-            if (reasoning) events.assistantReasoning(redact.text(reasoning));
-            if (text) events.assistantMessage(redact.text(text));
+            if (reasoning) await events.assistantReasoning(redact.text(reasoning));
+            if (text) await events.assistantMessage(redact.text(text));
         }
     };
 }
