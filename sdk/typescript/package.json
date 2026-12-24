@@ -1,0 +1,33 @@
+{
+  "name": "axernel",
+  "version": "0.2.0",
+  "description": "TypeScript SDK for Axernel",
+  "license": "Apache-2.0",
+  "type": "module",
+  "packageManager": "pnpm@10.33.2",
+  "engines": {
+    "node": ">=22"
+  },
+  "files": ["dist"],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "generate:api": "make -C ../.. generate-typescript-api",
+    "build": "tsc",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "eventsource-parser": "^3.1.1",
+    "openapi-fetch": "^0.17.0"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.4",
+    "openapi-typescript": "7.13.0",
+    "typescript": "5.8.3",
+    "zod": "^4.6.7"
+  }
+}
