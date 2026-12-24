@@ -4,10 +4,10 @@ To add tools to an agent’s sandbox, extend the Axernel sandbox image and regis
 
 ## Build the image
 
-Create a `Dockerfile` in an empty directory. This example uses version `v0.3.0` of the Axernel sandbox image.
+Create a `Dockerfile` in an empty directory. This example uses version `v0.3.2` of the Axernel sandbox image.
 
 ```dockerfile
-FROM quay.io/axernel-labs/axernel-sb:v0.3.0
+FROM quay.io/axernel-labs/axernel-sb:v0.3.2
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends git jq python3 \
