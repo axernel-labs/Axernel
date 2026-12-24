@@ -15,7 +15,7 @@ Axernel provides a self-hosted alternative to the [OpenAI Agents API](https://de
 - **Model providers** — Configure OpenAI-compatible APIs and spending limits.
 - **Tools and skills** — Connect remote MCP servers and add skill bundles.
 - **Access control** — Manage organisations, projects, roles, secrets and API tokens.
-- **Interfaces** — Web console, HTTP API, CLI and Go SDK.
+- **Interfaces** — Web console, HTTP API, CLI and SDKs for [Go](#go-sdk), [Python](sdk/python/README.md) and [TypeScript](sdk/typescript/README.md).
 
 ## Quickstart
 
@@ -143,7 +143,7 @@ type Answer struct {
 client, err := axernel.NewClientFromEnv() // AXERNEL_URL and AXERNEL_API_TOKEN
 project, err := client.Projects.Default(ctx)
 
-agent, err := project.Agents.Create(ctx, axernel.AgentParams{
+_, err = project.Agents.Create(ctx, axernel.AgentParams{
 	Name:           "capital-finder-go",
 	Model:          "deepseek-v4.1-flash",
 	Environment:    "default",
@@ -155,10 +155,18 @@ agent, err := project.Agents.Create(ctx, axernel.AgentParams{
 })
 ```
 
+Agent names must be unique within a project. Once you've created an agent, you can reuse it across sessions.
+
 ### Run a session
 
+Find the agent by name and start a session using its current version.
+
 ```go
-session, err := project.Sessions.Create(ctx, axernel.SessionParams{AgentID: agent.ID})
+agent, err := project.Agents.Find(ctx, "capital-finder-go")
+
+session, err := project.Sessions.Create(ctx, axernel.SessionParams{
+	AgentID: agent.ID,
+})
 defer session.Close(ctx)
 
 run, err := session.Runs.Create(ctx, axernel.RunParams{
