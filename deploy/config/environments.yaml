@@ -2,7 +2,7 @@ environments:
   - name: default
     description: Axernel supervisor with Pi and Strands on Debian
     spec:
-      image: quay.io/axernel-labs/axernel-sb@sha256:5056b42250fdcc1ac81ad375229058dd48c4411ef5411c279b150bc21bfc7dad
+      image: quay.io/axernel-labs/axernel-sb@sha256:c99e9801f53bcc950fe0cffd4dc713c89a3438ca3ca5987e7d5a9d70af776fea
       resources:
         cpu: 2
         memoryMiB: 2048
