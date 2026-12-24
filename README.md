@@ -100,7 +100,7 @@ go get github.com/axernel-labs/axernel/sdk/go@latest
 To install a specific version, specify the release tag without the `sdk/go/` prefix.
 
 ```sh
-go get github.com/axernel-labs/axernel/sdk/go@v0.1.0
+go get github.com/axernel-labs/axernel/sdk/go@v0.2.0
 ```
 
 ### Authentication

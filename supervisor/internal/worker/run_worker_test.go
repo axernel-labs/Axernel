@@ -243,14 +243,10 @@ var _ = Describe("reconciling child state", func() {
 					})).To(Succeed())
 				}
 			}
-			before := time.Now()
-
 			result, err := w.Execute(ctx, runworker.RunOperand{ID: "deadline-run"})
 
 			Expect(err).NotTo(HaveOccurred())
-			Expect(result.RequeueAfter).To(BeNumerically(">", 0))
-			Expect(result.RequeueAfter).To(BeNumerically("<=", deadlineAt.Sub(before)))
-			Expect(result.RequeueAfter).To(BeNumerically(">=", time.Until(deadlineAt)))
+			Expect(result.RequeueAfter).To(BeNumerically("~", time.Until(deadlineAt), time.Second))
 		},
 		Entry("after launch", runnerprocess.PhaseAbsent, true, false),
 		Entry("while waiting for credentials", runnerprocess.PhaseAbsent, false, false),

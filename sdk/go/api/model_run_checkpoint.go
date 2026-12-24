@@ -12,11 +12,14 @@ package api
 
 import (
 	"encoding/json"
+	"time"
 )
 
 // RunCheckpoint struct for RunCheckpoint
 type RunCheckpoint struct {
 	SizeBytes int64 `json:"sizeBytes"`
+	// When the checkpoint was deleted. Not set while it is still kept.
+	DeletedAt *time.Time `json:"deletedAt,omitempty"`
 }
 
 // NewRunCheckpoint instantiates a new RunCheckpoint object
@@ -61,10 +64,45 @@ func (o *RunCheckpoint) SetSizeBytes(v int64) {
 	o.SizeBytes = v
 }
 
+// GetDeletedAt returns the DeletedAt field value if set, zero value otherwise.
+func (o *RunCheckpoint) GetDeletedAt() time.Time {
+	if o == nil || o.DeletedAt == nil {
+		var ret time.Time
+		return ret
+	}
+	return *o.DeletedAt
+}
+
+// GetDeletedAtOk returns a tuple with the DeletedAt field value if set, nil otherwise
+// and a boolean to check if the value has been set.
+func (o *RunCheckpoint) GetDeletedAtOk() (*time.Time, bool) {
+	if o == nil || o.DeletedAt == nil {
+		return nil, false
+	}
+	return o.DeletedAt, true
+}
+
+// HasDeletedAt returns a boolean if a field has been set.
+func (o *RunCheckpoint) HasDeletedAt() bool {
+	if o != nil && o.DeletedAt != nil {
+		return true
+	}
+
+	return false
+}
+
+// SetDeletedAt gets a reference to the given time.Time and assigns it to the DeletedAt field.
+func (o *RunCheckpoint) SetDeletedAt(v time.Time) {
+	o.DeletedAt = &v
+}
+
 func (o RunCheckpoint) MarshalJSON() ([]byte, error) {
 	toSerialize := map[string]interface{}{}
 	if true {
 		toSerialize["sizeBytes"] = o.SizeBytes
+	}
+	if o.DeletedAt != nil {
+		toSerialize["deletedAt"] = o.DeletedAt
 	}
 	return json.Marshal(toSerialize)
 }

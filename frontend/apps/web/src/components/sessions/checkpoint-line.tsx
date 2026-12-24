@@ -4,6 +4,7 @@ import { isTerminalPhase } from '@/calc/run-phase'
 
 function checkpointText(run: Run, checkpointEnabled: boolean): string | null {
   if (!checkpointEnabled) return 'Checkpoints are off for this session'
+  if (run.status.checkpoint?.deletedAt) return 'Checkpoint deleted'
   if (run.status.checkpoint) return `Checkpoint saved, ${formatBytes(run.status.checkpoint.sizeBytes)}`
   return isTerminalPhase(run.status.phase) ? 'No checkpoint saved' : null
 }
