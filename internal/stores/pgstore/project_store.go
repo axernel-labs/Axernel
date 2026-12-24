@@ -55,14 +55,28 @@ func (s *projectStore) List(
 	return paginate[models.Project](query, params)
 }
 
-func (s *projectStore) UpdateName(ctx context.Context, project *models.Project, name string) error {
-	database := s.sessionFactory.New(ctx)
-	result := database.Model(project).Update("name", name)
+func (s *projectStore) Update(
+	ctx context.Context, projectID string, update stores.ProjectUpdate,
+) (*models.Project, error) {
+	changes := make(map[string]any)
+	if update.Name != nil {
+		changes["name"] = *update.Name
+	}
+	if update.CheckpointRetentionCount != nil {
+		changes["checkpoint_retention_count"] = *update.CheckpointRetentionCount
+	}
+
+	var project models.Project
+	result := s.sessionFactory.New(ctx).
+		Model(&project).
+		Clauses(clause.Returning{}).
+		Where("id = ?", projectID).
+		Updates(changes)
 	if result.Error != nil {
-		return translateDatabaseError("update project name", result.Error)
+		return nil, translateDatabaseError("update project", result.Error)
 	}
 	if result.RowsAffected == 0 {
-		return translateDatabaseError("update project name", gorm.ErrRecordNotFound)
+		return nil, translateDatabaseError("update project", gorm.ErrRecordNotFound)
 	}
-	return nil
+	return &project, nil
 }

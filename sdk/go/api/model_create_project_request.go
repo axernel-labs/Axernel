@@ -17,6 +17,8 @@ import (
 // CreateProjectRequest struct for CreateProjectRequest
 type CreateProjectRequest struct {
 	Name string `json:"name"`
+	// Number of checkpoints to keep per session. Zero keeps all checkpoints. Defaults to 3.
+	CheckpointRetentionCount *int32 `json:"checkpointRetentionCount,omitempty"`
 }
 
 // NewCreateProjectRequest instantiates a new CreateProjectRequest object
@@ -61,10 +63,45 @@ func (o *CreateProjectRequest) SetName(v string) {
 	o.Name = v
 }
 
+// GetCheckpointRetentionCount returns the CheckpointRetentionCount field value if set, zero value otherwise.
+func (o *CreateProjectRequest) GetCheckpointRetentionCount() int32 {
+	if o == nil || o.CheckpointRetentionCount == nil {
+		var ret int32
+		return ret
+	}
+	return *o.CheckpointRetentionCount
+}
+
+// GetCheckpointRetentionCountOk returns a tuple with the CheckpointRetentionCount field value if set, nil otherwise
+// and a boolean to check if the value has been set.
+func (o *CreateProjectRequest) GetCheckpointRetentionCountOk() (*int32, bool) {
+	if o == nil || o.CheckpointRetentionCount == nil {
+		return nil, false
+	}
+	return o.CheckpointRetentionCount, true
+}
+
+// HasCheckpointRetentionCount returns a boolean if a field has been set.
+func (o *CreateProjectRequest) HasCheckpointRetentionCount() bool {
+	if o != nil && o.CheckpointRetentionCount != nil {
+		return true
+	}
+
+	return false
+}
+
+// SetCheckpointRetentionCount gets a reference to the given int32 and assigns it to the CheckpointRetentionCount field.
+func (o *CreateProjectRequest) SetCheckpointRetentionCount(v int32) {
+	o.CheckpointRetentionCount = &v
+}
+
 func (o CreateProjectRequest) MarshalJSON() ([]byte, error) {
 	toSerialize := map[string]interface{}{}
 	if true {
 		toSerialize["name"] = o.Name
+	}
+	if o.CheckpointRetentionCount != nil {
+		toSerialize["checkpointRetentionCount"] = o.CheckpointRetentionCount
 	}
 	return json.Marshal(toSerialize)
 }

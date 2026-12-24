@@ -73,7 +73,7 @@ func checkpointPublicationCompleted(run *models.Run, session *models.Session) bo
 	if !session.CheckpointEnabled {
 		return true
 	}
-	if !meta.IsStatusConditionTrue(run.Status.Conditions, models.RunCheckpointPublishedCondition) {
+	if !run.Status.IsCheckpointPublished() {
 		return false
 	}
 	return sessionReferencesCheckpoint(session, run.ID)

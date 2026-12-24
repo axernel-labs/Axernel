@@ -13,7 +13,6 @@ import (
 	"github.com/axernel-labs/axernel/internal/validator"
 	petname "github.com/dustinkirkland/golang-petname"
 	"github.com/samber/lo"
-	"k8s.io/apimachinery/pkg/api/meta"
 )
 
 type MCPCredentialsInput = validator.MCPCredentialsInput
@@ -68,7 +67,6 @@ type SessionService interface {
 	) (*stores.PaginatedResult[SessionWithActivity], error)
 
 	InternalRecordRunnerSessionID(ctx context.Context, sessionID string, runnerSessionID string) error
-	InternalRecordLatestCheckpoint(ctx context.Context, sessionID string, checkpointRunID string) error
 	Create(ctx context.Context, projectID string, input CreateSessionInput) (*SessionWithActivity, error)
 	Get(ctx context.Context, projectID string, sessionID string) (*SessionWithActivity, error)
 	GetUsage(ctx context.Context, projectID string, sessionID string) (*models.SessionUsage, error)
@@ -389,7 +387,7 @@ func (s *sessionService) Close(ctx context.Context, projectID string, sessionID 
 			return apperrors.SessionHasUnfinishedRun(session.ID)
 		}
 
-		if err := s.sessionsStore.SetClosedAt(txCtx, session.ID, time.Now().UTC()); err != nil {
+		if err := s.sessionsStore.UpdateClosedAt(txCtx, session.ID, time.Now().UTC()); err != nil {
 			return err
 		}
 		if err := s.deleteSessionSecrets(txCtx, session); err != nil {
@@ -472,40 +470,6 @@ func latestRunID(latestRun *models.Run) *string {
 	return &latestRun.ID
 }
 
-func (s *sessionService) InternalRecordLatestCheckpoint(
-	ctx context.Context,
-	sessionID string,
-	checkpointRunID string,
-) error {
-	run, err := s.runsStore.Get(ctx, checkpointRunID)
-	if err != nil {
-		return err
-	}
-
-	if run.SessionID != sessionID {
-		return apperrors.InvalidRequest("Checkpoint run must belong to the session.")
-	}
-	if !meta.IsStatusConditionTrue(run.Status.Conditions, models.RunCheckpointPublishedCondition) {
-		return apperrors.InvalidRequest("Run checkpoint has not been durably retained.")
-	}
-	if run.Status.Checkpoint == nil ||
-		run.Status.Checkpoint.StorageKey == "" ||
-		run.Status.Checkpoint.RunnerSessionID == "" {
-		return apperrors.InvalidRequest("Run checkpoint is missing its recovery metadata.")
-	}
-
-	session, err := s.sessionsStore.Get(ctx, sessionID)
-	if err != nil {
-		return err
-	}
-	if session.Status.LatestCheckpointRunID != nil &&
-		*session.Status.LatestCheckpointRunID == checkpointRunID {
-		return nil
-	}
-
-	return s.sessionsStore.SetLatestCheckpointRun(ctx, sessionID, checkpointRunID)
-}
-
 func (s *sessionService) InternalRecordRunnerSessionID(
 	ctx context.Context,
 	sessionID string,
@@ -518,7 +482,7 @@ func (s *sessionService) InternalRecordRunnerSessionID(
 	if session.Status.RunnerSessionID != nil && *session.Status.RunnerSessionID == runnerSessionID {
 		return nil
 	}
-	return s.sessionsStore.SetRunnerSessionID(ctx, sessionID, runnerSessionID)
+	return s.sessionsStore.UpdateRunnerSessionID(ctx, sessionID, runnerSessionID)
 }
 
 func resolveSessionIdleTimeout(

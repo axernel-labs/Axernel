@@ -15,6 +15,7 @@ import (
 	"github.com/axernel-labs/axernel/internal/models"
 	mcpcredentialsvalidator "github.com/axernel-labs/axernel/internal/validator/mcpcredentials"
 	runvalidator "github.com/axernel-labs/axernel/internal/validator/run"
+	"github.com/axernel-labs/axernel/internal/worker/checkpointreaper"
 	"github.com/axernel-labs/axernel/pkg/logger"
 	"github.com/axernel-labs/axernel/pkg/worker"
 	. "github.com/onsi/ginkgo/v2"
@@ -392,9 +393,9 @@ var _ = Describe("Run creation", func() {
 			),
 		)
 
-		run, created, err := service.Create(ctx, session.ProjectID, session.ID, input)
+		details, created, err := service.Create(ctx, session.ProjectID, session.ID, input)
 		Expect(err).NotTo(HaveOccurred())
-		Expect(run).To(BeIdenticalTo(persistedRun))
+		Expect(details.Run).To(BeIdenticalTo(persistedRun))
 		Expect(created).To(BeTrue())
 	},
 		Entry("agent default when omitted", nil, int32(10)),
@@ -409,9 +410,9 @@ var _ = Describe("Run creation", func() {
 		existing := &models.Run{ID: "existing-run", RequestHash: hash, Status: models.RunStatus{Phase: models.RunRunning}}
 		runsStore.EXPECT().GetByIdempotencyKey(txCtx, session.ID, input.IdempotencyKey).Return(existing, nil)
 
-		run, created, err := service.Create(ctx, session.ProjectID, session.ID, input)
+		details, created, err := service.Create(ctx, session.ProjectID, session.ID, input)
 		Expect(err).NotTo(HaveOccurred())
-		Expect(run).To(BeIdenticalTo(existing))
+		Expect(details.Run).To(BeIdenticalTo(existing))
 		Expect(created).To(BeFalse())
 	})
 
@@ -691,6 +692,47 @@ var _ = Describe("Run retrieval", func() {
 		found, err := service.Get(ctx, session.ProjectID, session.ID, run.ID)
 		Expect(found).To(BeNil())
 		Expect(err).To(BeIdenticalTo(denied))
+	})
+})
+
+var _ = Describe("Enqueueing checkpoint cleanup on run completion", func() {
+	It("enqueues the session once after commit, even when completion is retried", func() {
+		ctx, hooks := db.CtxWithPostCommitHooks(context.Background())
+		controller := gomock.NewController(GinkgoT())
+		runs := mocks.NewMockRunStore(controller)
+		atomic := mocks.NewMockAtomicExecutor(controller)
+		var queued []worker.Operand
+		service := NewRunService(RunServiceSpec{
+			RunStore:       runs,
+			AtomicExecutor: atomic,
+			Enqueuer: runEnqueuerFunc(func(operand worker.Operand) error {
+				queued = append(queued, operand)
+				return nil
+			}),
+		})
+
+		run := &models.Run{ID: "run-1", SessionID: "session-1"}
+		stored := *run
+		stored.Status.MarkCheckpointPublished()
+		atomic.EXPECT().WithTransaction(ctx, gomock.Any()).DoAndReturn(
+			func(ctx context.Context, fn func(context.Context) error) error { return fn(ctx) },
+		).Times(2)
+		runs.EXPECT().GetForUpdate(ctx, run.ID).Return(&stored, nil).Times(2)
+		runs.EXPECT().UpdateStatus(ctx, run.ID, gomock.Any()).DoAndReturn(
+			func(_ context.Context, _ string, status models.RunStatus) error {
+				stored.Status = status
+				return nil
+			},
+		)
+
+		for range 2 {
+			completed, err := service.InternalRecordCompleted(ctx, run)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(completed).To(BeTrue())
+		}
+		Expect(queued).To(BeEmpty())
+		hooks.Run()
+		Expect(queued).To(ConsistOf(checkpointreaper.CheckpointReaperOperand{SessionID: run.SessionID}))
 	})
 })
 

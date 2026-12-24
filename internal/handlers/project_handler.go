@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/axernel-labs/axernel/internal/converters"
 	apperrors "github.com/axernel-labs/axernel/internal/errors"
 	"github.com/axernel-labs/axernel/internal/models"
 	"github.com/axernel-labs/axernel/internal/presenters"
@@ -38,7 +39,8 @@ func (h *projectHandler) Create(w http.ResponseWriter, r *http.Request) {
 		WriteError(ctx, w, h.logger, err)
 		return
 	}
-	project, err := h.projectService.Create(ctx, mux.Vars(r)["orgId"], request.Name)
+	input := converters.ConvertCreateProjectRequest(mux.Vars(r)["orgId"], request)
+	project, err := h.projectService.Create(ctx, input)
 	if err != nil {
 		WriteError(ctx, w, h.logger, err)
 		return
@@ -100,7 +102,8 @@ func (h *projectHandler) Update(w http.ResponseWriter, r *http.Request) {
 		WriteError(ctx, w, h.logger, err)
 		return
 	}
-	project, err := h.projectService.Rename(ctx, mux.Vars(r)["projectId"], request.Name)
+	input := converters.ConvertUpdateProjectRequest(request)
+	project, err := h.projectService.Update(ctx, mux.Vars(r)["projectId"], input)
 	if err != nil {
 		WriteError(ctx, w, h.logger, err)
 		return

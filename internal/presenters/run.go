@@ -8,7 +8,8 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
-func PresentRun(run models.Run, usage *models.RunUsage) api.Run {
+func PresentRun(details services.RunDetails) api.Run {
+	run := details.Run
 	return api.Run{
 		Id:                      run.ID,
 		CancellationRequestedAt: run.CancellationRequestedAt,
@@ -17,17 +18,17 @@ func PresentRun(run models.Run, usage *models.RunUsage) api.Run {
 			Input:          presentRunInput(run.Spec.Input),
 			TimeoutMinutes: run.Spec.TimeoutMinutes,
 		},
-		Status:    presentRunStatus(run.Status),
-		Usage:     presentRunUsage(usage),
+		Status:    presentRunStatus(run.Status, details.Checkpoint),
+		Usage:     presentRunUsage(details.Usage),
 		CreatedAt: run.CreatedAt,
 		UpdatedAt: run.UpdatedAt,
 	}
 }
 
-func PresentRunList(result *stores.PaginatedResult[services.RunWithUsage]) api.RunList {
+func PresentRunList(result *stores.PaginatedResult[services.RunDetails]) api.RunList {
 	items := make([]api.Run, 0, len(result.Items))
 	for _, item := range result.Items {
-		items = append(items, PresentRun(item.Run, item.Usage))
+		items = append(items, PresentRun(item))
 	}
 	return api.RunList{
 		Items:      items,
@@ -72,13 +73,13 @@ func presentRunReply(reply models.RunReply) api.RunReply {
 	}
 }
 
-func presentRunStatus(status models.RunStatus) api.RunStatus {
+func presentRunStatus(status models.RunStatus, checkpoint *models.RunCheckpoint) api.RunStatus {
 	return api.RunStatus{
 		Phase:                string(status.Phase),
 		Conditions:           presentRunConditions(status.Conditions),
 		Submission:           presentRunSubmission(status.Submission),
 		Artifacts:            presentRunArtifacts(status.Artifacts),
-		Checkpoint:           presentRunCheckpoint(status.Checkpoint),
+		Checkpoint:           presentRunCheckpoint(checkpoint),
 		Failure:              presentRunFailure(status.Failure),
 		ExecutionStartedAt:   status.ExecutionStartedAt,
 		ExecutionCompletedAt: status.ExecutionCompletedAt,

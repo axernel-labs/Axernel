@@ -28,7 +28,6 @@ type SupervisorRunAssignerSpec struct {
 	FileService              FileService
 	SkillBundleService       SkillBundleService
 	ComputeInstanceService   ComputeInstanceService
-	RunsStore                stores.RunStore
 	SessionsStore            stores.SessionStore
 	AgentVersionsStore       stores.AgentVersionStore
 	EnvironmentVersionsStore stores.EnvironmentVersionStore
@@ -53,7 +52,6 @@ type supervisorRunAssigner struct {
 	environmentVersionsStore stores.EnvironmentVersionStore
 	organisationResolver     auth.OrganisationResolver
 	supervisor               SupervisorService
-	runsStore                stores.RunStore
 	modelsStore              stores.ConfiguredModelStore
 	providersStore           stores.ModelProviderStore
 	runUsageStore            stores.RunUsageStore
@@ -91,7 +89,6 @@ func NewSupervisorRunAssigner(spec SupervisorRunAssignerSpec) runworker.Supervis
 		files:                    spec.FileService,
 		skillBundles:             spec.SkillBundleService,
 		computeInstances:         spec.ComputeInstanceService,
-		runsStore:                spec.RunsStore,
 		sessionsStore:            spec.SessionsStore,
 		agentVersionsStore:       spec.AgentVersionsStore,
 		environmentVersionsStore: spec.EnvironmentVersionsStore,
@@ -143,11 +140,6 @@ func (s *supervisorRunAssigner) Assign(
 		return err
 	}
 
-	runnerSessionID, err := s.runnerSessionIDForAssignment(ctx, session, instance)
-	if err != nil {
-		return err
-	}
-
 	skills, err := s.skillBundles.InternalPrepareSupervisorSkills(
 		ctx,
 		instance,
@@ -178,7 +170,7 @@ func (s *supervisorRunAssigner) Assign(
 		ModelAccess:        modelAccess,
 		MCPAccess:          mcpAccess,
 		EnvironmentSecrets: environmentSecrets,
-		RunnerSessionID:    runnerSessionID,
+		RunnerSessionID:    session.Status.RunnerSessionID,
 		Deadline:           supervisorAssignmentDeadline(run),
 	})
 	if err != nil {
@@ -422,27 +414,6 @@ func (s *supervisorRunAssigner) resolveDirectModelAccess(
 	}
 
 	return buildSupervisorModelAccess(model, settings, provider.BaseURL, model.ModelID, apiKey), nil
-}
-
-func (s *supervisorRunAssigner) runnerSessionIDForAssignment(
-	ctx context.Context,
-	session *models.Session,
-	instance *models.ComputeInstance,
-) (*string, error) {
-	restore := instance.Spec.CheckpointRestore
-	if restore == nil {
-		return session.Status.RunnerSessionID, nil
-	}
-
-	checkpointRun, err := s.runsStore.Get(ctx, restore.CheckpointRunID)
-	if err != nil {
-		return nil, err
-	}
-	checkpoint := checkpointRun.Status.Checkpoint
-	if checkpoint == nil || checkpoint.RunnerSessionID == "" {
-		return nil, apperrors.SessionStateUnavailable(session.ID)
-	}
-	return &checkpoint.RunnerSessionID, nil
 }
 
 func buildSupervisorModelAccess(

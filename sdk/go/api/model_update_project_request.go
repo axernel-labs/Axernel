@@ -16,16 +16,17 @@ import (
 
 // UpdateProjectRequest struct for UpdateProjectRequest
 type UpdateProjectRequest struct {
-	Name string `json:"name"`
+	Name *string `json:"name,omitempty"`
+	// Number of checkpoints to keep per session. Zero keeps all checkpoints.
+	CheckpointRetentionCount *int32 `json:"checkpointRetentionCount,omitempty"`
 }
 
 // NewUpdateProjectRequest instantiates a new UpdateProjectRequest object
 // This constructor will assign default values to properties that have it defined,
 // and makes sure properties required by API are set, but the set of arguments
 // will change when the set of required properties is changed
-func NewUpdateProjectRequest(name string) *UpdateProjectRequest {
+func NewUpdateProjectRequest() *UpdateProjectRequest {
 	this := UpdateProjectRequest{}
-	this.Name = name
 	return &this
 }
 
@@ -37,34 +38,77 @@ func NewUpdateProjectRequestWithDefaults() *UpdateProjectRequest {
 	return &this
 }
 
-// GetName returns the Name field value
+// GetName returns the Name field value if set, zero value otherwise.
 func (o *UpdateProjectRequest) GetName() string {
-	if o == nil {
+	if o == nil || o.Name == nil {
 		var ret string
 		return ret
 	}
-
-	return o.Name
+	return *o.Name
 }
 
-// GetNameOk returns a tuple with the Name field value
+// GetNameOk returns a tuple with the Name field value if set, nil otherwise
 // and a boolean to check if the value has been set.
 func (o *UpdateProjectRequest) GetNameOk() (*string, bool) {
-	if o == nil {
+	if o == nil || o.Name == nil {
 		return nil, false
 	}
-	return &o.Name, true
+	return o.Name, true
 }
 
-// SetName sets field value
+// HasName returns a boolean if a field has been set.
+func (o *UpdateProjectRequest) HasName() bool {
+	if o != nil && o.Name != nil {
+		return true
+	}
+
+	return false
+}
+
+// SetName gets a reference to the given string and assigns it to the Name field.
 func (o *UpdateProjectRequest) SetName(v string) {
-	o.Name = v
+	o.Name = &v
+}
+
+// GetCheckpointRetentionCount returns the CheckpointRetentionCount field value if set, zero value otherwise.
+func (o *UpdateProjectRequest) GetCheckpointRetentionCount() int32 {
+	if o == nil || o.CheckpointRetentionCount == nil {
+		var ret int32
+		return ret
+	}
+	return *o.CheckpointRetentionCount
+}
+
+// GetCheckpointRetentionCountOk returns a tuple with the CheckpointRetentionCount field value if set, nil otherwise
+// and a boolean to check if the value has been set.
+func (o *UpdateProjectRequest) GetCheckpointRetentionCountOk() (*int32, bool) {
+	if o == nil || o.CheckpointRetentionCount == nil {
+		return nil, false
+	}
+	return o.CheckpointRetentionCount, true
+}
+
+// HasCheckpointRetentionCount returns a boolean if a field has been set.
+func (o *UpdateProjectRequest) HasCheckpointRetentionCount() bool {
+	if o != nil && o.CheckpointRetentionCount != nil {
+		return true
+	}
+
+	return false
+}
+
+// SetCheckpointRetentionCount gets a reference to the given int32 and assigns it to the CheckpointRetentionCount field.
+func (o *UpdateProjectRequest) SetCheckpointRetentionCount(v int32) {
+	o.CheckpointRetentionCount = &v
 }
 
 func (o UpdateProjectRequest) MarshalJSON() ([]byte, error) {
 	toSerialize := map[string]interface{}{}
-	if true {
+	if o.Name != nil {
 		toSerialize["name"] = o.Name
+	}
+	if o.CheckpointRetentionCount != nil {
+		toSerialize["checkpointRetentionCount"] = o.CheckpointRetentionCount
 	}
 	return json.Marshal(toSerialize)
 }

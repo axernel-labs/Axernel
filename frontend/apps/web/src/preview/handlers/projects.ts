@@ -13,8 +13,8 @@ type AddProjectMemberRequest = components['schemas']['AddProjectMemberRequest']
 type ChangeProjectMemberRoleRequest = components['schemas']['ChangeProjectMemberRoleRequest']
 
 export const previewProjects = (): Project[] => [
-  { id: PREVIEW_PROJECT_ID, orgId: PREVIEW_ORG_ID, name: 'Default', createdAt: NOW, updatedAt: NOW },
-  { id: 'e4f5a6b7-c8d9-4e0f-8a1b-2c3d4e5f6a08', orgId: PREVIEW_ORG_ID, name: 'Support triage', createdAt: NOW, updatedAt: NOW },
+  { id: PREVIEW_PROJECT_ID, orgId: PREVIEW_ORG_ID, name: 'Default', checkpointRetentionCount: 3, createdAt: NOW, updatedAt: NOW },
+  { id: 'e4f5a6b7-c8d9-4e0f-8a1b-2c3d4e5f6a08', orgId: PREVIEW_ORG_ID, name: 'Support triage', checkpointRetentionCount: 3, createdAt: NOW, updatedAt: NOW },
 ]
 
 export const previewProjectMembers = (): ProjectMember[] => [
@@ -44,7 +44,10 @@ export function projectHandlers(
     http.get('/api/v1/organisations/:orgId/projects', ({ request }) => pageOf(projects, request)),
     http.post('/api/v1/organisations/:orgId/projects', async ({ params, request }) => {
       const input = (await request.json()) as CreateProjectRequest
-      const project: Project = { id: newId(), orgId: String(params.orgId), name: input.name, createdAt: now(), updatedAt: now() }
+      const project: Project = {
+        id: newId(), orgId: String(params.orgId), name: input.name,
+        checkpointRetentionCount: input.checkpointRetentionCount ?? 3, createdAt: now(), updatedAt: now(),
+      }
       projects.push(project)
       return HttpResponse.json(project, { status: 201 })
     }),

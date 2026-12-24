@@ -9,12 +9,23 @@ import (
 	"github.com/axernel-labs/axernel/internal/stores"
 )
 
+type CreateProjectInput struct {
+	OrganisationID           string
+	Name                     string
+	CheckpointRetentionCount *int32
+}
+
+type UpdateProjectInput struct {
+	Name                     *string
+	CheckpointRetentionCount *int32
+}
+
 type ProjectService interface {
-	Create(ctx context.Context, organisationID, name string) (*models.Project, error)
+	Create(ctx context.Context, input CreateProjectInput) (*models.Project, error)
 	List(ctx context.Context, organisationID string, params stores.ListParams) (*stores.PaginatedResult[models.Project], error)
 	Get(ctx context.Context, projectID string) (*models.Project, error)
 	GetUsage(ctx context.Context, projectID string, filter stores.ProjectUsageFilter) (*models.ProjectUsage, error)
-	Rename(ctx context.Context, projectID, name string) (*models.Project, error)
+	Update(ctx context.Context, projectID string, input UpdateProjectInput) (*models.Project, error)
 }
 
 type ProjectServiceSpec struct {
@@ -37,15 +48,23 @@ func NewProjectService(spec ProjectServiceSpec) ProjectService {
 	}
 }
 
-func (s *projectService) Create(ctx context.Context, organisationID, name string) (*models.Project, error) {
-	if err := s.permissions.Check(ctx, auth.OrganisationScope(organisationID), "", auth.ProjectCreate); err != nil {
+func (s *projectService) Create(ctx context.Context, input CreateProjectInput) (*models.Project, error) {
+	if err := s.permissions.Check(ctx, auth.OrganisationScope(input.OrganisationID), "", auth.ProjectCreate); err != nil {
 		return nil, err
 	}
-	name, err := requireName("Project", name)
+	name, err := requireName("Project", input.Name)
 	if err != nil {
 		return nil, err
 	}
-	project := &models.Project{OrgID: organisationID, Name: name}
+	if err := validateCheckpointRetention(input.CheckpointRetentionCount); err != nil {
+		return nil, err
+	}
+
+	project := &models.Project{
+		OrgID:                    input.OrganisationID,
+		Name:                     name,
+		CheckpointRetentionCount: input.CheckpointRetentionCount,
+	}
 	if err := s.projects.Create(ctx, project); err != nil {
 		return nil, err
 	}
@@ -108,7 +127,7 @@ func (s *projectService) GetUsage(
 	}, nil
 }
 
-func (s *projectService) Rename(ctx context.Context, projectID, name string) (*models.Project, error) {
+func (s *projectService) Update(ctx context.Context, projectID string, input UpdateProjectInput) (*models.Project, error) {
 	project, err := s.projects.Get(ctx, projectID)
 	if err != nil {
 		return nil, err
@@ -116,12 +135,27 @@ func (s *projectService) Rename(ctx context.Context, projectID, name string) (*m
 	if err := s.permissions.Check(ctx, auth.ProjectScope(project.ID), project.ID, auth.ProjectWrite); err != nil {
 		return nil, err
 	}
-	name, err = requireName("Project", name)
-	if err != nil {
+	if input.Name == nil && input.CheckpointRetentionCount == nil {
+		return nil, apperrors.InvalidRequest("Provide a project name or checkpoint retention count.")
+	}
+	if err := validateCheckpointRetention(input.CheckpointRetentionCount); err != nil {
 		return nil, err
 	}
-	if err := s.projects.UpdateName(ctx, project, name); err != nil {
-		return nil, err
+
+	update := stores.ProjectUpdate{CheckpointRetentionCount: input.CheckpointRetentionCount}
+	if input.Name != nil {
+		name, err := requireName("Project", *input.Name)
+		if err != nil {
+			return nil, err
+		}
+		update.Name = &name
 	}
-	return project, nil
+	return s.projects.Update(ctx, project.ID, update)
+}
+
+func validateCheckpointRetention(count *int32) error {
+	if count != nil && *count < 0 {
+		return apperrors.InvalidRequest("Checkpoint retention count cannot be negative.")
+	}
+	return nil
 }

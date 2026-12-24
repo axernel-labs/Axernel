@@ -32,7 +32,6 @@ type ComputeInstanceEnqueuer interface {
 }
 
 type ComputeInstanceService interface {
-	InternalRecordCheckpointRestored(ctx context.Context, instanceID string, checkpointRunID string) error
 	InternalRecordSessionAttachmentsStaged(ctx context.Context, instanceID string) error
 	InternalClearRunClaim(ctx context.Context, instanceID string) error
 	InternalRequestDeletion(ctx context.Context, instanceID string, runID string) error
@@ -220,7 +219,7 @@ func (s *computeInstanceService) createInstanceAndAssociateWithSession(
 		return nil, err
 	}
 
-	if err := s.sessionsStore.SetCurrentComputeInstance(ctx, session.ID, instance.ID); err != nil {
+	if err := s.sessionsStore.UpdateCurrentComputeInstanceID(ctx, session.ID, instance.ID); err != nil {
 		return nil, err
 	}
 	// The old conversation went with the old sandbox, so forget its ID.
@@ -579,34 +578,6 @@ func (s *computeInstanceService) enqueueSessionRunsAfterCommit(ctx context.Conte
 				notificationCtx, "enqueue session runs after compute change failed: %v", err,
 			)
 		}
-	})
-}
-
-func (s *computeInstanceService) InternalRecordCheckpointRestored(
-	ctx context.Context,
-	instanceID string,
-	checkpointRunID string,
-) error {
-	return s.atomicExecutor.WithTransaction(ctx, func(txCtx context.Context) error {
-		instance, err := s.instancesStore.GetForUpdate(txCtx, instanceID)
-		if err != nil {
-			return err
-		}
-		status := instance.Status
-		if status.RestoredCheckpointRunID != nil &&
-			*status.RestoredCheckpointRunID == checkpointRunID &&
-			meta.IsStatusConditionTrue(status.Conditions, models.ComputeInstanceCheckpointRestoredCondition) {
-			return nil
-		}
-		status.Conditions = slices.Clone(status.Conditions)
-		status.RestoredCheckpointRunID = &checkpointRunID
-		meta.SetStatusCondition(&status.Conditions, metav1.Condition{
-			Type:    models.ComputeInstanceCheckpointRestoredCondition,
-			Status:  metav1.ConditionTrue,
-			Reason:  models.ComputeInstanceReasonRestoreCompleted,
-			Message: "The pinned checkpoint was restored.",
-		})
-		return s.instancesStore.UpdateStatus(txCtx, instance.ID, status)
 	})
 }
 

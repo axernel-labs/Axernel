@@ -1829,15 +1829,30 @@ export interface components {
             createdAt: string;
             /** Format: date-time */
             updatedAt: string;
+            /**
+             * Format: int32
+             * @description Number of checkpoints to keep per session. Zero keeps all checkpoints.
+             */
+            checkpointRetentionCount: number;
         };
         ProjectList: components["schemas"]["Pagination"] & {
             items: components["schemas"]["Project"][];
         };
         CreateProjectRequest: {
             name: string;
+            /**
+             * Format: int32
+             * @description Number of checkpoints to keep per session. Zero keeps all checkpoints. Defaults to 3.
+             */
+            checkpointRetentionCount?: number;
         };
         UpdateProjectRequest: {
-            name: string;
+            name?: string;
+            /**
+             * Format: int32
+             * @description Number of checkpoints to keep per session. Zero keeps all checkpoints.
+             */
+            checkpointRetentionCount?: number;
         };
         OrganisationMember: {
             /** Format: uuid */

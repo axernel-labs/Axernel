@@ -3621,7 +3621,7 @@ components:
     Project:
       type: object
       additionalProperties: false
-      required: [id, orgId, name, createdAt, updatedAt]
+      required: [id, orgId, name, checkpointRetentionCount, createdAt, updatedAt]
       properties:
         id:
           type: string
@@ -3637,6 +3637,11 @@ components:
         updatedAt:
           type: string
           format: date-time
+        checkpointRetentionCount:
+          type: integer
+          format: int32
+          minimum: 0
+          description: Number of checkpoints to keep per session. Zero keeps all checkpoints.
     ProjectList:
       allOf:
         - $ref: '#/components/schemas/Pagination'
@@ -3655,14 +3660,24 @@ components:
         name:
           type: string
           minLength: 1
+        checkpointRetentionCount:
+          type: integer
+          format: int32
+          minimum: 0
+          description: Number of checkpoints to keep per session. Zero keeps all checkpoints. Defaults to 3.
     UpdateProjectRequest:
       type: object
       additionalProperties: false
-      required: [name]
+      minProperties: 1
       properties:
         name:
           type: string
           minLength: 1
+        checkpointRetentionCount:
+          type: integer
+          format: int32
+          minimum: 0
+          description: Number of checkpoints to keep per session. Zero keeps all checkpoints.
     OrganisationMember:
       type: object
       additionalProperties: false
