@@ -213,7 +213,7 @@ func generateSDKClient(ctx context.Context, generator func(spec string) *exec.Cm
 	if err != nil {
 		return err
 	}
-	defer os.RemoveAll(dir)
+	defer func() { _ = os.RemoveAll(dir) }()
 
 	spec := filepath.Join(dir, "openapi.json")
 	if err := os.WriteFile(spec, data, 0600); err != nil {
