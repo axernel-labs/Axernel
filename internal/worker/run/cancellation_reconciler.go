@@ -33,6 +33,10 @@ func (w *RunWorker) cancelSupervisorRun(
 	if instance == nil {
 		return true, nil
 	}
+	// The supervisor starts after the restore, so there is nothing to cancel yet.
+	if hasUnfinishedRestore(instance) {
+		return true, nil
+	}
 	observed, err := w.computeProvider.Inspect(ctx, instance)
 	if err != nil {
 		return false, fmt.Errorf("inspect compute instance %s during cancellation: %w", instance.ID, err)

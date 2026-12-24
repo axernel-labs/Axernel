@@ -96,3 +96,41 @@ var _ = Describe("Choosing how a new sandbox starts", func() {
 		Expect(err).To(MatchError(apperrors.ComputeInstanceLimitExhausted(run.ID, maxComputeInstancesPerRun)))
 	})
 })
+
+var _ = Describe("Reusing a sandbox for the next run", func() {
+	var run *models.Run
+	var instance *models.ComputeInstance
+
+	BeforeEach(func() {
+		run = &models.Run{ID: "run-2"}
+		instance = &models.ComputeInstance{ID: "instance-1"}
+	})
+
+	It("reuses a sandbox that had nothing to restore", func() {
+		Expect(canReuseComputeInstance(run, instance)).To(BeTrue())
+	})
+
+	It("reuses a fully restored sandbox", func() {
+		instance.Spec.CheckpointRestore = &models.CheckpointRestoreSpec{CheckpointRunID: "run-1"}
+		instance.Status.RestoredCheckpointRunID = ptr.To("run-1")
+		instance.Status.Conditions = []metav1.Condition{{
+			Type: models.ComputeInstanceCheckpointRestoredCondition, Status: metav1.ConditionTrue,
+		}}
+
+		Expect(canReuseComputeInstance(run, instance)).To(BeTrue())
+	})
+
+	It("does not reuse a half-restored sandbox", func() {
+		instance.Spec.CheckpointRestore = &models.CheckpointRestoreSpec{CheckpointRunID: "run-1"}
+
+		Expect(canReuseComputeInstance(run, instance)).To(BeFalse())
+	})
+
+	It("does not reuse the sandbox of a failed run", func() {
+		run.Status.Conditions = []metav1.Condition{{
+			Type: models.RunFailedCondition, Status: metav1.ConditionTrue,
+		}}
+
+		Expect(canReuseComputeInstance(run, instance)).To(BeFalse())
+	})
+})
