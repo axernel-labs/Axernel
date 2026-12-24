@@ -71,6 +71,35 @@ jobs:
           working-directory: sdk/go
           args: --config=../../.golangci.yml
 
+  python-sdk:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: sdk/python
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+      - run: uv run --locked ruff check .
+      - run: uv run --locked ruff format --check .
+      - run: uv run --locked mypy
+      - run: uv build
+
+  typescript-sdk:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: sdk/typescript
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - run: pnpm typecheck
+      - run: pnpm build
+      - run: pnpm pack
+
   console:
     runs-on: ubuntu-latest
     defaults:
@@ -146,8 +175,13 @@ jobs:
           node-version-file: .node-version
       - run: corepack enable
       - run: make generate-backend-api generate-supervisor-api
+      - uses: astral-sh/setup-uv@v10.4.2
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+        working-directory: sdk/typescript
+      - run: make generate-python-api generate-typescript-api
       - run: pnpm install --frozen-lockfile
         working-directory: frontend
       - run: pnpm --filter @axernel/web run generate:api
         working-directory: frontend
+      - run: git add --intent-to-add -- sdk/python/src/axernel/_generated sdk/typescript/src/api
       - run: git diff --exit-code

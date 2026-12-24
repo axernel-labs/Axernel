@@ -29,17 +29,18 @@ const (
 
 // Run has at most one of Result, NeedsInput, Unable and Failure set.
 type Run struct {
-	ID          string
-	SessionID   string
-	Phase       RunPhase
-	Result      json.RawMessage
-	NeedsInput  *RunNeedsInput
-	Unable      *RunUnable
-	Failure     *RunFailure
-	Artifacts   []*Artifact
-	Usage       *RunUsage
-	CreatedAt   time.Time
-	CompletedAt *time.Time
+	ID                 string
+	SessionID          string
+	Phase              RunPhase
+	Result             json.RawMessage
+	NeedsInput         *RunNeedsInput
+	Unable             *RunUnable
+	Failure            *RunFailure
+	Artifacts          []*Artifact
+	Usage              *RunUsage
+	CreatedAt          time.Time
+	ExecutionStartedAt *time.Time
+	CompletedAt        *time.Time
 
 	runs *Runs
 }
@@ -212,13 +213,14 @@ func (r *Runs) create(ctx context.Context, request api.CreateRunRequest, idempot
 
 func (r *Runs) newRun(run *api.Run) *Run {
 	result := &Run{
-		ID:          run.Id,
-		SessionID:   run.SessionId,
-		Phase:       RunPhase(run.Status.Phase),
-		Artifacts:   r.newArtifacts(run.Status.Artifacts),
-		CreatedAt:   run.CreatedAt,
-		CompletedAt: run.Status.CompletedAt,
-		runs:        r,
+		ID:                 run.Id,
+		SessionID:          run.SessionId,
+		Phase:              RunPhase(run.Status.Phase),
+		Artifacts:          r.newArtifacts(run.Status.Artifacts),
+		CreatedAt:          run.CreatedAt,
+		ExecutionStartedAt: run.Status.ExecutionStartedAt,
+		CompletedAt:        run.Status.CompletedAt,
+		runs:               r,
 	}
 	if failure := run.Status.Failure; failure != nil {
 		result.Failure = &RunFailure{Code: failure.Code, Message: failure.Message}
@@ -233,7 +235,7 @@ func (r *Runs) newRun(run *api.Run) *Run {
 	}
 
 	submission := run.Status.Submission
-	if submission == nil {
+	if result.Phase != RunCompleted || submission == nil {
 		return result
 	}
 	switch {

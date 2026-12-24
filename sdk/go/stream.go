@@ -31,7 +31,7 @@ type runStream struct {
 	run           *Run
 	name          string
 	lastMessageID string
-	runHadEnded   bool
+	finalRun      *Run
 }
 
 func followStream[Generated, Item any](
@@ -129,7 +129,15 @@ func (s *runStream) open(ctx context.Context) (io.ReadCloser, error) {
 
 // waitToReconnect reports whether to connect again after a failure. Once the run has ended, it allows one more try.
 func (s *runStream) waitToReconnect(ctx context.Context, failure error) (bool, error) {
-	if s.runHadEnded || !temporaryStreamFailure(failure) {
+	if s.finalRun != nil {
+		started := s.finalRun.ExecutionStartedAt != nil ||
+			s.finalRun.Phase == RunCompleted || s.lastMessageID != ""
+		if !started && streamNotReady(failure) {
+			return false, nil
+		}
+		return false, failure
+	}
+	if !temporaryStreamFailure(failure) {
 		return false, failure
 	}
 
@@ -137,11 +145,9 @@ func (s *runStream) waitToReconnect(ctx context.Context, failure error) (bool, e
 	if err != nil {
 		return false, err
 	}
-	if run.Ended() && neverStarted(failure) {
-		return false, nil
+	if run.Ended() {
+		s.finalRun = run
 	}
-
-	s.runHadEnded = run.Ended()
 	return true, pause(ctx, reconnectDelay)
 }
 
@@ -158,8 +164,7 @@ func temporaryStreamFailure(err error) bool {
 	return reportedInsideStream || temporaryStatus(failure.StatusCode)
 }
 
-// neverStarted applies to an ended run: its stream is still not ready, so its agent never started.
-func neverStarted(err error) bool {
+func streamNotReady(err error) bool {
 	var failure *Error
 	return errors.As(err, &failure) && failure.Code == codeStreamNotReady
 }
