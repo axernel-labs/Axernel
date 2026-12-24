@@ -5,12 +5,15 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 
+	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/magefile/mage/mg"
 )
 
@@ -157,6 +160,71 @@ func (Generate) BackendAPI(ctx context.Context) error {
 		PackageName:     "api",
 		TypeMappings:    []string{"null+json-value=json.RawMessage"},
 	})
+}
+
+func (Generate) PythonAPI(ctx context.Context) error {
+	return generateSDKClient(ctx, func(spec string) *exec.Cmd {
+		command := exec.CommandContext(
+			ctx, "uv", "run", "--locked",
+			"openapi-python-client", "generate",
+			"--path", spec,
+			"--config", "openapi-client.yaml",
+			"--meta", "none",
+			"--output-path", "src/axernel/_generated",
+			"--overwrite",
+			"--fail-on-warning",
+		)
+		command.Dir = "sdk/python"
+		return command
+	})
+}
+
+func (Generate) TypeScriptAPI(ctx context.Context) error {
+	return generateSDKClient(ctx, func(spec string) *exec.Cmd {
+		command := exec.CommandContext(ctx, "corepack", "pnpm", "exec",
+			"openapi-typescript", spec, "-o", "src/api/types.ts")
+		command.Dir = "sdk/typescript"
+		return command
+	})
+}
+
+func generateSDKClient(ctx context.Context, generator func(spec string) *exec.Cmd) error {
+	loader := openapi3.NewLoader()
+	loader.IsExternalRefsAllowed = true
+	loader.ReadFromURIFunc = openapi3.ReadFromFile
+
+	document, err := loader.LoadFromFile("config/openapi.yaml")
+	if err != nil {
+		return fmt.Errorf("load Axernel OpenAPI specification: %w", err)
+	}
+	document.InternalizeRefs(ctx, nil)
+
+	project := document.Components.Schemas["Project"].Value
+	project.Required = slices.DeleteFunc(project.Required, func(field string) bool {
+		return field == "checkpointRetentionCount"
+	})
+
+	data, err := json.Marshal(document)
+	if err != nil {
+		return fmt.Errorf("encode bundled specification: %w", err)
+	}
+
+	dir, err := os.MkdirTemp("", "axernel-openapi-*")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(dir)
+
+	spec := filepath.Join(dir, "openapi.json")
+	if err := os.WriteFile(spec, data, 0600); err != nil {
+		return err
+	}
+
+	command := generator(spec)
+	command.Stdout = os.Stdout
+	command.Stderr = os.Stderr
+
+	return command.Run()
 }
 
 func generateAPI(ctx context.Context, spec apiGenerationSpec) error {

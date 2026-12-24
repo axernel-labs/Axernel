@@ -1,6 +1,6 @@
 MAGE := $(CURDIR)/bin/mage
 
-.PHONY: frontend mage serve migrate generate-supervisor-api generate-backend-api test-supervisor-integration lint-go fmt-go
+.PHONY: frontend mage serve migrate generate-supervisor-api generate-backend-api generate-python-api generate-typescript-api test-supervisor-integration lint-go fmt-go
 
 frontend:
 	cd frontend && corepack pnpm install --frozen-lockfile
@@ -12,6 +12,12 @@ generate-supervisor-api: $(MAGE)
 
 generate-backend-api: $(MAGE)
 	"$(MAGE)" generate:backendAPI
+
+generate-python-api: $(MAGE)
+	"$(MAGE)" generate:pythonAPI
+
+generate-typescript-api: $(MAGE)
+	"$(MAGE)" generate:typeScriptAPI
 
 serve: $(MAGE)
 	"$(MAGE)" serve
