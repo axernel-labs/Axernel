@@ -121,6 +121,22 @@ var _ = Describe("Go SDK", func() {
 		Expect(run.Result).To(BeNil())
 	})
 
+	It("replays events when a run finishes while the stream is opening", func(ctx SpecContext) {
+		server := startFakeServer()
+		server.runEvents.respondWith(streamNotReady, secondEventThenEnd)
+		server.getRun.respondWith(fakeResponse{status: http.StatusOK, body: runJSON(`{
+			"phase": "Completed", "completedAt": "2026-12-11T00:00:05Z",
+			"submission": {"result": {"value": "Done"}}
+		}`)})
+		run := createRun(ctx, server.openSession(ctx), axernel.RunParams{})
+
+		texts, err := readEvents(ctx, run)
+
+		Expect(err).NotTo(HaveOccurred())
+		Expect(texts).To(Equal([]string{"second"}))
+		Expect(server.runEvents.timesCalled()).To(Equal(2))
+	}, SpecTimeout(10*time.Second))
+
 	It("continues the events after the last one when the connection is lost", func(ctx SpecContext) {
 		server := startFakeServer()
 		server.runEvents.respondWith(firstEventThenConnectionLost, secondEventThenEnd)
@@ -158,6 +174,23 @@ var _ = Describe("Go SDK", func() {
 
 		Expect(err).NotTo(HaveOccurred())
 		Expect(texts).To(BeEmpty())
+		Expect(server.runEvents.timesCalled()).To(Equal(2))
+	}, SpecTimeout(10*time.Second))
+
+	It("reports unavailable events when execution started before the run failed", func(ctx SpecContext) {
+		server := startFakeServer()
+		server.runEvents.respondWith(streamNotReady)
+		server.getRun.respondWith(fakeResponse{status: http.StatusOK, body: runJSON(`{
+			"phase": "Failed",
+			"executionStartedAt": "2026-12-11T00:00:01Z",
+			"completedAt": "2026-12-11T00:00:05Z"
+		}`)})
+		run := createRun(ctx, server.openSession(ctx), axernel.RunParams{})
+
+		_, err := readEvents(ctx, run)
+
+		Expect(err).To(MatchError(ContainSubstring("stream_not_ready")))
+		Expect(server.runEvents.timesCalled()).To(Equal(2))
 	}, SpecTimeout(10*time.Second))
 
 	It("returns an unreadable stream error without reconnecting", func(ctx SpecContext) {
