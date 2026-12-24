@@ -4561,6 +4561,10 @@ components:
           type: integer
           format: int64
           minimum: 0
+        deletedAt:
+          type: string
+          format: date-time
+          description: When the checkpoint was deleted. Not set while it is still kept.
     RunFailure:
       type: object
       additionalProperties: false

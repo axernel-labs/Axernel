@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { updateProject } from '@/api/projects'
 import { SDK_DEFAULT_PROJECT } from '@/calc/agent-code'
+import { wholeNumber } from '@/calc/form-rules'
 import { AlertBanner, FieldShell, PageHeader } from '@/components/branded'
 import { CopyWell } from '@/components/shared/copy-well'
 import { SplitSection } from '@/components/split-screen'
@@ -88,9 +89,57 @@ function GeneralTab() {
           </AlertBanner>
         )}
       </SplitSection>
+      <CheckpointRetentionSection />
       <SplitSection title="Project ID" hint="For the API and the CLI.">
         <CopyWell value={project.id} label="project ID" className="max-w-[520px]" />
       </SplitSection>
     </div>
+  )
+}
+
+function CheckpointRetentionSection() {
+  const { project: current, reload } = useCurrentProject()
+  const project = current!
+  const [text, setText] = useState(String(project.checkpointRetentionCount))
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string>()
+  const count = wholeNumber(text, 0)
+  const invalid = count === null || Number.isNaN(count)
+
+  async function save(event: FormEvent) {
+    event.preventDefault()
+    if (invalid) return
+    setSaving(true)
+    setError(undefined)
+    try {
+      await updateProject(project.id, { checkpointRetentionCount: count })
+      toast({ title: 'Checkpoint setting saved', variant: 'success' })
+      reload()
+    } catch (refusal) {
+      setError((refusal as Error).message)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <SplitSection title="Checkpoints" hint="Saved workspaces, used to continue a session in a new sandbox.">
+      <form onSubmit={(event) => void save(event)} className="max-w-[520px]">
+        <FieldShell
+          label="Checkpoints to keep per session"
+          htmlFor="checkpoint-retention"
+          required
+          hint="Older ones are permanently deleted. Enter 0 to keep all."
+          error={invalid ? 'Enter a whole number, 0 or more' : error}
+        >
+          <div className="flex gap-2">
+            <Input id="checkpoint-retention" inputMode="numeric" value={text} onChange={(event) => setText(event.target.value)} disabled={saving} />
+            <Button type="submit" size="lg" loading={saving} disabled={invalid || count === project.checkpointRetentionCount}>
+              Save
+            </Button>
+          </div>
+        </FieldShell>
+      </form>
+    </SplitSection>
   )
 }

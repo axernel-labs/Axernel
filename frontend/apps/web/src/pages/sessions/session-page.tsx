@@ -92,12 +92,15 @@ function HistoryRun({
   const phase = run.status.phase
   const usageState = run.usage?.state
   const watched = !isTerminalPhase(fallback.status.phase)
+  // A later run can delete this run's checkpoint, and only the page's list sees that.
+  const deleted = fallback.status.checkpoint?.deletedAt ? fallback.status.checkpoint : undefined
+  const shown = deleted ? { ...run, status: { ...run.status, checkpoint: deleted } } : run
 
   useEffect(() => {
     if (watched) onChange()
   }, [watched, phase, usageState, onChange])
 
-  return <RunTurn run={run} activity={activity} connection={connection} rawEvents={rawEvents} {...turn} />
+  return <RunTurn run={shown} activity={activity} connection={connection} rawEvents={rawEvents} {...turn} />
 }
 
 /**
