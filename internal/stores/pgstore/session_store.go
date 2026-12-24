@@ -176,7 +176,7 @@ func (s *sessionStore) GetForUpdate(
 	return &session, nil
 }
 
-func (s *sessionStore) SetCurrentComputeInstance(
+func (s *sessionStore) UpdateCurrentComputeInstanceID(
 	ctx context.Context,
 	sessionID string,
 	instanceID string,
@@ -190,32 +190,32 @@ func (s *sessionStore) SetCurrentComputeInstance(
 			instanceID,
 		))
 	if result.Error != nil {
-		return translateDatabaseError("set session current compute instance", result.Error)
+		return translateDatabaseError("update session current compute instance", result.Error)
 	}
 	if result.RowsAffected == 0 {
-		return translateDatabaseError("set session current compute instance", gorm.ErrRecordNotFound)
+		return translateDatabaseError("update session current compute instance", gorm.ErrRecordNotFound)
 	}
 
 	return nil
 }
 
-func (s *sessionStore) SetClosedAt(ctx context.Context, sessionID string, closedAt time.Time) error {
+func (s *sessionStore) UpdateClosedAt(ctx context.Context, sessionID string, closedAt time.Time) error {
 	database := s.sessionFactory.New(ctx)
 
 	result := database.Model(&models.Session{}).
 		Where("id = ?", sessionID).
 		Update("closed_at", closedAt)
 	if result.Error != nil {
-		return translateDatabaseError("set session closed at", result.Error)
+		return translateDatabaseError("update session closed at", result.Error)
 	}
 	if result.RowsAffected == 0 {
-		return translateDatabaseError("set session closed at", gorm.ErrRecordNotFound)
+		return translateDatabaseError("update session closed at", gorm.ErrRecordNotFound)
 	}
 
 	return nil
 }
 
-func (s *sessionStore) SetLatestCheckpointRun(
+func (s *sessionStore) UpdateLatestCheckpointRunID(
 	ctx context.Context,
 	sessionID string,
 	checkpointRunID string,
@@ -229,16 +229,16 @@ func (s *sessionStore) SetLatestCheckpointRun(
 			checkpointRunID,
 		))
 	if result.Error != nil {
-		return translateDatabaseError("set session latest checkpoint run", result.Error)
+		return translateDatabaseError("update session latest checkpoint run", result.Error)
 	}
 	if result.RowsAffected == 0 {
-		return translateDatabaseError("set session latest checkpoint run", gorm.ErrRecordNotFound)
+		return translateDatabaseError("update session latest checkpoint run", gorm.ErrRecordNotFound)
 	}
 
 	return nil
 }
 
-func (s *sessionStore) SetRunnerSessionID(
+func (s *sessionStore) UpdateRunnerSessionID(
 	ctx context.Context,
 	sessionID string,
 	runnerSessionID string,

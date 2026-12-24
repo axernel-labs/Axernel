@@ -61,6 +61,21 @@ type ComputeInstanceStatus struct {
 	IdleSince               *time.Time           `json:"idleSince,omitempty"`
 }
 
+func (s ComputeInstanceStatus) IsCheckpointRestored(checkpointRunID string) bool {
+	return s.RestoredCheckpointRunID != nil && *s.RestoredCheckpointRunID == checkpointRunID &&
+		meta.IsStatusConditionTrue(s.Conditions, ComputeInstanceCheckpointRestoredCondition)
+}
+
+func (s *ComputeInstanceStatus) MarkCheckpointRestored(checkpointRunID string) {
+	s.RestoredCheckpointRunID = &checkpointRunID
+	meta.SetStatusCondition(&s.Conditions, metav1.Condition{
+		Type:    ComputeInstanceCheckpointRestoredCondition,
+		Status:  metav1.ConditionTrue,
+		Reason:  ComputeInstanceReasonRestoreCompleted,
+		Message: "The pinned checkpoint was restored.",
+	})
+}
+
 func (s ComputeInstanceStatus) SessionAttachmentsStaged() bool {
 	return meta.IsStatusConditionTrue(s.Conditions, ComputeInstanceSessionAttachmentsStagedCondition)
 }

@@ -118,60 +118,60 @@ func (mr *MockSessionStoreMockRecorder) List(ctx, projectID, filter, access, par
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "List", reflect.TypeOf((*MockSessionStore)(nil).List), ctx, projectID, filter, access, params)
 }
 
-// SetClosedAt mocks base method.
-func (m *MockSessionStore) SetClosedAt(ctx context.Context, sessionID string, closedAt time.Time) error {
+// UpdateClosedAt mocks base method.
+func (m *MockSessionStore) UpdateClosedAt(ctx context.Context, sessionID string, closedAt time.Time) error {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "SetClosedAt", ctx, sessionID, closedAt)
+	ret := m.ctrl.Call(m, "UpdateClosedAt", ctx, sessionID, closedAt)
 	ret0, _ := ret[0].(error)
 	return ret0
 }
 
-// SetClosedAt indicates an expected call of SetClosedAt.
-func (mr *MockSessionStoreMockRecorder) SetClosedAt(ctx, sessionID, closedAt any) *gomock.Call {
+// UpdateClosedAt indicates an expected call of UpdateClosedAt.
+func (mr *MockSessionStoreMockRecorder) UpdateClosedAt(ctx, sessionID, closedAt any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SetClosedAt", reflect.TypeOf((*MockSessionStore)(nil).SetClosedAt), ctx, sessionID, closedAt)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "UpdateClosedAt", reflect.TypeOf((*MockSessionStore)(nil).UpdateClosedAt), ctx, sessionID, closedAt)
 }
 
-// SetCurrentComputeInstance mocks base method.
-func (m *MockSessionStore) SetCurrentComputeInstance(ctx context.Context, sessionID, instanceID string) error {
+// UpdateCurrentComputeInstanceID mocks base method.
+func (m *MockSessionStore) UpdateCurrentComputeInstanceID(ctx context.Context, sessionID, instanceID string) error {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "SetCurrentComputeInstance", ctx, sessionID, instanceID)
+	ret := m.ctrl.Call(m, "UpdateCurrentComputeInstanceID", ctx, sessionID, instanceID)
 	ret0, _ := ret[0].(error)
 	return ret0
 }
 
-// SetCurrentComputeInstance indicates an expected call of SetCurrentComputeInstance.
-func (mr *MockSessionStoreMockRecorder) SetCurrentComputeInstance(ctx, sessionID, instanceID any) *gomock.Call {
+// UpdateCurrentComputeInstanceID indicates an expected call of UpdateCurrentComputeInstanceID.
+func (mr *MockSessionStoreMockRecorder) UpdateCurrentComputeInstanceID(ctx, sessionID, instanceID any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SetCurrentComputeInstance", reflect.TypeOf((*MockSessionStore)(nil).SetCurrentComputeInstance), ctx, sessionID, instanceID)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "UpdateCurrentComputeInstanceID", reflect.TypeOf((*MockSessionStore)(nil).UpdateCurrentComputeInstanceID), ctx, sessionID, instanceID)
 }
 
-// SetLatestCheckpointRun mocks base method.
-func (m *MockSessionStore) SetLatestCheckpointRun(ctx context.Context, sessionID, checkpointRunID string) error {
+// UpdateLatestCheckpointRunID mocks base method.
+func (m *MockSessionStore) UpdateLatestCheckpointRunID(ctx context.Context, sessionID, checkpointRunID string) error {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "SetLatestCheckpointRun", ctx, sessionID, checkpointRunID)
+	ret := m.ctrl.Call(m, "UpdateLatestCheckpointRunID", ctx, sessionID, checkpointRunID)
 	ret0, _ := ret[0].(error)
 	return ret0
 }
 
-// SetLatestCheckpointRun indicates an expected call of SetLatestCheckpointRun.
-func (mr *MockSessionStoreMockRecorder) SetLatestCheckpointRun(ctx, sessionID, checkpointRunID any) *gomock.Call {
+// UpdateLatestCheckpointRunID indicates an expected call of UpdateLatestCheckpointRunID.
+func (mr *MockSessionStoreMockRecorder) UpdateLatestCheckpointRunID(ctx, sessionID, checkpointRunID any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SetLatestCheckpointRun", reflect.TypeOf((*MockSessionStore)(nil).SetLatestCheckpointRun), ctx, sessionID, checkpointRunID)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "UpdateLatestCheckpointRunID", reflect.TypeOf((*MockSessionStore)(nil).UpdateLatestCheckpointRunID), ctx, sessionID, checkpointRunID)
 }
 
-// SetRunnerSessionID mocks base method.
-func (m *MockSessionStore) SetRunnerSessionID(ctx context.Context, sessionID, runnerSessionID string) error {
+// UpdateRunnerSessionID mocks base method.
+func (m *MockSessionStore) UpdateRunnerSessionID(ctx context.Context, sessionID, runnerSessionID string) error {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "SetRunnerSessionID", ctx, sessionID, runnerSessionID)
+	ret := m.ctrl.Call(m, "UpdateRunnerSessionID", ctx, sessionID, runnerSessionID)
 	ret0, _ := ret[0].(error)
 	return ret0
 }
 
-// SetRunnerSessionID indicates an expected call of SetRunnerSessionID.
-func (mr *MockSessionStoreMockRecorder) SetRunnerSessionID(ctx, sessionID, runnerSessionID any) *gomock.Call {
+// UpdateRunnerSessionID indicates an expected call of UpdateRunnerSessionID.
+func (mr *MockSessionStoreMockRecorder) UpdateRunnerSessionID(ctx, sessionID, runnerSessionID any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SetRunnerSessionID", reflect.TypeOf((*MockSessionStore)(nil).SetRunnerSessionID), ctx, sessionID, runnerSessionID)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "UpdateRunnerSessionID", reflect.TypeOf((*MockSessionStore)(nil).UpdateRunnerSessionID), ctx, sessionID, runnerSessionID)
 }
 
 // MockAgentVersionStore is a mock of AgentVersionStore interface.

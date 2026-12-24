@@ -342,6 +342,7 @@ func (e *environmentImpl) initializeServices(encryption services.EncryptionServi
 		},
 	)
 	runStore := pgstore.NewRunStore(pgstore.RunStoreSpec{SessionFactory: e.DBSession})
+	checkpointStore := pgstore.NewRunCheckpointStore(pgstore.RunCheckpointStoreSpec{SessionFactory: e.DBSession})
 	mcpAuthorizationService := services.NewMCPAuthorizationService(services.MCPAuthorizationServiceSpec{
 		PermissionService:    permissionService,
 		AuthorizationsStore:  mcpAuthorizationsStore,
@@ -496,6 +497,7 @@ func (e *environmentImpl) initializeServices(encryption services.EncryptionServi
 		SessionFactory: e.DBSession,
 	})
 	runService := services.NewRunService(services.RunServiceSpec{
+		RunCheckpointStore:         checkpointStore,
 		FileService:                fileService,
 		MCPAuthorizationsStore:     mcpAuthorizationsStore,
 		MCPCredentialsValidator:    mcpCredentialsValidator,
@@ -514,6 +516,14 @@ func (e *environmentImpl) initializeServices(encryption services.EncryptionServi
 		ConfiguredModelStore:       modelStore,
 		Validator:                  runvalidator.NewRunValidator(runvalidator.RunValidatorSpec{RunStore: runStore}),
 		AtomicExecutor:             atomicExecutor,
+	})
+
+	runCheckpointService := services.NewRunCheckpointService(services.RunCheckpointServiceSpec{
+		RunCheckpointStore:   checkpointStore,
+		RunStore:             runStore,
+		SessionStore:         sessionStore,
+		ComputeInstanceStore: computeInstanceStore,
+		AtomicExecutor:       atomicExecutor,
 	})
 
 	computeInstanceService := services.NewComputeInstanceService(services.ComputeInstanceServiceSpec{
@@ -595,7 +605,6 @@ func (e *environmentImpl) initializeServices(encryption services.EncryptionServi
 		ComputeInstanceService:   computeInstanceService,
 		FileService:              fileService,
 		SkillBundleService:       skillBundleService,
-		RunsStore:                runStore,
 		SessionsStore:            sessionStore,
 		AgentVersionsStore:       agentVersionStore,
 		EnvironmentVersionsStore: environmentVersionStore,
@@ -624,6 +633,7 @@ func (e *environmentImpl) initializeServices(encryption services.EncryptionServi
 		FileService:                      fileService,
 		ArtifactService:                  artifactService,
 		RunService:                       runService,
+		RunCheckpointService:             runCheckpointService,
 		RunStreamService:                 runStreamService,
 		ComputeInstanceService:           computeInstanceService,
 		ComputeProviderOperationsService: computeProviderOperationsService,

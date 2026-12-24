@@ -18,6 +18,7 @@ import (
 	"github.com/axernel-labs/axernel/internal/models"
 	"github.com/axernel-labs/axernel/internal/stores"
 	"github.com/axernel-labs/axernel/internal/validator"
+	"github.com/axernel-labs/axernel/internal/worker/checkpointreaper"
 	runworker "github.com/axernel-labs/axernel/internal/worker/run"
 	"github.com/axernel-labs/axernel/pkg/logger"
 	"github.com/axernel-labs/axernel/pkg/worker"
@@ -41,9 +42,10 @@ type RunEnqueuer interface {
 	Enqueue(operand worker.Operand) error
 }
 
-type RunWithUsage struct {
-	Run   models.Run
-	Usage *models.RunUsage
+type RunDetails struct {
+	Run        *models.Run
+	Usage      *models.RunUsage
+	Checkpoint *models.RunCheckpoint
 }
 
 type RunService interface {
@@ -53,7 +55,7 @@ type RunService interface {
 		projectID string,
 		sessionID string,
 		runID string,
-	) (accepted bool, run *models.Run, err error)
+	) (accepted bool, details *RunDetails, err error)
 
 	List(
 		ctx context.Context,
@@ -63,7 +65,6 @@ type RunService interface {
 	) (*stores.PaginatedResult[models.Run], error)
 
 	InternalRecordCompleted(ctx context.Context, run *models.Run) (bool, error)
-	InternalRecordCheckpointPublished(ctx context.Context, runID string, checkpoint models.RunCheckpoint) error
 	InternalRecordArtifactsPublished(ctx context.Context, runID string, artifacts []models.RunArtifact) error
 	InternalRecordComputeCondition(
 		ctx context.Context,
@@ -89,25 +90,25 @@ type RunService interface {
 		projectID string,
 		sessionID string,
 		input CreateRunInput,
-	) (run *models.Run, created bool, err error)
+	) (details *RunDetails, created bool, err error)
 	Get(
 		ctx context.Context,
 		projectID string,
 		sessionID string,
 		runID string,
 	) (*models.Run, error)
-	GetWithUsage(
+	GetDetails(
 		ctx context.Context,
 		projectID string,
 		sessionID string,
 		runID string,
-	) (*RunWithUsage, error)
-	ListWithUsage(
+	) (*RunDetails, error)
+	ListDetails(
 		ctx context.Context,
 		projectID string,
 		sessionID string,
 		params stores.ListParams,
-	) (*stores.PaginatedResult[RunWithUsage], error)
+	) (*stores.PaginatedResult[RunDetails], error)
 	GetForAudit(ctx context.Context, projectID, sessionID, runID string) (*models.Run, error)
 }
 
@@ -130,6 +131,7 @@ type RunServiceSpec struct {
 	Enqueuer                   RunEnqueuer
 	PermissionService          auth.PermissionService
 	RunStore                   stores.RunStore
+	RunCheckpointStore         stores.RunCheckpointStore
 	RunUsageStore              stores.RunUsageStore
 	SessionStore               stores.SessionStore
 	AgentVersionStore          stores.AgentVersionStore
@@ -151,6 +153,7 @@ type runService struct {
 	enqueuer                   RunEnqueuer
 	permissions                auth.PermissionService
 	runsStore                  stores.RunStore
+	checkpointStore            stores.RunCheckpointStore
 	runUsageStore              stores.RunUsageStore
 	sessionsStore              stores.SessionStore
 	agentVersionsStore         stores.AgentVersionStore
@@ -173,6 +176,7 @@ func NewRunService(spec RunServiceSpec) RunService {
 		enqueuer:                   spec.Enqueuer,
 		permissions:                spec.PermissionService,
 		runsStore:                  spec.RunStore,
+		checkpointStore:            spec.RunCheckpointStore,
 		runUsageStore:              spec.RunUsageStore,
 		sessionsStore:              spec.SessionStore,
 		agentVersionsStore:         spec.AgentVersionStore,
@@ -187,7 +191,8 @@ func (s *runService) Create(
 	projectID string,
 	sessionID string,
 	input CreateRunInput,
-) (run *models.Run, created bool, err error) {
+) (details *RunDetails, created bool, err error) {
+	var run *models.Run
 	requestHash, err := hashRunRequest(input)
 	if err != nil {
 		return nil, false, err
@@ -235,7 +240,8 @@ func (s *runService) Create(
 		return nil, false, err
 	}
 
-	return run, created, nil
+	details, err = s.runDetailsForWriteResponse(ctx, run)
+	return details, created, err
 }
 
 func (s *runService) enqueueRunAfterCommit(ctx context.Context, runID string) {
@@ -388,23 +394,23 @@ func (s *runService) List(
 	return s.runsStore.List(ctx, session.ID, access, params)
 }
 
-func (s *runService) ListWithUsage(
+func (s *runService) ListDetails(
 	ctx context.Context,
 	projectID string,
 	sessionID string,
 	params stores.ListParams,
-) (*stores.PaginatedResult[RunWithUsage], error) {
+) (*stores.PaginatedResult[RunDetails], error) {
 	runs, err := s.List(ctx, projectID, sessionID, params)
 	if err != nil {
 		return nil, err
 	}
 
-	items, err := s.loadUsages(ctx, runs.Items)
+	items, err := s.loadRunDetails(ctx, runs.Items)
 	if err != nil {
 		return nil, err
 	}
 
-	return &stores.PaginatedResult[RunWithUsage]{
+	return &stores.PaginatedResult[RunDetails]{
 		Items:      items,
 		Total:      runs.Total,
 		Page:       runs.Page,
@@ -422,18 +428,18 @@ func (s *runService) Get(
 	return s.getAuthorized(ctx, projectID, sessionID, runID, auth.RunRead)
 }
 
-func (s *runService) GetWithUsage(
+func (s *runService) GetDetails(
 	ctx context.Context,
 	projectID string,
 	sessionID string,
 	runID string,
-) (*RunWithUsage, error) {
+) (*RunDetails, error) {
 	run, err := s.Get(ctx, projectID, sessionID, runID)
 	if err != nil {
 		return nil, err
 	}
 
-	items, err := s.loadUsages(ctx, []models.Run{*run})
+	items, err := s.loadRunDetails(ctx, []models.Run{*run})
 	if err != nil {
 		return nil, err
 	}
@@ -478,9 +484,9 @@ func (s *runService) getAuthorized(
 	return run, nil
 }
 
-func (s *runService) loadUsages(ctx context.Context, runs []models.Run) ([]RunWithUsage, error) {
+func (s *runService) loadRunDetails(ctx context.Context, runs []models.Run) ([]RunDetails, error) {
 	if len(runs) == 0 {
-		return []RunWithUsage{}, nil
+		return []RunDetails{}, nil
 	}
 
 	runIDs := lo.Map(runs, func(run models.Run, _ int) string { return run.ID })
@@ -490,11 +496,35 @@ func (s *runService) loadUsages(ctx context.Context, runs []models.Run) ([]RunWi
 		return nil, err
 	}
 
-	usageByRun := lo.KeyBy(lo.ToSlicePtr(usages), func(usage *models.RunUsage) string { return usage.RunID })
+	checkpoints, err := s.checkpointStore.ListByRunIDs(ctx, runIDs)
+	if err != nil {
+		return nil, err
+	}
 
-	return lo.Map(runs, func(run models.Run, _ int) RunWithUsage {
-		return RunWithUsage{Run: run, Usage: usageByRun[run.ID]}
-	}), nil
+	usageByRun := lo.KeyBy(lo.ToSlicePtr(usages), func(usage *models.RunUsage) string { return usage.RunID })
+	checkpointByRun := lo.KeyBy(lo.ToSlicePtr(checkpoints), func(cp *models.RunCheckpoint) string { return cp.RunID })
+
+	details := make([]RunDetails, len(runs))
+	for i := range runs {
+		run := &runs[i]
+		details[i] = RunDetails{Run: run, Usage: usageByRun[run.ID]}
+		if run.Status.IsCheckpointPublished() {
+			details[i].Checkpoint = checkpointByRun[run.ID]
+		}
+	}
+	return details, nil
+}
+
+func (s *runService) runDetailsForWriteResponse(ctx context.Context, run *models.Run) (*RunDetails, error) {
+	details := &RunDetails{Run: run}
+	if run.Status.IsCheckpointPublished() {
+		checkpoint, err := s.checkpointStore.Get(ctx, run.ID)
+		if err != nil {
+			return nil, err
+		}
+		details.Checkpoint = checkpoint
+	}
+	return details, nil
 }
 
 func (s *runService) RequestCancellation(
@@ -502,7 +532,8 @@ func (s *runService) RequestCancellation(
 	projectID string,
 	sessionID string,
 	runID string,
-) (accepted bool, run *models.Run, err error) {
+) (accepted bool, details *RunDetails, err error) {
+	var run *models.Run
 	err = s.atomicExecutor.WithTransaction(ctx, func(txCtx context.Context) error {
 		run, err = s.runsStore.GetForUpdate(txCtx, runID)
 		if err != nil {
@@ -540,7 +571,8 @@ func (s *runService) RequestCancellation(
 		return false, nil, err
 	}
 
-	return accepted, run, nil
+	details, err = s.runDetailsForWriteResponse(ctx, run)
+	return accepted, details, err
 }
 
 func (s *runService) checkRunCancellationAccess(
@@ -829,26 +861,10 @@ func (s *runService) InternalRecordArtifactsPublished(
 	return err
 }
 
-func (s *runService) InternalRecordCheckpointPublished(
-	ctx context.Context,
-	runID string,
-	checkpoint models.RunCheckpoint,
-) error {
-	_, err := s.updateRunStatus(ctx, runID, func(status *models.RunStatus) {
-		status.Checkpoint = &checkpoint
-		meta.SetStatusCondition(&status.Conditions, metav1.Condition{
-			Type:    models.RunCheckpointPublishedCondition,
-			Status:  metav1.ConditionTrue,
-			Reason:  models.RunReasonCheckpointPublished,
-			Message: "The checkpoint has been retained.",
-		})
-	})
-	return err
-}
-
 func (s *runService) InternalRecordCompleted(ctx context.Context, run *models.Run) (bool, error) {
 	completed := false
-	_, err := s.updateRunStatus(ctx, run.ID, func(status *models.RunStatus) {
+	checkpointPublished := false
+	changed, err := s.updateRunStatus(ctx, run.ID, func(status *models.RunStatus) {
 		if status.IsCompleted() {
 			completed = true
 			return
@@ -866,8 +882,24 @@ func (s *runService) InternalRecordCompleted(ctx context.Context, run *models.Ru
 			Message:            "Run processing has completed.",
 		})
 		completed = true
+		checkpointPublished = status.IsCheckpointPublished()
 	})
-	return completed, err
+	if err != nil {
+		return false, err
+	}
+	if changed && checkpointPublished {
+		s.enqueueCheckpointReaperAfterCommit(ctx, run.SessionID)
+	}
+	return completed, nil
+}
+
+func (s *runService) enqueueCheckpointReaperAfterCommit(ctx context.Context, sessionID string) {
+	db.OnPostCommit(ctx, func() {
+		operand := checkpointreaper.CheckpointReaperOperand{SessionID: sessionID}
+		if err := s.enqueuer.Enqueue(operand); err != nil {
+			s.logger.WithField("session_id", sessionID).Error(ctx, "enqueue checkpoint reaper: %v", err)
+		}
+	})
 }
 
 func (s *runService) prepareRunMCPCredentials(

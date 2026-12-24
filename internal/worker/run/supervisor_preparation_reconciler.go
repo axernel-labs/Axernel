@@ -7,11 +7,11 @@ import (
 	"errors"
 	"fmt"
 
+	apperrors "github.com/axernel-labs/axernel/internal/errors"
 	"github.com/axernel-labs/axernel/internal/models"
 	"github.com/axernel-labs/axernel/internal/stores"
 	"github.com/axernel-labs/axernel/pkg/compute"
 	"github.com/axernel-labs/axernel/pkg/storage"
-	"k8s.io/apimachinery/pkg/api/meta"
 )
 
 const (
@@ -40,19 +40,19 @@ type restoreStatus struct {
 type supervisorPreparationReconciler struct {
 	instancesStore  stores.ComputeInstanceStore
 	supervisor      SupervisorClient
-	runsStore       stores.RunStore
+	checkpointStore stores.RunCheckpointStore
 	storageBackend  storage.StorageBackend
 	computeProvider SupervisorComputeProvider
-	statusRecorder  CheckpointRestoreStatusRecorder
+	checkpoints     RunCheckpointService
 }
 
 func newSupervisorPreparationReconciler(spec RunWorkerSpec) *supervisorPreparationReconciler {
 	return &supervisorPreparationReconciler{
 		instancesStore:  spec.InstancesStore,
-		runsStore:       spec.RunsStore,
+		checkpointStore: spec.RunCheckpointStore,
 		storageBackend:  spec.StorageBackend,
 		computeProvider: spec.ComputeProvider,
-		statusRecorder:  spec.CheckpointStatusRecorder,
+		checkpoints:     spec.RunCheckpointService,
 		supervisor:      spec.Supervisor,
 	}
 }
@@ -135,15 +135,15 @@ func (r *supervisorPreparationReconciler) reconcileCheckpointRestore(
 	}
 
 	checkpointRunID := restore.CheckpointRunID
-	if checkpointRestorationCompleted(instance, checkpointRunID) {
+	if instance.Status.IsCheckpointRestored(checkpointRunID) {
 		return subReconcilerResult{}, nil
 	}
 
-	completed, err := r.checkCheckpointRestoreStatus(ctx, instance, checkpointRunID)
+	restoredInSandbox, err := r.checkCheckpointRestoreStatus(ctx, instance, checkpointRunID)
 	if err != nil {
 		return subReconcilerResult{}, err
 	}
-	if !completed {
+	if !restoredInSandbox {
 		if err := r.uploadCheckpoint(ctx, instance, checkpointRunID); err != nil {
 			return subReconcilerResult{}, err
 		}
@@ -152,26 +152,17 @@ func (r *supervisorPreparationReconciler) reconcileCheckpointRestore(
 		}
 	}
 
-	err = r.statusRecorder.InternalRecordCheckpointRestored(ctx, instance.ID, checkpointRunID)
-	return subReconcilerResult{}, err
+	if err := r.checkpoints.InternalRecordRestoration(ctx, instance.ID, checkpointRunID); err != nil {
+		return subReconcilerResult{}, err
+	}
+
+	// Reload the session before assigning the run.
+	return subReconcilerResult{Requeue: true}, nil
 }
 
 func hasUnfinishedRestore(instance *models.ComputeInstance) bool {
 	restore := instance.Spec.CheckpointRestore
-	return restore != nil && !checkpointRestorationCompleted(instance, restore.CheckpointRunID)
-}
-
-func checkpointRestorationCompleted(instance *models.ComputeInstance, checkpointRunID string) bool {
-	if instance.Status.RestoredCheckpointRunID == nil {
-		return false
-	}
-	if *instance.Status.RestoredCheckpointRunID != checkpointRunID {
-		return false
-	}
-	return meta.IsStatusConditionTrue(
-		instance.Status.Conditions,
-		models.ComputeInstanceCheckpointRestoredCondition,
-	)
+	return restore != nil && !instance.Status.IsCheckpointRestored(restore.CheckpointRunID)
 }
 
 func (r *supervisorPreparationReconciler) uploadCheckpoint(
@@ -179,21 +170,20 @@ func (r *supervisorPreparationReconciler) uploadCheckpoint(
 	instance *models.ComputeInstance,
 	checkpointRunID string,
 ) (operationErr error) {
-	run, err := r.runsStore.Get(ctx, checkpointRunID)
+	checkpoint, err := r.checkpointStore.Get(ctx, checkpointRunID)
 	if err != nil {
 		return err
 	}
-	if run.SessionID != instance.Spec.SessionID {
-		return fmt.Errorf("checkpoint run %s does not belong to session %s", run.ID, instance.Spec.SessionID)
+	if checkpoint.SessionID != instance.Spec.SessionID {
+		return fmt.Errorf("checkpoint run %s does not belong to session %s", checkpointRunID, instance.Spec.SessionID)
 	}
-	if run.Status.Checkpoint == nil ||
-		!meta.IsStatusConditionTrue(run.Status.Conditions, models.RunCheckpointPublishedCondition) {
-		return fmt.Errorf("run %s has no published checkpoint", run.ID)
+	if checkpoint.DeletedAt != nil {
+		return apperrors.SessionStateUnavailable(instance.Spec.SessionID)
 	}
 
-	archive, err := r.storageBackend.Open(ctx, run.Status.Checkpoint.StorageKey)
+	archive, err := r.storageBackend.Open(ctx, checkpoint.StorageKey)
 	if err != nil {
-		return fmt.Errorf("open checkpoint for run %s: %w", run.ID, err)
+		return fmt.Errorf("open checkpoint for run %s: %w", checkpointRunID, err)
 	}
 	defer func() {
 		operationErr = errors.Join(operationErr, archive.Close())

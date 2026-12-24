@@ -5,6 +5,7 @@ import (
 
 	"github.com/axernel-labs/axernel/internal/compute"
 	"github.com/axernel-labs/axernel/internal/stores/pgstore"
+	"github.com/axernel-labs/axernel/internal/worker/checkpointreaper"
 	"github.com/axernel-labs/axernel/internal/worker/computeinstance"
 	"github.com/axernel-labs/axernel/internal/worker/imagepreload"
 	"github.com/axernel-labs/axernel/internal/worker/modelprovider"
@@ -32,6 +33,7 @@ func (e *environmentImpl) registerWorkers() error {
 		e.registerModelProviderWorker,
 		e.registerModelUsagePolicyWorker,
 		e.registerRunUsageWorker,
+		e.registerCheckpointReaper,
 		e.registerRunWorker,
 	}
 
@@ -50,25 +52,27 @@ func (e *environmentImpl) registerRunWorker() error {
 	instancesStore := pgstore.NewComputeInstanceStore(pgstore.ComputeInstanceStoreSpec{SessionFactory: e.DBSession})
 	organisationResolver := pgstore.NewOrganisationResolver(pgstore.OrganisationResolverSpec{SessionFactory: e.DBSession})
 
+	checkpoints := pgstore.NewRunCheckpointStore(pgstore.RunCheckpointStoreSpec{SessionFactory: e.DBSession})
 	runWorker := runworker.NewRunWorker(runworker.RunWorkerSpec{
-		RunsStore:                runsStore,
-		SessionsStore:            sessionsStore,
-		ProvidersStore:           providersStore,
-		InstancesStore:           instancesStore,
-		OrganisationResolver:     organisationResolver,
-		SessionStatusRecorder:    e.Services.SessionService,
-		ArtifactPublisher:        e.Services.ArtifactService,
-		ComputeInstances:         e.Services.ComputeInstanceService,
-		ComputeProvider:          e.Services.ComputeProviderOperationsService,
-		StatusRecorder:           e.Services.RunService,
-		StorageBackend:           e.StorageBackend,
-		CheckpointStatusRecorder: e.Services.ComputeInstanceService,
-		Supervisor:               e.Services.SupervisorService,
-		Assigner:                 e.Services.SupervisorRunAssigner,
-		GatewayEnabled:           e.Config.GatewayEnabled,
-		ModelGateway:             e.Services.ModelGatewayService,
-		MCPAccess:                e.Services.MCPAccessService,
-		RunUsage:                 e.Services.RunUsageService,
+		RunCheckpointStore:    checkpoints,
+		RunsStore:             runsStore,
+		SessionsStore:         sessionsStore,
+		ProvidersStore:        providersStore,
+		InstancesStore:        instancesStore,
+		OrganisationResolver:  organisationResolver,
+		SessionStatusRecorder: e.Services.SessionService,
+		ArtifactPublisher:     e.Services.ArtifactService,
+		ComputeInstances:      e.Services.ComputeInstanceService,
+		ComputeProvider:       e.Services.ComputeProviderOperationsService,
+		StatusRecorder:        e.Services.RunService,
+		StorageBackend:        e.StorageBackend,
+		RunCheckpointService:  e.Services.RunCheckpointService,
+		Supervisor:            e.Services.SupervisorService,
+		Assigner:              e.Services.SupervisorRunAssigner,
+		GatewayEnabled:        e.Config.GatewayEnabled,
+		ModelGateway:          e.Services.ModelGatewayService,
+		MCPAccess:             e.Services.MCPAccessService,
+		RunUsage:              e.Services.RunUsageService,
 	})
 
 	if err := e.WorkerManager.RegisterWorker(runWorker, runworker.RunOperand{}); err != nil {
@@ -174,6 +178,23 @@ func (e *environmentImpl) registerRunUsageWorker() error {
 
 	if err := e.WorkerManager.RegisterWorker(usageWorker, runusage.RunUsageOperand{}); err != nil {
 		return fmt.Errorf("register run usage worker: %w", err)
+	}
+	return nil
+}
+
+func (e *environmentImpl) registerCheckpointReaper() error {
+	sessionsStore := pgstore.NewSessionStore(pgstore.SessionStoreSpec{SessionFactory: e.DBSession})
+	projectsStore := pgstore.NewProjectStore(pgstore.ProjectStoreSpec{SessionFactory: e.DBSession})
+	checkpointStore := pgstore.NewRunCheckpointStore(pgstore.RunCheckpointStoreSpec{SessionFactory: e.DBSession})
+
+	reaper := checkpointreaper.NewCheckpointReaper(checkpointreaper.CheckpointReaperSpec{
+		SessionStore:    sessionsStore,
+		ProjectStore:    projectsStore,
+		CheckpointStore: checkpointStore,
+		StorageBackend:  e.StorageBackend,
+	})
+	if err := e.WorkerManager.RegisterWorker(reaper, checkpointreaper.CheckpointReaperOperand{}); err != nil {
+		return fmt.Errorf("register checkpoint reaper: %w", err)
 	}
 	return nil
 }

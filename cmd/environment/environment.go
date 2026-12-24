@@ -49,6 +49,7 @@ type Services struct {
 	RunUsageService                  services.RunUsageService
 	ArtifactService                  services.ArtifactService
 	RunService                       services.RunService
+	RunCheckpointService             runworker.RunCheckpointService
 	RunStreamService                 services.RunStreamService
 	ComputeInstanceService           services.ComputeInstanceService
 	ComputeProviderOperationsService services.ComputeProviderOperationsService

@@ -22,24 +22,24 @@ const maxConcurrentArtifactPublications = 5
 type publicationReconciler struct {
 	organisationResolver auth.OrganisationResolver
 	storageBackend       storage.StorageBackend
-	sessions             SessionStatusRecorder
 	runsStore            stores.RunStore
 	instancesStore       stores.ComputeInstanceStore
 	supervisor           SupervisorClient
 	artifacts            ArtifactPublisher
 	statusRecorder       RunStatusRecorder
+	checkpoints          RunCheckpointService
 }
 
 func newPublicationReconciler(spec RunWorkerSpec) *publicationReconciler {
 	return &publicationReconciler{
 		organisationResolver: spec.OrganisationResolver,
 		storageBackend:       spec.StorageBackend,
-		sessions:             spec.SessionStatusRecorder,
 		runsStore:            spec.RunsStore,
 		instancesStore:       spec.InstancesStore,
 		supervisor:           spec.Supervisor,
 		artifacts:            spec.ArtifactPublisher,
 		statusRecorder:       spec.StatusRecorder,
+		checkpoints:          spec.RunCheckpointService,
 	}
 }
 
@@ -156,17 +156,10 @@ func (r *publicationReconciler) reconcileCheckpoint(
 	run *models.Run,
 	session *models.Session,
 ) (subReconcilerResult, error) {
-	if !session.CheckpointEnabled {
+	if !session.CheckpointEnabled || run.Status.IsCheckpointPublished() {
 		return subReconcilerResult{}, nil
 	}
-	if !meta.IsStatusConditionTrue(run.Status.Conditions, models.RunCheckpointPublishedCondition) {
-		result, err := r.reconcileCheckpointPublication(ctx, run, session)
-		if err != nil || result.stopsChain() {
-			return result, err
-		}
-	}
-	err := r.sessions.InternalRecordLatestCheckpoint(ctx, session.ID, run.ID)
-	return subReconcilerResult{}, err
+	return r.reconcileCheckpointPublication(ctx, run, session)
 }
 
 func (r *publicationReconciler) reconcileCheckpointPublication(
@@ -185,7 +178,7 @@ func (r *publicationReconciler) reconcileCheckpointPublication(
 	if err != nil {
 		return subReconcilerResult{}, err
 	}
-	err = r.statusRecorder.InternalRecordCheckpointPublished(ctx, run.ID, checkpoint)
+	err = r.checkpoints.InternalRecordPublication(ctx, run.ID, checkpoint)
 	return subReconcilerResult{}, err
 }
 
@@ -195,18 +188,19 @@ func (r *publicationReconciler) uploadCheckpointToStorage(
 	session *models.Session,
 	instance *models.ComputeInstance,
 	supervisorRun *supervisor.Run,
-) (checkpoint models.RunCheckpoint, operationErr error) {
+) (checkpoint PublishedCheckpoint, operationErr error) {
 	if supervisorRun.Status.Checkpoint == nil ||
 		supervisorRun.Status.SessionId == nil || *supervisorRun.Status.SessionId == "" {
-		return models.RunCheckpoint{}, apperrors.SupervisorProtocolFailure(
+		return PublishedCheckpoint{}, apperrors.SupervisorProtocolFailure(
 			"Supervisor reported a ready checkpoint without recovery metadata.",
 		)
 	}
 	organisationID, err := r.organisationResolver.OrganisationID(ctx, session.ProjectID)
 	if err != nil {
-		return models.RunCheckpoint{}, err
+		return PublishedCheckpoint{}, err
 	}
-	checkpoint = models.RunCheckpoint{
+	checkpoint = PublishedCheckpoint{
+		SessionID: session.ID,
 		StorageKey: models.CheckpointStorageKey(
 			organisationID,
 			run.ID,
@@ -217,18 +211,18 @@ func (r *publicationReconciler) uploadCheckpointToStorage(
 	}
 	exists, err := r.storageBackend.Exists(ctx, checkpoint.StorageKey)
 	if err != nil {
-		return models.RunCheckpoint{}, err
+		return PublishedCheckpoint{}, err
 	}
 	if exists {
 		return checkpoint, nil
 	}
 	archive, err := r.supervisor.OpenCheckpoint(ctx, instance, run.ID)
 	if err != nil {
-		return models.RunCheckpoint{}, err
+		return PublishedCheckpoint{}, err
 	}
 	defer func() { operationErr = errors.Join(operationErr, archive.Close()) }()
 	if err := r.storageBackend.Put(ctx, checkpoint.StorageKey, archive); err != nil && !errors.Is(err, storage.ErrAlreadyExists) {
-		return models.RunCheckpoint{}, fmt.Errorf("upload checkpoint for run %s: %w", run.ID, err)
+		return PublishedCheckpoint{}, fmt.Errorf("upload checkpoint for run %s: %w", run.ID, err)
 	}
 	return checkpoint, nil
 }

@@ -8,11 +8,12 @@ import (
 
 func PresentProject(project models.Project) api.Project {
 	return api.Project{
-		Id:        project.ID,
-		OrgId:     project.OrgID,
-		Name:      project.Name,
-		CreatedAt: project.CreatedAt,
-		UpdatedAt: project.UpdatedAt,
+		Id:                       project.ID,
+		OrgId:                    project.OrgID,
+		Name:                     project.Name,
+		CheckpointRetentionCount: *project.CheckpointRetentionCount,
+		CreatedAt:                project.CreatedAt,
+		UpdatedAt:                project.UpdatedAt,
 	}
 }
 

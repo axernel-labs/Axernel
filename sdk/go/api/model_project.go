@@ -22,19 +22,22 @@ type Project struct {
 	Name      string    `json:"name"`
 	CreatedAt time.Time `json:"createdAt"`
 	UpdatedAt time.Time `json:"updatedAt"`
+	// Number of checkpoints to keep per session. Zero keeps all checkpoints.
+	CheckpointRetentionCount int32 `json:"checkpointRetentionCount"`
 }
 
 // NewProject instantiates a new Project object
 // This constructor will assign default values to properties that have it defined,
 // and makes sure properties required by API are set, but the set of arguments
 // will change when the set of required properties is changed
-func NewProject(id string, orgId string, name string, createdAt time.Time, updatedAt time.Time) *Project {
+func NewProject(id string, orgId string, name string, createdAt time.Time, updatedAt time.Time, checkpointRetentionCount int32) *Project {
 	this := Project{}
 	this.Id = id
 	this.OrgId = orgId
 	this.Name = name
 	this.CreatedAt = createdAt
 	this.UpdatedAt = updatedAt
+	this.CheckpointRetentionCount = checkpointRetentionCount
 	return &this
 }
 
@@ -166,6 +169,30 @@ func (o *Project) SetUpdatedAt(v time.Time) {
 	o.UpdatedAt = v
 }
 
+// GetCheckpointRetentionCount returns the CheckpointRetentionCount field value
+func (o *Project) GetCheckpointRetentionCount() int32 {
+	if o == nil {
+		var ret int32
+		return ret
+	}
+
+	return o.CheckpointRetentionCount
+}
+
+// GetCheckpointRetentionCountOk returns a tuple with the CheckpointRetentionCount field value
+// and a boolean to check if the value has been set.
+func (o *Project) GetCheckpointRetentionCountOk() (*int32, bool) {
+	if o == nil {
+		return nil, false
+	}
+	return &o.CheckpointRetentionCount, true
+}
+
+// SetCheckpointRetentionCount sets field value
+func (o *Project) SetCheckpointRetentionCount(v int32) {
+	o.CheckpointRetentionCount = v
+}
+
 func (o Project) MarshalJSON() ([]byte, error) {
 	toSerialize := map[string]interface{}{}
 	if true {
@@ -182,6 +209,9 @@ func (o Project) MarshalJSON() ([]byte, error) {
 	}
 	if true {
 		toSerialize["updatedAt"] = o.UpdatedAt
+	}
+	if true {
+		toSerialize["checkpointRetentionCount"] = o.CheckpointRetentionCount
 	}
 	return json.Marshal(toSerialize)
 }

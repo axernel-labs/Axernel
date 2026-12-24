@@ -2,7 +2,6 @@ package models
 
 import (
 	"encoding/json"
-	"path"
 	"time"
 
 	"k8s.io/apimachinery/pkg/api/meta"
@@ -49,7 +48,6 @@ type RunStatus struct {
 	Conditions           []metav1.Condition `json:"conditions,omitempty"`
 	Submission           *RunSubmission     `json:"submission,omitempty"`
 	Artifacts            []RunArtifact      `json:"artifacts,omitempty"`
-	Checkpoint           *RunCheckpoint     `json:"checkpoint,omitempty"`
 	Failure              *RunFailure        `json:"failure,omitempty"`
 	ExecutionStartedAt   *time.Time         `json:"executionStartedAt,omitempty"`
 	ExecutionCompletedAt *time.Time         `json:"executionCompletedAt,omitempty"`
@@ -82,21 +80,6 @@ type RunUnableToComplete struct {
 type RunArtifact struct {
 	Name       string `json:"name"`
 	ArtifactID string `json:"artifactId"`
-}
-
-type RunCheckpoint struct {
-	StorageKey      string `json:"storageKey"`
-	RunnerSessionID string `json:"runnerSessionId"`
-	SizeBytes       int64  `json:"sizeBytes"`
-}
-
-func CheckpointStorageKey(organisationID string, runID string, computeInstanceID string) string {
-	return path.Join(
-		organisationID,
-		"checkpoints",
-		runID,
-		computeInstanceID+".tar.gz",
-	)
 }
 
 type RunFailure struct {
@@ -147,6 +130,19 @@ const (
 	RunReasonTerminalFailure      = "TerminalFailure"
 	RunReasonCancellationRecorded = "CancellationRecorded"
 )
+
+func (s RunStatus) IsCheckpointPublished() bool {
+	return meta.IsStatusConditionTrue(s.Conditions, RunCheckpointPublishedCondition)
+}
+
+func (s *RunStatus) MarkCheckpointPublished() {
+	meta.SetStatusCondition(&s.Conditions, metav1.Condition{
+		Type:    RunCheckpointPublishedCondition,
+		Status:  metav1.ConditionTrue,
+		Reason:  RunReasonCheckpointPublished,
+		Message: "The checkpoint has been retained.",
+	})
+}
 
 func (s RunStatus) HasExecutionStarted() bool {
 	return meta.IsStatusConditionTrue(s.Conditions, RunExecutionStartedCondition)

@@ -33,12 +33,12 @@ type SessionStore interface {
 		params ListParams,
 	) (*PaginatedResult[models.Session], error)
 
-	SetRunnerSessionID(ctx context.Context, sessionID string, runnerSessionID string) error
+	UpdateRunnerSessionID(ctx context.Context, sessionID string, runnerSessionID string) error
 	ClearRunnerSessionID(ctx context.Context, sessionID string) error
-	SetLatestCheckpointRun(ctx context.Context, sessionID string, checkpointRunID string) error
+	UpdateLatestCheckpointRunID(ctx context.Context, sessionID string, checkpointRunID string) error
 	Create(ctx context.Context, session *models.Session) (*models.Session, error)
 	Get(ctx context.Context, sessionID string) (*models.Session, error)
 	GetForUpdate(ctx context.Context, sessionID string) (*models.Session, error)
-	SetCurrentComputeInstance(ctx context.Context, sessionID string, instanceID string) error
-	SetClosedAt(ctx context.Context, sessionID string, closedAt time.Time) error
+	UpdateCurrentComputeInstanceID(ctx context.Context, sessionID string, instanceID string) error
+	UpdateClosedAt(ctx context.Context, sessionID string, closedAt time.Time) error
 }

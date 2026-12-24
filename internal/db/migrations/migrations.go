@@ -68,4 +68,7 @@ var MigrationList = []*gormigrate.Migration{
 	addRunUsageProjectIndex(),
 	addSessionProjectIndex(),
 	storeInlineSkillContent(),
+	addProjectCheckpointRetention(),
+	createRunCheckpointsTable(),
+	moveRunCheckpoints(),
 }

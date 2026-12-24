@@ -114,10 +114,16 @@ type ComputeProvider interface {
 	Inspect(ctx context.Context, instance *models.ComputeInstance) (compute.Instance, error)
 }
 
+type PublishedCheckpoint struct {
+	SessionID       string
+	StorageKey      string
+	RunnerSessionID string
+	SizeBytes       int64
+}
+
 type RunStatusRecorder interface {
 	InternalRecordCancelled(ctx context.Context, runID string) (*models.Run, error)
 	InternalRecordCompleted(ctx context.Context, run *models.Run) (bool, error)
-	InternalRecordCheckpointPublished(ctx context.Context, runID string, checkpoint models.RunCheckpoint) error
 	InternalRecordArtifactsPublished(ctx context.Context, runID string, artifacts []models.RunArtifact) error
 	InternalRecordExecutionStarted(ctx context.Context, runID string, executionStartedAt time.Time) error
 	InternalRecordExecutionCompleted(
@@ -170,8 +176,9 @@ type SupervisorComputeProvider interface {
 	Execute(ctx context.Context, instance *models.ComputeInstance, command compute.Command) (compute.CommandResult, error)
 }
 
-type CheckpointRestoreStatusRecorder interface {
-	InternalRecordCheckpointRestored(ctx context.Context, instanceID string, checkpointRunID string) error
+type RunCheckpointService interface {
+	InternalRecordPublication(ctx context.Context, runID string, input PublishedCheckpoint) error
+	InternalRecordRestoration(ctx context.Context, instanceID string, checkpointRunID string) error
 }
 
 type PublishArtifactInput struct {
@@ -188,5 +195,4 @@ type ArtifactPublisher interface {
 
 type SessionStatusRecorder interface {
 	InternalRecordRunnerSessionID(ctx context.Context, sessionID string, runnerSessionID string) error
-	InternalRecordLatestCheckpoint(ctx context.Context, sessionID string, checkpointRunID string) error
 }
