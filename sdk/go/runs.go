@@ -233,7 +233,7 @@ func (r *Runs) newRun(run *api.Run) *Run {
 	}
 
 	submission := run.Status.Submission
-	if submission == nil {
+	if result.Phase != RunCompleted || submission == nil {
 		return result
 	}
 	switch {

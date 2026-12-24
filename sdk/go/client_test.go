@@ -104,6 +104,23 @@ var _ = Describe("Go SDK", func() {
 		Expect(server.getRun.timesCalled()).To(Equal(2))
 	}, SpecTimeout(10*time.Second))
 
+	It("withholds the submitted result when publishing the artifact fails", func(ctx SpecContext) {
+		server := startFakeServer()
+		server.getRun.respondWith(fakeResponse{status: http.StatusOK, body: runJSON(`{
+			"phase": "Failed",
+			"submission": {"result": {"value": "Report ready"}},
+			"failure": {"code": "artifact_unavailable", "message": "Missing report.pdf"}
+		}`)})
+		session := server.openSession(ctx)
+
+		run, err := session.Runs.Get(ctx, "run-1")
+
+		Expect(err).NotTo(HaveOccurred())
+		Expect(run.Failure).NotTo(BeNil())
+		Expect(run.Failure.Code).To(Equal("artifact_unavailable"))
+		Expect(run.Result).To(BeNil())
+	})
+
 	It("continues the events after the last one when the connection is lost", func(ctx SpecContext) {
 		server := startFakeServer()
 		server.runEvents.respondWith(firstEventThenConnectionLost, secondEventThenEnd)
