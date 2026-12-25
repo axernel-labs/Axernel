@@ -61,6 +61,12 @@ AXERNEL_TEST_RUNNER=strands make test-supervisor-integration
 
 CI checks that generated code is up to date. After changing an OpenAPI specification, regenerate the affected clients from the repository root and commit the changes.
 
+On a fresh checkout, install the TypeScript SDK dependencies before generating its client.
+
+```sh
+(cd sdk/typescript && corepack pnpm install --frozen-lockfile --ignore-scripts)
+```
+
 | Specification | Command |
 |---|---|
 | `config/openapi.yaml` | `make generate-backend-api generate-python-api generate-typescript-api` |

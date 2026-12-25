@@ -12,7 +12,7 @@ permissions:
 
 concurrency:
   group: release-python-sdk
-  cancel-in-progress: false
+  queue: max
 
 jobs:
   version:
@@ -166,7 +166,11 @@ jobs:
             git push origin "refs/tags/$tag"
           fi
 
-          if gh release view "$tag" >/dev/null 2>&1; then
+          if draft=$(gh release view "$tag" --json isDraft --jq '.isDraft'); then
+            if [[ "$draft" == "true" ]]; then
+              echo "::error::Review the unfinished draft for $tag before retrying."
+              exit 1
+            fi
             echo "Release $tag already exists"
             exit 0
           fi

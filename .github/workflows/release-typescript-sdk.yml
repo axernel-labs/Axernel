@@ -12,7 +12,7 @@ permissions:
 
 concurrency:
   group: release-typescript-sdk
-  cancel-in-progress: false
+  queue: max
 
 jobs:
   version:
@@ -123,10 +123,11 @@ jobs:
           package="axernel-$VERSION.tgz"
           registry="https://registry.npmjs.org/axernel/$VERSION"
 
-          status=$(curl -sS -o package.json -w '%{http_code}' "$registry")
+          metadata="$RUNNER_TEMP/npm-version.json"
+          status=$(curl -sS -o "$metadata" -w '%{http_code}' "$registry")
 
           if [[ "$status" == "200" ]]; then
-            published=$(jq -er '.dist.integrity' package.json)
+            published=$(jq -er '.dist.integrity' "$metadata")
             local="sha512-$(openssl dgst -sha512 -binary "$package" | openssl base64 -A)"
 
             if [[ "$published" != "$local" ]]; then
@@ -143,12 +144,11 @@ jobs:
             exit 1
           fi
 
-          tag=latest
           if [[ "$VERSION" == *-rc.* ]]; then
-            tag=next
+            npm publish "$package" --access public --tag next
+          else
+            npm publish "$package" --access public
           fi
-
-          npm publish "$package" --access public --tag "$tag"
 
   install:
     needs: [version, publish]
@@ -203,7 +203,11 @@ jobs:
             git push origin "refs/tags/$tag"
           fi
 
-          if gh release view "$tag" >/dev/null 2>&1; then
+          if draft=$(gh release view "$tag" --json isDraft --jq '.isDraft'); then
+            if [[ "$draft" == "true" ]]; then
+              echo "::error::Review the unfinished draft for $tag before retrying."
+              exit 1
+            fi
             echo "Release $tag already exists"
             exit 0
           fi
