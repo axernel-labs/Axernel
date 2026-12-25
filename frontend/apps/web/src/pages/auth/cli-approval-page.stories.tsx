@@ -17,7 +17,7 @@ export const GrantsTallerThanScreen: Story = {
   play: async ({ canvas }) => {
     await userEvent.click(await canvas.findByLabelText(/^Organisation/))
     await userEvent.click(await screen.findByRole('option', { name: 'Analytical Engines' }))
-    await canvas.findByRole('heading', { name: /Organisation permissions/ })
+    await canvas.findByRole('radio', { name: 'Organisation · 0' })
 
     const title = canvas.getByRole('heading', { level: 1 })
     const lastGrant = canvas.getAllByRole('checkbox').at(-1)!

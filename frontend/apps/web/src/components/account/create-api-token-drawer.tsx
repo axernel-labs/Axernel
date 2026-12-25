@@ -99,20 +99,22 @@ function TokenForm({
   }
 
   return (
-    <form aria-label="New API token" noValidate className="flex min-h-0 flex-1 flex-col" onSubmit={(event) => void submit(event)}>
+    <form aria-label="New API token" noValidate className="row-span-full flex min-h-0 flex-col" onSubmit={(event) => void submit(event)}>
       <DrawerHeader title="New API token" description={`Choose what the token can do in ${organisationName}. Your roles still limit its access.`} />
-      <DrawerBody>
+      <DrawerBody className="flex-1">
         <FieldShell label="Name" htmlFor="token-name" required>
           <Input id="token-name" value={draft.name} placeholder="CI pipeline" onChange={(event) => change({ name: event.target.value })} />
         </FieldShell>
         <FieldShell label="Expires" required>
           <SegmentedControl fill options={EXPIRY_OPTIONS} value={draft.expiry} onValueChange={(expiry: Expiry) => change({ expiry })} aria-label="Expires" />
         </FieldShell>
-        <TokenScopeFields projects={projects} grants={grants} draft={draft} onChange={change} />
+        <div className="-mx-5">
+          <TokenScopeFields projects={projects} grants={grants} draft={draft} onChange={change} />
+        </div>
       </DrawerBody>
       <DrawerFooter>
         {failure && <FieldError className="mt-0">{failure}</FieldError>}
-        <DrawerActions>
+        <DrawerActions leading={<p className="text-meta text-fg-muted">{`${draft.projectGrants.length} project, ${draft.organisationGrants.length} organisation permissions`}</p>}>
           <Button type="submit" loading={submitting} loadingText="Creating token">
             Create token
           </Button>
