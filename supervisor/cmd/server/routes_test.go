@@ -39,8 +39,9 @@ func assignment(t testing.TB, runner *string) []byte {
 	}
 	value := map[string]any{
 		"spec": map[string]any{
-			"input": map[string]any{"data": map[string]any{"task": "Write a report"}},
-			"agent": agent,
+			"captureCheckpointArchive": false,
+			"input":                    map[string]any{"data": map[string]any{"task": "Write a report"}},
+			"agent":                    agent,
 			"model": map[string]any{
 				"baseUrl": "https://models.example/v1", "modelId": "example/model",
 				"credentialRef": "model-key", "contextWindowLimit": 100000,

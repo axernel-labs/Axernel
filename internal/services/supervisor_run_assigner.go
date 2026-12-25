@@ -480,9 +480,9 @@ func buildSupervisorAssignment(input supervisorAssignmentInput) (supervisor.Assi
 
 	assignment := supervisor.AssignRunRequest{
 		Spec: supervisor.RunSpec{
-			CheckpointEnabled: &input.Session.CheckpointEnabled,
-			SessionId:         input.RunnerSessionID,
-			Input:             buildSupervisorInput(input.Run.Spec.Input, input.SessionAttachments, input.RunAttachments),
+			CaptureCheckpointArchive: input.Session.CheckpointEnabled,
+			SessionId:                input.RunnerSessionID,
+			Input:                    buildSupervisorInput(input.Run.Spec.Input, input.SessionAttachments, input.RunAttachments),
 			Agent: supervisor.AgentSpec{
 				Runner:           string(input.AgentVersion.Spec.Harness),
 				Instructions:     input.AgentVersion.Spec.Instructions,

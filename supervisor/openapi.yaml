@@ -421,17 +421,18 @@ components:
     RunSpec:
       type: object
       additionalProperties: false
-      required: [input, agent, model, limits]
+      required: [input, agent, model, limits, captureCheckpointArchive]
       description: >-
         Immutable requested work. Session ID is omitted for a fresh conversation.
         Workspace and state roots belong to the supervisor sandbox, not this spec.
       properties:
-        checkpointEnabled:
+        captureCheckpointArchive:
           type: boolean
-          default: false
           description: >-
-            Capture the workspace and session state after an accepted outcome and
-            runner exit. Processing completes only after capture succeeds.
+            Capture the workspace and session state as a local archive after an
+            accepted outcome and runner exit. When false, the supervisor skips
+            archive generation whether checkpointing is disabled or the backend
+            takes a provider snapshot after processing completes.
         sessionId:
           type: string
           pattern: '^[a-z0-9_-]{1,128}$'
@@ -760,10 +761,10 @@ components:
         before checkpoint capture. Completed=True means all supervisor processing has
         finished. Cancelled=True records completed cancellation without checkpoint capture.
         Cancellation requests do not override observed execution outcomes.
-        When checkpointEnabled is true, the completed phase also
-        requires successful local checkpoint capture. CheckpointReady=False reports
-        pending or failed capture; capture retries do not rerun the agent. The backend
-        publishes the durable recovery point after retaining the downloaded bundle.
+        When captureCheckpointArchive is true, the completed phase also requires
+        successful local archive capture. CheckpointReady=False reports pending or
+        failed capture. Capture retries do not rerun the agent. When false, the
+        supervisor completes processing without setting CheckpointReady.
     RunCheckpoint:
       type: object
       additionalProperties: false

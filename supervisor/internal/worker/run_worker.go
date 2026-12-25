@@ -217,7 +217,7 @@ func (w *RunWorker) completeAcceptedRun(ctx context.Context, run models.Run) err
 	if err := w.service.RecordExecutionCompleted(ctx, run.ID, run.Status.RunAttempt); err != nil {
 		return err
 	}
-	if run.Spec.CheckpointEnabled {
+	if run.Spec.CaptureCheckpointArchive {
 		if err := w.reconcileCheckpoint(ctx, run); err != nil {
 			return err
 		}

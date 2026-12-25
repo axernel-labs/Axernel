@@ -16,13 +16,13 @@ import (
 
 // RunSpec Immutable requested work. Session ID is omitted for a fresh conversation. Workspace and state roots belong to the supervisor sandbox, not this spec.
 type RunSpec struct {
-	// Capture the workspace and session state after an accepted outcome and runner exit. Processing completes only after capture succeeds.
-	CheckpointEnabled *bool       `json:"checkpointEnabled,omitempty"`
-	SessionId         *string     `json:"sessionId,omitempty"`
-	Input             RunInput    `json:"input"`
-	Agent             AgentSpec   `json:"agent"`
-	Model             ModelSpec   `json:"model"`
-	McpGateway        *MCPGateway `json:"mcpGateway,omitempty"`
+	// Capture the workspace and session state as a local archive after an accepted outcome and runner exit. When false, the supervisor skips archive generation whether checkpointing is disabled or the backend takes a provider snapshot after processing completes.
+	CaptureCheckpointArchive bool        `json:"captureCheckpointArchive"`
+	SessionId                *string     `json:"sessionId,omitempty"`
+	Input                    RunInput    `json:"input"`
+	Agent                    AgentSpec   `json:"agent"`
+	Model                    ModelSpec   `json:"model"`
+	McpGateway               *MCPGateway `json:"mcpGateway,omitempty"`
 	// Tool-visible environment variable names mapped to credential references. Values are supplied separately in AssignRunRequest.credentials. Omission means none.
 	EnvironmentCredentials *map[string]CredentialReference `json:"environmentCredentials,omitempty"`
 	// Required artifact declarations. Omission means none.
@@ -34,10 +34,9 @@ type RunSpec struct {
 // This constructor will assign default values to properties that have it defined,
 // and makes sure properties required by API are set, but the set of arguments
 // will change when the set of required properties is changed
-func NewRunSpec(input RunInput, agent AgentSpec, model ModelSpec, limits RunLimits) *RunSpec {
+func NewRunSpec(captureCheckpointArchive bool, input RunInput, agent AgentSpec, model ModelSpec, limits RunLimits) *RunSpec {
 	this := RunSpec{}
-	var checkpointEnabled bool = false
-	this.CheckpointEnabled = &checkpointEnabled
+	this.CaptureCheckpointArchive = captureCheckpointArchive
 	this.Input = input
 	this.Agent = agent
 	this.Model = model
@@ -50,41 +49,31 @@ func NewRunSpec(input RunInput, agent AgentSpec, model ModelSpec, limits RunLimi
 // but it doesn't guarantee that properties required by API are set
 func NewRunSpecWithDefaults() *RunSpec {
 	this := RunSpec{}
-	var checkpointEnabled bool = false
-	this.CheckpointEnabled = &checkpointEnabled
 	return &this
 }
 
-// GetCheckpointEnabled returns the CheckpointEnabled field value if set, zero value otherwise.
-func (o *RunSpec) GetCheckpointEnabled() bool {
-	if o == nil || o.CheckpointEnabled == nil {
+// GetCaptureCheckpointArchive returns the CaptureCheckpointArchive field value
+func (o *RunSpec) GetCaptureCheckpointArchive() bool {
+	if o == nil {
 		var ret bool
 		return ret
 	}
-	return *o.CheckpointEnabled
+
+	return o.CaptureCheckpointArchive
 }
 
-// GetCheckpointEnabledOk returns a tuple with the CheckpointEnabled field value if set, nil otherwise
+// GetCaptureCheckpointArchiveOk returns a tuple with the CaptureCheckpointArchive field value
 // and a boolean to check if the value has been set.
-func (o *RunSpec) GetCheckpointEnabledOk() (*bool, bool) {
-	if o == nil || o.CheckpointEnabled == nil {
+func (o *RunSpec) GetCaptureCheckpointArchiveOk() (*bool, bool) {
+	if o == nil {
 		return nil, false
 	}
-	return o.CheckpointEnabled, true
+	return &o.CaptureCheckpointArchive, true
 }
 
-// HasCheckpointEnabled returns a boolean if a field has been set.
-func (o *RunSpec) HasCheckpointEnabled() bool {
-	if o != nil && o.CheckpointEnabled != nil {
-		return true
-	}
-
-	return false
-}
-
-// SetCheckpointEnabled gets a reference to the given bool and assigns it to the CheckpointEnabled field.
-func (o *RunSpec) SetCheckpointEnabled(v bool) {
-	o.CheckpointEnabled = &v
+// SetCaptureCheckpointArchive sets field value
+func (o *RunSpec) SetCaptureCheckpointArchive(v bool) {
+	o.CaptureCheckpointArchive = v
 }
 
 // GetSessionId returns the SessionId field value if set, zero value otherwise.
@@ -313,8 +302,8 @@ func (o *RunSpec) SetLimits(v RunLimits) {
 
 func (o RunSpec) MarshalJSON() ([]byte, error) {
 	toSerialize := map[string]interface{}{}
-	if o.CheckpointEnabled != nil {
-		toSerialize["checkpointEnabled"] = o.CheckpointEnabled
+	if true {
+		toSerialize["captureCheckpointArchive"] = o.CaptureCheckpointArchive
 	}
 	if o.SessionId != nil {
 		toSerialize["sessionId"] = o.SessionId

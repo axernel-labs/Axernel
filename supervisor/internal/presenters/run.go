@@ -89,8 +89,8 @@ func presentSpec(source models.RunSpec) (api.RunSpec, error) {
 		environmentCredentials[name] = api.CredentialReference{CredentialRef: ref.CredentialRef}
 	}
 	spec := api.RunSpec{
-		CheckpointEnabled: &source.CheckpointEnabled,
-		SessionId:         source.SessionID, Input: input,
+		CaptureCheckpointArchive: source.CaptureCheckpointArchive,
+		SessionId:                source.SessionID, Input: input,
 		Agent: api.AgentSpec{
 			Runner:       string(source.Agent.Runner),
 			Instructions: source.Agent.Instructions,

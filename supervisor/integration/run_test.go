@@ -422,8 +422,7 @@ var _ = Describe("supervisor sandbox", func() {
 		By("assigning the report with checkpoint capture enabled")
 
 		assignment := reportAssignment(model.BaseURL)
-		enabled := true
-		assignment.Spec.CheckpointEnabled = &enabled
+		assignment.Spec.CaptureCheckpointArchive = true
 
 		Expect(supervisor.AssignRunRequest(ctx, reportRunID, assignment)).To(Succeed())
 
@@ -479,8 +478,7 @@ var _ = Describe("supervisor sandbox", func() {
 
 			By("writing and checkpointing the first run's report")
 			original := reportAssignment(model.BaseURL)
-			enabled := true
-			original.Spec.CheckpointEnabled = &enabled
+			original.Spec.CaptureCheckpointArchive = true
 			Expect(supervisor.AssignRunRequest(ctx, reportRunID, original)).To(Succeed())
 			first := waitForCompletedRun(ctx, supervisor, reportRunID)
 			Expect(first.Status.Failure).To(BeNil())
@@ -533,8 +531,7 @@ var _ = Describe("supervisor sandbox", func() {
 		assignment := taskAssignment(model.BaseURL,
 			"Remember the project codename: Cedar Finch. Write the initial project notes.")
 		assignment.Spec.Limits.MaxSteps = 10
-		enabled := true
-		assignment.Spec.CheckpointEnabled = &enabled
+		assignment.Spec.CaptureCheckpointArchive = true
 
 		Expect(supervisor.AssignRunRequest(ctx, "original", assignment)).To(Succeed())
 		original := waitForCompletedRun(ctx, supervisor, "original")
@@ -602,8 +599,7 @@ var _ = Describe("supervisor sandbox", func() {
 		By("completing the first task and publishing its recovery point")
 
 		initialAssignment := taskAssignment(model.BaseURL, "Write the approved project notes.")
-		enabled := true
-		initialAssignment.Spec.CheckpointEnabled = &enabled
+		initialAssignment.Spec.CaptureCheckpointArchive = true
 		initialAssignment.Spec.Limits.MaxSteps = 10
 
 		Expect(supervisor.AssignRunRequest(ctx, "approved-notes", initialAssignment)).To(Succeed())
@@ -700,8 +696,7 @@ var _ = Describe("supervisor sandbox", func() {
 			}),
 		}
 		assignment.Spec.Limits.MaxSteps = 10
-		enabled := true
-		assignment.Spec.CheckpointEnabled = &enabled
+		assignment.Spec.CaptureCheckpointArchive = true
 
 		Expect(supervisor.AssignRunRequest(ctx, "install-skill", assignment)).To(Succeed())
 		original := waitForCompletedRun(ctx, supervisor, "install-skill")
