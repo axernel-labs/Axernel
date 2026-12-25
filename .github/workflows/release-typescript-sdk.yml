@@ -131,8 +131,21 @@ jobs:
             local="sha512-$(openssl dgst -sha512 -binary "$package" | openssl base64 -A)"
 
             if [[ "$published" != "$local" ]]; then
-              echo "::error::Published package differs from the build"
-              exit 1
+              archive="$RUNNER_TEMP/$package"
+              curl -fsS "https://registry.npmjs.org/axernel/-/$package" -o "$archive"
+              integrity="sha512-$(openssl dgst -sha512 -binary "$archive" | openssl base64 -A)"
+              if [[ "$integrity" != "$published" ]]; then
+                echo "::error::Downloaded package failed npm integrity verification"
+                exit 1
+              fi
+
+              gzip_os_offset=9
+              if ! cmp --bytes="$gzip_os_offset" "$package" "$archive" ||
+                 ! cmp --ignore-initial="$((gzip_os_offset + 1))" "$package" "$archive"; then
+                echo "::error::Published package differs from the build"
+                exit 1
+              fi
+              mv "$archive" "$package"
             fi
 
             echo "axernel@$VERSION is already published"
@@ -149,6 +162,12 @@ jobs:
           else
             npm publish "$package" --access public
           fi
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: published-typescript-sdk
+          path: axernel-*.tgz
+          if-no-files-found: error
 
   install:
     needs: [version, publish]
@@ -180,7 +199,7 @@ jobs:
 
       - uses: actions/download-artifact@v8
         with:
-          name: typescript-sdk
+          name: published-typescript-sdk
           path: dist
 
       - name: Publish GitHub Release
