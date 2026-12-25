@@ -1,34 +1,27 @@
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
 import type { Agent } from '@/api/agents'
-import { callCode, type CodeLanguage } from '@/calc/agent-code'
+import { CALL_LANGUAGES, callCode, SDK_DOCS, type CallLanguage } from '@/calc/agent-code'
 import { CodeBlock } from '@/components/shared/code-block'
-import { SegmentedControl, type SegmentedControlOption } from '@/components/ui/segmented-control'
+import { SegmentedControl } from '@/components/ui/segmented-control'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useAgentCall } from '@/hooks/use-agent-call'
-import { ROUTES } from '@/lib/routes'
 
-type CallLanguage = Exclude<CodeLanguage, 'yaml'>
-const LANGUAGES: SegmentedControlOption<CallLanguage>[] = [
-  { value: 'go', label: 'Go' },
-  { value: 'http', label: 'HTTP' },
-]
-
-export function CredentialsNote({ needsAuthorization = false }: { needsAuthorization?: boolean }) {
+/** Where to get the SDK the code uses. HTTP has nothing to install. */
+export function InstallLink({ language }: { language: CallLanguage }) {
+  if (language === 'http') return null
+  const { name, url } = SDK_DOCS[language]
   return (
     <p className="mt-2.5 text-meta text-fg-muted">
-      Set <code className="font-mono">AXERNEL_URL</code> and <code className="font-mono">AXERNEL_API_TOKEN</code> before running this example.{' '}
-      {needsAuthorization && <>Replace <code className="font-mono">AUTHORIZATION_ID</code> with the authorization ID for each MCP connection.{' '}</>}
-      <Link to={ROUTES.apiTokens} className="underline underline-offset-3 hover:text-foreground">
-        Create a token
-      </Link>
+      <a href={url} target="_blank" rel="noreferrer" className="underline underline-offset-3 hover:text-foreground">
+        Install the {name}
+      </a>
     </p>
   )
 }
 
 export function RunFromCode({ agents }: { agents: Agent[] }) {
   const [agentId, setAgentId] = useState(agents[0].id)
-  const [language, setLanguage] = useState<CallLanguage>('go')
+  const [language, setLanguage] = useState<CallLanguage>('python')
   const agent = agents.find(({ id }) => id === agentId)!
   const call = useAgentCall(agent)
   return (
@@ -49,10 +42,10 @@ export function RunFromCode({ agents }: { agents: Agent[] }) {
             ))}
           </SelectContent>
         </Select>
-        <SegmentedControl options={LANGUAGES} value={language} onValueChange={setLanguage} aria-label="Language" />
+        <SegmentedControl options={CALL_LANGUAGES} value={language} onValueChange={setLanguage} aria-label="Language" />
       </div>
-      <CodeBlock code={callCode(call, language)} label={`Code that runs ${agent.name}`} />
-      <CredentialsNote needsAuthorization={!!call.session.mcpCredentials?.length} />
+      <CodeBlock key={language} code={callCode(call, language)} label={`Code that runs ${agent.name}`} />
+      <InstallLink language={language} />
     </section>
   )
 }

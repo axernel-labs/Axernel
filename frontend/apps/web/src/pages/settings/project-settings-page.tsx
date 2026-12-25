@@ -85,7 +85,7 @@ function GeneralTab() {
         </form>
         {project.name === SDK_DEFAULT_PROJECT && (
           <AlertBanner tone="info">
-            The Go SDK looks for a project named <code>Default</code>. If you rename it, update code that calls <code>Projects.Default</code> to use <code>Projects.Find</code> with the new name.
+            The SDKs look for a project named <code>Default</code>. If you rename it, update code that asks for the default project to find it by its new name.
           </AlertBanner>
         )}
       </SplitSection>

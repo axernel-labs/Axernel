@@ -4,7 +4,28 @@ import type { CreateSessionRequest } from '@/api/sessions'
 import { skeleton } from './contract-schema'
 import { toYaml } from './yaml'
 
-export type CodeLanguage = 'go' | 'http' | 'yaml'
+export type CallLanguage = 'python' | 'typescript' | 'go' | 'http'
+
+/** What a call can be written in, in the order the console offers them. */
+export const CALL_LANGUAGES: { value: CallLanguage; label: string }[] = [
+  { value: 'python', label: 'Python' },
+  { value: 'typescript', label: 'TypeScript' },
+  { value: 'go', label: 'Go' },
+  { value: 'http', label: 'HTTP' },
+]
+
+export const INSTALL_COMMANDS: Record<Exclude<CallLanguage, 'http'>, string> = {
+  python: 'pip install axernel',
+  typescript: 'npm install axernel',
+  go: 'go get github.com/axernel-labs/axernel/sdk/go',
+}
+
+/** Where each SDK says how to install it. */
+export const SDK_DOCS: Record<Exclude<CallLanguage, 'http'>, { name: string; url: string }> = {
+  python: { name: 'Python SDK', url: 'https://github.com/axernel-labs/Axernel/tree/main/sdk/python#installation' },
+  typescript: { name: 'TypeScript SDK', url: 'https://github.com/axernel-labs/Axernel/tree/main/sdk/typescript#installation' },
+  go: { name: 'Go SDK', url: 'https://pkg.go.dev/github.com/axernel-labs/axernel/sdk/go' },
+}
 
 /** Where the SDKs look when no project is named. */
 export const SDK_DEFAULT_PROJECT = 'Default'
@@ -31,6 +52,157 @@ export function blankCall(project: AgentCall['project'], agent: Agent, connectio
     session: { agentVersionId: id, ...(mcpCredentials.length > 0 ? { mcpCredentials } : {}) },
     run: { input: { data: skeleton(spec.inputSchema) ?? {} } },
   }
+}
+
+/** The lines of a list or an object, indented between its brackets. Nothing when there are none. */
+function block(open: string, lines: string[], close: string, indent: string): string[] {
+  return lines.length === 0 ? [] : [open, ...lines.map((line) => indent + line), close]
+}
+
+function runData({ input }: CreateRunRequest): unknown {
+  return 'data' in input ? input.data : null
+}
+
+function runAttachments({ input }: CreateRunRequest): CreateSessionRequest['attachments'] {
+  return 'data' in input ? input.attachments : undefined
+}
+
+function pythonValue(value: unknown): string {
+  if (value === null) return 'None'
+  if (typeof value === 'boolean') return value ? 'True' : 'False'
+  if (Array.isArray(value)) return `[${value.map(pythonValue).join(', ')}]`
+  if (typeof value === 'object') return `{${Object.entries(value as object).map(([key, child]) => `${JSON.stringify(key)}: ${pythonValue(child)}`).join(', ')}}`
+  return JSON.stringify(value)
+}
+
+function pythonInput(data: unknown): string[] {
+  const fields = typeof data === 'object' && data !== null && !Array.isArray(data) ? Object.entries(data) : []
+  if (fields.length === 0) return [`input=${pythonValue(data)},`]
+  return block('input={', fields.map(([key, value]) => `${JSON.stringify(key)}: ${pythonValue(value)},`), '},', '    ')
+}
+
+function pythonCredentials(credentials: CreateSessionRequest['mcpCredentials'] = []): string[] {
+  const lines = credentials.map(({ connectionName, authorizationId }) => `MCPCredentials(connection_name=${JSON.stringify(connectionName)}, authorization_id=${JSON.stringify(authorizationId)}),`)
+  return block('mcp_credentials=[', lines, '],', '    ')
+}
+
+function pythonAttachments(attachments: CreateSessionRequest['attachments'] = [], names: Record<string, string>): string[] {
+  const lines = attachments.map(({ fileId, description }) => {
+    const comment = names[fileId] ? `  # ${names[fileId]}` : ''
+    return `Attachment(file_id=${JSON.stringify(fileId)}${description ? `, description=${JSON.stringify(description)}` : ''}),${comment}`
+  })
+  return block('attachments=[', lines, '],', '    ')
+}
+
+function pythonCode({ project, agent, session, run, names = {} }: AgentCall): string {
+  const find = project.name === SDK_DEFAULT_PROJECT ? 'default()' : `find(${JSON.stringify(project.name)})`
+  const secrets = Object.keys(session.secrets ?? {})
+  const attaches = !!session.attachments?.length || !!runAttachments(run)?.length
+  const authorizes = !!session.mcpCredentials?.length || !!run.mcpCredentials?.length
+  const imports = [...(attaches ? ['Attachment'] : []), 'Axernel', ...(authorizes ? ['MCPCredentials'] : []), 'SessionParams']
+
+  const sessionParams = [
+    `# ${agent.name}`,
+    `agent_id=${JSON.stringify(agent.id)},`,
+    ...(session.name ? [`name=${JSON.stringify(session.name)},`] : []),
+    ...pythonCredentials(session.mcpCredentials),
+    ...(session.computeProviderId ? [`compute_provider_id=${JSON.stringify(session.computeProviderId)},`] : []),
+    ...(session.computeIdleTimeoutMinutes !== undefined ? [`compute_idle_timeout_minutes=${session.computeIdleTimeoutMinutes},`] : []),
+    ...(session.checkpointEnabled === false ? ['checkpoint_enabled=False,'] : []),
+    ...pythonAttachments(session.attachments, names),
+    ...block('metadata={', Object.entries(session.metadata ?? {}).map(([key, value]) => `${JSON.stringify(key)}: ${JSON.stringify(value)},`), '},', '    '),
+    ...block('secrets={', secrets.map((key) => `${JSON.stringify(key)}: os.environ[${JSON.stringify(key)}],`), '},', '    '),
+  ]
+  const runParams = [
+    ...pythonInput(runData(run)),
+    ...(run.timeoutMinutes ? [`timeout_minutes=${run.timeoutMinutes},`] : []),
+    ...pythonCredentials(run.mcpCredentials),
+    ...pythonAttachments(runAttachments(run), names),
+  ]
+  const body = [
+    `project = client.projects.${find}`,
+    '',
+    '# One session per conversation or customer',
+    ...block('session = project.sessions.create(SessionParams(', sessionParams, '))', '    '),
+    '',
+    ...block('run = session.runs.create(', runParams, ')', '    '),
+    '',
+    'finished = run.wait()',
+    'session.close()',
+  ]
+  return [
+    ...(secrets.length > 0 ? ['import os', ''] : []),
+    `from axernel import ${imports.join(', ')}`,
+    '',
+    'with Axernel() as client:',
+    ...body.map((line) => line && `    ${line}`),
+  ].join('\n')
+}
+
+function typescriptKey(key: string): string {
+  return /^[A-Za-z_$][\w$]*$/.test(key) ? key : JSON.stringify(key)
+}
+
+function typescriptValue(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(typescriptValue).join(', ')}]`
+  if (typeof value === 'object' && value !== null) {
+    const entries = Object.entries(value).map(([key, child]) => `${typescriptKey(key)}: ${typescriptValue(child)}`)
+    return entries.length === 0 ? '{}' : `{ ${entries.join(', ')} }`
+  }
+  return JSON.stringify(value)
+}
+
+function typescriptInput(data: unknown): string[] {
+  const fields = typeof data === 'object' && data !== null && !Array.isArray(data) ? Object.entries(data) : []
+  if (fields.length === 0) return [`input: ${typescriptValue(data)},`]
+  return block('input: {', fields.map(([key, value]) => `${typescriptKey(key)}: ${typescriptValue(value)},`), '},', '  ')
+}
+
+function typescriptCredentials(credentials: CreateSessionRequest['mcpCredentials'] = []): string[] {
+  return block('mcpCredentials: [', credentials.map(({ connectionName, authorizationId }) => `${typescriptValue({ connectionName, authorizationId })},`), '],', '  ')
+}
+
+function typescriptAttachments(attachments: CreateSessionRequest['attachments'] = [], names: Record<string, string>): string[] {
+  const lines = attachments.map(({ fileId, description }) => {
+    const comment = names[fileId] ? ` // ${names[fileId]}` : ''
+    return `${typescriptValue({ fileId, ...(description ? { description } : {}) })},${comment}`
+  })
+  return block('attachments: [', lines, '],', '  ')
+}
+
+function typescriptCode({ project, agent, session, run, names = {} }: AgentCall): string {
+  const find = project.name === SDK_DEFAULT_PROJECT ? 'default()' : `find(${JSON.stringify(project.name)})`
+  const sessionParams = [
+    `agentId: ${JSON.stringify(agent.id)}, // ${agent.name}`,
+    ...(session.name ? [`name: ${JSON.stringify(session.name)},`] : []),
+    ...typescriptCredentials(session.mcpCredentials),
+    ...(session.computeProviderId ? [`computeProviderId: ${JSON.stringify(session.computeProviderId)},`] : []),
+    ...(session.computeIdleTimeoutMinutes !== undefined ? [`computeIdleTimeoutMinutes: ${session.computeIdleTimeoutMinutes},`] : []),
+    ...(session.checkpointEnabled === false ? ['checkpointEnabled: false,'] : []),
+    ...typescriptAttachments(session.attachments, names),
+    ...block('metadata: {', Object.entries(session.metadata ?? {}).map(([key, value]) => `${typescriptKey(key)}: ${JSON.stringify(value)},`), '},', '  '),
+    ...block('secrets: {', Object.keys(session.secrets ?? {}).map((key) => `${typescriptKey(key)}: process.env.${key}!,`), '},', '  '),
+  ]
+  const runParams = [
+    ...typescriptInput(runData(run)),
+    ...(run.timeoutMinutes ? [`timeoutMinutes: ${run.timeoutMinutes},`] : []),
+    ...typescriptCredentials(run.mcpCredentials),
+    ...typescriptAttachments(runAttachments(run), names),
+  ]
+  return [
+    'import { Axernel } from "axernel";',
+    '',
+    'const client = new Axernel();',
+    `const project = await client.projects.${find};`,
+    '',
+    '// One session per conversation or customer',
+    ...block('const session = await project.sessions.create({', sessionParams, '});', '  '),
+    '',
+    ...block('const run = await session.runs.create({', runParams, '});', '  '),
+    '',
+    'const finished = await run.wait();',
+    'await session.close();',
+  ].join('\n')
 }
 
 function goValue(value: unknown): string {
@@ -65,8 +237,7 @@ function goAttachments(attachments: CreateSessionRequest['attachments'] = [], na
   )
 }
 
-function goInput(input: CreateRunRequest['input']): string[] {
-  const data = 'data' in input ? input.data : null
+function goInput(data: unknown): string[] {
   if (typeof data !== 'object' || data === null || Array.isArray(data)) return [`\tInput: ${goValue(data)},`]
   const entries = Object.entries(data)
   if (entries.length === 0) return ['\tInput: map[string]any{},']
@@ -97,10 +268,10 @@ function goCode({ project, agent, session, run, names = {} }: AgentCall): string
     'defer session.Close(ctx)',
     '',
     'run, err := session.Runs.Create(ctx, axernel.RunParams{',
-    ...goInput(run.input),
+    ...goInput(runData(run)),
     ...(run.timeoutMinutes ? [`\tTimeoutMinutes: ${run.timeoutMinutes},`] : []),
     ...goCredentials(run.mcpCredentials),
-    ...goAttachments('data' in run.input ? run.input.attachments : undefined, names),
+    ...goAttachments(runAttachments(run), names),
     '})',
     CHECK,
     'run, err = run.Wait(ctx)',
@@ -129,10 +300,10 @@ function httpCode({ project, session, run }: AgentCall): string {
   ].join('\n')
 }
 
-const CALL_CODE = { go: goCode, http: httpCode }
+const CALL_CODE: Record<CallLanguage, (call: AgentCall) => string> = { python: pythonCode, typescript: typescriptCode, go: goCode, http: httpCode }
 
 /** The two requests the console sends, as code that sends the same. */
-export function callCode(call: AgentCall, language: Exclude<CodeLanguage, 'yaml'>): string {
+export function callCode(call: AgentCall, language: CallLanguage): string {
   return CALL_CODE[language](call)
 }
 
