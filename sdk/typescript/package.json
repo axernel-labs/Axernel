@@ -3,12 +3,21 @@
   "version": "0.2.0",
   "description": "TypeScript SDK for Axernel",
   "license": "Apache-2.0",
+  "homepage": "https://github.com/axernel-labs/Axernel/tree/main/sdk/typescript",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/axernel-labs/Axernel.git",
+    "directory": "sdk/typescript"
+  },
+  "bugs": {
+    "url": "https://github.com/axernel-labs/Axernel/issues"
+  },
   "type": "module",
   "packageManager": "pnpm@10.33.2",
   "engines": {
     "node": ">=22"
   },
-  "files": ["dist"],
+  "files": ["dist", "LICENSE"],
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",

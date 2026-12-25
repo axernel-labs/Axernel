@@ -1,58 +1,106 @@
-# Release process
+# Go SDK Release Process
 
-## Preparing a release
+## Overview
 
-1. Review the changes since the previous release.
-2. Update `sdk/go/VERSION` with the new version.
-3. Open a pull request titled `Release Go SDK vX.Y.Z`.
-4. Verify that all CI checks pass before merging.
+The Axernel Go SDK is a Go module published under `github.com/axernel-labs/axernel/sdk/go`. Releases are managed independently of the Axernel server and other SDKs.
 
-Versions follow [Semantic Versioning](https://semver.org/) and include the `v` prefix.
+The following instructions use `v0.2.1` as an example.
 
-| Release | Example |
-|---|---|
-| Patch | `v0.1.1` |
-| Minor | `v0.2.0` |
-| Major | `v1.0.0` |
-| Release candidate | `v1.0.0-rc.1` |
+## Prepare a release
 
-## Publishing
+### Update the SDK version
 
-Merging the version change into `main` triggers the [Release Go SDK](../../.github/workflows/release-go-sdk.yml) workflow.
+1. Check out the latest `main` branch and create a release branch.
 
-The workflow:
+   ```sh
+   git switch main
+   git pull --ff-only
+   git switch -c release/go-sdk-v0.2.1
+   ```
 
-1. Builds and tests the SDK.
-2. Creates an annotated Git tag (`sdk/go/vX.Y.Z`).
-3. Installs the published module and compiles the quickstart.
-4. Publishes a GitHub Release.
+2. From the repository root, update the version.
 
-Pre-release versions are marked as such on GitHub.
+   ```sh
+   cd sdk/go
+   printf '%s\n' v0.2.1 > VERSION
+   ```
 
-## Failed releases
+   Use [Semantic Versioning](https://semver.org/) and include the `v` prefix in `VERSION`.
 
-For transient failures, re-run the failed jobs from GitHub Actions.
+3. Review the changes.
 
-If the tag already exists, the workflow verifies that it points to the release commit before proceeding.
+   ```sh
+   git diff -- VERSION
+   ```
 
-Do not move or delete a published tag. If a release requires a code change, publish a new version.
+### Submit a pull request
 
-## Updating the SDK dependency
+Commit the version change and push the branch.
 
-To update the SDK version used by the server and CLI, run the following from the repository root.
+```sh
+git add VERSION
+git commit -m "Release Go SDK v0.2.1"
+git push -u origin release/go-sdk-v0.2.1
+```
+
+Open a pull request against `main`. Verify that all required checks pass before merging.
+
+## Publish the release
+
+Merging the pull request triggers the [Release Go SDK](../../.github/workflows/release-go-sdk.yml) workflow.
+
+1. Validates the version against the module path and runs the SDK checks.
+2. Creates the annotated Git tag `sdk/go/v0.2.1`.
+3. Installs the published module and builds the quickstart.
+4. Creates a GitHub release.
+
+## Verify the release
+
+Check the tag on [GitHub](https://github.com/axernel-labs/Axernel/releases). Install the SDK in a new Go module and build the [quickstart](examples/quickstart/main.go).
 
 ```sh
 (
     set -e
     export GOWORK=off
-    go get github.com/axernel-labs/axernel/sdk/go@v0.1.0
+    cd "$(mktemp -d)"
+    go mod init example.com/sdk-check
+    go get github.com/axernel-labs/axernel/sdk/go@v0.2.1
+    go build github.com/axernel-labs/axernel/sdk/go/examples/quickstart
+)
+```
+
+## Release candidates
+
+Follow the same process, using the `-rc.N` suffix in `sdk/go/VERSION`.
+
+```sh
+printf '%s\n' v0.3.0-rc.1 > VERSION
+```
+
+The workflow creates the tag `sdk/go/v0.3.0-rc.1` and marks the GitHub release as a pre-release.
+
+## Recover from a failed release
+
+Re-run the failed jobs from GitHub Actions.
+
+If the tag already exists, the workflow verifies that it points to the release commit before proceeding.
+
+If the release requires a code change, submit the fix and prepare a new version. Do not move or delete a published tag.
+
+## Update the server and CLI
+
+After the release, update the SDK dependency in a separate pull request. Run the following commands from the repository root.
+
+```sh
+(
+    set -e
+    export GOWORK=off
+    go get github.com/axernel-labs/axernel/sdk/go@v0.2.1
     go mod tidy
     go build ./...
     go test ./...
 )
 ```
-
-Replace `v0.1.0` with the desired version.
 
 Verify the workspace build and tests.
 
@@ -60,5 +108,3 @@ Verify the workspace build and tests.
 go build ./... ./sdk/go/...
 go test ./... ./sdk/go/...
 ```
-
-Submit the dependency changes in a separate pull request.

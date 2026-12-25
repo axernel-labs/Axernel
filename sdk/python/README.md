@@ -1,10 +1,31 @@
 # Axernel Python SDK
 
+The Python SDK provides synchronous and asynchronous clients for the [Axernel API](https://github.com/axernel-labs/Axernel).
+
+## Installation
+
+Requires Python 3.11 or later.
+
+```sh
+pip install axernel
+```
+
+## Authentication
+
+Create a project API token in the Axernel console and set the following environment variables.
+
+```sh
+export AXERNEL_URL="http://localhost:8000"
+export AXERNEL_API_TOKEN="<your-api-token>"
+```
+
 ## Create an agent
 
-Set `AXERNEL_URL` to your Axernel server URL and `AXERNEL_API_TOKEN` to a project API token.
-
 This example uses Pydantic 2 to define the agent's input and output schemas.
+
+```sh
+pip install "pydantic>=2,<3"
+```
 
 ```python
 from pydantic import BaseModel
@@ -58,7 +79,7 @@ with Axernel() as client:
     print(finished.output_as(Answer).answer)
 ```
 
-The [complete example](examples/quickstart.py) reuses the agent by name, streams progress and prompts you for clarification when needed. Run it from the repository root with Python 3.11 or later and uv.
+The [complete example](https://github.com/axernel-labs/Axernel/blob/main/sdk/python/examples/quickstart.py) reuses the agent by name, streams progress and prompts you for clarification when needed. Run it from the repository root with Python 3.11 or later and uv.
 
 ```sh
 uv run --project sdk/python --with 'pydantic>=2,<3' \

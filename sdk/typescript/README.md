@@ -1,10 +1,31 @@
 # Axernel TypeScript SDK
 
+The TypeScript SDK provides a client for the [Axernel API](https://github.com/axernel-labs/Axernel).
+
+## Installation
+
+Requires Node.js 22 or later.
+
+```sh
+npm install axernel
+```
+
+## Authentication
+
+Create a project API token in the Axernel console and set the following environment variables.
+
+```sh
+export AXERNEL_URL="http://localhost:8000"
+export AXERNEL_API_TOKEN="<your-api-token>"
+```
+
 ## Create an agent
 
-Set `AXERNEL_URL` to your Axernel server URL and `AXERNEL_API_TOKEN` to a project API token.
-
 This example uses Zod 4 to define the agent's input and output schemas.
+
+```sh
+npm install zod@4
+```
 
 ```typescript
 import { Axernel } from "axernel";
@@ -53,7 +74,7 @@ await session.close();
 console.log(finished.outputAs(Answer).answer);
 ```
 
-The [complete example](examples/quickstart.ts) reuses the agent by name, streams progress and prompts you for clarification when needed. Run it from the repository root with Node.js 22.6 or later and Corepack.
+The [complete example](https://github.com/axernel-labs/Axernel/blob/main/sdk/typescript/examples/quickstart.ts) reuses the agent by name, streams progress and prompts you for clarification when needed. Run it from the repository root with Node.js 22.6 or later and Corepack.
 
 ```sh
 cd sdk/typescript

@@ -1,0 +1,200 @@
+name: Release Python SDK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - sdk/python/pyproject.toml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-python-sdk
+  queue: max
+
+jobs:
+  version:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.check.outputs.version }}
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: astral-sh/setup-uv@v10.4.2
+
+      - name: Check SDK version
+        id: check
+        env:
+          BASE_SHA: ${{ github.event.before }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]]; then
+            version=$(uv version --short --project sdk/python)
+          else
+            git show "$BASE_SHA:sdk/python/pyproject.toml" \
+              > "$RUNNER_TEMP/previous.toml"
+
+            version=$(uv run .github/scripts/check-package-version.py \
+              python "$RUNNER_TEMP/previous.toml")
+          fi
+
+          if [[ -z "$version" ]]; then
+            echo "Python SDK version unchanged"
+            exit 0
+          fi
+
+          tag="sdk/python/v$version"
+
+          if git show-ref --verify --quiet "refs/tags/$tag"; then
+            commit=$(git rev-parse "refs/tags/$tag^{commit}")
+            if [[ "$commit" != "$GITHUB_SHA" ]]; then
+              echo "::error::Tag $tag belongs to another commit"
+              exit 1
+            fi
+          fi
+
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: version
+    if: needs.version.outputs.version != ''
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: sdk/python
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@v10.4.2
+
+      - run: uv run --locked ruff check .
+      - run: uv run --locked ruff format --check .
+      - run: uv run --locked mypy
+      - run: uv build
+
+      - name: Verify wheel installation
+        run: |
+          uv run --isolated --no-project --with dist/*.whl \
+            python -c "from axernel import Axernel, AsyncAxernel"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: python-sdk
+          path: sdk/python/dist/
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: pypi
+
+    permissions:
+      id-token: write
+
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: python-sdk
+          path: dist
+
+      - uses: astral-sh/setup-uv@v10.4.2
+
+      - name: Publish to PyPI
+        run: |
+          uv publish \
+            --trusted-publishing always \
+            --check-url https://pypi.org/simple
+
+  install:
+    needs: [version, publish]
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: astral-sh/setup-uv@v10.4.2
+
+      - name: Verify installation from PyPI
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          uv run --isolated --no-project --no-cache \
+            --with "axernel==$VERSION" \
+            python -c "from axernel import Axernel, AsyncAxernel"
+
+  release:
+    needs: [version, install]
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: write
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: python-sdk
+          path: dist
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          tag="sdk/python/v$VERSION"
+
+          if git show-ref --verify --quiet "refs/tags/$tag"; then
+            if [[ "$(git rev-parse "refs/tags/$tag^{commit}")" != "$GITHUB_SHA" ]]; then
+              echo "::error::Tag $tag belongs to another commit"
+              exit 1
+            fi
+          else
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+            git tag -a "$tag" "$GITHUB_SHA" -m "Python SDK v$VERSION"
+            git push origin "refs/tags/$tag"
+          fi
+
+          if draft=$(gh release view "$tag" --json isDraft --jq '.isDraft'); then
+            if [[ "$draft" == "true" ]]; then
+              echo "::error::Review the unfinished draft for $tag before retrying."
+              exit 1
+            fi
+            echo "Release $tag already exists"
+            exit 0
+          fi
+
+          sdk="https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/sdk/python"
+
+          cat > "$RUNNER_TEMP/release.md" <<EOF
+          ## Installation
+
+          \`\`\`sh
+          pip install axernel==$VERSION
+          \`\`\`
+
+          [Documentation]($sdk/README.md) · [Quickstart]($sdk/examples/quickstart.py) · [PyPI](https://pypi.org/project/axernel/$VERSION/)
+          EOF
+
+          flags=()
+          if [[ "$VERSION" == *rc* ]]; then
+            flags+=(--prerelease)
+          fi
+
+          gh release create "$tag" dist/* \
+            --verify-tag \
+            --title "Python SDK v$VERSION" \
+            --notes-file "$RUNNER_TEMP/release.md" \
+            --latest=false \
+            "${flags[@]}"
