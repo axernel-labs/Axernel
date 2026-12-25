@@ -52,7 +52,7 @@ export function SessionFacts({ session, agentName, pinnedVersion, latestVersion,
           <DetailRow label="Compute provider" title={session.computeProviderId}>
             {computeName ?? <span className="truncate font-mono text-meta">{session.computeProviderId}</span>}
           </DetailRow>
-          <DetailRow label="Idle timeout">{idleTimeout(session.computeIdleTimeoutMinutes)}</DetailRow>
+          <DetailRow label="Keep alive after run">{idleTimeout(session.computeIdleTimeoutMinutes)}</DetailRow>
           <DetailRow label="Checkpoints">{session.checkpointEnabled ? 'Enabled' : 'Off'}</DetailRow>
           <DetailRow label="Created">{absoluteAge(session.createdAt)}</DetailRow>
           <DetailRow label="Closed">{absoluteAge(session.closedAt)}</DetailRow>

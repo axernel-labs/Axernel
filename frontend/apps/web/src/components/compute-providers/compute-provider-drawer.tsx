@@ -110,7 +110,7 @@ function ProviderDetail({
             </DetailRow>
           )}
           <DetailRow label="Max lifetime">{lifetimeLabel(provider.maxLifetimeMinutes)}</DetailRow>
-          <DetailRow label="Idle timeout">{idleLabel(provider.idleTimeoutMinutes)}</DetailRow>
+          <DetailRow label="Keep alive after run">{idleLabel(provider.idleTimeoutMinutes)}</DetailRow>
           <DetailRow label="Created">{absoluteAge(provider.createdAt)}</DetailRow>
           <DetailRow label="Updated">{absoluteAge(provider.updatedAt)}</DetailRow>
         </DetailList>
