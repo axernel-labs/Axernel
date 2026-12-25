@@ -162,7 +162,11 @@ func presentRunCheckpoint(checkpoint *models.RunCheckpoint) *api.RunCheckpoint {
 		return nil
 	}
 
-	return &api.RunCheckpoint{SizeBytes: checkpoint.SizeBytes, DeletedAt: checkpoint.DeletedAt}
+	result := &api.RunCheckpoint{DeletedAt: checkpoint.DeletedAt}
+	if archive := checkpoint.Data.Archive; archive != nil {
+		result.SizeBytes = &archive.SizeBytes
+	}
+	return result
 }
 
 func presentRunFailure(failure *models.RunFailure) *api.RunFailure {

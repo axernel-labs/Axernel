@@ -2,11 +2,10 @@ package run
 
 import (
 	"context"
-	"io"
 	"time"
 
 	supervisor "github.com/axernel-labs/axernel/apis/supervisor"
-
+	"github.com/axernel-labs/axernel/internal/checkpoints"
 	"github.com/axernel-labs/axernel/internal/models"
 	"github.com/axernel-labs/axernel/pkg/compute"
 	"github.com/axernel-labs/axernel/pkg/worker"
@@ -114,13 +113,6 @@ type ComputeProvider interface {
 	Inspect(ctx context.Context, instance *models.ComputeInstance) (compute.Instance, error)
 }
 
-type PublishedCheckpoint struct {
-	SessionID       string
-	StorageKey      string
-	RunnerSessionID string
-	SizeBytes       int64
-}
-
 type RunStatusRecorder interface {
 	InternalRecordCancelled(ctx context.Context, runID string) (*models.Run, error)
 	InternalRecordCompleted(ctx context.Context, run *models.Run) (bool, error)
@@ -147,7 +139,6 @@ type SupervisorClient interface {
 		instance *models.ComputeInstance,
 		runID string,
 	) (run *supervisor.Run, found bool, err error)
-	OpenCheckpoint(ctx context.Context, instance *models.ComputeInstance, runID string) (io.ReadCloser, error)
 	CheckReady(ctx context.Context, instance *models.ComputeInstance) error
 	GetRun(
 		ctx context.Context,
@@ -172,13 +163,17 @@ type SupervisorRunAssigner interface {
 }
 
 type SupervisorComputeProvider interface {
-	Upload(ctx context.Context, instance *models.ComputeInstance, file compute.UploadFile) error
 	Execute(ctx context.Context, instance *models.ComputeInstance, command compute.Command) (compute.CommandResult, error)
 }
 
 type RunCheckpointService interface {
-	InternalRecordPublication(ctx context.Context, runID string, input PublishedCheckpoint) error
-	InternalRecordRestoration(ctx context.Context, instanceID string, checkpointRunID string) error
+	Publish(ctx context.Context, input checkpoints.PublishInput) (published bool, err error)
+	GetRestoreStartupMode(
+		ctx context.Context,
+		sessionID string,
+		checkpointRunID string,
+	) (models.ComputeInstanceStartupMode, error)
+	Restore(ctx context.Context, instance *models.ComputeInstance) error
 }
 
 type PublishArtifactInput struct {

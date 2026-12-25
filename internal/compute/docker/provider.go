@@ -122,6 +122,10 @@ func (p *Provider) Inspect(
 }
 
 func (p *Provider) Create(ctx context.Context, request compute.CreateRequest) (compute.Instance, error) {
+	if request.RestoreConfig != nil {
+		return compute.Instance{}, errors.New("docker does not support provisioning from a snapshot")
+	}
+
 	instanceContainer, err := p.findOrCreateContainer(ctx, request)
 	if err != nil {
 		return compute.Instance{}, err

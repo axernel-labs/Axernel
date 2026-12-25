@@ -134,15 +134,15 @@ type RunAssignment struct {
 }
 
 type RunSpec struct {
-	CheckpointEnabled      bool                           `json:"checkpointEnabled"`
-	SessionID              *string                        `json:"sessionId,omitempty"`
-	Input                  RunInput                       `json:"input"`
-	Agent                  AgentSpec                      `json:"agent"`
-	Model                  ModelSpec                      `json:"model"`
-	MCPGateway             *MCPGateway                    `json:"mcpGateway,omitempty"`
-	EnvironmentCredentials map[string]CredentialReference `json:"environmentCredentials,omitempty"`
-	Artifacts              []ArtifactRequirement          `json:"artifacts,omitempty"`
-	Limits                 RunLimits                      `json:"limits"`
+	CaptureCheckpointArchive bool                           `json:"captureCheckpointArchive"`
+	SessionID                *string                        `json:"sessionId,omitempty"`
+	Input                    RunInput                       `json:"input"`
+	Agent                    AgentSpec                      `json:"agent"`
+	Model                    ModelSpec                      `json:"model"`
+	MCPGateway               *MCPGateway                    `json:"mcpGateway,omitempty"`
+	EnvironmentCredentials   map[string]CredentialReference `json:"environmentCredentials,omitempty"`
+	Artifacts                []ArtifactRequirement          `json:"artifacts,omitempty"`
+	Limits                   RunLimits                      `json:"limits"`
 }
 
 // Data and OutputSchema are the two deliberately open JSON values in the run API.

@@ -15,37 +15,33 @@ T = TypeVar("T", bound="RunCheckpoint")
 class RunCheckpoint:
     """
     Attributes:
-        size_bytes (int):
         deleted_at (datetime.datetime | Unset): When the checkpoint was deleted. Not set while it is still kept.
+        size_bytes (int | Unset):
     """
 
-    size_bytes: int
     deleted_at: datetime.datetime | Unset = UNSET
+    size_bytes: int | Unset = UNSET
 
     def to_dict(self) -> dict[str, Any]:
-        size_bytes = self.size_bytes
-
         deleted_at: str | Unset = UNSET
         if not isinstance(self.deleted_at, Unset):
             deleted_at = self.deleted_at.isoformat()
 
+        size_bytes = self.size_bytes
+
         field_dict: dict[str, Any] = {}
 
-        field_dict.update(
-            {
-                "sizeBytes": size_bytes,
-            }
-        )
+        field_dict.update({})
         if deleted_at is not UNSET:
             field_dict["deletedAt"] = deleted_at
+        if size_bytes is not UNSET:
+            field_dict["sizeBytes"] = size_bytes
 
         return field_dict
 
     @classmethod
     def from_dict(cls: type[T], src_dict: Mapping[str, Any]) -> T:
         d = dict(src_dict)
-        size_bytes = d.pop("sizeBytes")
-
         _deleted_at = d.pop("deletedAt", UNSET)
         deleted_at: datetime.datetime | Unset
         if isinstance(_deleted_at, Unset):
@@ -53,9 +49,11 @@ class RunCheckpoint:
         else:
             deleted_at = datetime.datetime.fromisoformat(_deleted_at)
 
+        size_bytes = d.pop("sizeBytes", UNSET)
+
         run_checkpoint = cls(
-            size_bytes=size_bytes,
             deleted_at=deleted_at,
+            size_bytes=size_bytes,
         )
 
         return run_checkpoint

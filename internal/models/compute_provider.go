@@ -12,6 +12,7 @@ type ComputeProvider struct {
 	IdleTimeoutMinutes *int32
 	Type               ComputeProviderType          `gorm:"not null"`
 	CredentialSecretID *string                      `gorm:"type:uuid"`
+	ProviderIdentity   *string                      // nil when the provider type has no identity
 	Configuration      ComputeProviderConfiguration `gorm:"type:jsonb;serializer:json;not null"`
 	DeletionTimestamp  *time.Time
 	CreatedAt          time.Time

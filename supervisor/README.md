@@ -76,11 +76,15 @@ credentials and returns the existing run; it does not reopen `Completed=True` ru
 including terminal interrupted runs. New assignments return HTTP 202; existing
 assignments return HTTP 200. Different specifications for the same ID conflict.
 
-When `checkpointEnabled` is true, accepted execution is checkpointed before processing
-completes. Capture failure retries checkpointing without rerunning the agent. The
-archive contains `workspace/` and `sessions/`; it excludes SQLite and its event/audit
-records. The backend downloads it from `/internal/v1/runs/{runId}/checkpoint` after
-`CheckpointReady=True` and owns durable retention.
+Every assignment must specify `captureCheckpointArchive`. When true, the supervisor
+archives `workspace/` and `sessions/` after the runner exits with an accepted outcome.
+The archive excludes SQLite and its event and audit records. The supervisor retries
+failed captures without rerunning the agent. Once `CheckpointReady=True`, the backend
+can download the archive from `/internal/v1/runs/{runId}/checkpoint`.
+
+When false, the supervisor completes processing without creating an archive or
+setting `CheckpointReady`. The supervisor behaves the same whether checkpointing is
+disabled or the backend takes a provider snapshot after successful completion.
 
 If the sandbox is lost, restore the last retained checkpoint before starting the
 replacement supervisor, then apply the run input again. Progress after that recovery

@@ -24,29 +24,28 @@ var _ = Describe("checkpoint contract", func() {
 		Expect(document.Validate(context.Background())).To(Succeed())
 	})
 
-	DescribeTable("maps the checkpoint flag through assignment and presentation", func(value *bool, enabled bool) {
+	DescribeTable("maps archive capture through assignment and presentation", func(enabled bool) {
 		assignment, err := converters.ToRunAssignment(api.AssignRunRequest{Spec: api.RunSpec{
-			CheckpointEnabled: value,
-			Input:             api.RunInput{DataInput: &api.DataInput{Data: map[string]any{"task": "review"}}},
-			Agent:             api.AgentSpec{OutputSchema: map[string]any{"type": "object"}},
+			CaptureCheckpointArchive: enabled,
+			Input:                    api.RunInput{DataInput: &api.DataInput{Data: map[string]any{"task": "review"}}},
+			Agent:                    api.AgentSpec{OutputSchema: map[string]any{"type": "object"}},
 		}})
 		Expect(err).NotTo(HaveOccurred())
-		Expect(assignment.Spec.CheckpointEnabled).To(Equal(enabled))
+		Expect(assignment.Spec.CaptureCheckpointArchive).To(Equal(enabled))
 		response, err := presenters.PresentRun(models.Run{Spec: assignment.Spec})
 		Expect(err).NotTo(HaveOccurred())
-		Expect(response.Spec.GetCheckpointEnabled()).To(Equal(enabled))
+		Expect(response.Spec.CaptureCheckpointArchive).To(Equal(enabled))
 		Expect(response.Status.Checkpoint).To(BeNil())
-	}, Entry("omitted defaults to false", nil, false),
-		Entry("enabled", api.PtrBool(true), true), Entry("disabled", api.PtrBool(false), false))
+	}, Entry("enabled", true), Entry("disabled", false))
 
 	It("presents checkpoint metadata and its readiness condition", func() {
 		at := time.Date(2026, 10, 4, 15, 0, 0, 0, time.UTC)
 		response, err := presenters.PresentRun(models.Run{
 			ID: "run-123",
 			Spec: models.RunSpec{
-				CheckpointEnabled: true,
-				Input:             models.RunInput{Data: json.RawMessage(`{}`)},
-				Agent:             models.AgentSpec{OutputSchema: json.RawMessage(`{"type":"object"}`)},
+				CaptureCheckpointArchive: true,
+				Input:                    models.RunInput{Data: json.RawMessage(`{}`)},
+				Agent:                    models.AgentSpec{OutputSchema: json.RawMessage(`{"type":"object"}`)},
 			},
 			Status: models.RunStatus{
 				RunAttempt: 1,

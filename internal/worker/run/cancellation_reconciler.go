@@ -8,6 +8,7 @@ import (
 	"github.com/axernel-labs/axernel/internal/models"
 	"github.com/axernel-labs/axernel/pkg/compute"
 	"github.com/axernel-labs/axernel/pkg/worker"
+	"github.com/axernel-labs/axernel/supervisor/sdk"
 )
 
 func (w *RunWorker) reconcileCancelledRun(ctx context.Context, run *models.Run, session *models.Session) (worker.Result, error) {
@@ -33,7 +34,6 @@ func (w *RunWorker) cancelSupervisorRun(
 	if instance == nil {
 		return true, nil
 	}
-	// The supervisor starts after the restore, so there is nothing to cancel yet.
 	if hasUnfinishedRestore(instance) {
 		return true, nil
 	}
@@ -52,7 +52,7 @@ func (w *RunWorker) cancelSupervisorRun(
 		if !runFound {
 			return true, nil
 		}
-		return supervisorConditionTrue(supervisorRun, supervisor.COMPLETED), nil
+		return sdk.ConditionTrue(supervisorRun, supervisor.COMPLETED), nil
 	default:
 		return false, fmt.Errorf("compute instance %s has unexpected state %q", instance.ID, observed.State)
 	}

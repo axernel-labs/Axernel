@@ -7,12 +7,11 @@ import (
 	"path"
 
 	supervisor "github.com/axernel-labs/axernel/apis/supervisor"
-	"github.com/axernel-labs/axernel/internal/auth"
+	"github.com/axernel-labs/axernel/internal/checkpoints"
 	apperrors "github.com/axernel-labs/axernel/internal/errors"
 	"github.com/axernel-labs/axernel/internal/models"
 	"github.com/axernel-labs/axernel/internal/stores"
 	"github.com/axernel-labs/axernel/pkg/compute"
-	"github.com/axernel-labs/axernel/pkg/storage"
 	"golang.org/x/sync/errgroup"
 	"k8s.io/apimachinery/pkg/api/meta"
 )
@@ -20,26 +19,22 @@ import (
 const maxConcurrentArtifactPublications = 5
 
 type publicationReconciler struct {
-	organisationResolver auth.OrganisationResolver
-	storageBackend       storage.StorageBackend
-	runsStore            stores.RunStore
-	instancesStore       stores.ComputeInstanceStore
-	supervisor           SupervisorClient
-	artifacts            ArtifactPublisher
-	statusRecorder       RunStatusRecorder
-	checkpoints          RunCheckpointService
+	runsStore         stores.RunStore
+	instancesStore    stores.ComputeInstanceStore
+	supervisor        SupervisorClient
+	artifacts         ArtifactPublisher
+	statusRecorder    RunStatusRecorder
+	checkpointService RunCheckpointService
 }
 
 func newPublicationReconciler(spec RunWorkerSpec) *publicationReconciler {
 	return &publicationReconciler{
-		organisationResolver: spec.OrganisationResolver,
-		storageBackend:       spec.StorageBackend,
-		runsStore:            spec.RunsStore,
-		instancesStore:       spec.InstancesStore,
-		supervisor:           spec.Supervisor,
-		artifacts:            spec.ArtifactPublisher,
-		statusRecorder:       spec.StatusRecorder,
-		checkpoints:          spec.RunCheckpointService,
+		runsStore:         spec.RunsStore,
+		instancesStore:    spec.InstancesStore,
+		supervisor:        spec.Supervisor,
+		artifacts:         spec.ArtifactPublisher,
+		statusRecorder:    spec.StatusRecorder,
+		checkpointService: spec.RunCheckpointService,
 	}
 }
 
@@ -123,7 +118,7 @@ func (r *publicationReconciler) loadVerifiedArtifacts(
 		return nil, apperrors.SupervisorProtocolFailure("Run has no recorded accepted outcome.")
 	}
 
-	_, supervisorRun, err := r.loadSupervisorRun(ctx, run)
+	supervisorRun, err := r.loadSupervisorRun(ctx, run)
 	if err != nil {
 		return nil, err
 	}
@@ -136,19 +131,19 @@ func (r *publicationReconciler) loadVerifiedArtifacts(
 func (r *publicationReconciler) loadSupervisorRun(
 	ctx context.Context,
 	run *models.Run,
-) (*models.ComputeInstance, *supervisor.Run, error) {
+) (*supervisor.Run, error) {
 	instance, err := r.instancesStore.Get(ctx, *run.Status.ComputeInstanceID)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	supervisorRun, found, err := r.supervisor.GetRun(ctx, instance, run.ID)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	if !found {
-		return nil, nil, apperrors.SupervisorProtocolFailure("Supervisor run is missing during publication.")
+		return nil, apperrors.SupervisorProtocolFailure("Supervisor run is missing during publication.")
 	}
-	return instance, supervisorRun, nil
+	return supervisorRun, nil
 }
 
 func (r *publicationReconciler) reconcileCheckpoint(
@@ -159,70 +154,16 @@ func (r *publicationReconciler) reconcileCheckpoint(
 	if !session.CheckpointEnabled || run.Status.IsCheckpointPublished() {
 		return subReconcilerResult{}, nil
 	}
-	return r.reconcileCheckpointPublication(ctx, run, session)
-}
 
-func (r *publicationReconciler) reconcileCheckpointPublication(
-	ctx context.Context,
-	run *models.Run,
-	session *models.Session,
-) (subReconcilerResult, error) {
-	instance, supervisorRun, err := r.loadSupervisorRun(ctx, run)
+	published, err := r.checkpointService.Publish(ctx, checkpoints.PublishInput{
+		Run:     run,
+		Session: session,
+	})
 	if err != nil {
 		return subReconcilerResult{}, err
 	}
-	if !supervisorConditionTrue(supervisorRun, supervisor.CHECKPOINT_READY) {
+	if !published {
 		return subReconcilerResult{RequeueAfter: supervisorObservationInterval}, nil
 	}
-	checkpoint, err := r.uploadCheckpointToStorage(ctx, run, session, instance, supervisorRun)
-	if err != nil {
-		return subReconcilerResult{}, err
-	}
-	err = r.checkpoints.InternalRecordPublication(ctx, run.ID, checkpoint)
-	return subReconcilerResult{}, err
-}
-
-func (r *publicationReconciler) uploadCheckpointToStorage(
-	ctx context.Context,
-	run *models.Run,
-	session *models.Session,
-	instance *models.ComputeInstance,
-	supervisorRun *supervisor.Run,
-) (checkpoint PublishedCheckpoint, operationErr error) {
-	if supervisorRun.Status.Checkpoint == nil ||
-		supervisorRun.Status.SessionId == nil || *supervisorRun.Status.SessionId == "" {
-		return PublishedCheckpoint{}, apperrors.SupervisorProtocolFailure(
-			"Supervisor reported a ready checkpoint without recovery metadata.",
-		)
-	}
-	organisationID, err := r.organisationResolver.OrganisationID(ctx, session.ProjectID)
-	if err != nil {
-		return PublishedCheckpoint{}, err
-	}
-	checkpoint = PublishedCheckpoint{
-		SessionID: session.ID,
-		StorageKey: models.CheckpointStorageKey(
-			organisationID,
-			run.ID,
-			instance.ID,
-		),
-		RunnerSessionID: *supervisorRun.Status.SessionId,
-		SizeBytes:       supervisorRun.Status.Checkpoint.SizeBytes,
-	}
-	exists, err := r.storageBackend.Exists(ctx, checkpoint.StorageKey)
-	if err != nil {
-		return PublishedCheckpoint{}, err
-	}
-	if exists {
-		return checkpoint, nil
-	}
-	archive, err := r.supervisor.OpenCheckpoint(ctx, instance, run.ID)
-	if err != nil {
-		return PublishedCheckpoint{}, err
-	}
-	defer func() { operationErr = errors.Join(operationErr, archive.Close()) }()
-	if err := r.storageBackend.Put(ctx, checkpoint.StorageKey, archive); err != nil && !errors.Is(err, storage.ErrAlreadyExists) {
-		return PublishedCheckpoint{}, fmt.Errorf("upload checkpoint for run %s: %w", run.ID, err)
-	}
-	return checkpoint, nil
+	return subReconcilerResult{}, nil
 }

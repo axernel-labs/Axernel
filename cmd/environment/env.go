@@ -10,6 +10,8 @@ import (
 	"github.com/axernel-labs/axernel/internal/auth"
 	"github.com/axernel-labs/axernel/internal/auth/casbin"
 	"github.com/axernel-labs/axernel/internal/auth/policy"
+	"github.com/axernel-labs/axernel/internal/checkpoints/archive"
+	"github.com/axernel-labs/axernel/internal/checkpoints/snapshots"
 	"github.com/axernel-labs/axernel/internal/compute"
 	"github.com/axernel-labs/axernel/internal/config"
 	"github.com/axernel-labs/axernel/internal/db"
@@ -518,14 +520,6 @@ func (e *environmentImpl) initializeServices(encryption services.EncryptionServi
 		AtomicExecutor:             atomicExecutor,
 	})
 
-	runCheckpointService := services.NewRunCheckpointService(services.RunCheckpointServiceSpec{
-		RunCheckpointStore:   checkpointStore,
-		RunStore:             runStore,
-		SessionStore:         sessionStore,
-		ComputeInstanceStore: computeInstanceStore,
-		AtomicExecutor:       atomicExecutor,
-	})
-
 	computeInstanceService := services.NewComputeInstanceService(services.ComputeInstanceServiceSpec{
 		RunEnqueuer:          runService,
 		Logger:               e.Logger,
@@ -578,6 +572,31 @@ func (e *environmentImpl) initializeServices(encryption services.EncryptionServi
 		SecretService:        secretService,
 		HTTPClient:           &http.Client{Transport: transport},
 	})
+
+	archiveBackend := archive.NewBackend(archive.BackendSpec{
+		ComputeProvider:      computeProviderOperationsService,
+		OrganisationResolver: organisationResolver,
+		Supervisor:           supervisorService,
+		StorageBackend:       e.StorageBackend,
+	})
+
+	snapshotBackend := snapshots.NewBackend(snapshots.BackendSpec{
+		ComputeProvider: computeProviderOperationsService,
+		Supervisor:      supervisorService,
+	})
+
+	runCheckpointService := services.NewRunCheckpointService(services.RunCheckpointServiceSpec{
+		RunCheckpointStore:   checkpointStore,
+		SupervisorService:    supervisorService,
+		ArchiveBackend:       archiveBackend,
+		SnapshotBackend:      snapshotBackend,
+		RunStore:             runStore,
+		SessionStore:         sessionStore,
+		ComputeInstanceStore: computeInstanceStore,
+		ComputeProviderStore: computeProviderStore,
+		AtomicExecutor:       atomicExecutor,
+	})
+
 	runStreamService := services.NewRunStreamService(services.RunStreamServiceSpec{
 		RunsService:    runService,
 		InstancesStore: computeInstanceStore,
@@ -602,6 +621,7 @@ func (e *environmentImpl) initializeServices(encryption services.EncryptionServi
 	})
 
 	supervisorRunAssigner := services.NewSupervisorRunAssigner(services.SupervisorRunAssignerSpec{
+		RunCheckpointService:     runCheckpointService,
 		ComputeInstanceService:   computeInstanceService,
 		FileService:              fileService,
 		SkillBundleService:       skillBundleService,

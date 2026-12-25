@@ -1297,6 +1297,8 @@ paths:
       tags: [ComputeProviders]
       operationId: createComputeProvider
       summary: Create an organization-owned compute provider
+      description: >-
+        Modal credentials are checked with Modal before the provider is saved. The Modal app does not need to exist yet.
       requestBody:
         required: true
         content:
@@ -1320,6 +1322,8 @@ paths:
           $ref: '#/components/responses/AlreadyExists'
         '500':
           $ref: '#/components/responses/InternalError'
+        '502':
+          $ref: '#/components/responses/BadGateway'
   /api/v1/organisations/{orgId}/compute-providers/{providerId}:
     parameters:
       - $ref: '#/components/parameters/OrganisationId'
@@ -1396,8 +1400,8 @@ paths:
       operationId: rotateComputeProviderCredentials
       summary: Rotate an organisation-owned compute provider's credentials
       description: >-
-        Modal credentials are checked with Modal before they are saved. Running sandboxes keep running,
-        so the credentials must belong to the same Modal workspace.
+        Modal credentials are checked with Modal before they are saved. They must belong to the same Modal
+        workspace and environment, so running sandboxes and saved checkpoints stay reachable.
       requestBody:
         required: true
         content:
@@ -4555,7 +4559,6 @@ components:
     RunCheckpoint:
       type: object
       additionalProperties: false
-      required: [sizeBytes]
       properties:
         sizeBytes:
           type: integer

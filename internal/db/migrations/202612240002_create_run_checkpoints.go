@@ -1,6 +1,7 @@
 package migrations
 
 import (
+	"encoding/json"
 	"fmt"
 	"time"
 
@@ -10,12 +11,11 @@ import (
 
 func createRunCheckpointsTable() *gormigrate.Migration {
 	type RunCheckpoint struct {
-		RunID           string    `gorm:"type:uuid;primaryKey"`
-		SessionID       string    `gorm:"type:uuid;not null"`
-		StorageKey      string    `gorm:"not null"`
-		RunnerSessionID string    `gorm:"not null"`
-		SizeBytes       int64     `gorm:"not null"`
-		CreatedAt       time.Time `gorm:"not null;default:now()"`
+		RunID           string          `gorm:"type:uuid;primaryKey"`
+		SessionID       string          `gorm:"type:uuid;not null"`
+		RunnerSessionID string          `gorm:"not null"`
+		Data            json.RawMessage `gorm:"type:jsonb;not null"`
+		CreatedAt       time.Time       `gorm:"not null;default:now()"`
 		DeletedAt       *time.Time
 	}
 
@@ -29,8 +29,7 @@ func createRunCheckpointsTable() *gormigrate.Migration {
 			if err := tx.Exec(`
 				ALTER TABLE run_checkpoints
 				ADD CONSTRAINT run_checkpoints_run_fk FOREIGN KEY (run_id) REFERENCES runs(id),
-				ADD CONSTRAINT run_checkpoints_session_fk FOREIGN KEY (session_id) REFERENCES sessions(id),
-				ADD CONSTRAINT run_checkpoints_size_check CHECK (size_bytes >= 0)
+				ADD CONSTRAINT run_checkpoints_session_fk FOREIGN KEY (session_id) REFERENCES sessions(id)
 			`).Error; err != nil {
 				return fmt.Errorf("add run checkpoint constraints: %w", err)
 			}

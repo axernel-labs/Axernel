@@ -757,7 +757,10 @@ export interface paths {
         /** List active compute providers available to an organisation */
         get: operations["listComputeProviders"];
         put?: never;
-        /** Create an organization-owned compute provider */
+        /**
+         * Create an organization-owned compute provider
+         * @description Modal credentials are checked with Modal before the provider is saved. The Modal app does not need to exist yet.
+         */
         post: operations["createComputeProvider"];
         delete?: never;
         options?: never;
@@ -804,7 +807,7 @@ export interface paths {
         get?: never;
         /**
          * Rotate an organisation-owned compute provider's credentials
-         * @description Modal credentials are checked with Modal before they are saved. Running sandboxes keep running, so the credentials must belong to the same Modal workspace.
+         * @description Modal credentials are checked with Modal before they are saved. They must belong to the same Modal workspace and environment, so running sandboxes and saved checkpoints stay reachable.
          */
         put: operations["rotateComputeProviderCredentials"];
         post?: never;
@@ -2375,7 +2378,7 @@ export interface components {
         };
         RunCheckpoint: {
             /** Format: int64 */
-            sizeBytes: number;
+            sizeBytes?: number;
             /**
              * Format: date-time
              * @description When the checkpoint was deleted. Not set while it is still kept.
@@ -4913,6 +4916,7 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             409: components["responses"]["AlreadyExists"];
             500: components["responses"]["InternalError"];
+            502: components["responses"]["BadGateway"];
         };
     };
     getComputeProvider: {

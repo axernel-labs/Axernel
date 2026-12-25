@@ -44,8 +44,11 @@ var _ = Describe("completing runs from saved execution facts", func() {
 		captures = 0
 		captureErr = nil
 		run = models.Run{
-			ID:     "checkpoint-run",
-			Spec:   models.RunSpec{CheckpointEnabled: true, Limits: models.RunLimits{DeadlineAt: time.Now().Add(-time.Minute)}},
+			ID: "checkpoint-run",
+			Spec: models.RunSpec{
+				CaptureCheckpointArchive: true,
+				Limits:                   models.RunLimits{DeadlineAt: time.Now().Add(-time.Minute)},
+			},
 			Status: models.RunStatus{RunAttempt: 2},
 		}
 		w = runworker.NewRunWorker(runworker.RunWorkerSpec{
@@ -266,7 +269,7 @@ var _ = Describe("completing runs from saved execution facts", func() {
 	})
 
 	Context("when checkpointing is disabled", func() {
-		BeforeEach(func() { run.Spec.CheckpointEnabled = false })
+		BeforeEach(func() { run.Spec.CaptureCheckpointArchive = false })
 		It("completes an accepted outcome without capture", func() {
 			saveResult()
 			Expect(reconcile()).To(Succeed())

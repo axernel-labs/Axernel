@@ -6,11 +6,9 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/axernel-labs/axernel/internal/auth"
 	apperrors "github.com/axernel-labs/axernel/internal/errors"
 	"github.com/axernel-labs/axernel/internal/models"
 	"github.com/axernel-labs/axernel/internal/stores"
-	"github.com/axernel-labs/axernel/pkg/storage"
 	"github.com/axernel-labs/axernel/pkg/worker"
 )
 
@@ -23,17 +21,14 @@ const (
 
 type RunWorkerSpec struct {
 	SessionsStore         stores.SessionStore
-	OrganisationResolver  auth.OrganisationResolver
 	SessionStatusRecorder SessionStatusRecorder
 	ArtifactPublisher     ArtifactPublisher
 	RunsStore             stores.RunStore
-	RunCheckpointStore    stores.RunCheckpointStore
 	ProvidersStore        stores.ComputeProviderStore
 	InstancesStore        stores.ComputeInstanceStore
 	ComputeInstances      ComputeInstanceService
 	ComputeProvider       ComputeProvider
 	StatusRecorder        RunStatusRecorder
-	StorageBackend        storage.StorageBackend
 	RunCheckpointService  RunCheckpointService
 	Supervisor            SupervisorClient
 	Assigner              SupervisorRunAssigner

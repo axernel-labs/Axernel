@@ -68,6 +68,11 @@ def _parse_response(
 
         return response_500
 
+    if response.status_code == 502:
+        response_502 = APIError.from_dict(response.json())
+
+        return response_502
+
     if client.raise_on_unexpected_status:
         raise errors.UnexpectedStatus(response.status_code, response.content)
     else:
@@ -92,6 +97,9 @@ def sync_detailed(
     body: CreateComputeProviderRequest,
 ) -> Response[APIError | ComputeProvider]:
     """Create an organization-owned compute provider
+
+     Modal credentials are checked with Modal before the provider is saved. The Modal app does not need
+    to exist yet.
 
     Args:
         org_id (UUID):
@@ -125,6 +133,9 @@ def sync(
 ) -> APIError | ComputeProvider | None:
     """Create an organization-owned compute provider
 
+     Modal credentials are checked with Modal before the provider is saved. The Modal app does not need
+    to exist yet.
+
     Args:
         org_id (UUID):
         body (CreateComputeProviderRequest):
@@ -151,6 +162,9 @@ async def asyncio_detailed(
     body: CreateComputeProviderRequest,
 ) -> Response[APIError | ComputeProvider]:
     """Create an organization-owned compute provider
+
+     Modal credentials are checked with Modal before the provider is saved. The Modal app does not need
+    to exist yet.
 
     Args:
         org_id (UUID):
@@ -181,6 +195,9 @@ async def asyncio(
     body: CreateComputeProviderRequest,
 ) -> APIError | ComputeProvider | None:
     """Create an organization-owned compute provider
+
+     Modal credentials are checked with Modal before the provider is saved. The Modal app does not need
+    to exist yet.
 
     Args:
         org_id (UUID):

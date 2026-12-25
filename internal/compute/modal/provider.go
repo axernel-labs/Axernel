@@ -98,6 +98,23 @@ func (p *Provider) PreloadImage(ctx context.Context, image string) error {
 	return nil
 }
 
+// Identity returns the ID of the Modal environment these credentials reach. It creates nothing in Modal.
+func (p *Provider) Identity(ctx context.Context) (string, error) {
+	environment, err := p.client.Environments.FromContext(ctx)
+	switch {
+	case isNotFound(err):
+		return "", fmt.Errorf("look up Modal environment: %w: %w", compute.ErrIdentityNotFound, err)
+	case isCredentialsRefused(err):
+		return "", fmt.Errorf("look up Modal environment: %w: %w", compute.ErrCredentialsRefused, err)
+	case err != nil:
+		return "", fmt.Errorf("look up Modal environment: %w", err)
+	case environment.EnvironmentID == "":
+		return "", errors.New("look up Modal environment: Modal returned no environment ID")
+	default:
+		return environment.EnvironmentID, nil
+	}
+}
+
 func (p *Provider) VerifyAccess(ctx context.Context) error {
 	_, err := p.client.Apps.FromName(ctx, p.appName, nil)
 	switch {
@@ -105,7 +122,7 @@ func (p *Provider) VerifyAccess(ctx context.Context) error {
 		return nil
 	case isNotFound(err):
 		return fmt.Errorf("look up Modal app %q: %w: %w", p.appName, compute.ErrAppNotFound, err)
-	case status.Code(err) == codes.Unauthenticated, status.Code(err) == codes.PermissionDenied:
+	case isCredentialsRefused(err):
 		return fmt.Errorf("look up Modal app %q: %w: %w", p.appName, compute.ErrCredentialsRefused, err)
 	default:
 		return fmt.Errorf("look up Modal app %q: %w", p.appName, err)
@@ -118,7 +135,7 @@ func (p *Provider) createSandbox(ctx context.Context, request compute.CreateRequ
 		return nil, err
 	}
 
-	image, err := p.buildImage(ctx, app, request)
+	image, err := p.resolveImage(ctx, app, request)
 	if err != nil {
 		return nil, err
 	}
@@ -149,6 +166,26 @@ func (p *Provider) app(ctx context.Context) (*sdk.App, error) {
 		return nil, fmt.Errorf("look up Modal app %q: %w", p.appName, err)
 	}
 	return app, nil
+}
+
+func (p *Provider) resolveImage(ctx context.Context, app *sdk.App, request compute.CreateRequest) (*sdk.Image, error) {
+	if request.RestoreConfig == nil {
+		return p.buildImage(ctx, app, request)
+	}
+
+	config := request.RestoreConfig.Modal
+	if config == nil || config.SnapshotID == "" {
+		return nil, fmt.Errorf("invalid Modal restore configuration")
+	}
+
+	image, err := p.client.Images.FromID(ctx, config.SnapshotID, nil)
+	if isNotFound(err) {
+		return nil, fmt.Errorf("%w: %s", compute.ErrSnapshotNotFound, config.SnapshotID)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("load Modal snapshot %s: %w", config.SnapshotID, err)
+	}
+	return image, nil
 }
 
 func (p *Provider) buildImage(ctx context.Context, app *sdk.App, request compute.CreateRequest) (*sdk.Image, error) {
@@ -193,6 +230,11 @@ func lifetimeOrModalMaximum(maxLifetime time.Duration) time.Duration {
 func isNotFound(err error) bool {
 	var notFound sdk.NotFoundError
 	return errors.As(err, &notFound) || status.Code(err) == codes.NotFound
+}
+
+func isCredentialsRefused(err error) bool {
+	code := status.Code(err)
+	return code == codes.Unauthenticated || code == codes.PermissionDenied
 }
 
 func isAlreadyExists(err error) bool {

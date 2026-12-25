@@ -41,6 +41,8 @@ func (r ApiCreateComputeProviderRequest) Execute() (*ComputeProvider, *http.Resp
 /*
 CreateComputeProvider Create an organization-owned compute provider
 
+Modal credentials are checked with Modal before the provider is saved. The Modal app does not need to exist yet.
+
 	@param ctx context.Context - for authentication, logging, cancellation, deadlines, tracing, etc. Passed from http.Request or context.Background().
 	@param orgId Organization the caller is authorized to manage.
 	@return ApiCreateComputeProviderRequest
@@ -161,6 +163,16 @@ func (a *ComputeProvidersApiService) CreateComputeProviderExecute(r ApiCreateCom
 			return localVarReturnValue, localVarHTTPResponse, newErr
 		}
 		if localVarHTTPResponse.StatusCode == 500 {
+			var v APIError
+			err = a.client.decode(&v, localVarBody, localVarHTTPResponse.Header.Get("Content-Type"))
+			if err != nil {
+				newErr.error = err.Error()
+				return localVarReturnValue, localVarHTTPResponse, newErr
+			}
+			newErr.model = v
+			return localVarReturnValue, localVarHTTPResponse, newErr
+		}
+		if localVarHTTPResponse.StatusCode == 502 {
 			var v APIError
 			err = a.client.decode(&v, localVarBody, localVarHTTPResponse.Header.Get("Content-Type"))
 			if err != nil {
@@ -698,7 +710,7 @@ func (r ApiRotateComputeProviderCredentialsRequest) Execute() (*ComputeProvider,
 /*
 RotateComputeProviderCredentials Rotate an organisation-owned compute provider's credentials
 
-Modal credentials are checked with Modal before they are saved. Running sandboxes keep running, so the credentials must belong to the same Modal workspace.
+Modal credentials are checked with Modal before they are saved. They must belong to the same Modal workspace and environment, so running sandboxes and saved checkpoints stay reachable.
 
 	@param ctx context.Context - for authentication, logging, cancellation, deadlines, tracing, etc. Passed from http.Request or context.Background().
 	@param orgId Organization the caller is authorized to manage.

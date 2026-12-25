@@ -17,7 +17,7 @@ import (
 
 // RunCheckpoint struct for RunCheckpoint
 type RunCheckpoint struct {
-	SizeBytes int64 `json:"sizeBytes"`
+	SizeBytes *int64 `json:"sizeBytes,omitempty"`
 	// When the checkpoint was deleted. Not set while it is still kept.
 	DeletedAt *time.Time `json:"deletedAt,omitempty"`
 }
@@ -26,9 +26,8 @@ type RunCheckpoint struct {
 // This constructor will assign default values to properties that have it defined,
 // and makes sure properties required by API are set, but the set of arguments
 // will change when the set of required properties is changed
-func NewRunCheckpoint(sizeBytes int64) *RunCheckpoint {
+func NewRunCheckpoint() *RunCheckpoint {
 	this := RunCheckpoint{}
-	this.SizeBytes = sizeBytes
 	return &this
 }
 
@@ -40,28 +39,36 @@ func NewRunCheckpointWithDefaults() *RunCheckpoint {
 	return &this
 }
 
-// GetSizeBytes returns the SizeBytes field value
+// GetSizeBytes returns the SizeBytes field value if set, zero value otherwise.
 func (o *RunCheckpoint) GetSizeBytes() int64 {
-	if o == nil {
+	if o == nil || o.SizeBytes == nil {
 		var ret int64
 		return ret
 	}
-
-	return o.SizeBytes
+	return *o.SizeBytes
 }
 
-// GetSizeBytesOk returns a tuple with the SizeBytes field value
+// GetSizeBytesOk returns a tuple with the SizeBytes field value if set, nil otherwise
 // and a boolean to check if the value has been set.
 func (o *RunCheckpoint) GetSizeBytesOk() (*int64, bool) {
-	if o == nil {
+	if o == nil || o.SizeBytes == nil {
 		return nil, false
 	}
-	return &o.SizeBytes, true
+	return o.SizeBytes, true
 }
 
-// SetSizeBytes sets field value
+// HasSizeBytes returns a boolean if a field has been set.
+func (o *RunCheckpoint) HasSizeBytes() bool {
+	if o != nil && o.SizeBytes != nil {
+		return true
+	}
+
+	return false
+}
+
+// SetSizeBytes gets a reference to the given int64 and assigns it to the SizeBytes field.
 func (o *RunCheckpoint) SetSizeBytes(v int64) {
-	o.SizeBytes = v
+	o.SizeBytes = &v
 }
 
 // GetDeletedAt returns the DeletedAt field value if set, zero value otherwise.
@@ -98,7 +105,7 @@ func (o *RunCheckpoint) SetDeletedAt(v time.Time) {
 
 func (o RunCheckpoint) MarshalJSON() ([]byte, error) {
 	toSerialize := map[string]interface{}{}
-	if true {
+	if o.SizeBytes != nil {
 		toSerialize["sizeBytes"] = o.SizeBytes
 	}
 	if o.DeletedAt != nil {

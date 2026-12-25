@@ -108,8 +108,8 @@ def sync_detailed(
 ) -> Response[APIError | ComputeProvider]:
     """Rotate an organisation-owned compute provider's credentials
 
-     Modal credentials are checked with Modal before they are saved. Running sandboxes keep running, so
-    the credentials must belong to the same Modal workspace.
+     Modal credentials are checked with Modal before they are saved. They must belong to the same Modal
+    workspace and environment, so running sandboxes and saved checkpoints stay reachable.
 
     Args:
         org_id (UUID):
@@ -146,8 +146,8 @@ def sync(
 ) -> APIError | ComputeProvider | None:
     """Rotate an organisation-owned compute provider's credentials
 
-     Modal credentials are checked with Modal before they are saved. Running sandboxes keep running, so
-    the credentials must belong to the same Modal workspace.
+     Modal credentials are checked with Modal before they are saved. They must belong to the same Modal
+    workspace and environment, so running sandboxes and saved checkpoints stay reachable.
 
     Args:
         org_id (UUID):
@@ -179,8 +179,8 @@ async def asyncio_detailed(
 ) -> Response[APIError | ComputeProvider]:
     """Rotate an organisation-owned compute provider's credentials
 
-     Modal credentials are checked with Modal before they are saved. Running sandboxes keep running, so
-    the credentials must belong to the same Modal workspace.
+     Modal credentials are checked with Modal before they are saved. They must belong to the same Modal
+    workspace and environment, so running sandboxes and saved checkpoints stay reachable.
 
     Args:
         org_id (UUID):
@@ -215,8 +215,8 @@ async def asyncio(
 ) -> APIError | ComputeProvider | None:
     """Rotate an organisation-owned compute provider's credentials
 
-     Modal credentials are checked with Modal before they are saved. Running sandboxes keep running, so
-    the credentials must belong to the same Modal workspace.
+     Modal credentials are checked with Modal before they are saved. They must belong to the same Modal
+    workspace and environment, so running sandboxes and saved checkpoints stay reachable.
 
     Args:
         org_id (UUID):
