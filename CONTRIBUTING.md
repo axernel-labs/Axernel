@@ -59,19 +59,30 @@ AXERNEL_TEST_RUNNER=strands make test-supervisor-integration
 
 ## Generated code
 
-CI fails if generated code is out of date. Run these from the repository root and commit the result:
+CI checks that generated code is up to date. After changing an OpenAPI specification, regenerate the affected clients from the repository root and commit the changes.
 
-| After changing | Run |
+| Specification | Command |
 |---|---|
-| `config/openapi.yaml` | `make generate-backend-api` and `(cd frontend && corepack pnpm --filter @axernel/web run generate:api)` |
+| `config/openapi.yaml` | `make generate-backend-api generate-python-api generate-typescript-api` |
 | `supervisor/openapi.yaml` | `make generate-supervisor-api` |
+
+The backend specification references the supervisor's event and audit schemas. Regenerate the backend clients when changing those schemas.
+
+Regenerate the console client after changing the backend API.
+
+```sh
+cd frontend
+corepack pnpm --filter @axernel/web run generate:api
+```
 
 ## Where things are
 
 | Folder | What it holds |
 |---|---|
 | `cmd`, `internal`, `pkg` | Backend and CLI |
-| `sdk/go` | Go SDK |
+| `sdk/go` | Go SDK · [Release process](sdk/go/RELEASING.md) |
+| `sdk/python` | Python SDK · [Release process](sdk/python/RELEASING.md) |
+| `sdk/typescript` | TypeScript SDK · [Release process](sdk/typescript/RELEASING.md) |
 | `supervisor` | Runs inside the sandbox |
 | `runners/pi-typescript` | Pi runner (TypeScript) |
 | `runners/strands-python` | Strands runner (Python) |
