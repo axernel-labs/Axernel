@@ -31,6 +31,8 @@ export const Populated: Story = {
   play: async ({ canvas }) => {
     await expect(canvas.getByText('1 agent')).toBeVisible()
     await expect(canvas.getByText('2 CPU, 4 GiB')).toBeVisible()
+    await expect(canvas.getByRole('link', { name: 'python-data' })).toBeVisible()
+    await expect(canvas.getByRole('link', { name: 'Edit python-data' })).toBeVisible()
   },
 }
 

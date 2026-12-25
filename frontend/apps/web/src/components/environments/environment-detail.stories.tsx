@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect } from 'storybook/test'
 import { EnvironmentOwner } from '@/api/contract'
 import type { Environment, EnvironmentVersion } from '@/api/environments'
+import { previewAgents } from '@/preview/handlers/agents'
 import { previewEnvironments } from '@/preview/handlers/environments'
 import { EnvironmentDetail } from './environment-detail'
 
@@ -29,7 +30,7 @@ const meta = {
       <Story />
     ),
   ],
-  args: { environment: PROJECT, shown: CURRENT, versions: [OLDER, CURRENT], onShowCurrent: () => {} },
+  args: { environment: PROJECT, shown: CURRENT, versions: [OLDER, CURRENT], agentsUsing: previewAgents(), onShowCurrent: () => {} },
 } satisfies Meta<typeof EnvironmentDetail>
 
 export default meta
@@ -38,6 +39,7 @@ type Story = StoryObj<typeof meta>
 export const ProjectEnvironment: Story = {
   play: async ({ canvas }) => {
     await expect(canvas.getByText('PIP_INDEX_URL')).toBeVisible()
+    await expect(canvas.getByRole('link', { name: previewAgents()[0].name })).toBeVisible()
   },
 }
 
@@ -50,4 +52,4 @@ export const OlderVersion: Story = {
 }
 
 /** A platform environment is read-only here; its Edit says why. */
-export const PlatformEnvironment: Story = { args: { environment: PLATFORM, shown: PLATFORM.currentVersion, versions: [PLATFORM.currentVersion] } }
+export const PlatformEnvironment: Story = { args: { environment: PLATFORM, shown: PLATFORM.currentVersion, versions: [PLATFORM.currentVersion], agentsUsing: [] } }
