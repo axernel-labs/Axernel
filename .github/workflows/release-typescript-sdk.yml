@@ -1,0 +1,233 @@
+name: Release TypeScript SDK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - sdk/typescript/package.json
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-typescript-sdk
+  cancel-in-progress: false
+
+jobs:
+  version:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.check.outputs.version }}
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: astral-sh/setup-uv@v10.4.2
+
+      - name: Check SDK version
+        id: check
+        env:
+          BASE_SHA: ${{ github.event.before }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]]; then
+            version=$(jq -r '.version' sdk/typescript/package.json)
+          else
+            git show "$BASE_SHA:sdk/typescript/package.json" \
+              > "$RUNNER_TEMP/previous.json"
+
+            version=$(uv run .github/scripts/check-package-version.py \
+              typescript "$RUNNER_TEMP/previous.json")
+          fi
+
+          if [[ -z "$version" ]]; then
+            echo "TypeScript SDK version unchanged"
+            exit 0
+          fi
+
+          tag="sdk/typescript/v$version"
+
+          if git show-ref --verify --quiet "refs/tags/$tag"; then
+            commit=$(git rev-parse "refs/tags/$tag^{commit}")
+            if [[ "$commit" != "$GITHUB_SHA" ]]; then
+              echo "::error::Tag $tag belongs to another commit"
+              exit 1
+            fi
+          fi
+
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: version
+    if: needs.version.outputs.version != ''
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: sdk/typescript
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - run: pnpm typecheck
+      - run: pnpm build
+      - run: pnpm pack
+
+      - name: Verify package installation
+        run: |
+          package="$PWD/$(ls axernel-*.tgz)"
+          cd "$(mktemp -d)"
+          npm install --ignore-scripts "$package"
+          node --input-type=module -e 'import { Axernel } from "axernel"'
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: typescript-sdk
+          path: sdk/typescript/axernel-*.tgz
+          if-no-files-found: error
+
+  publish:
+    needs: [version, build]
+    runs-on: ubuntu-latest
+    environment: npm
+
+    permissions:
+      id-token: write
+
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: typescript-sdk
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - run: npm install --global npm@11.21.3
+
+      - name: Publish to npm
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          package="axernel-$VERSION.tgz"
+          registry="https://registry.npmjs.org/axernel/$VERSION"
+
+          status=$(curl -sS -o package.json -w '%{http_code}' "$registry")
+
+          if [[ "$status" == "200" ]]; then
+            published=$(jq -er '.dist.integrity' package.json)
+            local="sha512-$(openssl dgst -sha512 -binary "$package" | openssl base64 -A)"
+
+            if [[ "$published" != "$local" ]]; then
+              echo "::error::Published package differs from the build"
+              exit 1
+            fi
+
+            echo "axernel@$VERSION is already published"
+            exit 0
+          fi
+
+          if [[ "$status" != "404" ]]; then
+            echo "::error::npm registry returned HTTP $status"
+            exit 1
+          fi
+
+          tag=latest
+          if [[ "$VERSION" == *-rc.* ]]; then
+            tag=next
+          fi
+
+          npm publish "$package" --access public --tag "$tag"
+
+  install:
+    needs: [version, publish]
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: Verify installation from npm
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          npm install --ignore-scripts "axernel@$VERSION"
+          node --input-type=module -e 'import { Axernel } from "axernel"'
+
+  release:
+    needs: [version, install]
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: write
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: typescript-sdk
+          path: dist
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          tag="sdk/typescript/v$VERSION"
+
+          if git show-ref --verify --quiet "refs/tags/$tag"; then
+            if [[ "$(git rev-parse "refs/tags/$tag^{commit}")" != "$GITHUB_SHA" ]]; then
+              echo "::error::Tag $tag belongs to another commit"
+              exit 1
+            fi
+          else
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+            git tag -a "$tag" "$GITHUB_SHA" -m "TypeScript SDK v$VERSION"
+            git push origin "refs/tags/$tag"
+          fi
+
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Release $tag already exists"
+            exit 0
+          fi
+
+          sdk="https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/sdk/typescript"
+
+          cat > "$RUNNER_TEMP/release.md" <<EOF
+          ## Installation
+
+          \`\`\`sh
+          npm install axernel@$VERSION
+          \`\`\`
+
+          [Documentation]($sdk/README.md) · [Quickstart]($sdk/examples/quickstart.ts) · [npm](https://www.npmjs.com/package/axernel/v/$VERSION)
+          EOF
+
+          flags=()
+          if [[ "$VERSION" == *-rc.* ]]; then
+            flags+=(--prerelease)
+          fi
+
+          gh release create "$tag" dist/* \
+            --verify-tag \
+            --title "TypeScript SDK v$VERSION" \
+            --notes-file "$RUNNER_TEMP/release.md" \
+            --latest=false \
+            "${flags[@]}"
