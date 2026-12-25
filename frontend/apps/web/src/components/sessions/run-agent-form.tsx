@@ -4,12 +4,12 @@ import type { Agent } from '@/api/agents'
 import type { ComputeProvider } from '@/api/compute-providers'
 import type { PlatformFile } from '@/api/files'
 import type { AttachmentInput, CreateRunRequest } from '@/api/runs'
-import { callCode, type AgentCall } from '@/calc/agent-code'
+import { CALL_LANGUAGES, callCode, type AgentCall, type CallLanguage } from '@/calc/agent-code'
 import { countOf } from '@/calc/count-of'
 import { listInWords } from '@/calc/list-in-words'
 import { blankSessionSettings, runTimeout, sessionRequest, sessionSettingsSummary, type SessionDraftErrors } from '@/calc/session-draft'
 import { BlockedAction, FieldShell, reasonList } from '@/components/branded'
-import { CredentialsNote } from '@/components/home/run-from-code'
+import { InstallLink } from '@/components/home/run-from-code'
 import { CodeBlock } from '@/components/shared/code-block'
 import { OpenInTab } from '@/components/shared/open-in-tab'
 import { RequestErrorCard } from '@/components/shared/request-error-card'
@@ -17,7 +17,7 @@ import { SettingsDisclosure } from '@/components/shared/settings-disclosure'
 import { SplitScreen, SplitSection } from '@/components/split-screen'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { SegmentedControl, type SegmentedControlOption } from '@/components/ui/segmented-control'
+import { SegmentedControl } from '@/components/ui/segmented-control'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useCurrentProject } from '@/contexts/current-project-context'
@@ -30,11 +30,6 @@ import { MCPAuthorizationFields } from './mcp-authorization-fields'
 import { RunInputEditor } from './run-input-editor'
 import { SessionSettingsFields, type SessionSettings } from './session-settings-fields'
 import { RunResult } from './run-result'
-
-const LANGUAGES: SegmentedControlOption<'go' | 'http'>[] = [
-  { value: 'go', label: 'Go' },
-  { value: 'http', label: 'HTTP' },
-]
 
 type RunAgentFormProps = {
   agents: Agent[]
@@ -208,14 +203,14 @@ function AgentRun({
 }
 
 function RunCode({ call }: { call: AgentCall }) {
-  const [language, setLanguage] = useState<'go' | 'http'>('go')
+  const [language, setLanguage] = useState<CallLanguage>('python')
   return (
     <div className="flex flex-col gap-3">
       <p className="text-meta text-fg-muted">This example updates as you edit the form.</p>
-      <SegmentedControl options={LANGUAGES} value={language} onValueChange={setLanguage} aria-label="Language" className="self-start" />
+      <SegmentedControl options={CALL_LANGUAGES} value={language} onValueChange={setLanguage} aria-label="Language" className="self-start" />
       <div>
-        <CodeBlock code={callCode(call, language)} label="Code for this run" />
-        <CredentialsNote />
+        <CodeBlock key={language} code={callCode(call, language)} label="Code for this run" />
+        <InstallLink language={language} />
       </div>
     </div>
   )

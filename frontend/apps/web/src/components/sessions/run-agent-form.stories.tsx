@@ -58,7 +58,7 @@ export const AsCode: Story = {
     await userEvent.click(await canvas.findByRole('button', { name: 'Session settings' }))
     await userEvent.type(canvas.getByLabelText('Session name'), 'Q3 review')
     await userEvent.click(canvas.getByRole('tab', { name: 'Code' }))
-    await expect(canvas.getByRole('region', { name: 'Code for this run' })).toHaveTextContent('Name: "Q3 review"')
+    await expect(canvas.getByRole('region', { name: 'Code for this run' })).toHaveTextContent('name="Q3 review"')
   },
 }
 

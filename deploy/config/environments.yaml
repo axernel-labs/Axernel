@@ -6,3 +6,28 @@ environments:
       resources:
         cpu: 2
         memoryMiB: 2048
+      tools:
+        - name: bash
+          description: Run shell scripts
+        - name: find
+          description: Find files by name, type, size or date
+        - name: grep
+          description: Search text with regular expressions
+        - name: sed
+          description: Edit text in files or streams
+        - name: awk
+          description: Process text in columns (mawk)
+        - name: perl
+          description: Run Perl 5 scripts. Most standard modules, including JSON, are missing
+        - name: diff
+          description: Compare files
+        - name: tar
+          description: Create and extract tar archives
+        - name: gzip
+          description: Compress and decompress .gz files
+        - name: base64
+          description: Encode and decode Base64
+        - name: sha256sum
+          description: Calculate and check SHA-256 checksums
+        - name: openssl
+          description: Create hashes, keys and certificates, and encrypt files

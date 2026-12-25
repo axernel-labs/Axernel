@@ -1,7 +1,10 @@
 import { Link } from 'react-router-dom'
 import { EnvironmentOwner } from '@/api/contract'
+import type { Agent } from '@/api/agents'
 import type { Environment, EnvironmentVersion } from '@/api/environments'
-import { ENVIRONMENT_OWNER_LABEL, memoryLabel } from '@/calc/environment-draft'
+import { ENVIRONMENT_OWNER_LABEL, resourcesLabel } from '@/calc/environment-draft'
+import { CopyWell } from '@/components/shared/copy-well'
+import { UsedByLinks } from '@/components/shared/used-by'
 import { VersionHistory } from '@/components/shared/version-history'
 import { absoluteAge, AlertBanner, BlockedAction, DetailList, DetailRow, PageHeader, relativeAge } from '@/components/branded'
 import { Badge } from '@/components/ui/badge'
@@ -14,11 +17,14 @@ export function EnvironmentDetail({
   environment,
   shown,
   versions,
+  agentsUsing,
   onShowCurrent,
 }: {
   environment: Environment
   shown: EnvironmentVersion
   versions: EnvironmentVersion[]
+  /** The agents that pin any version of it. null while they are not read. */
+  agentsUsing: Agent[] | null
   onShowCurrent: () => void
 }) {
   const current = environment.currentVersion
@@ -39,25 +45,31 @@ export function EnvironmentDetail({
         }
       />
       {shown.id !== current.id && (
-        <AlertBanner tone="info" action={{ label: 'Show the current version', onClick: onShowCurrent }}>
+        <AlertBanner tone="info" action={{ label: 'Show the current version', onClick: onShowCurrent }} className="mb-6">
           {`Viewing version ${shown.version}. The current version is ${current.version}.`}
         </AlertBanner>
       )}
       <div className="flex gap-8">
         <div className="flex min-w-0 max-w-[760px] flex-1 flex-col gap-8">
           <DetailList>
-            <DetailRow label="Owner">{ENVIRONMENT_OWNER_LABEL[environment.owner]}</DetailRow>
             <DetailRow label="Image">
-              <span className="min-w-0 truncate font-mono" title={image}>
-                {image}
-              </span>
+              <CopyWell value={image} label="image" className="h-8 flex-1 bg-transparent px-0" />
             </DetailRow>
-            <DetailRow label="CPU">{`${resources.cpu}`}</DetailRow>
-            <DetailRow label="Memory">{memoryLabel(resources.memoryMiB)}</DetailRow>
+            <DetailRow label="Size">{resourcesLabel(resources)}</DetailRow>
+            <DetailRow label="Owner">{ENVIRONMENT_OWNER_LABEL[environment.owner]}</DetailRow>
             <DetailRow label="Saved" title={absoluteAge(shown.createdAt) ?? undefined}>
               {relativeAge(shown.createdAt)}
             </DetailRow>
           </DetailList>
+
+          {agentsUsing && (
+            <section aria-labelledby="environment-agents" className="flex flex-col gap-2">
+              <h2 id="environment-agents" className="text-name font-medium text-foreground">
+                Used by
+              </h2>
+              {agentsUsing.length === 0 ? <p className="text-body text-fg-muted">No agents use this environment.</p> : <UsedByLinks agents={agentsUsing} />}
+            </section>
+          )}
 
           <section aria-labelledby="environment-variables" className="flex flex-col gap-2">
             <h2 id="environment-variables" className="text-name font-medium text-foreground">

@@ -1,9 +1,9 @@
 import { Link, useSearchParams } from 'react-router-dom'
 import type { Agent, AgentVersion } from '@/api/agents'
-import { agentManifest, callCode, importCommand, type CodeLanguage } from '@/calc/agent-code'
+import { agentManifest, CALL_LANGUAGES, callCode, importCommand, type CallLanguage } from '@/calc/agent-code'
 import type { PinnedEnvironment } from '@/calc/environment-choices'
 import { AlertBanner, PageHeader, SectionHeader } from '@/components/branded'
-import { CredentialsNote } from '@/components/home/run-from-code'
+import { InstallLink } from '@/components/home/run-from-code'
 import { SessionList } from '@/components/sessions/session-list'
 import { CodeBlock } from '@/components/shared/code-block'
 import { CopyWell } from '@/components/shared/copy-well'
@@ -25,9 +25,8 @@ const TABS = [
   { value: 'code', label: 'Use in code' },
 ] as const
 
-const LANGUAGES: SegmentedControlOption<CodeLanguage>[] = [
-  { value: 'go', label: 'Go' },
-  { value: 'http', label: 'HTTP' },
+const LANGUAGES: SegmentedControlOption<CallLanguage | 'yaml'>[] = [
+  ...CALL_LANGUAGES,
   { value: 'yaml', label: 'YAML' },
 ]
 
@@ -121,7 +120,7 @@ function AgentSetup({ agent, shown, versions, modelName, defaultMaxOutputTokens,
 function AgentCode({ agent, modelName, environment }: AgentDetailProps) {
   const project = useCurrentProject().project!
   const [searchParams, setSearchParams] = useSearchParams()
-  const language = LANGUAGES.find(({ value }) => value === searchParams.get('language'))?.value ?? 'go'
+  const language = LANGUAGES.find(({ value }) => value === searchParams.get('language'))?.value ?? 'python'
   const call = useAgentCall(agent)
   const { configuredModelId, environmentVersionId, spec } = agent.currentVersion
   const names = { name: agent.name, description: agent.description, model: modelName ?? configuredModelId, environment: environment?.environment.name ?? environmentVersionId }
@@ -142,15 +141,10 @@ function AgentCode({ agent, modelName, environment }: AgentDetailProps) {
         </>
       ) : (
         <div>
-          <CodeBlock code={callCode(call, language)} label="Code that runs this agent" />
-          <CredentialsNote needsAuthorization={!!call.session.mcpCredentials?.length} />
+          <CodeBlock key={language} code={callCode(call, language)} label="Code that runs this agent" />
+          <InstallLink language={language} />
         </div>
       )}
-      <p className="text-meta text-fg-muted">
-        <Link to={runAgentPath(agent.id)} className="underline underline-offset-3 hover:text-foreground">
-          Open the run form
-        </Link>, enter your input and select Code. You can copy the example without starting a run.
-      </p>
     </div>
   )
 }

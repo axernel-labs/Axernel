@@ -12,6 +12,90 @@ function call(over: Partial<AgentCall> = {}): AgentCall {
   }
 }
 
+const everySetting = call({
+  session: {
+    agentVersionId: 'v-1',
+    computeIdleTimeoutMinutes: 0,
+    checkpointEnabled: false,
+    attachments: [{ fileId: 'f-1', description: 'The figures' }],
+    mcpCredentials: [{ connectionName: 'github', authorizationId: 'z-1' }],
+    secrets: { DB_URL: 'postgres://hunter2' },
+  },
+  run: { input: { data: { urgent: true, owner: null } }, timeoutMinutes: 5 },
+  names: { 'f-1': 'report.csv' },
+})
+
+it('says every setting that was chosen in Python', () => {
+  expect(callCode(everySetting, 'python')).toBe(`import os
+
+from axernel import Attachment, Axernel, MCPCredentials, SessionParams
+
+with Axernel() as client:
+    project = client.projects.default()
+
+    # One session per conversation or customer
+    session = project.sessions.create(SessionParams(
+        # triage
+        agent_id="a-1",
+        mcp_credentials=[
+            MCPCredentials(connection_name="github", authorization_id="z-1"),
+        ],
+        compute_idle_timeout_minutes=0,
+        checkpoint_enabled=False,
+        attachments=[
+            Attachment(file_id="f-1", description="The figures"),  # report.csv
+        ],
+        secrets={
+            "DB_URL": os.environ["DB_URL"],
+        },
+    ))
+
+    run = session.runs.create(
+        input={
+            "urgent": True,
+            "owner": None,
+        },
+        timeout_minutes=5,
+    )
+
+    finished = run.wait()
+    session.close()`)
+})
+
+it('says every setting that was chosen in TypeScript', () => {
+  expect(callCode(everySetting, 'typescript')).toBe(`import { Axernel } from "axernel";
+
+const client = new Axernel();
+const project = await client.projects.default();
+
+// One session per conversation or customer
+const session = await project.sessions.create({
+  agentId: "a-1", // triage
+  mcpCredentials: [
+    { connectionName: "github", authorizationId: "z-1" },
+  ],
+  computeIdleTimeoutMinutes: 0,
+  checkpointEnabled: false,
+  attachments: [
+    { fileId: "f-1", description: "The figures" }, // report.csv
+  ],
+  secrets: {
+    DB_URL: process.env.DB_URL!,
+  },
+});
+
+const run = await session.runs.create({
+  input: {
+    urgent: true,
+    owner: null,
+  },
+  timeoutMinutes: 5,
+});
+
+const finished = await run.wait();
+await session.close();`)
+})
+
 describe('callCode in Go', () => {
   it('sends the same input, to the agent by id', () => {
     const code = callCode(call(), 'go')
@@ -60,7 +144,7 @@ describe('callCode over HTTP', () => {
   })
 })
 
-it.each(['go', 'http'] as const)('never writes a session secret into the %s code', (language) => {
+it.each(['python', 'typescript', 'go', 'http'] as const)('never writes a session secret into the %s code', (language) => {
   const code = callCode(call({ session: { agentVersionId: 'v-1', secrets: { DB_URL: 'postgres://hunter2' } } }), language)
   expect(code).toContain('DB_URL')
   expect(code).not.toContain('hunter2')
