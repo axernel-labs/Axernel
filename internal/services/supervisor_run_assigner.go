@@ -25,6 +25,7 @@ const (
 )
 
 type SupervisorRunAssignerSpec struct {
+	RunCheckpointService     RunCheckpointService
 	FileService              FileService
 	SkillBundleService       SkillBundleService
 	ComputeInstanceService   ComputeInstanceService
@@ -44,6 +45,7 @@ type SupervisorRunAssignerSpec struct {
 }
 
 type supervisorRunAssigner struct {
+	checkpointService        RunCheckpointService
 	files                    FileService
 	skillBundles             SkillBundleService
 	computeInstances         ComputeInstanceService
@@ -70,22 +72,23 @@ type supervisorModelAccess struct {
 }
 
 type supervisorAssignmentInput struct {
-	SessionAttachments []supervisor.PreparedAttachment
-	RunAttachments     []supervisor.PreparedAttachment
-	Skills             []supervisor.SkillSource
-	Run                *models.Run
-	Session            *models.Session
-	AgentVersion       *models.AgentVersion
-	Environment        *models.EnvironmentVersion
-	ModelAccess        supervisorModelAccess
-	MCPAccess          *RunMCPAccess
-	EnvironmentSecrets map[string]string
-	RunnerSessionID    *string
-	Deadline           time.Time
+	SessionAttachments       []supervisor.PreparedAttachment
+	RunAttachments           []supervisor.PreparedAttachment
+	Skills                   []supervisor.SkillSource
+	Run                      *models.Run
+	CaptureCheckpointArchive bool
+	AgentVersion             *models.AgentVersion
+	Environment              *models.EnvironmentVersion
+	ModelAccess              supervisorModelAccess
+	MCPAccess                *RunMCPAccess
+	EnvironmentSecrets       map[string]string
+	RunnerSessionID          *string
+	Deadline                 time.Time
 }
 
 func NewSupervisorRunAssigner(spec SupervisorRunAssignerSpec) runworker.SupervisorRunAssigner {
 	return &supervisorRunAssigner{
+		checkpointService:        spec.RunCheckpointService,
 		files:                    spec.FileService,
 		skillBundles:             spec.SkillBundleService,
 		computeInstances:         spec.ComputeInstanceService,
@@ -111,6 +114,11 @@ func (s *supervisorRunAssigner) Assign(
 	session *models.Session,
 	instance *models.ComputeInstance,
 ) error {
+	strategy, err := s.checkpointService.Strategy(ctx, session)
+	if err != nil {
+		return err
+	}
+
 	agentVersion, err := s.agentVersionsStore.Get(ctx, session.AgentVersionID)
 	if err != nil {
 		return err
@@ -160,18 +168,18 @@ func (s *supervisorRunAssigner) Assign(
 	}
 
 	assignment, err := buildSupervisorAssignment(supervisorAssignmentInput{
-		SessionAttachments: sessionAttachments,
-		RunAttachments:     runAttachments,
-		Skills:             skills,
-		Run:                run,
-		Session:            session,
-		AgentVersion:       agentVersion,
-		Environment:        environment,
-		ModelAccess:        modelAccess,
-		MCPAccess:          mcpAccess,
-		EnvironmentSecrets: environmentSecrets,
-		RunnerSessionID:    session.Status.RunnerSessionID,
-		Deadline:           supervisorAssignmentDeadline(run),
+		SessionAttachments:       sessionAttachments,
+		RunAttachments:           runAttachments,
+		Skills:                   skills,
+		Run:                      run,
+		CaptureCheckpointArchive: strategy == models.CheckpointStrategyArchive,
+		AgentVersion:             agentVersion,
+		Environment:              environment,
+		ModelAccess:              modelAccess,
+		MCPAccess:                mcpAccess,
+		EnvironmentSecrets:       environmentSecrets,
+		RunnerSessionID:          session.Status.RunnerSessionID,
+		Deadline:                 supervisorAssignmentDeadline(run),
 	})
 	if err != nil {
 		return err
@@ -480,7 +488,7 @@ func buildSupervisorAssignment(input supervisorAssignmentInput) (supervisor.Assi
 
 	assignment := supervisor.AssignRunRequest{
 		Spec: supervisor.RunSpec{
-			CaptureCheckpointArchive: input.Session.CheckpointEnabled,
+			CaptureCheckpointArchive: input.CaptureCheckpointArchive,
 			SessionId:                input.RunnerSessionID,
 			Input:                    buildSupervisorInput(input.Run.Spec.Input, input.SessionAttachments, input.RunAttachments),
 			Agent: supervisor.AgentSpec{

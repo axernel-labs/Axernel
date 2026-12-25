@@ -9,6 +9,7 @@ import (
 	apperrors "github.com/axernel-labs/axernel/internal/errors"
 	"github.com/axernel-labs/axernel/internal/models"
 	"github.com/axernel-labs/axernel/internal/stores"
+	"github.com/axernel-labs/axernel/supervisor/sdk"
 	"k8s.io/apimachinery/pkg/api/meta"
 )
 
@@ -87,9 +88,9 @@ func (r *supervisorExecutionReconciler) reconcileObservedExecution(
 	supervisorRun *supervisor.Run,
 ) (subReconcilerResult, error) {
 	switch {
-	case supervisorConditionTrue(supervisorRun, supervisor.COMPLETED):
+	case sdk.ConditionTrue(supervisorRun, supervisor.COMPLETED):
 		return subReconcilerResult{}, nil
-	case supervisorConditionTrue(supervisorRun, supervisor.AWAITING_CREDENTIALS):
+	case sdk.ConditionTrue(supervisorRun, supervisor.AWAITING_CREDENTIALS):
 		if err := r.assigner.ResupplyCredentials(ctx, run, instance, supervisorRun); err != nil {
 			return subReconcilerResult{}, err
 		}
@@ -97,22 +98,6 @@ func (r *supervisorExecutionReconciler) reconcileObservedExecution(
 	default:
 		return subReconcilerResult{RequeueAfter: supervisorObservationInterval}, nil
 	}
-}
-
-func supervisorConditionTrue(run *supervisor.Run, conditionType supervisor.RunConditionType) bool {
-	condition := supervisorCondition(run, conditionType)
-	return condition != nil &&
-		condition.Status == supervisor.TRUE &&
-		condition.ObservedRunAttempt == run.Status.RunAttempt
-}
-
-func supervisorCondition(run *supervisor.Run, conditionType supervisor.RunConditionType) *supervisor.RunCondition {
-	for i := range run.Status.Conditions {
-		if run.Status.Conditions[i].Type == conditionType {
-			return &run.Status.Conditions[i]
-		}
-	}
-	return nil
 }
 
 func (r *supervisorExecutionReconciler) recordObservedExecution(
@@ -127,25 +112,25 @@ func (r *supervisorExecutionReconciler) recordObservedExecution(
 	}
 
 	switch {
-	case supervisorConditionTrue(supervisorRun, supervisor.FAILED):
+	case sdk.ConditionTrue(supervisorRun, supervisor.FAILED):
 		return supervisorExecutionFailure(supervisorRun)
-	case supervisorConditionTrue(supervisorRun, supervisor.INTERRUPTED):
+	case sdk.ConditionTrue(supervisorRun, supervisor.INTERRUPTED):
 		return apperrors.SupervisorExecutionInterrupted()
-	case supervisorConditionTrue(supervisorRun, supervisor.COMPLETED):
-		if !supervisorConditionTrue(supervisorRun, supervisor.EXECUTION_COMPLETED) {
+	case sdk.ConditionTrue(supervisorRun, supervisor.COMPLETED):
+		if !sdk.ConditionTrue(supervisorRun, supervisor.EXECUTION_COMPLETED) {
 			return apperrors.SupervisorProtocolFailure(
 				"Supervisor completed without a verified execution outcome.",
 			)
 		}
 	}
 
-	if supervisorConditionTrue(supervisorRun, supervisor.EXECUTION_STARTED) {
+	if sdk.ConditionTrue(supervisorRun, supervisor.EXECUTION_STARTED) {
 		if err := r.recordExecutionStarted(ctx, run, supervisorRun); err != nil {
 			return err
 		}
 	}
-	if supervisorConditionTrue(supervisorRun, supervisor.EXECUTION_COMPLETED) {
-		executionCompleted := supervisorCondition(supervisorRun, supervisor.EXECUTION_COMPLETED)
+	if sdk.ConditionTrue(supervisorRun, supervisor.EXECUTION_COMPLETED) {
+		executionCompleted := sdk.Condition(supervisorRun, supervisor.EXECUTION_COMPLETED)
 		return r.recordExecutionCompleted(ctx, run, supervisorRun, executionCompleted.LastTransitionTime)
 	}
 	return nil

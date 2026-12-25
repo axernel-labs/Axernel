@@ -8,6 +8,9 @@ import (
 )
 
 const (
+	ComputeInstanceSupervisorExecutablePath    = "/axernel/bin/supervisor"
+	ComputeInstanceWorkspaceDirectory          = "/workspace"
+	ComputeInstanceSessionDirectory            = "/axernel/state/sessions"
 	ComputeInstanceSkillBundlesDirectory       = "/axernel/skill-bundles"
 	ComputeInstanceAttachmentsDirectory        = "/workspace/attachments"
 	ComputeInstanceSessionAttachmentsDirectory = "/workspace/attachments/session"
@@ -73,6 +76,23 @@ func (s *ComputeInstanceStatus) MarkCheckpointRestored(checkpointRunID string) {
 		Status:  metav1.ConditionTrue,
 		Reason:  ComputeInstanceReasonRestoreCompleted,
 		Message: "The pinned checkpoint was restored.",
+	})
+}
+
+func (s ComputeInstanceStatus) IsCheckpointRestoreFailed() bool {
+	return meta.IsStatusConditionFalse(
+		s.Conditions,
+		ComputeInstanceCheckpointRestoredCondition,
+	)
+}
+
+func (s *ComputeInstanceStatus) MarkCheckpointRestoreFailed() {
+	s.Phase = ComputeInstanceFailed
+	meta.SetStatusCondition(&s.Conditions, metav1.Condition{
+		Type:    ComputeInstanceCheckpointRestoredCondition,
+		Status:  metav1.ConditionFalse,
+		Reason:  ComputeInstanceReasonRestoreFailed,
+		Message: "The checkpoint snapshot is unavailable.",
 	})
 }
 

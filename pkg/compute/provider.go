@@ -11,15 +11,24 @@ type Provider interface {
 	Delete(ctx context.Context, reference InstanceReference) error
 }
 
+type RestoreConfig struct {
+	Modal *ModalRestoreConfig
+}
+
+type ModalRestoreConfig struct {
+	SnapshotID string
+}
+
 type CreateRequest struct {
-	InstanceID  string
-	Image       string
-	CPU         int32
-	MemoryMiB   int32
-	Environment map[string]string
-	Command     []string
-	Ports       []int
-	MaxLifetime time.Duration
+	InstanceID    string
+	Image         string
+	CPU           int32
+	MemoryMiB     int32
+	Environment   map[string]string
+	Command       []string
+	Ports         []int
+	MaxLifetime   time.Duration
+	RestoreConfig *RestoreConfig
 }
 
 type InstanceReference struct {

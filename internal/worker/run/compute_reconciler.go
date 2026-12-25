@@ -17,24 +17,26 @@ import (
 const maxComputeInstancesPerRun = 3
 
 type computeReconciler struct {
-	runsStore        stores.RunStore
-	providersStore   stores.ComputeProviderStore
-	instancesStore   stores.ComputeInstanceStore
-	computeInstances ComputeInstanceService
-	computeProvider  ComputeProvider
-	statusRecorder   RunStatusRecorder
-	logger           logger.Logger
+	runsStore         stores.RunStore
+	providersStore    stores.ComputeProviderStore
+	instancesStore    stores.ComputeInstanceStore
+	computeInstances  ComputeInstanceService
+	computeProvider   ComputeProvider
+	checkpointService RunCheckpointService
+	statusRecorder    RunStatusRecorder
+	logger            logger.Logger
 }
 
 func newComputeReconciler(spec RunWorkerSpec, log logger.Logger) *computeReconciler {
 	return &computeReconciler{
-		runsStore:        spec.RunsStore,
-		providersStore:   spec.ProvidersStore,
-		instancesStore:   spec.InstancesStore,
-		computeInstances: spec.ComputeInstances,
-		computeProvider:  spec.ComputeProvider,
-		statusRecorder:   spec.StatusRecorder,
-		logger:           log,
+		runsStore:         spec.RunsStore,
+		providersStore:    spec.ProvidersStore,
+		instancesStore:    spec.InstancesStore,
+		computeInstances:  spec.ComputeInstances,
+		computeProvider:   spec.ComputeProvider,
+		checkpointService: spec.RunCheckpointService,
+		statusRecorder:    spec.StatusRecorder,
+		logger:            log,
 	}
 }
 
@@ -108,8 +110,12 @@ func (r *computeReconciler) selectNewInstanceStartup(
 	// Pick up from the last checkpoint if there is one.
 	checkpointRunID := session.Status.LatestCheckpointRunID
 	if checkpointRunID != nil {
+		mode, err := r.checkpointService.GetRestoreStartupMode(ctx, session.ID, *checkpointRunID)
+		if err != nil {
+			return ComputeInstanceStartup{}, err
+		}
 		return ComputeInstanceStartup{
-			Mode: models.ComputeInstanceStartupWait,
+			Mode: mode,
 			CheckpointRestore: &models.CheckpointRestoreSpec{
 				CheckpointRunID: *checkpointRunID,
 			},
@@ -357,6 +363,10 @@ func (r *computeReconciler) reconcileObservedRunCompute(
 	}
 	if !claimed {
 		return subReconcilerResult{Requeue: true}, nil
+	}
+
+	if instance.Status.IsCheckpointRestoreFailed() {
+		return subReconcilerResult{}, apperrors.SessionStateUnavailable(session.ID)
 	}
 
 	switch observed.State {

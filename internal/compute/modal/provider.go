@@ -118,7 +118,7 @@ func (p *Provider) createSandbox(ctx context.Context, request compute.CreateRequ
 		return nil, err
 	}
 
-	image, err := p.buildImage(ctx, app, request)
+	image, err := p.resolveImage(ctx, app, request)
 	if err != nil {
 		return nil, err
 	}
@@ -149,6 +149,26 @@ func (p *Provider) app(ctx context.Context) (*sdk.App, error) {
 		return nil, fmt.Errorf("look up Modal app %q: %w", p.appName, err)
 	}
 	return app, nil
+}
+
+func (p *Provider) resolveImage(ctx context.Context, app *sdk.App, request compute.CreateRequest) (*sdk.Image, error) {
+	if request.RestoreConfig == nil {
+		return p.buildImage(ctx, app, request)
+	}
+
+	config := request.RestoreConfig.Modal
+	if config == nil || config.SnapshotID == "" {
+		return nil, fmt.Errorf("invalid Modal restore configuration")
+	}
+
+	image, err := p.client.Images.FromID(ctx, config.SnapshotID, nil)
+	if isNotFound(err) {
+		return nil, fmt.Errorf("%w: %s", compute.ErrSnapshotNotFound, config.SnapshotID)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("load Modal snapshot %s: %w", config.SnapshotID, err)
+	}
+	return image, nil
 }
 
 func (p *Provider) buildImage(ctx context.Context, app *sdk.App, request compute.CreateRequest) (*sdk.Image, error) {

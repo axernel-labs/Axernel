@@ -4555,7 +4555,6 @@ components:
     RunCheckpoint:
       type: object
       additionalProperties: false
-      required: [sizeBytes]
       properties:
         sizeBytes:
           type: integer

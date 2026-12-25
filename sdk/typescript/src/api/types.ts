@@ -2765,7 +2765,7 @@ export interface components {
              */
             deletedAt?: string;
             /** Format: int64 */
-            sizeBytes: number;
+            sizeBytes?: number;
         };
         RunCondition: {
             /** Format: date-time */

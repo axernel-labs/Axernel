@@ -2375,7 +2375,7 @@ export interface components {
         };
         RunCheckpoint: {
             /** Format: int64 */
-            sizeBytes: number;
+            sizeBytes?: number;
             /**
              * Format: date-time
              * @description When the checkpoint was deleted. Not set while it is still kept.

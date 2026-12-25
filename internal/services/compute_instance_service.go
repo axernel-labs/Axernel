@@ -37,6 +37,7 @@ type ComputeInstanceService interface {
 	InternalRequestDeletion(ctx context.Context, instanceID string, runID string) error
 	InternalRequestDeletionIfUnclaimed(ctx context.Context, instanceID string) error
 	InternalRecordProviderInspectionFailure(ctx context.Context, instanceID string) error
+	InternalRecordCheckpointRestoreFailure(ctx context.Context, instanceID string) error
 	InternalRecordProviderObservation(
 		ctx context.Context,
 		instanceID string,
@@ -555,6 +556,26 @@ func (s *computeInstanceService) InternalRecordProviderInspectionFailure(
 		}
 
 		return s.recordStatusAndNotifyRuns(txCtx, instance, status)
+	})
+}
+
+func (s *computeInstanceService) InternalRecordCheckpointRestoreFailure(
+	ctx context.Context,
+	instanceID string,
+) error {
+	return s.atomicExecutor.WithTransaction(ctx, func(txCtx context.Context) error {
+		instance, err := s.instancesStore.GetForUpdate(txCtx, instanceID)
+		if err != nil {
+			return err
+		}
+
+		if instance.DeletionTimestamp != nil || instance.Status.IsCheckpointRestoreFailed() {
+			return nil
+		}
+
+		instance.Status.MarkCheckpointRestoreFailed()
+
+		return s.recordStatusAndNotifyRuns(txCtx, instance, instance.Status)
 	})
 }
 

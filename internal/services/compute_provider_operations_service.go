@@ -32,9 +32,15 @@ type ComputeProviderOperationsService interface {
 		sourcePath string,
 		destination io.Writer,
 	) (int64, error)
-	Create(ctx context.Context, instance *models.ComputeInstance) (compute.Instance, error)
+	Create(
+		ctx context.Context,
+		instance *models.ComputeInstance,
+		restoreConfig *compute.RestoreConfig,
+	) (compute.Instance, error)
 	Inspect(ctx context.Context, instance *models.ComputeInstance) (compute.Instance, error)
 	Delete(ctx context.Context, instance *models.ComputeInstance) error
+	CreateSnapshot(ctx context.Context, instance *models.ComputeInstance) (*compute.Snapshot, error)
+	DeleteSnapshot(ctx context.Context, providerID string, snapshot *compute.Snapshot) error
 }
 
 type ComputeProviderOperationsServiceSpec struct {
@@ -77,6 +83,7 @@ func NewComputeProviderOperationsService(spec ComputeProviderOperationsServiceSp
 func (s *computeProviderOperationsService) Create(
 	ctx context.Context,
 	instance *models.ComputeInstance,
+	restoreConfig *compute.RestoreConfig,
 ) (compute.Instance, error) {
 	version, err := s.environmentVersionsStore.Get(ctx, instance.Spec.EnvironmentVersionID)
 	if err != nil {
@@ -103,14 +110,15 @@ func (s *computeProviderOperationsService) Create(
 	}
 
 	return provider.Create(ctx, compute.CreateRequest{
-		InstanceID:  instance.ID,
-		Image:       version.Spec.Image,
-		CPU:         version.Spec.Resources.CPU,
-		MemoryMiB:   version.Spec.Resources.MemoryMiB,
-		Environment: environment,
-		Command:     command,
-		Ports:       []int{supervisorPort},
-		MaxLifetime: instanceMaxLifetime(instance),
+		InstanceID:    instance.ID,
+		Image:         version.Spec.Image,
+		CPU:           version.Spec.Resources.CPU,
+		MemoryMiB:     version.Spec.Resources.MemoryMiB,
+		Environment:   environment,
+		Command:       command,
+		Ports:         []int{supervisorPort},
+		MaxLifetime:   instanceMaxLifetime(instance),
+		RestoreConfig: restoreConfig,
 	})
 }
 
@@ -143,6 +151,29 @@ func (s *computeProviderOperationsService) Delete(
 	return provider.Delete(ctx, providerInstanceReference(instance))
 }
 
+func (s *computeProviderOperationsService) CreateSnapshot(
+	ctx context.Context,
+	instance *models.ComputeInstance,
+) (*compute.Snapshot, error) {
+	provider, err := s.snapshotProvider(ctx, instance.Spec.ProviderID)
+	if err != nil {
+		return nil, err
+	}
+	return provider.CreateSnapshot(ctx, providerInstanceReference(instance))
+}
+
+func (s *computeProviderOperationsService) DeleteSnapshot(
+	ctx context.Context,
+	providerID string,
+	snapshot *compute.Snapshot,
+) error {
+	provider, err := s.snapshotProvider(ctx, providerID)
+	if err != nil {
+		return err
+	}
+	return provider.DeleteSnapshot(ctx, snapshot)
+}
+
 func (s *computeProviderOperationsService) Download(
 	ctx context.Context,
 	instance *models.ComputeInstance,
@@ -154,6 +185,21 @@ func (s *computeProviderOperationsService) Download(
 		return 0, err
 	}
 	return provider.Download(ctx, providerInstanceReference(instance), sourcePath, destination)
+}
+
+func (s *computeProviderOperationsService) snapshotProvider(
+	ctx context.Context,
+	providerID string,
+) (compute.SnapshotProvider, error) {
+	provider, err := s.providerClient(ctx, providerID)
+	if err != nil {
+		return nil, err
+	}
+	snapshotProvider, ok := provider.(compute.SnapshotProvider)
+	if !ok {
+		return nil, fmt.Errorf("compute provider %s does not support snapshots", providerID)
+	}
+	return snapshotProvider, nil
 }
 
 func (s *computeProviderOperationsService) providerClient(

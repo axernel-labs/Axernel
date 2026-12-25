@@ -3,12 +3,10 @@ package checkpointreaper
 import (
 	"context"
 	"errors"
-	"fmt"
 	"time"
 
 	"github.com/axernel-labs/axernel/internal/models"
 	"github.com/axernel-labs/axernel/internal/stores"
-	"github.com/axernel-labs/axernel/pkg/storage"
 	"github.com/axernel-labs/axernel/pkg/worker"
 )
 
@@ -21,19 +19,23 @@ type CheckpointReaperOperand struct {
 	SessionID string
 }
 
+type RunCheckpointService interface {
+	Delete(ctx context.Context, checkpoint *models.RunCheckpoint) error
+}
+
 type CheckpointReaperSpec struct {
-	SessionStore    stores.SessionStore
-	ProjectStore    stores.ProjectStore
-	CheckpointStore stores.RunCheckpointStore
-	StorageBackend  storage.StorageBackend
+	SessionStore         stores.SessionStore
+	ProjectStore         stores.ProjectStore
+	CheckpointStore      stores.RunCheckpointStore
+	RunCheckpointService RunCheckpointService
 }
 
 type CheckpointReaper struct {
 	worker.BaseWorker
-	sessionsStore   stores.SessionStore
-	projectsStore   stores.ProjectStore
-	checkpointStore stores.RunCheckpointStore
-	storageBackend  storage.StorageBackend
+	sessionsStore     stores.SessionStore
+	projectsStore     stores.ProjectStore
+	checkpointStore   stores.RunCheckpointStore
+	checkpointService RunCheckpointService
 }
 
 var _ worker.Worker = (*CheckpointReaper)(nil)
@@ -41,11 +43,11 @@ var _ worker.PeriodicReconcilable = (*CheckpointReaper)(nil)
 
 func NewCheckpointReaper(spec CheckpointReaperSpec) *CheckpointReaper {
 	return &CheckpointReaper{
-		BaseWorker:      worker.NewBaseWorker(CheckpointReaperName),
-		sessionsStore:   spec.SessionStore,
-		projectsStore:   spec.ProjectStore,
-		checkpointStore: spec.CheckpointStore,
-		storageBackend:  spec.StorageBackend,
+		BaseWorker:        worker.NewBaseWorker(CheckpointReaperName),
+		sessionsStore:     spec.SessionStore,
+		projectsStore:     spec.ProjectStore,
+		checkpointStore:   spec.CheckpointStore,
+		checkpointService: spec.RunCheckpointService,
 	}
 }
 
@@ -90,24 +92,17 @@ func (w *CheckpointReaper) Execute(ctx context.Context, operand worker.Operand) 
 
 	latest := session.Status.LatestCheckpointRunID
 	var deletionErr error
-	for _, checkpoint := range checkpoints {
+	for i := range checkpoints {
+		checkpoint := &checkpoints[i]
 		if latest != nil && checkpoint.RunID == *latest {
 			continue
 		}
 		if err := ctx.Err(); err != nil {
 			return worker.Result{}, errors.Join(deletionErr, err)
 		}
-		if err := w.deleteCheckpoint(ctx, checkpoint); err != nil {
+		if err := w.checkpointService.Delete(ctx, checkpoint); err != nil {
 			deletionErr = errors.Join(deletionErr, err)
 		}
 	}
 	return worker.Result{}, deletionErr
-}
-
-func (w *CheckpointReaper) deleteCheckpoint(ctx context.Context, checkpoint models.RunCheckpoint) error {
-	err := w.storageBackend.Delete(ctx, checkpoint.StorageKey)
-	if err != nil && !errors.Is(err, storage.ErrNotFound) {
-		return fmt.Errorf("delete checkpoint archive for run %s: %w", checkpoint.RunID, err)
-	}
-	return w.checkpointStore.Delete(ctx, checkpoint.RunID)
 }

@@ -21,16 +21,18 @@ const (
 )
 
 type ComputeInstanceWorkerSpec struct {
-	InstancesStore stores.ComputeInstanceStore
-	Provider       ComputeProvider
-	StatusRecorder ComputeInstanceStatusRecorder
+	InstancesStore       stores.ComputeInstanceStore
+	Provider             ComputeProvider
+	StatusRecorder       ComputeInstanceStatusRecorder
+	RunCheckpointService RunCheckpointService
 }
 
 type ComputeInstanceWorker struct {
 	worker.BaseWorker
-	instancesStore stores.ComputeInstanceStore
-	provider       ComputeProvider
-	statusRecorder ComputeInstanceStatusRecorder
+	instancesStore    stores.ComputeInstanceStore
+	provider          ComputeProvider
+	statusRecorder    ComputeInstanceStatusRecorder
+	checkpointService RunCheckpointService
 }
 
 var _ worker.Worker = (*ComputeInstanceWorker)(nil)
@@ -38,10 +40,11 @@ var _ worker.PeriodicReconcilable = (*ComputeInstanceWorker)(nil)
 
 func NewComputeInstanceWorker(spec ComputeInstanceWorkerSpec) *ComputeInstanceWorker {
 	return &ComputeInstanceWorker{
-		BaseWorker:     worker.NewBaseWorker(ComputeInstanceWorkerName),
-		instancesStore: spec.InstancesStore,
-		provider:       spec.Provider,
-		statusRecorder: spec.StatusRecorder,
+		BaseWorker:        worker.NewBaseWorker(ComputeInstanceWorkerName),
+		instancesStore:    spec.InstancesStore,
+		provider:          spec.Provider,
+		statusRecorder:    spec.StatusRecorder,
+		checkpointService: spec.RunCheckpointService,
 	}
 }
 
@@ -80,6 +83,10 @@ func (w *ComputeInstanceWorker) Execute(ctx context.Context, operand worker.Oper
 		return w.reconcileDeletion(ctx, instance)
 	}
 
+	if instance.Status.IsCheckpointRestoreFailed() {
+		return worker.Result{}, nil
+	}
+
 	idleResult, err := w.reconcileIdleDeletionIntent(ctx, instance)
 	if err != nil {
 		return worker.Result{}, err
@@ -108,15 +115,23 @@ func (w *ComputeInstanceWorker) reconcileProviderInstance(
 	switch observed.State {
 	case compute.InstanceAbsent:
 		if instance.Status.ProviderResourceID == "" {
-			observed, err = w.provider.Create(ctx, instance)
+			observed, err = w.provisionInstance(ctx, instance)
 		}
 	case compute.InstanceStarting:
 		// Create is idempotent.
-		observed, err = w.provider.Create(ctx, instance)
+		observed, err = w.provisionInstance(ctx, instance)
 	case compute.InstanceRunning, compute.InstanceStopped:
 	default:
 		return worker.Result{}, unsupportedProviderState(instance.ID, observed.State)
 	}
+
+	if errors.Is(err, compute.ErrSnapshotNotFound) {
+		return worker.Result{}, w.statusRecorder.InternalRecordCheckpointRestoreFailure(
+			ctx,
+			instance.ID,
+		)
+	}
+
 	if err != nil {
 		return worker.Result{}, fmt.Errorf("provision compute instance %s: %w", instance.ID, err)
 	}
@@ -130,6 +145,17 @@ func (w *ComputeInstanceWorker) reconcileProviderInstance(
 	}
 
 	return nextProviderObservation(observed.State), nil
+}
+
+func (w *ComputeInstanceWorker) provisionInstance(
+	ctx context.Context,
+	instance *models.ComputeInstance,
+) (compute.Instance, error) {
+	restoreConfig, err := w.checkpointService.GetRestoreConfig(ctx, instance)
+	if err != nil {
+		return compute.Instance{}, err
+	}
+	return w.provider.Create(ctx, instance, restoreConfig)
 }
 
 func (w *ComputeInstanceWorker) recordProviderObservation(

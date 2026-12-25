@@ -114,7 +114,7 @@ func SessionStateUnavailable(sessionID string) *TerminalRunError {
 	return &TerminalRunError{
 		Code: RunFailureSessionStateUnavailable,
 		Message: fmt.Sprintf(
-			"Session %q cannot continue because its compute instance is unavailable and no retained checkpoint exists.",
+			"Session %q cannot continue because its compute instance is unavailable and no usable checkpoint is available.",
 			sessionID,
 		),
 	}

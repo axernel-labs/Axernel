@@ -50,22 +50,17 @@ func (e *environmentImpl) registerRunWorker() error {
 	sessionsStore := pgstore.NewSessionStore(pgstore.SessionStoreSpec{SessionFactory: e.DBSession})
 	providersStore := pgstore.NewComputeProviderStore(pgstore.ComputeProviderStoreSpec{SessionFactory: e.DBSession})
 	instancesStore := pgstore.NewComputeInstanceStore(pgstore.ComputeInstanceStoreSpec{SessionFactory: e.DBSession})
-	organisationResolver := pgstore.NewOrganisationResolver(pgstore.OrganisationResolverSpec{SessionFactory: e.DBSession})
 
-	checkpoints := pgstore.NewRunCheckpointStore(pgstore.RunCheckpointStoreSpec{SessionFactory: e.DBSession})
 	runWorker := runworker.NewRunWorker(runworker.RunWorkerSpec{
-		RunCheckpointStore:    checkpoints,
 		RunsStore:             runsStore,
 		SessionsStore:         sessionsStore,
 		ProvidersStore:        providersStore,
 		InstancesStore:        instancesStore,
-		OrganisationResolver:  organisationResolver,
 		SessionStatusRecorder: e.Services.SessionService,
 		ArtifactPublisher:     e.Services.ArtifactService,
 		ComputeInstances:      e.Services.ComputeInstanceService,
 		ComputeProvider:       e.Services.ComputeProviderOperationsService,
 		StatusRecorder:        e.Services.RunService,
-		StorageBackend:        e.StorageBackend,
 		RunCheckpointService:  e.Services.RunCheckpointService,
 		Supervisor:            e.Services.SupervisorService,
 		Assigner:              e.Services.SupervisorRunAssigner,
@@ -132,9 +127,10 @@ func (e *environmentImpl) registerComputeInstanceWorker() error {
 	})
 
 	instanceWorker := computeinstance.NewComputeInstanceWorker(computeinstance.ComputeInstanceWorkerSpec{
-		InstancesStore: instancesStore,
-		Provider:       e.Services.ComputeProviderOperationsService,
-		StatusRecorder: e.Services.ComputeInstanceService,
+		RunCheckpointService: e.Services.RunCheckpointService,
+		InstancesStore:       instancesStore,
+		Provider:             e.Services.ComputeProviderOperationsService,
+		StatusRecorder:       e.Services.ComputeInstanceService,
 	})
 
 	if err := e.WorkerManager.RegisterWorker(instanceWorker, computeinstance.ComputeInstanceOperand{}); err != nil {
@@ -188,10 +184,10 @@ func (e *environmentImpl) registerCheckpointReaper() error {
 	checkpointStore := pgstore.NewRunCheckpointStore(pgstore.RunCheckpointStoreSpec{SessionFactory: e.DBSession})
 
 	reaper := checkpointreaper.NewCheckpointReaper(checkpointreaper.CheckpointReaperSpec{
-		SessionStore:    sessionsStore,
-		ProjectStore:    projectsStore,
-		CheckpointStore: checkpointStore,
-		StorageBackend:  e.StorageBackend,
+		SessionStore:         sessionsStore,
+		ProjectStore:         projectsStore,
+		CheckpointStore:      checkpointStore,
+		RunCheckpointService: e.Services.RunCheckpointService,
 	})
 	if err := e.WorkerManager.RegisterWorker(reaper, checkpointreaper.CheckpointReaperOperand{}); err != nil {
 		return fmt.Errorf("register checkpoint reaper: %w", err)

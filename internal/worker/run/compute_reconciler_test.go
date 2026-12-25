@@ -19,6 +19,18 @@ func TestRunWorker(t *testing.T) {
 	RunSpecs(t, "Run Worker")
 }
 
+type archiveStartupService struct {
+	RunCheckpointService
+}
+
+func (archiveStartupService) GetRestoreStartupMode(
+	_ context.Context, sessionID string, checkpointRunID string,
+) (models.ComputeInstanceStartupMode, error) {
+	Expect(sessionID).To(Equal("session-1"))
+	Expect(checkpointRunID).To(Equal("run-1"))
+	return models.ComputeInstanceStartupWait, nil
+}
+
 var _ = Describe("Choosing how a new sandbox starts", func() {
 	var runs *mocks.MockRunStore
 	var reconciler *computeReconciler
@@ -27,7 +39,7 @@ var _ = Describe("Choosing how a new sandbox starts", func() {
 
 	BeforeEach(func() {
 		runs = mocks.NewMockRunStore(gomock.NewController(GinkgoT()))
-		reconciler = &computeReconciler{runsStore: runs}
+		reconciler = &computeReconciler{runsStore: runs, checkpointService: archiveStartupService{}}
 		run = &models.Run{ID: "run-2"}
 		session = &models.Session{ID: "session-1"}
 	})
