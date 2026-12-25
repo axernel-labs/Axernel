@@ -3,7 +3,7 @@ import type { CreateComputeProviderRequest } from '@/api/compute-providers'
 import { isHttpUrl, wholeNumber } from './form-rules'
 import { missingSentence } from './list-in-words'
 
-// Modal's own limits (`internal/models/compute_provider.go`).
+// Modal lifetime limit and Axernel's keep-alive default (`internal/models/compute_provider.go`).
 export const MODAL_MAX_LIFETIME_MINUTES = 24 * 60
 export const MODAL_DEFAULT_IDLE_TIMEOUT_MINUTES = 10
 
@@ -25,14 +25,21 @@ export type ComputeProviderDraft = {
 
 export const DOCKER_HOST_NOT_UNIX = 'The Docker host must be a local Unix socket, such as unix:///var/run/docker.sock'
 export const OPEN_SANDBOX_URL_NOT_HTTP = 'The OpenSandbox base URL must start with http:// or https://'
-export const LIFETIME_NOT_WHOLE = 'The lifetime must be a whole number of minutes, at least 1, and the idle timeout 0 or more'
+export const LIFETIME_NOT_WHOLE = 'Use whole minutes. Set the maximum lifetime to at least 1 and the keep-alive duration to 0 or more.'
 export const MODAL_LIFETIME_TOO_LONG = `Modal sandboxes run at most ${MODAL_MAX_LIFETIME_MINUTES} minutes`
-export const IDLE_NOT_BELOW_LIFETIME = 'The idle timeout must be shorter than the maximum lifetime'
+export const IDLE_NOT_BELOW_LIFETIME = 'The keep-alive duration must be shorter than the maximum lifetime.'
 
 export const emptyComputeProviderDraft = (): ComputeProviderDraft => ({
   name: '', type: '', dockerHost: '', dockerNetwork: '', preloadImages: false, modalAppName: '', modalEnvironment: '', modalTokenId: '',
   modalTokenSecret: '', openSandboxBaseUrl: '', openSandboxApiKey: '', maxLifetimeMinutes: '', idleTimeoutMinutes: '',
 })
+
+export function keepAlivePlaceholder(draft: ComputeProviderDraft): string {
+  if (draft.type !== ComputeProviderType.modal) return '0'
+  const lifetime = wholeNumber(draft.maxLifetimeMinutes, 1)
+  if (lifetime !== null && lifetime <= MODAL_DEFAULT_IDLE_TIMEOUT_MINUTES) return '0'
+  return String(MODAL_DEFAULT_IDLE_TIMEOUT_MINUTES)
+}
 
 // What each type asks for beyond the name, as the words of a sentence.
 function missingFor(draft: ComputeProviderDraft): string[] {

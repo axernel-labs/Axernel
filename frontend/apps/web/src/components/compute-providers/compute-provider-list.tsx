@@ -5,9 +5,9 @@ import { idleLabel, lifetimeLabel, OWNER_LABEL, TYPE_LABEL, whereItRuns } from '
 
 export type ListStatus = 'loading' | 'ready' | 'error'
 
-const COLUMNS = 'minmax(0,1.3fr) 100px 80px minmax(0,1fr) 100px 100px'
+const COLUMNS = 'minmax(0,1.3fr) 100px 80px minmax(0,1fr) 100px 150px'
 const LABELS = [
-  'Name', 'Owner', 'Type', 'Runs on', 'Max lifetime', 'Idle timeout',
+  'Name', 'Owner', 'Type', 'Runs on', 'Max lifetime', 'Keep alive after run',
 ]
 
 const SKELETON_SHAPE: SkeletonBar[] = [

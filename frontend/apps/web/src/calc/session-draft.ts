@@ -94,7 +94,7 @@ export function sessionSettingsSummary(draft: Omit<SessionDraft, 'agentVersionId
   const changed = [
     draft.name.trim() && 'a name',
     draft.computeProviderId !== DEFAULT_PROVIDER && 'compute',
-    draft.idleTimeout.trim() && 'idle timeout',
+    draft.idleTimeout.trim() && 'how long to keep compute alive',
     !draft.checkpointEnabled && 'no checkpoints',
     draft.attachments.length > 0 && countOf(draft.attachments.length, 'file'),
     metadata > 0 && countOf(metadata, 'label'),

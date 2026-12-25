@@ -10,7 +10,7 @@ import { Label } from '@/components/ui/label'
 import { PasswordInput } from '@/components/ui/password-input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import {
-  computeProviderProblem, emptyComputeProviderDraft, MODAL_DEFAULT_IDLE_TIMEOUT_MINUTES, MODAL_MAX_LIFETIME_MINUTES, preloadsImages, toCreateComputeProvider,
+  computeProviderProblem, emptyComputeProviderDraft, keepAlivePlaceholder, MODAL_MAX_LIFETIME_MINUTES, preloadsImages, toCreateComputeProvider,
   type ComputeProviderDraft,
 } from '@/calc/compute-provider-draft'
 import { TYPE_LABEL } from './labels'
@@ -116,23 +116,21 @@ function ComputeProviderForm({ onSubmit, onCancel }: { onSubmit: (input: CreateC
         </>
       )}
       {draft.type && (
-        <DialogGroup label="Limits" description="Leave blank for no lifetime limit and the default idle timeout.">
+        <DialogGroup label="Limits" description="Leave blank to use the default compute settings.">
           <FieldGrid>
             <FieldShell
-              span={1}
-              label="Max lifetime, minutes"
+              label="Max lifetime in minutes"
               htmlFor="compute-provider-maxLifetimeMinutes"
               hint={isModal ? `At most ${MODAL_MAX_LIFETIME_MINUTES} for Modal` : 'At least 1'}
             >
               <Input inputMode="numeric" className="font-mono tabular-nums" placeholder="60" {...text('maxLifetimeMinutes')} />
             </FieldShell>
             <FieldShell
-              span={1}
-              label="Idle timeout, minutes"
+              label="Default keep-alive after a run (minutes)"
               htmlFor="compute-provider-idleTimeoutMinutes"
-              hint={isModal ? `0 disables the idle timeout. Modal defaults to ${MODAL_DEFAULT_IDLE_TIMEOUT_MINUTES} minutes.` : '0 disables the idle timeout.'}
+              hint="How long to keep compute alive between runs. Sessions can override this value. Enter 0 to disable idle deletion."
             >
-              <Input inputMode="numeric" className="font-mono tabular-nums" placeholder="10" {...text('idleTimeoutMinutes')} />
+              <Input inputMode="numeric" className="font-mono tabular-nums" placeholder={keepAlivePlaceholder(draft)} {...text('idleTimeoutMinutes')} />
             </FieldShell>
           </FieldGrid>
         </DialogGroup>

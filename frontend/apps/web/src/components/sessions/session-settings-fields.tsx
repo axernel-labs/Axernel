@@ -32,6 +32,7 @@ export function SessionSettingsFields({
   onUploadingChange: (uploading: boolean) => void
   disabled: boolean
 }) {
+  const provider = providers.find((item) => item.id === settings.computeProviderId)
   const patch = (change: Partial<SessionSettings>) => onChange((before) => ({ ...before, ...change }))
   return (
     <div className="flex flex-col gap-5">
@@ -54,11 +55,17 @@ export function SessionSettingsFields({
             </SelectContent>
           </Select>
         </FieldShell>
-        <FieldShell span={1} label="Idle timeout, minutes" htmlFor="session-idle" hint="Enter 0 to disable the idle timeout. Other lifetime limits still apply." error={errors.idleTimeout}>
+        <FieldShell
+          span={1}
+          label="Keep compute alive after a run (minutes)"
+          htmlFor="session-idle"
+          hint="Leave blank to use the compute provider's default. Enter 0 to disable idle deletion."
+          error={errors.idleTimeout}
+        >
           <Input
             id="session-idle"
             inputMode="numeric"
-            placeholder="Provider default"
+            placeholder={provider ? String(provider.idleTimeoutMinutes ?? 0) : 'Provider default'}
             value={settings.idleTimeout}
             onChange={(event) => patch({ idleTimeout: event.target.value })}
             disabled={disabled}
