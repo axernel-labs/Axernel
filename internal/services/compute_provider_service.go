@@ -122,10 +122,15 @@ func (s *computeProviderService) create(
 		return nil, err
 	}
 
+	provider, err := s.newProvider(ctx, orgID, input)
+	if err != nil {
+		return nil, err
+	}
+
 	var created *models.ComputeProvider
-	err := s.atomicExecutor.WithTransaction(ctx, func(txCtx context.Context) error {
+	err = s.atomicExecutor.WithTransaction(ctx, func(txCtx context.Context) error {
 		var err error
-		created, err = s.createProvider(txCtx, orgID, input)
+		created, err = s.saveNewProvider(txCtx, provider, input.Credentials)
 		return err
 	})
 	if err != nil {
@@ -135,7 +140,7 @@ func (s *computeProviderService) create(
 	return created, nil
 }
 
-func (s *computeProviderService) createProvider(
+func (s *computeProviderService) newProvider(
 	ctx context.Context,
 	orgID *string,
 	input CreateComputeProviderInput,
@@ -150,8 +155,21 @@ func (s *computeProviderService) createProvider(
 		IdleTimeoutMinutes: input.IdleTimeoutMinutes,
 	}
 
-	if len(input.Credentials) > 0 {
-		secret, err := s.secrets.CreateInternal(ctx, orgID, input.Name, input.Credentials)
+	identity, err := s.resolveIdentity(ctx, provider, input.Credentials)
+	if err != nil {
+		return nil, err
+	}
+	provider.ProviderIdentity = identity
+	return provider, nil
+}
+
+func (s *computeProviderService) saveNewProvider(
+	ctx context.Context,
+	provider *models.ComputeProvider,
+	credentials models.SecretData,
+) (*models.ComputeProvider, error) {
+	if len(credentials) > 0 {
+		secret, err := s.secrets.CreateInternal(ctx, provider.OrgID, provider.Name, credentials)
 		if err != nil {
 			return nil, err
 		}
@@ -326,11 +344,37 @@ func (s *computeProviderService) RotateCredentialsForOrganisation(
 	return provider, nil
 }
 
+func (s *computeProviderService) resolveIdentity(
+	ctx context.Context,
+	provider *models.ComputeProvider,
+	credentials models.SecretData,
+) (*string, error) {
+	identity, err := s.credentialVerifier.ResolveIdentity(ctx, *provider, credentials)
+	switch {
+	case err == nil:
+		return identity, nil
+	case errors.Is(err, compute.ErrCredentialsRefused):
+		return nil, apperrors.ComputeProviderCredentialsRefused(err)
+	case errors.Is(err, compute.ErrIdentityNotFound):
+		return nil, apperrors.ComputeProviderIdentityNotFound(err)
+	default:
+		return nil, apperrors.ComputeProviderUnavailable(err)
+	}
+}
+
 func (s *computeProviderService) verifyCredentials(
 	ctx context.Context,
 	provider *models.ComputeProvider,
 	credentials models.SecretData,
 ) error {
+	identity, err := s.resolveIdentity(ctx, provider, credentials)
+	if err != nil {
+		return err
+	}
+	if !apiequality.Semantic.DeepEqual(provider.ProviderIdentity, identity) {
+		return apperrors.ComputeProviderIdentityMismatch()
+	}
+
 	verificationErr := s.credentialVerifier.Verify(ctx, *provider, credentials)
 	switch {
 	case verificationErr == nil:
@@ -389,7 +433,11 @@ func (s *computeProviderService) UpsertForPlatform(
 		existing, err := s.providersStore.GetPlatformProviderByName(txCtx, input.Name)
 		switch {
 		case apperrors.IsNotFound(err):
-			provider, err = s.createProvider(txCtx, nil, input)
+			provider, err = s.newProvider(txCtx, nil, input)
+			if err != nil {
+				return err
+			}
+			provider, err = s.saveNewProvider(txCtx, provider, input.Credentials)
 		case err != nil:
 			return err
 		default:

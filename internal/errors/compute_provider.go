@@ -13,6 +13,20 @@ func ComputeProviderCredentialsRefused(cause error) *Error {
 	}
 }
 
+func ComputeProviderIdentityNotFound(cause error) *Error {
+	return &Error{
+		Code:    CodeInvalidRequest,
+		Message: "The configured compute provider could not be found with these credentials.",
+		Cause:   cause,
+	}
+}
+
+func ComputeProviderIdentityMismatch() *Error {
+	return InvalidRequest(
+		"These credentials do not match this compute provider's account. Register a new compute provider instead.",
+	)
+}
+
 func ComputeProviderInUse(cause error) *Error {
 	return &Error{
 		Code: CodeComputeProviderInUse,

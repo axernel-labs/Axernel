@@ -98,6 +98,23 @@ func (p *Provider) PreloadImage(ctx context.Context, image string) error {
 	return nil
 }
 
+// Identity returns the ID of the Modal environment these credentials reach. It creates nothing in Modal.
+func (p *Provider) Identity(ctx context.Context) (string, error) {
+	environment, err := p.client.Environments.FromContext(ctx)
+	switch {
+	case isNotFound(err):
+		return "", fmt.Errorf("look up Modal environment: %w: %w", compute.ErrIdentityNotFound, err)
+	case isCredentialsRefused(err):
+		return "", fmt.Errorf("look up Modal environment: %w: %w", compute.ErrCredentialsRefused, err)
+	case err != nil:
+		return "", fmt.Errorf("look up Modal environment: %w", err)
+	case environment.EnvironmentID == "":
+		return "", errors.New("look up Modal environment: Modal returned no environment ID")
+	default:
+		return environment.EnvironmentID, nil
+	}
+}
+
 func (p *Provider) VerifyAccess(ctx context.Context) error {
 	_, err := p.client.Apps.FromName(ctx, p.appName, nil)
 	switch {
@@ -105,7 +122,7 @@ func (p *Provider) VerifyAccess(ctx context.Context) error {
 		return nil
 	case isNotFound(err):
 		return fmt.Errorf("look up Modal app %q: %w: %w", p.appName, compute.ErrAppNotFound, err)
-	case status.Code(err) == codes.Unauthenticated, status.Code(err) == codes.PermissionDenied:
+	case isCredentialsRefused(err):
 		return fmt.Errorf("look up Modal app %q: %w: %w", p.appName, compute.ErrCredentialsRefused, err)
 	default:
 		return fmt.Errorf("look up Modal app %q: %w", p.appName, err)
@@ -213,6 +230,11 @@ func lifetimeOrModalMaximum(maxLifetime time.Duration) time.Duration {
 func isNotFound(err error) bool {
 	var notFound sdk.NotFoundError
 	return errors.As(err, &notFound) || status.Code(err) == codes.NotFound
+}
+
+func isCredentialsRefused(err error) bool {
+	code := status.Code(err)
+	return code == codes.Unauthenticated || code == codes.PermissionDenied
 }
 
 func isAlreadyExists(err error) bool {
