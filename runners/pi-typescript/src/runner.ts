@@ -4,7 +4,7 @@ import { createInitialSystemMessage, isContextOverflow, toToolDeclaration, type 
 import { runAgentLoopContinue, type AgentLoopConfig, type AgentMessage, type StreamFn } from "@earendil-works/pi-agent-core";
 import { convertToLlm, estimateTokens } from "@earendil-works/pi-coding-agent";
 import { AuditWriter } from "./audit.js";
-import { modelMessages, prepareModelRequest } from "./context.js";
+import { modelMessages, prepareModelRequest, sessionMessages } from "./context.js";
 import { credentials } from "./credentials.js";
 import { EventWriter, type AcceptedStatus } from "./events.js";
 import { RunFailure } from "./failure.js";
@@ -12,7 +12,7 @@ import { connectTools } from "./mcp.js";
 import { createModel } from "./model.js";
 import { observe, savedMessage } from "./observer.js";
 import { systemPrompt, userPrompt } from "./prompts.js";
-import type { RunnerRequest } from "./request.js";
+import { defaultBuiltinTools, type RunnerRequest } from "./request.js";
 import { openSession, prepareInput, restoreCallBudget } from "./session.js";
 import { Shell } from "./shell.js";
 import { Submission, submissionName } from "./submission.js";
@@ -33,6 +33,9 @@ export async function execute(
     const stop = () => { void shell.close(); };
     signal.addEventListener("abort", stop, { once: true });
     try {
+        const enabled = request.configuration.builtinTools ?? defaultBuiltinTools;
+        const taskTracking = enabled.includes("update_tasks");
+
         const tools = [
             ...builtinTools(request, session, keys, shell),
             ...remote.tools,
@@ -80,6 +83,7 @@ export async function execute(
                 }
                 const prepared = await prepareModelRequest(session, context.messages, {
                     model: request.model, system, lastResponse, retryingAfterOverflow,
+                    taskTracking,
                     summarize: budget.remaining > 1 ? summarizeHistory : undefined,
                 });
                 maxTokens = prepared.maxTokens;
@@ -122,7 +126,7 @@ export async function execute(
         };
 
         for (;;) {
-            const messages = [system, ...session.buildSessionContext().messages];
+            const messages = [system, ...sessionMessages(session, taskTracking)];
             const result = await runAgentLoopContinue({ messages, tools }, config, onAgentEvent, signal, stream);
             if (submission.status) return { status: submission.status, sessionId };
             if (submission.failure) throw submission.failure;
