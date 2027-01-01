@@ -415,6 +415,38 @@ test("provider usage and the new tool result trigger compaction before the next 
     assert.match(JSON.stringify(requests[2].messages), /response: 0/);
 });
 
+test("a failed summary does not consume the submission step on retries", async t => {
+    let summaries = 0;
+    let actions = 0;
+
+    const fixture = await setup(t, (body, res) => {
+        if (!body.tools?.length) {
+            summaries++;
+            answerSummary(res, "");
+            return;
+        }
+
+        actions++;
+        if (actions <= 3) {
+            answer(res, [call(actions, "write", {
+                path: "step-" + actions,
+                content: "done",
+            })], 6500);
+            return;
+        }
+
+        answer(res, [call(actions, submissionName, { kind: "result", value: {} })]);
+    });
+
+    fixture.request.model.maxOutputTokens = 1024;
+    fixture.request.limits.maxSteps = 5;
+
+    const result = await fixture.run();
+
+    assert.equal(result.status, "completed");
+    assert.equal(summaries, 1);
+});
+
 test("overflow after compaction does not spend calls removing only a call marker", async t => {
     const requests: ChatRequest[] = [];
     const fixture = await setup(t, (body, res) => {
