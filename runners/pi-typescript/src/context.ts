@@ -93,6 +93,7 @@ export async function prepareModelRequest(
         model: RunnerRequest["model"];
         system: SystemMessage;
         taskTracking: boolean;
+        lastSummaryFailed: boolean;
         lastResponse?: AssistantMessage;
         retryingAfterOverflow: boolean;
         summarize?: Summarize;
@@ -103,6 +104,7 @@ export async function prepareModelRequest(
     const compacted = await compactHistory(session, messages, contextWindowLimit, {
         tokens, maxOutputTokens, overflow: options.retryingAfterOverflow, summarize: options.summarize,
         taskTracking: options.taskTracking,
+        lastSummaryFailed: options.lastSummaryFailed,
     });
     if (options.retryingAfterOverflow && !compacted) {
         throw new RunFailure("MODEL_FAILED", "The request exceeds the context window and cannot be compacted.");
@@ -126,6 +128,7 @@ export async function compactHistory(
         overflow?: boolean;
         summarize?: Summarize;
         taskTracking?: boolean;
+        lastSummaryFailed?: boolean;
     } = {},
 ) {
     const tokens = options.tokens ?? contextTokens(messages);
@@ -136,6 +139,12 @@ export async function compactHistory(
         keepRecentTokens: options.overflow ? 1 : Math.floor(capacity / 3),
     };
     if (!options.overflow && !shouldCompact(tokens, capacity, settings)) return;
+
+    const canDefer = !options.overflow
+        && options.maxOutputTokens !== undefined
+        && tokens + options.maxOutputTokens <= capacity;
+
+    if (canDefer && options.lastSummaryFailed) return;
 
     const entries = session.getBranch();
     // Start after the oldest message so a single oversized turn cannot
@@ -161,7 +170,11 @@ export async function compactHistory(
 
     const summary = ["Older messages are available in " + session.getSessionFile() + "."];
     const prior = typeof previous?.details === "string" ? previous.details : undefined;
-    const progress = await options.summarize?.(discarded, prior) || prior?.slice(0, 4096);
+    const generated = await options.summarize?.(discarded, prior);
+
+    if (!generated && canDefer) return;
+
+    const progress = generated || prior?.slice(0, 4096);
     if (progress) summary.push(progress);
 
     const runStart = entries.findLastIndex(entry => entry.type === "custom" && entry.customType === "axernel-run");

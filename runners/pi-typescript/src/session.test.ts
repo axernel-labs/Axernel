@@ -314,6 +314,30 @@ test("recovery matches each result to one tool call in the same turn", async t =
     });
 });
 
+test("keeps the conversation when summarization fails and the reply fits", async t => {
+    const request = requestFor(t);
+    const session = openSession(request);
+
+    prepareInput(session, request,
+        "Use PostgreSQL. Reject responses over 250 ms.\n" + "a".repeat(25000));
+    prepareInput(session, { ...request, runId: "run-2" }, "Continue");
+
+    const before = session.buildSessionContext().messages;
+    let attempted = false;
+
+    const compacted = await compactHistory(session, before, 8192, {
+        maxOutputTokens: 1024,
+        summarize: async () => {
+            attempted = true;
+            return undefined;
+        },
+    });
+
+    assert.equal(attempted, true);
+    assert.equal(compacted, undefined);
+    assert.deepEqual(session.buildSessionContext().messages, before);
+});
+
 test("compaction restores recent messages and keeps earlier text searchable", async t => {
     const request = requestFor(t);
     const session = openSession(request);

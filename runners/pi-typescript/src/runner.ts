@@ -46,16 +46,20 @@ export async function execute(
         await events.executionStarted();
         const onAgentEvent = observe(session, events, audit, keys);
         const budget = restoreCallBudget(session, request, signal);
+        let lastSummaryFailed = false;
 
         async function summarizeHistory(messages: AgentMessage[], previous?: string) {
             budget.recordCall();
+            let summary: string | undefined;
+
             try {
-                return keys.redact.text(await summarize(messages, previous, signal));
+                summary = keys.redact.text(await summarize(messages, previous, signal));
             } catch {
                 signal.throwIfAborted();
-                // The full transcript remains searchable if the summary request fails.
-                return undefined;
             }
+
+            lastSummaryFailed = !summary;
+            return summary;
         }
 
         const system = createInitialSystemMessage(prompt, tools.map(toToolDeclaration));
@@ -84,6 +88,7 @@ export async function execute(
                 const prepared = await prepareModelRequest(session, context.messages, {
                     model: request.model, system, lastResponse, retryingAfterOverflow,
                     taskTracking,
+                    lastSummaryFailed,
                     summarize: budget.remaining > 1 ? summarizeHistory : undefined,
                 });
                 maxTokens = prepared.maxTokens;
