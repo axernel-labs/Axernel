@@ -91,6 +91,7 @@ export function AgentForm({
   const [savedDraft, setSavedDraft] = useState(agentId ? initialDraft : null)
 
   const problems = agentDraftProblems(draft)
+  const yamlProblem = problems.inputSchema ?? problems.outputSchema ?? problems.artifacts ?? problems.minFiles ?? problems.maxFiles
   const reasons = [...Object.values(problems), ...rowsReasons]
   const fields: AgentFields = { draft, patch: patchDraft, problems, nameError, touched, onTouch: (field) => setTouched((before) => ({ ...before, [field]: true })), onSchemaRowsProblem, disabled: submitting }
   const unsaved = draft !== savedDraft
@@ -176,13 +177,13 @@ export function AgentForm({
         </>
       )}
       {view === 'advanced' && <AgentFormAdvanced {...resources} fields={fields} editing={agentId !== undefined} />}
-      {view === 'yaml' && <AgentYaml draft={draft} resources={resources} blocked={Boolean(problems.inputSchema ?? problems.outputSchema)} projectId={project.id} />}
+      {view === 'yaml' && <AgentYaml draft={draft} resources={resources} blocked={Boolean(yamlProblem)} projectId={project.id} />}
     </SplitScreen>
   )
 }
 
 function AgentYaml({ draft, resources: { models, environments }, blocked, projectId }: { draft: AgentDraft; resources: AgentFormResources; blocked: boolean; projectId: string }) {
-  if (blocked) return <p className="py-6.5 text-body text-fg-muted">A schema has an error. Fix it in Advanced to see the file.</p>
+  if (blocked) return <p className="py-6.5 text-body text-fg-muted">Fix the schema or artifact errors to see the file.</p>
   const names = {
     name: draft.name.trim() || 'AGENT_NAME',
     description: draft.description.trim(),

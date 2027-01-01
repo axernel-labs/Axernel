@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING, Any, TypeVar
 
 from attrs import define as _attrs_define
 
+from ..models.agent_builtin_tools_item import AgentBuiltinToolsItem
 from ..models.agent_harness import AgentHarness
 from ..types import UNSET, Unset
 
@@ -16,6 +17,7 @@ if TYPE_CHECKING:
     from ..models.agent_skill_bundle_input import AgentSkillBundleInput
     from ..models.create_agent_spec_input_schema import CreateAgentSpecInputSchema
     from ..models.create_agent_spec_output_schema import CreateAgentSpecOutputSchema
+    from ..models.dynamic_artifact_policy import DynamicArtifactPolicy
     from ..models.environment_secret_input import EnvironmentSecretInput
 
 
@@ -24,26 +26,34 @@ T = TypeVar("T", bound="CreateAgentSpec")
 
 @_attrs_define
 class CreateAgentSpec:
-    """A new agent specification. The harness defaults to Pi. Skill bundle and environment secret versions may be omitted.
+    """A new agent specification. The harness defaults to Pi. Omitting builtinTools enables the runner's default tools.
+    Skill bundle and environment secret versions may be omitted.
 
-    Attributes:
-        instructions (str):
-        limits (AgentLimits):
-        output_schema (CreateAgentSpecOutputSchema): Required JSON Schema document with no external references.
-        artifacts (list[AgentArtifactRequirement] | Unset): Artifact names and destination filenames must be unique.
-        environment_secrets (list[EnvironmentSecretInput] | Unset): Project secrets set as environment variables for the
-            agent's tools. Needs secrets:execute on each secret.
-        harness (AgentHarness | Unset):
-        input_schema (CreateAgentSpecInputSchema | Unset): Optional JSON Schema document with no external references.
-        mcp_connections (list[AgentMCPConnection] | Unset): MCP connections in the project's organisation, by name.
-        model_settings (AgentModelSettings | Unset):
-        skill_bundles (list[AgentSkillBundleInput] | Unset): Skill bundles in the project's organisation, by name.
+        Attributes:
+            instructions (str):
+            limits (AgentLimits):
+            output_schema (CreateAgentSpecOutputSchema): Required JSON Schema document with no external references.
+            artifacts (list[AgentArtifactRequirement] | Unset): Artifact names and destination filenames must be unique.
+            builtin_tools (list[AgentBuiltinToolsItem] | Unset): Built-in tools available to the agent. An empty list
+                disables all configurable built-in tools.
+            dynamic_artifacts (DynamicArtifactPolicy | Unset): Collect files from the current run's artifact directory. An
+                empty object enables collection without requiring files. Omitting this field disables collection on create and
+                update. Cannot be combined with a nonempty artifacts list.
+            environment_secrets (list[EnvironmentSecretInput] | Unset): Project secrets set as environment variables for the
+                agent's tools. Needs secrets:execute on each secret.
+            harness (AgentHarness | Unset):
+            input_schema (CreateAgentSpecInputSchema | Unset): Optional JSON Schema document with no external references.
+            mcp_connections (list[AgentMCPConnection] | Unset): MCP connections in the project's organisation, by name.
+            model_settings (AgentModelSettings | Unset):
+            skill_bundles (list[AgentSkillBundleInput] | Unset): Skill bundles in the project's organisation, by name.
     """
 
     instructions: str
     limits: AgentLimits
     output_schema: CreateAgentSpecOutputSchema
     artifacts: list[AgentArtifactRequirement] | Unset = UNSET
+    builtin_tools: list[AgentBuiltinToolsItem] | Unset = UNSET
+    dynamic_artifacts: DynamicArtifactPolicy | Unset = UNSET
     environment_secrets: list[EnvironmentSecretInput] | Unset = UNSET
     harness: AgentHarness | Unset = UNSET
     input_schema: CreateAgentSpecInputSchema | Unset = UNSET
@@ -64,6 +74,19 @@ class CreateAgentSpec:
             for artifacts_item_data in self.artifacts:
                 artifacts_item = artifacts_item_data.to_dict()
                 artifacts.append(artifacts_item)
+
+        builtin_tools: list[str] | Unset = UNSET
+        if not isinstance(self.builtin_tools, Unset):
+            builtin_tools = []
+            for componentsschemas_agent_builtin_tools_item_data in self.builtin_tools:
+                componentsschemas_agent_builtin_tools_item = (
+                    componentsschemas_agent_builtin_tools_item_data.value
+                )
+                builtin_tools.append(componentsschemas_agent_builtin_tools_item)
+
+        dynamic_artifacts: dict[str, Any] | Unset = UNSET
+        if not isinstance(self.dynamic_artifacts, Unset):
+            dynamic_artifacts = self.dynamic_artifacts.to_dict()
 
         environment_secrets: list[dict[str, Any]] | Unset = UNSET
         if not isinstance(self.environment_secrets, Unset):
@@ -109,6 +132,10 @@ class CreateAgentSpec:
         )
         if artifacts is not UNSET:
             field_dict["artifacts"] = artifacts
+        if builtin_tools is not UNSET:
+            field_dict["builtinTools"] = builtin_tools
+        if dynamic_artifacts is not UNSET:
+            field_dict["dynamicArtifacts"] = dynamic_artifacts
         if environment_secrets is not UNSET:
             field_dict["environmentSecrets"] = environment_secrets
         if harness is not UNSET:
@@ -133,6 +160,7 @@ class CreateAgentSpec:
         from ..models.agent_skill_bundle_input import AgentSkillBundleInput  # noqa: PLC0415
         from ..models.create_agent_spec_input_schema import CreateAgentSpecInputSchema  # noqa: PLC0415
         from ..models.create_agent_spec_output_schema import CreateAgentSpecOutputSchema  # noqa: PLC0415
+        from ..models.dynamic_artifact_policy import DynamicArtifactPolicy  # noqa: PLC0415
         from ..models.environment_secret_input import EnvironmentSecretInput  # noqa: PLC0415
 
         d = dict(src_dict)
@@ -150,6 +178,24 @@ class CreateAgentSpec:
                 artifacts_item = AgentArtifactRequirement.from_dict(artifacts_item_data)
 
                 artifacts.append(artifacts_item)
+
+        _builtin_tools = d.pop("builtinTools", UNSET)
+        builtin_tools: list[AgentBuiltinToolsItem] | Unset = UNSET
+        if _builtin_tools is not UNSET:
+            builtin_tools = []
+            for componentsschemas_agent_builtin_tools_item_data in _builtin_tools:
+                componentsschemas_agent_builtin_tools_item = AgentBuiltinToolsItem(
+                    componentsschemas_agent_builtin_tools_item_data
+                )
+
+                builtin_tools.append(componentsschemas_agent_builtin_tools_item)
+
+        _dynamic_artifacts = d.pop("dynamicArtifacts", UNSET)
+        dynamic_artifacts: DynamicArtifactPolicy | Unset
+        if isinstance(_dynamic_artifacts, Unset):
+            dynamic_artifacts = UNSET
+        else:
+            dynamic_artifacts = DynamicArtifactPolicy.from_dict(_dynamic_artifacts)
 
         _environment_secrets = d.pop("environmentSecrets", UNSET)
         environment_secrets: list[EnvironmentSecretInput] | Unset = UNSET
@@ -206,6 +252,8 @@ class CreateAgentSpec:
             limits=limits,
             output_schema=output_schema,
             artifacts=artifacts,
+            builtin_tools=builtin_tools,
+            dynamic_artifacts=dynamic_artifacts,
             environment_secrets=environment_secrets,
             harness=harness,
             input_schema=input_schema,

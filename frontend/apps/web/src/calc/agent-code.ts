@@ -32,7 +32,7 @@ export const SDK_DEFAULT_PROJECT = 'Default'
 
 export type AgentCall = {
   project: { id: string; name: string }
-  agent: { id: string; name: string }
+  agent: { id: string; name: string; currentVersion?: Agent['currentVersion'] }
   session: CreateSessionRequest
   run: CreateRunRequest
   /** Names for the ids in the two bodies, written beside them as comments. */
@@ -94,6 +94,24 @@ function pythonAttachments(attachments: CreateSessionRequest['attachments'] = []
   return block('attachments=[', lines, '],', '    ')
 }
 
+function publishesArtifacts(agent: AgentCall['agent']): boolean {
+  const spec = agent.currentVersion?.spec
+  if (!spec) return false
+
+  return spec.dynamicArtifacts !== undefined || spec.artifacts.length > 0
+}
+
+function pythonArtifacts(agent: AgentCall['agent']): string[] {
+  if (!publishesArtifacts(agent)) return []
+
+  return [
+    '',
+    'for artifact in finished.artifacts:',
+    '    print(artifact.name, artifact.id)',
+    '',
+  ]
+}
+
 function pythonCode({ project, agent, session, run, names = {} }: AgentCall): string {
   const find = project.name === SDK_DEFAULT_PROJECT ? 'default()' : `find(${JSON.stringify(project.name)})`
   const secrets = Object.keys(session.secrets ?? {})
@@ -128,6 +146,7 @@ function pythonCode({ project, agent, session, run, names = {} }: AgentCall): st
     ...block('run = session.runs.create(', runParams, ')', '    '),
     '',
     'finished = run.wait()',
+    ...pythonArtifacts(agent),
     'session.close()',
   ]
   return [
@@ -170,6 +189,18 @@ function typescriptAttachments(attachments: CreateSessionRequest['attachments'] 
   return block('attachments: [', lines, '],', '  ')
 }
 
+function typescriptArtifacts(agent: AgentCall['agent']): string[] {
+  if (!publishesArtifacts(agent)) return []
+
+  return [
+    '',
+    'for (const artifact of finished.artifacts) {',
+    '  console.log(artifact.name, artifact.id);',
+    '}',
+    '',
+  ]
+}
+
 function typescriptCode({ project, agent, session, run, names = {} }: AgentCall): string {
   const find = project.name === SDK_DEFAULT_PROJECT ? 'default()' : `find(${JSON.stringify(project.name)})`
   const sessionParams = [
@@ -201,6 +232,7 @@ function typescriptCode({ project, agent, session, run, names = {} }: AgentCall)
     ...block('const run = await session.runs.create({', runParams, '});', '  '),
     '',
     'const finished = await run.wait();',
+    ...typescriptArtifacts(agent),
     'await session.close();',
   ].join('\n')
 }
@@ -244,6 +276,18 @@ function goInput(data: unknown): string[] {
   return goBlock('Input', 'map[string]any', entries.map(([key, value]) => `${JSON.stringify(key)}: ${goValue(value)},`))
 }
 
+function goArtifacts(agent: AgentCall['agent']): string[] {
+  if (!publishesArtifacts(agent)) return []
+
+  return [
+    CHECK,
+    '',
+    'for _, artifact := range run.Artifacts {',
+    '\tfmt.Println(artifact.Name, artifact.ID)',
+    '}',
+  ]
+}
+
 function goCode({ project, agent, session, run, names = {} }: AgentCall): string {
   const find = project.name === SDK_DEFAULT_PROJECT ? 'Default(ctx)' : `Find(ctx, ${JSON.stringify(project.name)})`
   return [
@@ -275,6 +319,7 @@ function goCode({ project, agent, session, run, names = {} }: AgentCall): string
     '})',
     CHECK,
     'run, err = run.Wait(ctx)',
+    ...goArtifacts(agent),
   ].join('\n')
 }
 
@@ -310,10 +355,10 @@ export function callCode(call: AgentCall, language: CallLanguage): string {
 /** What the file needs that an agent names only by id. */
 export type ManifestNames = { name: string; description: string; model: string; environment: string }
 
-/** The agent as the file `axernel agent import` reads. Lists it leaves empty
- *  are left out. */
 export function agentManifest({ name, description, model, environment }: ManifestNames, spec: AgentSpec): string {
-  const filled = Object.fromEntries(Object.entries(spec).filter(([, value]) => !(Array.isArray(value) && value.length === 0)))
+  const filled = Object.fromEntries(
+    Object.entries(spec).filter(([key, value]) => key === 'builtinTools' || !Array.isArray(value) || value.length > 0),
+  )
   return toYaml({ version: 'v1', name, ...(description ? { description } : {}), model, environment, spec: filled })
 }
 

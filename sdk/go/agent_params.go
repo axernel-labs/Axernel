@@ -14,6 +14,16 @@ const (
 	HarnessStrands Harness = "strands"
 )
 
+type BuiltinTool string
+
+const (
+	BuiltinToolRead        BuiltinTool = "read"
+	BuiltinToolWrite       BuiltinTool = "write"
+	BuiltinToolEdit        BuiltinTool = "edit"
+	BuiltinToolShell       BuiltinTool = "shell"
+	BuiltinToolUpdateTasks BuiltinTool = "update_tasks"
+)
+
 type AgentParams struct {
 	Name        string
 	Description string
@@ -26,14 +36,16 @@ type AgentParams struct {
 	EnvironmentVersionID string
 
 	// Harness defaults to Pi on creation. Updates retain the current harness when empty.
-	Harness Harness
+	Harness      Harness
+	BuiltinTools []BuiltinTool
 
 	Instructions string
 	// InputSchema is optional. Without it, a run accepts any input.
 	InputSchema  Schema
 	OutputSchema Schema
 	// Artifacts are the files the agent should save.
-	Artifacts []AgentArtifact
+	Artifacts        []AgentArtifact
+	DynamicArtifacts *DynamicArtifactPolicy
 
 	SkillBundles   []AgentSkillBundle
 	MCPConnections []AgentMCPConnection
@@ -51,6 +63,11 @@ type AgentArtifact struct {
 	// Optional lets a run complete without this file.
 	Optional  bool
 	MediaType string
+}
+
+type DynamicArtifactPolicy struct {
+	MinFiles int32
+	MaxFiles int32
 }
 
 type AgentSkillBundle struct {
@@ -95,7 +112,11 @@ func (p *Project) resolveNames(ctx context.Context, params AgentParams) (AgentPa
 func (p AgentParams) copy() AgentParams {
 	p.InputSchema = p.InputSchema.copy()
 	p.OutputSchema = p.OutputSchema.copy()
+	p.BuiltinTools = slices.Clone(p.BuiltinTools)
 	p.Artifacts = slices.Clone(p.Artifacts)
+	if p.DynamicArtifacts != nil {
+		p.DynamicArtifacts = new(*p.DynamicArtifacts)
+	}
 	p.SkillBundles = slices.Clone(p.SkillBundles)
 	p.MCPConnections = slices.Clone(p.MCPConnections)
 	for i := range p.MCPConnections {
@@ -107,14 +128,16 @@ func (p AgentParams) copy() AgentParams {
 
 func (p AgentParams) createRequest() api.CreateAgentRequest {
 	spec := api.CreateAgentSpec{
-		Harness:        p.harness(),
-		Instructions:   p.Instructions,
-		InputSchema:    p.InputSchema,
-		OutputSchema:   p.OutputSchema,
-		ModelSettings:  p.modelSettings(),
-		Artifacts:      p.artifacts(),
-		McpConnections: p.mcpConnections(),
-		Limits:         p.limits(),
+		Harness:          p.harness(),
+		BuiltinTools:     p.builtinTools(),
+		Instructions:     p.Instructions,
+		InputSchema:      p.InputSchema,
+		OutputSchema:     p.OutputSchema,
+		ModelSettings:    p.modelSettings(),
+		Artifacts:        p.artifacts(),
+		DynamicArtifacts: p.dynamicArtifacts(),
+		McpConnections:   p.mcpConnections(),
+		Limits:           p.limits(),
 	}
 	for _, bundle := range p.SkillBundles {
 		spec.SkillBundles = append(spec.SkillBundles, api.AgentSkillBundleInput{
@@ -138,11 +161,13 @@ func (p AgentParams) createRequest() api.CreateAgentRequest {
 func (p AgentParams) updateRequest(baseVersion int) api.UpdateAgentRequest {
 	spec := api.AgentSpec{
 		Harness:            p.harness(),
+		BuiltinTools:       p.builtinTools(),
 		Instructions:       p.Instructions,
 		InputSchema:        p.InputSchema,
 		OutputSchema:       p.OutputSchema,
 		ModelSettings:      p.modelSettings(),
 		Artifacts:          p.artifacts(),
+		DynamicArtifacts:   p.dynamicArtifacts(),
 		McpConnections:     p.mcpConnections(),
 		SkillBundles:       []api.AgentSkillBundle{},
 		EnvironmentSecrets: []api.EnvironmentSecret{},
@@ -175,6 +200,17 @@ func (p AgentParams) harness() *api.AgentHarness {
 	return api.AgentHarness(p.Harness).Ptr()
 }
 
+func (p AgentParams) builtinTools() []string {
+	if p.BuiltinTools == nil {
+		return nil
+	}
+	names := make([]string, len(p.BuiltinTools))
+	for i, tool := range p.BuiltinTools {
+		names[i] = string(tool)
+	}
+	return names
+}
+
 func (p AgentParams) limits() api.AgentLimits {
 	return api.AgentLimits{MaxSteps: int32(p.MaxSteps), TimeoutMinutes: int32(p.TimeoutMinutes)}
 }
@@ -184,6 +220,22 @@ func (p AgentParams) modelSettings() *api.AgentModelSettings {
 		return nil
 	}
 	return &api.AgentModelSettings{MaxOutputTokens: optionalNumber(p.MaxOutputTokens)}
+}
+
+func (p AgentParams) dynamicArtifacts() *api.DynamicArtifactPolicy {
+	policy := p.DynamicArtifacts
+	if policy == nil {
+		return nil
+	}
+
+	result := api.NewDynamicArtifactPolicy()
+	if policy.MinFiles != 0 {
+		result.SetMinFiles(policy.MinFiles)
+	}
+	if policy.MaxFiles != 0 {
+		result.SetMaxFiles(policy.MaxFiles)
+	}
+	return result
 }
 
 func (p AgentParams) artifacts() []api.AgentArtifactRequirement {
@@ -223,8 +275,20 @@ func agentSettings(agent *api.Agent) AgentParams {
 		MaxSteps:             int(version.Spec.Limits.MaxSteps),
 		TimeoutMinutes:       int(version.Spec.Limits.TimeoutMinutes),
 	}
+	if tools := version.Spec.BuiltinTools; tools != nil {
+		settings.BuiltinTools = make([]BuiltinTool, len(tools))
+		for i, name := range tools {
+			settings.BuiltinTools[i] = BuiltinTool(name)
+		}
+	}
 	if modelSettings := version.Spec.ModelSettings; modelSettings != nil {
 		settings.MaxOutputTokens = int(modelSettings.GetMaxOutputTokens())
+	}
+	if policy := version.Spec.DynamicArtifacts; policy != nil {
+		settings.DynamicArtifacts = &DynamicArtifactPolicy{
+			MinFiles: policy.GetMinFiles(),
+			MaxFiles: policy.GetMaxFiles(),
+		}
 	}
 	for _, artifact := range version.Spec.Artifacts {
 		settings.Artifacts = append(settings.Artifacts, AgentArtifact{

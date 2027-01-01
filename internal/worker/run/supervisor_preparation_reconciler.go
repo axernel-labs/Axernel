@@ -13,7 +13,6 @@ const (
 	supervisorLockPath      = "/axernel/state/supervisor/serve.lock"
 	supervisorLogPath       = "/axernel/state/supervisor/serve.log"
 	supervisorDatabasePath  = "/axernel/state/supervisor/supervisor.sqlite"
-	artifactDirectory       = "/workspace/artifacts"
 	supervisorListenAddress = "0.0.0.0:8080"
 	supervisorRunnerAddress = "127.0.0.1:8081"
 	supervisorRunnerURL     = "http://" + supervisorRunnerAddress
@@ -118,7 +117,7 @@ func supervisorStartCommand() compute.Command {
 			"--database-path", supervisorDatabasePath,
 			"--working-directory", models.ComputeInstanceWorkspaceDirectory,
 			"--session-directory", models.ComputeInstanceSessionDirectory,
-			"--artifact-directory", artifactDirectory,
+			"--artifact-directory", models.ComputeInstanceArtifactsDirectory,
 		},
 	}
 }

@@ -93,6 +93,7 @@ func presentSpec(source models.RunSpec) (api.RunSpec, error) {
 		SessionId:                source.SessionID, Input: input,
 		Agent: api.AgentSpec{
 			Runner:       string(source.Agent.Runner),
+			BuiltinTools: source.Agent.BuiltinTools,
 			Instructions: source.Agent.Instructions,
 			OutputSchema: outputSchema,
 		},
@@ -132,6 +133,13 @@ func presentSpec(source models.RunSpec) (api.RunSpec, error) {
 			api.EnvironmentTool{Name: tool.Name, Description: tool.Description},
 		)
 	}
+	if policy := source.DynamicArtifacts; policy != nil {
+		spec.DynamicArtifacts = &api.DynamicArtifactPolicy{
+			MinFiles: policy.MinFiles,
+			MaxFiles: policy.MaxFiles,
+		}
+	}
+
 	for _, artifact := range source.Artifacts {
 		spec.Artifacts = append(spec.Artifacts, api.ArtifactRequirement{
 			Name: artifact.Name, FileName: artifact.FileName, Required: artifact.Required, MediaType: artifact.MediaType,

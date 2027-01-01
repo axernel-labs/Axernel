@@ -8,4 +8,9 @@ type ArtifactVerifier interface {
 		problems []string,
 		err error,
 	)
+	VerifyDynamicArtifacts(runID string, policy models.DynamicArtifactPolicy) (
+		verified []models.VerifiedArtifact,
+		problems []string,
+		err error,
+	)
 }

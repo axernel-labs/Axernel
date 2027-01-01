@@ -15,13 +15,15 @@ from strands.vended_plugins.skills import AgentSkills
 from strands_harness import create_harness
 
 from .agent_config import (
+    build_builtin_plugins,
+    build_builtin_tools,
     build_mcp_servers,
     build_model,
     credential_values,
     scrub_connection_credentials,
 )
 from .observer import HookObserver
-from .protocol import RunRequest
+from .protocol import DynamicArtifactPolicy, RunRequest
 from .redaction import SecretRedactor
 from .sessions import PreparedSession
 from .step_budget import step_budget_notice
@@ -89,8 +91,8 @@ def create_agent(
                 ContextOffloader(storage=session.storage, evict_after_cycles=None),
             ],
             mcp_servers=servers,
-            builtin_tools=["shell", "read", "write", "edit"],
-            builtin_plugins=["todos", "environment"],
+            builtin_tools=build_builtin_tools(request),
+            builtin_plugins=build_builtin_plugins(request),
             background_tasks=False,
             memory=False,
             skills=(
@@ -123,9 +125,11 @@ def create_agent(
 def build_agent_instructions(request: RunRequest) -> str:
     """Describe curated sandbox commands using their declared names and descriptions."""
 
-    parts = [request.configuration.instructions, OUTCOME_INSTRUCTIONS]
-    if request.configuration.environment_tools:
-        tools = [tool.model_dump(by_alias=True) for tool in request.configuration.environment_tools]
+    config = request.configuration
+    parts = [config.instructions, OUTCOME_INSTRUCTIONS]
+
+    if "shell" in config.builtin_tools and config.environment_tools:
+        tools = [tool.model_dump(by_alias=True) for tool in config.environment_tools]
         parts.append(
             "The following commands are available in the sandbox image. Use them when relevant "
             "to the task.\n" + json.dumps(tools, ensure_ascii=False, indent=2)
@@ -154,25 +158,44 @@ def invoke_agent(
     return result
 
 
-def build_user_prompt(request: RunRequest) -> str:
-    """Present declared artifacts and submission rules in the task turn."""
-
-    requirements = [
-        requirement.model_dump(by_alias=True, exclude_none=True)
-        for requirement in request.artifacts.requirements
+def _dynamic_artifact_instructions(directory: str, policy: DynamicArtifactPolicy) -> list[str]:
+    lines = [
+        f"Save final deliverables in {directory}. Choose filenames and subfolders for this task.",
+        "All files in this directory and its subfolders will be published, including hidden files.",
+        "Keep temporary files and credentials outside this directory.",
     ]
-    task = {
-        "input": request.input.model_dump(by_alias=True, exclude_none=True),
-        "artifactRequirements": requirements,
-    }
+    if policy.min_files == 0:
+        lines.append("Files are optional.")
+    else:
+        lines.append(f"The minimum file count is {policy.min_files}.")
+    if policy.max_files is not None:
+        lines.append(f"The maximum file count is {policy.max_files}.")
+    lines.append("Verify the files before submitting.")
+    return lines
+
+
+def build_user_prompt(request: RunRequest) -> str:
+    artifacts = request.artifacts
+    task: dict[str, object] = {"input": request.input.model_dump(by_alias=True, exclude_none=True)}
+    instructions = ["Complete the Axernel task below."]
+
+    if artifacts.dynamic is not None:
+        instructions.extend(_dynamic_artifact_instructions(artifacts.directory, artifacts.dynamic))
+    elif artifacts.requirements:
+        instructions.append(f"Write declared artifacts inside {artifacts.directory}.")
+        task["artifactRequirements"] = [
+            requirement.model_dump(by_alias=True, exclude_none=True)
+            for requirement in artifacts.requirements
+        ]
+
+    has_artifacts = artifacts.dynamic is not None or bool(artifacts.requirements)
+    repair = "the result or artifacts" if has_artifacts else "the result"
     return "\n".join(
         [
-            "Complete the Axernel task below.",
-            f"Write declared artifacts inside {request.artifacts.directory}.",
-            "The supervisor validates submitted results and artifacts. If it rejects a "
-            "submission, repair the result or artifacts and call submission_submit_response "
-            "again in this turn.",
-            "Submit the outcome through submission_submit_response: result, needs_input, "
+            *instructions,
+            f"If the supervisor rejects a submission, repair {repair} and call "
+            f"{SUBMISSION_TOOL_NAME} again in this turn.",
+            f"Submit the outcome through {SUBMISSION_TOOL_NAME}: result, needs_input, "
             "or unable_to_complete. Only its accepted response completes the run.",
             "After acceptance, stop using tools.",
             "",

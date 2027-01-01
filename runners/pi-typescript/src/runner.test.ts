@@ -19,7 +19,7 @@ function call(index: number, name: string, args: object) {
 
 type ChatRequest = {
     messages: { role: string; content: string; reasoning_details?: unknown }[];
-    tools?: unknown[];
+    tools?: { function: { name: string } }[];
     max_tokens?: number;
 };
 
@@ -112,6 +112,78 @@ async function setup(t: TestContext, respond: (input: ChatRequest, res: ServerRe
         submissions: () => submissions,
     };
 }
+
+async function advertisedTools(
+    t: TestContext,
+    builtinTools?: RunnerRequest["configuration"]["builtinTools"],
+) {
+    const requests: ChatRequest[] = [];
+    const fixture = await setup(t, (body, res) => {
+        requests.push(body);
+        answer(res, [call(0, submissionName, { kind: "result", value: {} })]);
+    });
+
+    if (builtinTools !== undefined) {
+        fixture.request.configuration.builtinTools = builtinTools;
+    }
+
+    const result = await fixture.run();
+    assert.equal(result.status, "completed");
+
+    return requests[0].tools?.map(tool => tool.function.name);
+}
+
+test("omitting built-in tools preserves all existing tools", async t => {
+    assert.deepEqual(await advertisedTools(t), [
+        "read", "write", "edit", "update_tasks",
+        "shell", "shell_job", submissionName,
+    ]);
+});
+
+test("an empty list disables all built-in tools", async t => {
+    assert.deepEqual(await advertisedTools(t, []), [
+        submissionName,
+    ]);
+});
+
+test("a reviewer can be limited to reading files", async t => {
+    assert.deepEqual(await advertisedTools(t, ["read"]), [
+        "read", submissionName,
+    ]);
+});
+
+test("shell access includes job control", async t => {
+    assert.deepEqual(await advertisedTools(t, ["shell"]), [
+        "shell", "shell_job", submissionName,
+    ]);
+});
+
+test("a read-only agent cannot execute a write call", async t => {
+    const requests: ChatRequest[] = [];
+    const fixture = await setup(t, (body, res) => {
+        requests.push(body);
+
+        if (requests.length === 1) {
+            answer(res, [call(0, "write", {
+                path: "report.txt",
+                content: "unauthorized",
+            })]);
+            return;
+        }
+
+        answer(res, [call(1, submissionName, { kind: "result", value: {} })]);
+    });
+
+    fixture.request.configuration.builtinTools = ["read"];
+    fixture.request.limits.maxSteps = 2;
+
+    const result = await fixture.run();
+
+    assert.equal(result.status, "completed");
+    assert.equal(existsSync(fixture.report), false);
+    assert.equal(requests.length, 2);
+    assert.match(JSON.stringify(requests[1].messages), /not found/i);
+});
 
 for (const scenario of ["plain credential", "escaped credential", "safe metadata"]) {
     test("reasoning replay during execution and after restore: " + scenario, async t => {

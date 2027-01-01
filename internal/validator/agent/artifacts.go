@@ -9,16 +9,41 @@ import (
 	"github.com/axernel-labs/axernel/internal/models"
 )
 
-const (
-	maxArtifacts         = 20
-	maxArtifactTextBytes = 4096
-)
+const maxArtifactTextBytes = 4096
 
-func validateArtifacts(artifacts []models.AgentArtifactRequirement) error {
-	if len(artifacts) > maxArtifacts {
-		return apperrors.InvalidRequest("An agent can require at most 20 artifacts.")
+func (v *agentValidator) validateArtifacts(spec models.AgentSpec) error {
+	if spec.DynamicArtifacts == nil {
+		if len(spec.Artifacts) > int(v.maxArtifactsPerRun) {
+			return v.artifactLimitExceeded()
+		}
+
+		return validateDeclaredArtifacts(spec.Artifacts)
 	}
 
+	if len(spec.Artifacts) > 0 {
+		return apperrors.InvalidRequest("Choose either declared or dynamic artifacts.")
+	}
+
+	policy := spec.DynamicArtifacts
+
+	if policy.MinFiles > v.maxArtifactsPerRun {
+		return v.artifactLimitExceeded()
+	}
+
+	if policy.MaxFiles != nil && *policy.MaxFiles > v.maxArtifactsPerRun {
+		return v.artifactLimitExceeded()
+	}
+
+	return validateDynamicArtifacts(*policy)
+}
+
+func (v *agentValidator) artifactLimitExceeded() error {
+	return apperrors.InvalidRequest(
+		fmt.Sprintf("An agent can produce at most %d artifacts per run.", v.maxArtifactsPerRun),
+	)
+}
+
+func validateDeclaredArtifacts(artifacts []models.AgentArtifactRequirement) error {
 	names := make(map[string]struct{}, len(artifacts))
 	filenames := make(map[string]struct{}, len(artifacts))
 
@@ -40,6 +65,24 @@ func validateArtifacts(artifacts []models.AgentArtifactRequirement) error {
 
 		names[artifact.Name] = struct{}{}
 		filenames[artifact.FileName] = struct{}{}
+	}
+
+	return nil
+}
+
+func validateDynamicArtifacts(policy models.DynamicArtifactPolicy) error {
+	if policy.MinFiles < 0 {
+		return apperrors.InvalidRequest("Minimum file count cannot be negative.")
+	}
+
+	if policy.MaxFiles != nil {
+		if *policy.MaxFiles < 1 {
+			return apperrors.InvalidRequest("Maximum file count must be positive.")
+		}
+
+		if policy.MinFiles > *policy.MaxFiles {
+			return apperrors.InvalidRequest("Minimum file count cannot exceed maximum file count.")
+		}
 	}
 
 	return nil

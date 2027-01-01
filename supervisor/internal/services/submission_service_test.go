@@ -51,9 +51,78 @@ var _ = Describe("submitting an agent outcome", func() {
 				Artifacts: []models.ArtifactRequirement{{Name: "report", FileName: "report.md", Required: true}},
 			},
 		}
-		_, _, err = runStore.Create(ctx, run)
-		Expect(err).NotTo(HaveOccurred())
 		result = models.SubmissionCandidate{Result: &models.ResultCandidate{Value: json.RawMessage(`{"summary":"Done"}`)}}
+	})
+
+	JustBeforeEach(func() {
+		_, _, err := runStore.Create(ctx, run)
+		Expect(err).NotTo(HaveOccurred())
+	})
+
+	Context("with dynamic artifacts", func() {
+		BeforeEach(func() {
+			run.Spec.Artifacts = nil
+			run.Spec.DynamicArtifacts = &models.DynamicArtifactPolicy{
+				MinFiles: 1,
+				MaxFiles: new(int32(5)),
+			}
+		})
+
+		It("accepts a repaired submission and stores the relative path", func() {
+			accepted, attempt, problems, err := service.Submit(ctx, runID, 1, result)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(accepted).To(BeNil())
+			Expect(attempt).To(Equal(1))
+			Expect(problems).To(Equal([]string{"Expected at least 1 artifact files. Found 0."}))
+
+			videos := filepath.Join(directory, "videos")
+			Expect(os.Mkdir(videos, 0700)).To(Succeed())
+			Expect(os.WriteFile(filepath.Join(videos, "intro.mp4"), nil, 0600)).To(Succeed())
+
+			accepted, attempt, problems, err = service.Submit(ctx, runID, 1, result)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(problems).To(BeEmpty())
+			Expect(attempt).To(Equal(2))
+			Expect(accepted.Result.VerifiedArtifacts).To(Equal([]models.VerifiedArtifact{
+				{Name: "videos/intro.mp4", FileName: "videos/intro.mp4"},
+			}))
+
+			saved, err := submissionStore.Get(ctx, runID, 1)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(saved.Submission).To(Equal(*accepted))
+		})
+
+		It("returns the accepted file list on retry even if the directory changes", func() {
+			file := filepath.Join(directory, "report.md")
+			Expect(os.WriteFile(file, nil, 0600)).To(Succeed())
+
+			original, _, problems, err := service.Submit(ctx, runID, 1, result)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(problems).To(BeEmpty())
+			Expect(os.Remove(file)).To(Succeed())
+
+			repeated, attempt, problems, err := service.Submit(ctx, runID, 1, result)
+
+			Expect(err).NotTo(HaveOccurred())
+			Expect(problems).To(BeEmpty())
+			Expect(attempt).To(Equal(1))
+			Expect(repeated).To(Equal(original))
+		})
+
+		It("allows a question before any files exist", func() {
+			question := &models.NeedsInputSubmission{
+				Questions: []models.SubmissionQuestion{
+					{ID: "topic", Prompt: "Which workflow?"},
+				},
+			}
+			candidate := models.SubmissionCandidate{NeedsInput: question}
+
+			accepted, _, problems, err := service.Submit(ctx, runID, 1, candidate)
+
+			Expect(err).NotTo(HaveOccurred())
+			Expect(problems).To(BeEmpty())
+			Expect(accepted.NeedsInput).To(Equal(question))
+		})
 	})
 
 	It("returns schema feedback without saving a rejection, then accepts a corrected result", func() {

@@ -3,7 +3,7 @@ import type { components, paths } from "./api/types.js";
 import type { RequestOptions } from "./client.js";
 import { unwrap } from "./errors.js";
 import { type AuditRecord, type RunEvent, decodeAudit, decodeEvent } from "./events.js";
-import { Artifact } from "./files.js";
+import { Artifact, saveDownload } from "./files.js";
 import { paginate } from "./pagination.js";
 import { Run } from "./run.js";
 import { type ReplyParams, type RunParams, replyRequest, taskRequest } from "./run-params.js";
@@ -20,7 +20,7 @@ export class Runs {
 
   private run(data: components["schemas"]["Run"]): Run {
     const artifacts = (data.status.artifacts ?? []).map(
-      ({ artifactId, name }) => new Artifact(this.#api, this.#path.projectId, artifactId, name),
+      (artifact) => new Artifact(this.#api, this.#path.projectId, artifact),
     );
     return new Run(data, this, artifacts);
   }
@@ -65,6 +65,15 @@ export class Runs {
     for await (const item of runs) {
       yield this.run(item);
     }
+  }
+
+  async downloadArtifactsZip(runId: string, path: string, options: RequestOptions = {}): Promise<void> {
+    const result = await this.#api.GET(
+      "/api/v1/projects/{projectId}/sessions/{sessionId}/runs/{runId}/artifacts.zip",
+      { ...options, params: { path: { ...this.#path, runId } }, parseAs: "stream" },
+    );
+    unwrap(result);
+    await saveDownload(result.response, path, options);
   }
 
   events(runId: string, options: RequestOptions = {}): AsyncGenerator<RunEvent> {

@@ -10,10 +10,14 @@ import (
 	"github.com/axernel-labs/axernel/internal/validator"
 )
 
-type agentValidator struct{}
+type agentValidator struct {
+	maxArtifactsPerRun int32
+}
 
-func NewAgentValidator() validator.AgentValidator {
-	return &agentValidator{}
+func NewAgentValidator(maxArtifactsPerRun int32) validator.AgentValidator {
+	return &agentValidator{
+		maxArtifactsPerRun: maxArtifactsPerRun,
+	}
 }
 
 func (v *agentValidator) ValidateSpec(ctx context.Context, spec models.AgentSpec) error {
@@ -23,13 +27,38 @@ func (v *agentValidator) ValidateSpec(ctx context.Context, spec models.AgentSpec
 	if spec.Harness != models.AgentHarnessPi && spec.Harness != models.AgentHarnessStrands {
 		return apperrors.InvalidRequest(fmt.Sprintf("Unsupported agent harness %q.", spec.Harness))
 	}
+	if err := validateBuiltinTools(spec.BuiltinTools); err != nil {
+		return err
+	}
 	if err := validateLimits(spec); err != nil {
 		return err
 	}
 	if err := validateSchemas(spec); err != nil {
 		return err
 	}
-	return validateArtifacts(spec.Artifacts)
+	return v.validateArtifacts(spec)
+}
+
+func validateBuiltinTools(tools models.BuiltinTools) error {
+	seen := make(map[models.BuiltinTool]bool, len(tools))
+
+	for _, tool := range tools {
+		if !tool.Valid() {
+			return apperrors.InvalidRequest(
+				fmt.Sprintf("Unsupported built-in tool %q.", tool),
+			)
+		}
+
+		if seen[tool] {
+			return apperrors.InvalidRequest(
+				fmt.Sprintf("Duplicate built-in tool %q.", tool),
+			)
+		}
+
+		seen[tool] = true
+	}
+
+	return nil
 }
 
 func (v *agentValidator) ValidateMCPConnections(selections []validator.AgentMCPConnectionInput) error {

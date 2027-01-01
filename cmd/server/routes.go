@@ -296,6 +296,7 @@ func newRouter(env *environment.Env) *mux.Router {
 	runs.HandleFunc("/{runId}/cancel", runHandler.Cancel).Methods(http.MethodPost)
 	runs.HandleFunc("/{runId}/events", runStreamHandler.Events).Methods(http.MethodGet)
 	runs.HandleFunc("/{runId}/audit", runStreamHandler.Audit).Methods(http.MethodGet)
+	runs.HandleFunc("/{runId}/artifacts.zip", artifactHandler.DownloadRunArchive).Methods(http.MethodGet)
 
 	artifacts := apiRouter.
 		PathPrefix("/projects/{projectId}/artifacts").

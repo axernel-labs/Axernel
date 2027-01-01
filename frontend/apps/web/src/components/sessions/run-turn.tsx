@@ -1,6 +1,5 @@
 import { useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import type { AgentArtifactRequirement } from '@/api/agents'
 import type { Run, RunEvent, RunQuestion } from '@/api/runs'
 import { clockTime } from '@/calc/clock-time'
 import type { ConnectionState } from '@/calc/connection-state'
@@ -30,7 +29,6 @@ export type RunTurnProps = {
   connection: ConnectionState
   rawEvents: RunEvent[]
   outputSchema: unknown
-  artifactRequirements: AgentArtifactRequirement[]
   checkpointEnabled: boolean
   /** The questions a reply run answered. */
   repliedQuestions: RunQuestion[]
@@ -58,7 +56,7 @@ function NowWorking({ activity }: { activity: ActivityState }) {
  * serves both. The run's phase, the stream's connection and the checkpoint are
  * three separate lines, never one sentence.
  */
-export function RunTurn({ run, number, activity, connection, rawEvents, outputSchema, artifactRequirements, checkpointEnabled, repliedQuestions, reply, panel, onShowSteps }: RunTurnProps) {
+export function RunTurn({ run, number, activity, connection, rawEvents, outputSchema, checkpointEnabled, repliedQuestions, reply, panel, onShowSteps }: RunTurnProps) {
   const [detailsOpen, setDetailsOpen] = useState(false)
   const live = !isTerminalPhase(run.status.phase)
   const gone = !live && connection.phase === 'unavailable'
@@ -90,7 +88,7 @@ export function RunTurn({ run, number, activity, connection, rawEvents, outputSc
       {live && <ActivityUnavailableBanner state={connection} />}
       {live && !runOutcome(run.status) && <NowWorking activity={activity} />}
       {reply || <RunOutcomeView run={run} outputSchema={outputSchema} />}
-      <RunArtifacts run={run} requirements={artifactRequirements} />
+      <RunArtifacts run={run} />
       <CheckpointLine run={run} checkpointEnabled={checkpointEnabled} />
       <RunDetailsDrawer run={run} number={number} rawEvents={rawEvents} open={detailsOpen} onClose={() => setDetailsOpen(false)} />
       {panel &&

@@ -340,7 +340,6 @@ export function SessionPage() {
             fallback={run}
             number={index + 1}
             outputSchema={spec.outputSchema}
-            artifactRequirements={spec.artifacts}
             checkpointEnabled={session.checkpointEnabled}
             repliedQuestions={'reply' in run.spec.input ? (questionsOf.get(run.spec.input.reply.toRunId) ?? []) : []}
             reply={composer.kind === 'reply' && composer.runId === run.id && (

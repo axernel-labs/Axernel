@@ -34,7 +34,6 @@ const meta = {
     connection: CONNECTED,
     rawEvents: [],
     outputSchema: { type: 'object', properties: { summary: { type: 'string' } } },
-    artifactRequirements: [{ name: 'notes', fileName: 'notes.md', required: false }],
     checkpointEnabled: true,
     repliedQuestions: [],
     panel: null,

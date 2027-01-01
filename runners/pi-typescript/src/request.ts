@@ -1,6 +1,6 @@
 import { resolve } from "node:path";
 import {
-    arr, bool, compile, int, lit, map, nul, num, obj, opt, recursive, str, union, unknown,
+    arr, bool, compile, int, lit, map, nul, num, obj, oneOf, opt, recursive, str, union, unknown,
     type Schema, type Static,
 } from "@earendil-works/pi-schema";
 
@@ -79,9 +79,20 @@ const httpMcpServer = obj({
 
 const environmentTool = obj({ name: nonBlank, description: nonBlank });
 
+export const defaultBuiltinTools = [
+    "read",
+    "write",
+    "edit",
+    "update_tasks",
+    "shell",
+] as const;
+
+const builtinTool = oneOf(defaultBuiltinTools);
+
 export const configurationSchema = obj({
     instructions: str({ pattern: "\\S" }),
     outputSchema: map(unknown()),
+    builtinTools: opt(arr(builtinTool, { uniqueItems: true })),
     mcpServers: {
         ...map(httpMcpServer),
         maxProperties: 64,
@@ -98,9 +109,15 @@ const artifactRequirement = obj({
     mediaType: opt(nonBlank),
 });
 
+const dynamicArtifactPolicy = obj({
+    minFiles: int({ minimum: 0, maximum: Number.MAX_SAFE_INTEGER }),
+    maxFiles: opt(positiveInteger),
+});
+
 export const artifactsSchema = obj({
     directory: str({ format: "absolutePath" }),
-    requirements: arr(artifactRequirement, { maxItems: 128 }),
+    requirements: arr(artifactRequirement),
+    dynamic: opt(dynamicArtifactPolicy),
 });
 
 const attachment = obj({
@@ -197,7 +214,16 @@ export function validateRequest(value: unknown): RunnerRequest {
     }
 
     const { skills = [], environmentTools = [], mcpServers } = request.configuration;
-    const { requirements } = request.artifacts;
+    const { requirements, dynamic } = request.artifacts;
+
+    if (dynamic && requirements.length > 0) {
+        throw new InvalidRequest("Choose either declared or dynamic artifacts.", request);
+    }
+
+    if (dynamic?.maxFiles !== undefined && dynamic.minFiles > dynamic.maxFiles) {
+        throw new InvalidRequest("Minimum file count cannot exceed maximum file count.", request);
+    }
+
     function requireUnique(values: string[], label: string) {
         if (new Set(values).size !== values.length) {
             throw new InvalidRequest(label + " must be unique", request);

@@ -27,7 +27,7 @@ function file(data: FileData): File {
   };
 }
 
-async function save(response: Response, path: string, options: RequestOptions): Promise<void> {
+export async function saveDownload(response: Response, path: string, options: RequestOptions): Promise<void> {
   const target = await open(path, "wx").catch(async (error) => {
     await response.body?.cancel();
     throw error;
@@ -122,17 +122,27 @@ export class Files {
 
   /** Stream the file to a new local path. */
   async downloadTo(fileId: string, path: string, options: RequestOptions = {}): Promise<void> {
-    await save(await this.content(fileId, options), path, options);
+    await saveDownload(await this.content(fileId, options), path, options);
   }
 }
 
 export class Artifact {
   readonly #api: Client<paths>;
   readonly #projectId: string;
+  readonly id: string;
+  readonly name: string;
+  readonly relativePath: string;
+  readonly sizeBytes: number;
+  readonly mediaType: string | undefined;
 
-  constructor(api: Client<paths>, projectId: string, readonly id: string, readonly name: string) {
+  constructor(api: Client<paths>, projectId: string, data: components["schemas"]["RunArtifact"]) {
     this.#api = api;
     this.#projectId = projectId;
+    this.id = data.artifactId;
+    this.name = data.name;
+    this.relativePath = data.relativePath;
+    this.sizeBytes = data.sizeBytes;
+    this.mediaType = data.mediaType;
   }
 
   private async content(options: RequestOptions): Promise<Response> {
@@ -152,6 +162,6 @@ export class Artifact {
 
   /** Stream the artifact to a new local path. */
   async downloadTo(path: string, options: RequestOptions = {}): Promise<void> {
-    await save(await this.content(options), path, options);
+    await saveDownload(await this.content(options), path, options);
   }
 }

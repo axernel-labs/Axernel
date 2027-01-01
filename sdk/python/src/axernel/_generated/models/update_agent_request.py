@@ -23,7 +23,8 @@ class UpdateAgentRequest:
         environment_version_id (UUID): A version of a platform-owned environment or this project's environment.
         name (str):
         spec (AgentSpec): Returned by reads and accepted by updates. Updates retain the current harness when it is
-            omitted. Each skill bundle and environment secret must specify its version.
+            omitted. Updates retain the current built-in tools when omitted. Each skill bundle and environment secret must
+            specify its version.
     """
 
     base_version: int

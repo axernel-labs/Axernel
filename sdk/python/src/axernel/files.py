@@ -187,13 +187,22 @@ class AsyncFiles:
 class _ArtifactData:
     id: UUID
     name: str
+    relative_path: str
+    size_bytes: int
+    media_type: str | None
 
 
 class Artifact(_ArtifactData):
-    def __init__(self, client: Client, project_id: UUID, id: UUID, name: str) -> None:
-        super().__init__(id, name)
+    def __init__(self, client: Client, project_id: UUID, data: api.RunArtifact) -> None:
+        super().__init__(
+            id=data.artifact_id,
+            name=data.name,
+            relative_path=data.relative_path,
+            size_bytes=data.size_bytes,
+            media_type=data.media_type or None,
+        )
         self._api = client.get_httpx_client()
-        self._url = f"/api/v1/projects/{project_id}/artifacts/{id}/content"
+        self._url = f"/api/v1/projects/{project_id}/artifacts/{self.id}/content"
 
     def download(self) -> bytes:
         return self._api.get(self._url).content
@@ -204,10 +213,16 @@ class Artifact(_ArtifactData):
 
 
 class AsyncArtifact(_ArtifactData):
-    def __init__(self, client: Client, project_id: UUID, id: UUID, name: str) -> None:
-        super().__init__(id, name)
+    def __init__(self, client: Client, project_id: UUID, data: api.RunArtifact) -> None:
+        super().__init__(
+            id=data.artifact_id,
+            name=data.name,
+            relative_path=data.relative_path,
+            size_bytes=data.size_bytes,
+            media_type=data.media_type or None,
+        )
         self._api = client.get_async_httpx_client()
-        self._url = f"/api/v1/projects/{project_id}/artifacts/{id}/content"
+        self._url = f"/api/v1/projects/{project_id}/artifacts/{self.id}/content"
 
     async def download(self) -> bytes:
         return (await self._api.get(self._url)).content

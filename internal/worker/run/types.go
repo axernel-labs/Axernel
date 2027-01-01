@@ -176,16 +176,13 @@ type RunCheckpointService interface {
 	Restore(ctx context.Context, instance *models.ComputeInstance) error
 }
 
-type PublishArtifactInput struct {
-	RunID                       string
-	ComputeInstanceID           string
-	Name                        string
-	SourcePathInComputeInstance string
-	MediaType                   string
-}
-
 type ArtifactPublisher interface {
-	InternalPublish(ctx context.Context, input PublishArtifactInput) (*models.Artifact, error)
+	InternalPublishRunArtifacts(
+		ctx context.Context,
+		run *models.Run,
+		session *models.Session,
+		artifacts []supervisor.VerifiedArtifact,
+	) ([]models.RunArtifact, error)
 }
 
 type SessionStatusRecorder interface {

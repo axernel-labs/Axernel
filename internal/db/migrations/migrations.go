@@ -71,4 +71,5 @@ var MigrationList = []*gormigrate.Migration{
 	addProjectCheckpointRetention(),
 	createRunCheckpointsTable(),
 	addComputeProviderIdentity(),
+	addArtifactRelativePath(),
 }

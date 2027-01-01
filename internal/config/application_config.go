@@ -2,12 +2,14 @@ package config
 
 import (
 	"fmt"
+	"math"
 	"time"
 )
 
 const minJWTSecretBytes = 32
 
 type ApplicationConfig struct {
+	MaxArtifactsPerRun               int32
 	MaxFileSizeBytes                 int64
 	GatewayEnabled                   bool
 	SignupDisabled                   bool
@@ -38,6 +40,13 @@ func NewApplicationConfig() *ApplicationConfig {
 }
 
 func (c *ApplicationConfig) LoadEnvVariables() error {
+	if value, found := EnvMaxArtifactsPerRun.Lookup(); found {
+		if value < 1 || value > math.MaxInt32 {
+			return fmt.Errorf("MAX_ARTIFACTS_PER_RUN must be between 1 and %d", math.MaxInt32)
+		}
+		c.MaxArtifactsPerRun = int32(value)
+	}
+
 	if value, found := EnvMaxFileSizeBytes.Lookup(); found {
 		c.MaxFileSizeBytes = int64(value)
 	}
@@ -86,6 +95,10 @@ func (c *ApplicationConfig) LoadEnvVariables() error {
 }
 
 func (c *ApplicationConfig) Validate() error {
+	if c.MaxArtifactsPerRun <= 0 {
+		return fmt.Errorf("maximum artifacts per run must be positive")
+	}
+
 	if c.MaxFileSizeBytes <= 0 {
 		return fmt.Errorf("maximum file size must be positive")
 	}

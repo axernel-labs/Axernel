@@ -4,6 +4,7 @@ from .add_organisation_member_request import AddOrganisationMemberRequest
 from .add_project_member_request import AddProjectMemberRequest
 from .agent import Agent
 from .agent_artifact_requirement import AgentArtifactRequirement
+from .agent_builtin_tools_item import AgentBuiltinToolsItem
 from .agent_harness import AgentHarness
 from .agent_limits import AgentLimits
 from .agent_list import AgentList
@@ -76,6 +77,7 @@ from .decline_cli_login_request import DeclineCLILoginRequest
 from .discover_mcp_tools_request import DiscoverMCPToolsRequest
 from .discover_mcp_tools_request_headers import DiscoverMCPToolsRequestHeaders
 from .docker_provider_configuration import DockerProviderConfiguration
+from .dynamic_artifact_policy import DynamicArtifactPolicy
 from .environment import Environment
 from .environment_list import EnvironmentList
 from .environment_owner import EnvironmentOwner
@@ -234,6 +236,7 @@ __all__ = (
     "AddProjectMemberRequest",
     "Agent",
     "AgentArtifactRequirement",
+    "AgentBuiltinToolsItem",
     "AgentHarness",
     "AgentLimits",
     "AgentList",
@@ -306,6 +309,7 @@ __all__ = (
     "DiscoverMCPToolsRequest",
     "DiscoverMCPToolsRequestHeaders",
     "DockerProviderConfiguration",
+    "DynamicArtifactPolicy",
     "Environment",
     "EnvironmentList",
     "EnvironmentOwner",

@@ -3,6 +3,7 @@
 import pytest
 
 from axernel_strands_runner.agent_config import (
+    build_builtin_plugins,
     build_mcp_servers,
     build_model,
     credential_values,
@@ -12,6 +13,28 @@ from axernel_strands_runner.agent_config import (
 from axernel_strands_runner.protocol import RunRequest
 
 from .fixtures import valid_configuration, valid_request
+
+
+@pytest.mark.parametrize(
+    ("tools", "expected_plugins"),
+    [
+        ([], []),
+        (["read"], []),
+        (["shell"], []),
+        (["read", "shell"], ["environment"]),
+        (["update_tasks"], ["todos"]),
+        (["read", "shell", "update_tasks"], ["todos", "environment"]),
+    ],
+)
+def test_builtin_plugins_respect_tool_permissions(
+    tools: list[str],
+    expected_plugins: list[str],
+) -> None:
+    wire = valid_request()
+    wire["configuration"] = {**valid_configuration(), "builtinTools": tools}
+    run_request = RunRequest.model_validate(wire)
+
+    assert build_builtin_plugins(run_request) == expected_plugins
 
 
 def request() -> RunRequest:

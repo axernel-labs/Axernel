@@ -4,6 +4,8 @@ export {
   type AgentParams,
   type AgentSecret,
   type AgentSkillBundle,
+  BuiltinTool,
+  type DynamicArtifactPolicy,
   Harness,
 } from "./agent-params.js";
 export type { Agent, AgentVersion } from "./agents.js";

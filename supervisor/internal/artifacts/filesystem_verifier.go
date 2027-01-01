@@ -82,3 +82,22 @@ func (v *filesystemVerifier) VerifyArtifacts(
 func missingArtifact(requirement models.ArtifactRequirement) string {
 	return fmt.Sprintf("Required artifact %q is missing at %q.", requirement.Name, requirement.FileName)
 }
+
+func (v *filesystemVerifier) VerifyDynamicArtifacts(
+	runID string,
+	policy models.DynamicArtifactPolicy,
+) ([]models.VerifiedArtifact, []string, error) {
+	files, problems, err := v.directories.DiscoverFiles(runID, policy)
+	if err != nil || len(problems) > 0 {
+		return nil, problems, err
+	}
+
+	verified := make([]models.VerifiedArtifact, 0, len(files))
+	for _, file := range files {
+		verified = append(verified, models.VerifiedArtifact{
+			Name:     file,
+			FileName: file,
+		})
+	}
+	return verified, nil, nil
+}

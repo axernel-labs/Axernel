@@ -20,6 +20,8 @@ type ArtifactStore interface {
 		artifactID string,
 	) (*models.Artifact, error)
 
+	ListByRunAndIDs(ctx context.Context, runID string, artifactIDs []string) ([]models.Artifact, error)
+
 	GetByRunAndName(
 		ctx context.Context,
 		runID string,

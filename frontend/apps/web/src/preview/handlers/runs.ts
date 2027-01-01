@@ -13,7 +13,8 @@ export const previewRuns = (): Run[] => [
     spec: { input: { data: { task: 'Draft the notes for release 4.2' } }, timeoutMinutes: 15 },
     status: {
       phase: RunStatusPhase.Completed, submission: { result: { value: { summary: 'Release 4.2 adds organisation switching.' } } },
-      artifacts: [{ name: 'notes', artifactId: PREVIEW_ARTIFACT_ID }], checkpoint: { sizeBytes: 4108 },
+      artifacts: [{ name: 'notes', artifactId: PREVIEW_ARTIFACT_ID, relativePath: 'release-notes.md', sizeBytes: 42, mediaType: 'text/markdown' }],
+      checkpoint: { sizeBytes: 4108 },
       executionStartedAt: NOW, executionCompletedAt: NOW, completedAt: NOW,
     },
     usage: {

@@ -18,6 +18,7 @@ const (
 	RunFailureSupervisorExecution             = "supervisor_execution_failed"
 	RunFailureSupervisorInterrupted           = "supervisor_execution_interrupted"
 	RunFailureProviderLifetimeExceeded        = "provider_lifetime_exceeded"
+	RunFailureArtifactLimitExceeded           = "artifact_limit_exceeded"
 	RunFailureArtifactUnavailable             = "artifact_unavailable"
 )
 
@@ -64,6 +65,16 @@ func ModelGatewayAccessInvalid(message string) *TerminalRunError {
 	return &TerminalRunError{
 		Code:    RunFailureModelGatewayAccess,
 		Message: message,
+	}
+}
+
+func ArtifactLimitExceeded(limit int32) *TerminalRunError {
+	return &TerminalRunError{
+		Code: RunFailureArtifactLimitExceeded,
+		Message: fmt.Sprintf(
+			"The agent's artifact requirements exceed the platform limit of %d files per run.",
+			limit,
+		),
 	}
 }
 

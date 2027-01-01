@@ -8,6 +8,8 @@ import {
     createReadTool, createWriteTool, createEditTool, truncateHead, truncateLine, truncateTail, type SessionManager,
 } from "@earendil-works/pi-coding-agent";
 import type { Credentials } from "./credentials.js";
+import { defaultBuiltinTools, type RunnerRequest } from "./request.js";
+import type { Shell } from "./shell.js";
 
 const todoParameters = obj({
     tasks: arr(obj({
@@ -16,8 +18,44 @@ const todoParameters = obj({
     }), { maxItems: 100 }),
 });
 
-export function localTools(cwd: string, session: SessionManager, credentials: Credentials) {
-    const todos: AgentTool<typeof todoParameters> = {
+export function builtinTools(
+    request: RunnerRequest,
+    session: SessionManager,
+    credentials: Credentials,
+    shell: Shell,
+) {
+    const cwd = request.workingDirectory;
+    const enabled = request.configuration.builtinTools ?? defaultBuiltinTools;
+    const tools = [];
+
+    if (enabled.includes("read")) {
+        tools.push(createReadTool(cwd));
+    }
+
+    if (enabled.includes("write")) {
+        tools.push(createWriteTool(cwd));
+    }
+
+    if (enabled.includes("edit")) {
+        tools.push(createEditTool(cwd));
+    }
+
+    if (enabled.includes("update_tasks")) {
+        tools.push(createTaskListTool(session, credentials));
+    }
+
+    if (enabled.includes("shell")) {
+        tools.push(shell.command, shell.control);
+    }
+
+    return tools;
+}
+
+function createTaskListTool(
+    session: SessionManager,
+    credentials: Credentials,
+): AgentTool<typeof todoParameters> {
+    return {
         name: "update_tasks",
         label: "Task list",
         description: "Replace the progress list for multi-step work. Send the complete list.",
@@ -28,7 +66,6 @@ export function localTools(cwd: string, session: SessionManager, credentials: Cr
             return { content: [{ type: "text", text: JSON.stringify(tasks) }], details: undefined };
         },
     };
-    return [createReadTool(cwd), createWriteTool(cwd), createEditTool(cwd), todos];
 }
 
 export async function toolResult(

@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { ExternalLink } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import type { AgentVersion } from '@/api/agents'
-import { ALL_TOOLS, HARNESS_LABEL } from '@/calc/agent-draft'
+import { ALL_TOOLS, builtinToolsSummary, HARNESS_LABEL } from '@/calc/agent-draft'
 import { countOf } from '@/calc/count-of'
 import type { PinnedEnvironment } from '@/calc/environment-choices'
 import { DetailList, DetailRow, Panel } from '@/components/branded'
@@ -81,6 +81,7 @@ export function AgentFacts({
           {/* Configured models have a list and no page of their own. */}
           <DetailRow label="Model">{modelName ? <OpensInTab to={organisationSettingsPath('models')}>{modelName}</OpensInTab> : version.configuredModelId}</DetailRow>
           <DetailRow label="Harness">{spec.harness && HARNESS_LABEL[spec.harness]}</DetailRow>
+          <DetailRow label="Built-in tools">{builtinToolsSummary(spec.builtinTools)}</DetailRow>
           <DetailRow label="Environment">
             {environment ? (
               <OpensInTab to={`${environmentPath(environment.environment.id)}?version=${encodeURIComponent(environment.version.id)}`}>
@@ -119,6 +120,15 @@ export function AgentFacts({
             </Fact>
           ))}
         </FactPanel>
+      )}
+      {spec.dynamicArtifacts && (
+        <Panel title="Artifacts">
+          <DetailList>
+            <DetailRow label="Mode">Dynamic</DetailRow>
+            <DetailRow label="Minimum files">{spec.dynamicArtifacts.minFiles ?? 0}</DetailRow>
+            <DetailRow label="Maximum files">{spec.dynamicArtifacts.maxFiles ?? 'Agent decides'}</DetailRow>
+          </DetailList>
+        </Panel>
       )}
       {spec.artifacts.length > 0 && (
         <FactPanel title="Artifacts">

@@ -25,6 +25,7 @@ const (
 )
 
 type SupervisorRunAssignerSpec struct {
+	MaxArtifactsPerRun       int32
 	RunCheckpointService     RunCheckpointService
 	FileService              FileService
 	SkillBundleService       SkillBundleService
@@ -45,6 +46,7 @@ type SupervisorRunAssignerSpec struct {
 }
 
 type supervisorRunAssigner struct {
+	maxArtifactsPerRun       int32
 	checkpointService        RunCheckpointService
 	files                    FileService
 	skillBundles             SkillBundleService
@@ -72,6 +74,7 @@ type supervisorModelAccess struct {
 }
 
 type supervisorAssignmentInput struct {
+	DynamicArtifacts         *supervisor.DynamicArtifactPolicy
 	SessionAttachments       []supervisor.PreparedAttachment
 	RunAttachments           []supervisor.PreparedAttachment
 	Skills                   []supervisor.SkillSource
@@ -88,6 +91,7 @@ type supervisorAssignmentInput struct {
 
 func NewSupervisorRunAssigner(spec SupervisorRunAssignerSpec) runworker.SupervisorRunAssigner {
 	return &supervisorRunAssigner{
+		maxArtifactsPerRun:       spec.MaxArtifactsPerRun,
 		checkpointService:        spec.RunCheckpointService,
 		files:                    spec.FileService,
 		skillBundles:             spec.SkillBundleService,
@@ -120,6 +124,15 @@ func (s *supervisorRunAssigner) Assign(
 	}
 
 	agentVersion, err := s.agentVersionsStore.Get(ctx, session.AgentVersionID)
+	if err != nil {
+		return err
+	}
+
+	if len(agentVersion.Spec.Artifacts) > int(s.maxArtifactsPerRun) {
+		return apperrors.ArtifactLimitExceeded(s.maxArtifactsPerRun)
+	}
+
+	dynamicArtifacts, err := s.resolveDynamicArtifacts(agentVersion.Spec.DynamicArtifacts)
 	if err != nil {
 		return err
 	}
@@ -168,6 +181,7 @@ func (s *supervisorRunAssigner) Assign(
 	}
 
 	assignment, err := buildSupervisorAssignment(supervisorAssignmentInput{
+		DynamicArtifacts:         dynamicArtifacts,
 		SessionAttachments:       sessionAttachments,
 		RunAttachments:           runAttachments,
 		Skills:                   skills,
@@ -493,13 +507,15 @@ func buildSupervisorAssignment(input supervisorAssignmentInput) (supervisor.Assi
 			Input:                    buildSupervisorInput(input.Run.Spec.Input, input.SessionAttachments, input.RunAttachments),
 			Agent: supervisor.AgentSpec{
 				Runner:           string(input.AgentVersion.Spec.Harness),
+				BuiltinTools:     input.AgentVersion.Spec.BuiltinTools.Names(),
 				Instructions:     input.AgentVersion.Spec.Instructions,
 				OutputSchema:     outputSchema,
 				EnvironmentTools: buildSupervisorEnvironmentTools(input.Environment.Spec.Tools),
 				Skills:           input.Skills,
 			},
-			Model:     input.ModelAccess.Model,
-			Artifacts: buildSupervisorArtifacts(input.AgentVersion.Spec.Artifacts),
+			Model:            input.ModelAccess.Model,
+			Artifacts:        buildSupervisorArtifacts(input.AgentVersion.Spec.Artifacts),
+			DynamicArtifacts: input.DynamicArtifacts,
 			Limits: supervisor.RunLimits{
 				MaxSteps:   input.AgentVersion.Spec.Limits.MaxSteps,
 				DeadlineAt: input.Deadline,
@@ -576,6 +592,28 @@ func buildSupervisorEnvironmentTools(tools []models.EnvironmentTool) []superviso
 			Description: tool.Description,
 		}
 	})
+}
+
+func (s *supervisorRunAssigner) resolveDynamicArtifacts(
+	policy *models.DynamicArtifactPolicy,
+) (*supervisor.DynamicArtifactPolicy, error) {
+	if policy == nil {
+		return nil, nil
+	}
+
+	maximum := s.maxArtifactsPerRun
+	if policy.MaxFiles != nil {
+		maximum = min(*policy.MaxFiles, maximum)
+	}
+
+	if policy.MinFiles > maximum {
+		return nil, apperrors.ArtifactLimitExceeded(s.maxArtifactsPerRun)
+	}
+
+	return &supervisor.DynamicArtifactPolicy{
+		MinFiles: policy.MinFiles,
+		MaxFiles: &maximum,
+	}, nil
 }
 
 func buildSupervisorArtifacts(requirements []models.AgentArtifactRequirement) []supervisor.ArtifactRequirement {

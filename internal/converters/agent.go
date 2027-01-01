@@ -14,8 +14,14 @@ func ConvertCreateAgentRequest(request api.CreateAgentRequest) (services.CreateA
 	spec := request.Spec
 	convertedSpec, err := agentSpec(
 		spec.GetHarness(),
-		spec.Instructions, spec.InputSchema, spec.OutputSchema,
-		spec.ModelSettings, spec.Artifacts, spec.Limits,
+		spec.BuiltinTools,
+		spec.Instructions,
+		spec.InputSchema,
+		spec.OutputSchema,
+		spec.ModelSettings,
+		spec.Artifacts,
+		spec.DynamicArtifacts,
+		spec.Limits,
 	)
 	if err != nil {
 		return services.CreateAgentInput{}, err
@@ -39,8 +45,14 @@ func ConvertUpdateAgentRequest(request api.UpdateAgentRequest) (services.UpdateA
 	spec := request.Spec
 	convertedSpec, err := agentSpec(
 		spec.GetHarness(),
-		spec.Instructions, spec.InputSchema, spec.OutputSchema,
-		spec.ModelSettings, spec.Artifacts, spec.Limits,
+		spec.BuiltinTools,
+		spec.Instructions,
+		spec.InputSchema,
+		spec.OutputSchema,
+		spec.ModelSettings,
+		spec.Artifacts,
+		spec.DynamicArtifacts,
+		spec.Limits,
 	)
 	if err != nil {
 		return services.UpdateAgentInput{}, err
@@ -63,11 +75,13 @@ func ConvertUpdateAgentRequest(request api.UpdateAgentRequest) (services.UpdateA
 
 func agentSpec(
 	harness api.AgentHarness,
+	builtinTools []string,
 	instructions string,
 	inputSchema map[string]any,
 	outputSchema map[string]any,
 	modelSettings *api.AgentModelSettings,
 	artifacts []api.AgentArtifactRequirement,
+	dynamicArtifacts *api.DynamicArtifactPolicy,
 	limits api.AgentLimits,
 ) (models.AgentSpec, error) {
 	encodedOutputSchema, err := json.Marshal(outputSchema)
@@ -89,17 +103,30 @@ func agentSpec(
 	}
 
 	return models.AgentSpec{
-		Harness:       models.AgentHarness(harness),
-		Instructions:  instructions,
-		InputSchema:   encodedInputSchema,
-		OutputSchema:  encodedOutputSchema,
-		ModelSettings: settings,
-		Artifacts:     agentArtifacts(artifacts),
+		Harness:          models.AgentHarness(harness),
+		BuiltinTools:     models.BuiltinToolsFromNames(builtinTools),
+		Instructions:     instructions,
+		InputSchema:      encodedInputSchema,
+		OutputSchema:     encodedOutputSchema,
+		ModelSettings:    settings,
+		Artifacts:        agentArtifacts(artifacts),
+		DynamicArtifacts: dynamicArtifactPolicy(dynamicArtifacts),
 		Limits: models.AgentLimits{
 			MaxSteps:       limits.MaxSteps,
 			TimeoutMinutes: limits.TimeoutMinutes,
 		},
 	}, nil
+}
+
+func dynamicArtifactPolicy(policy *api.DynamicArtifactPolicy) *models.DynamicArtifactPolicy {
+	if policy == nil {
+		return nil
+	}
+
+	return &models.DynamicArtifactPolicy{
+		MinFiles: policy.GetMinFiles(),
+		MaxFiles: policy.MaxFiles,
+	}
 }
 
 func agentArtifacts(requirements []api.AgentArtifactRequirement) []models.AgentArtifactRequirement {

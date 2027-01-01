@@ -143,6 +143,7 @@ type apiGenerationSpec struct {
 	OutputDirectory string
 	PackageName     string
 	TypeMappings    []string
+	PrimitiveTypes  []string
 }
 
 func (Generate) SupervisorAPI(ctx context.Context) error {
@@ -159,6 +160,7 @@ func (Generate) BackendAPI(ctx context.Context) error {
 		OutputDirectory: "sdk/go/api",
 		PackageName:     "api",
 		TypeMappings:    []string{"null+json-value=json.RawMessage"},
+		PrimitiveTypes:  []string{"*os.File"},
 	})
 }
 
@@ -254,6 +256,9 @@ func generateAPIClient(ctx context.Context, spec apiGenerationSpec) error {
 	}
 	for _, mapping := range spec.TypeMappings {
 		arguments = append(arguments, "--type-mappings", mapping)
+	}
+	for _, primitive := range spec.PrimitiveTypes {
+		arguments = append(arguments, "--language-specific-primitives", primitive)
 	}
 	command := exec.CommandContext(ctx, containerRuntime(), arguments...)
 	command.Stdout = os.Stdout

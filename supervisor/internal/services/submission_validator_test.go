@@ -189,13 +189,24 @@ func artifactVerifier(root string) artifacts.ArtifactVerifier {
 // Content-only cases have no artifact requirements.
 func validationProblems(validator *services.SubmissionValidator, candidate models.SubmissionCandidate) []string {
 	GinkgoHelper()
-	_, problems, err := validator.Validate("run-1", candidate, nil)
+	_, problems, err := validator.Validate(models.Run{ID: "run-1"}, candidate)
 	Expect(err).NotTo(HaveOccurred())
 	return problems
 }
 
 var _ = Describe("validating a result's artifacts", func() {
 	const runID = "run-1"
+
+	runRequiringReport := func() models.Run {
+		return models.Run{
+			ID: runID,
+			Spec: models.RunSpec{
+				Artifacts: []models.ArtifactRequirement{
+					{Name: "report", FileName: "report.md", Required: true},
+				},
+			},
+		}
+	}
 
 	It("returns missing-file feedback and then verified metadata after repair", func() {
 		root := GinkgoT().TempDir()
@@ -204,15 +215,15 @@ var _ = Describe("validating a result's artifacts", func() {
 			artifactVerifier(root),
 		)
 		Expect(err).NotTo(HaveOccurred())
-		requirements := []models.ArtifactRequirement{{Name: "report", FileName: "report.md", Required: true}}
+		run := runRequiringReport()
 		candidate := models.SubmissionCandidate{Result: &models.ResultCandidate{Value: json.RawMessage(`{}`)}}
-		verified, problems, err := validator.Validate(runID, candidate, requirements)
+		verified, problems, err := validator.Validate(run, candidate)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(verified).To(BeEmpty())
 		Expect(problems).To(Equal([]string{`Required artifact "report" is missing at "report.md".`}))
 		Expect(os.Mkdir(filepath.Join(root, runID), 0700)).To(Succeed())
 		Expect(os.WriteFile(filepath.Join(root, runID, "report.md"), nil, 0600)).To(Succeed())
-		verified, problems, err = validator.Validate(runID, candidate, requirements)
+		verified, problems, err = validator.Validate(run, candidate)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(problems).To(BeEmpty())
 		Expect(verified).To(Equal([]models.VerifiedArtifact{{Name: "report", FileName: "report.md"}}))
@@ -226,14 +237,14 @@ var _ = Describe("validating a result's artifacts", func() {
 			artifactVerifier(path),
 		)
 		Expect(err).NotTo(HaveOccurred())
-		requirements := []models.ArtifactRequirement{{Name: "report", FileName: "report.md", Required: true}}
+		run := runRequiringReport()
 		candidate := models.SubmissionCandidate{Result: &models.ResultCandidate{Value: json.RawMessage(`42`)}}
-		_, problems, err := validator.Validate(runID, candidate, requirements)
+		_, problems, err := validator.Validate(run, candidate)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(problems).To(HaveLen(1))
 		Expect(problems[0]).To(ContainSubstring("output schema"))
 		candidate.Result.Value = json.RawMessage(`{}`)
-		_, problems, err = validator.Validate(runID, candidate, requirements)
+		_, problems, err = validator.Validate(run, candidate)
 		Expect(err).To(MatchError(ContainSubstring("open artifact directory")))
 		Expect(problems).To(BeEmpty())
 	})

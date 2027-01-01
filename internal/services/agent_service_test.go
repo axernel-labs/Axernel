@@ -12,6 +12,7 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	"go.uber.org/mock/gomock"
+	"k8s.io/utils/ptr"
 )
 
 type testAgentStore struct {
@@ -77,7 +78,9 @@ var _ = Describe("Agent harness", func() {
 			},
 		).AnyTimes()
 		service = NewAgentService(AgentServiceSpec{
-			AgentStore: agents, AgentVersionStore: versions, AgentValidator: agentvalidator.NewAgentValidator(),
+			AgentStore:        agents,
+			AgentVersionStore: versions,
+			AgentValidator:    agentvalidator.NewAgentValidator(50),
 			PermissionService: permissions, AtomicExecutor: atomic, ConfiguredModelStore: modelsStore,
 			EnvironmentVersionStore: testAgentReferences{}, OrganisationResolver: testAgentReferences{},
 			SecretService: NewSecretService(SecretServiceSpec{}),
@@ -121,6 +124,190 @@ var _ = Describe("Agent harness", func() {
 		Expect(err).NotTo(HaveOccurred())
 		Expect(agent.CurrentVersion.Spec.Instructions).To(Equal("Review test coverage"))
 		Expect(agent.CurrentVersion.Spec.Harness).To(Equal(models.AgentHarnessStrands))
+	})
+
+	It("preserves built-in tools when an update omits them", func() {
+		input.Version.Spec.BuiltinTools = models.BuiltinTools{models.BuiltinToolRead}
+
+		agent, err := service.CreateForProject(ctx, "project", input)
+		Expect(err).NotTo(HaveOccurred())
+
+		edit := UpdateAgentInput{Name: input.Name, BaseVersion: 1, Version: input.Version}
+		edit.Version.Spec.BuiltinTools = nil
+		edit.Version.Spec.Instructions = "Review test coverage"
+
+		agent, err = service.UpdateForProject(ctx, "project", agent.ID, edit)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(agent.CurrentVersion.Spec.BuiltinTools).To(Equal(
+			models.BuiltinTools{models.BuiltinToolRead},
+		))
+	})
+
+	It("creates a new version when all built-in tools are disabled", func() {
+		agent, err := service.CreateForProject(ctx, "project", input)
+		Expect(err).NotTo(HaveOccurred())
+
+		edit := UpdateAgentInput{Name: input.Name, BaseVersion: 1, Version: input.Version}
+		edit.Version.Spec.BuiltinTools = models.BuiltinTools{}
+
+		agent, err = service.UpdateForProject(ctx, "project", agent.ID, edit)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(agent.CurrentVersion.Version).To(Equal(2))
+		Expect(agent.CurrentVersion.Spec.BuiltinTools).To(Equal(models.BuiltinTools{}))
+	})
+
+	DescribeTable("rejects invalid built-in tools",
+		func(tools models.BuiltinTools, message string) {
+			input.Version.Spec.BuiltinTools = tools
+
+			_, err := service.CreateForProject(ctx, "project", input)
+
+			Expect(err).To(MatchError(message))
+		},
+		Entry("unknown tool", models.BuiltinTools{"browser"}, `Unsupported built-in tool "browser".`),
+		Entry("duplicate tool",
+			models.BuiltinTools{models.BuiltinToolRead, models.BuiltinToolRead},
+			`Duplicate built-in tool "read".`,
+		),
+	)
+
+	It("rejects declared artifacts above the platform limit", func() {
+		input.Version.Spec.Artifacts = make([]models.AgentArtifactRequirement, 51)
+
+		_, err := service.CreateForProject(ctx, "project", input)
+
+		Expect(err).To(MatchError("An agent can produce at most 50 artifacts per run."))
+	})
+
+	Describe("dynamic artifacts", func() {
+		DescribeTable("resolves the effective artifact limit",
+			func(platformLimit int32, agentLimit *int32, expected int32) {
+				assigner := supervisorRunAssigner{
+					maxArtifactsPerRun: platformLimit,
+				}
+				policy := &models.DynamicArtifactPolicy{
+					MaxFiles: agentLimit,
+				}
+
+				resolved, err := assigner.resolveDynamicArtifacts(policy)
+
+				Expect(err).NotTo(HaveOccurred())
+				Expect(resolved.MaxFiles).To(HaveValue(Equal(expected)))
+				Expect(policy.MaxFiles).To(Equal(agentLimit))
+			},
+			Entry("uses the platform limit", int32(50), nil, int32(50)),
+			Entry("respects a lower agent limit", int32(50), ptr.To(int32(10)), int32(10)),
+			Entry("applies a reduced platform limit", int32(50), ptr.To(int32(100)), int32(50)),
+			Entry("supports a larger platform limit", int32(500), nil, int32(500)),
+		)
+
+		It("rejects an impossible minimum after a platform limit reduction", func() {
+			assigner := supervisorRunAssigner{
+				maxArtifactsPerRun: 50,
+			}
+			policy := &models.DynamicArtifactPolicy{
+				MinFiles: 100,
+			}
+
+			_, err := assigner.resolveDynamicArtifacts(policy)
+
+			Expect(err).To(MatchError(
+				"The agent's artifact requirements exceed the platform limit of 50 files per run.",
+			))
+		})
+
+		It("disables dynamic artifacts when an update omits the policy", func() {
+			input.Version.Spec.DynamicArtifacts = &models.DynamicArtifactPolicy{
+				MinFiles: 1,
+			}
+
+			agent, err := service.CreateForProject(ctx, "project", input)
+			Expect(err).NotTo(HaveOccurred())
+
+			edit := UpdateAgentInput{
+				Name:        input.Name,
+				BaseVersion: 1,
+				Version:     input.Version,
+			}
+			edit.Version.Spec.DynamicArtifacts = nil
+
+			agent, err = service.UpdateForProject(ctx, "project", agent.ID, edit)
+
+			Expect(err).NotTo(HaveOccurred())
+			Expect(agent.CurrentVersion.Version).To(Equal(2))
+			Expect(agent.CurrentVersion.Spec.DynamicArtifacts).To(BeNil())
+		})
+
+		It("creates a new version when artifact constraints change", func() {
+			input.Version.Spec.DynamicArtifacts = &models.DynamicArtifactPolicy{}
+
+			agent, err := service.CreateForProject(ctx, "project", input)
+			Expect(err).NotTo(HaveOccurred())
+
+			edit := UpdateAgentInput{
+				Name:        input.Name,
+				BaseVersion: 1,
+				Version:     input.Version,
+			}
+			edit.Version.Spec.DynamicArtifacts = &models.DynamicArtifactPolicy{
+				MinFiles: 1,
+			}
+
+			agent, err = service.UpdateForProject(ctx, "project", agent.ID, edit)
+
+			Expect(err).NotTo(HaveOccurred())
+			Expect(agent.CurrentVersion.Version).To(Equal(2))
+			Expect(agent.CurrentVersion.Spec.DynamicArtifacts).To(Equal(
+				edit.Version.Spec.DynamicArtifacts,
+			))
+		})
+
+		DescribeTable("stores the policy on the agent version",
+			func(policy models.DynamicArtifactPolicy) {
+				input.Version.Spec.DynamicArtifacts = &policy
+
+				agent, err := service.CreateForProject(ctx, "project", input)
+
+				Expect(err).NotTo(HaveOccurred())
+				Expect(agent.CurrentVersion.Spec.DynamicArtifacts).To(Equal(&policy))
+			},
+			Entry("without constraints", models.DynamicArtifactPolicy{}),
+			Entry("with file count constraints", models.DynamicArtifactPolicy{
+				MinFiles: 1,
+				MaxFiles: ptr.To(int32(10)),
+			}),
+		)
+
+		It("rejects a policy combined with declared files", func() {
+			input.Version.Spec.DynamicArtifacts = &models.DynamicArtifactPolicy{}
+			input.Version.Spec.Artifacts = []models.AgentArtifactRequirement{
+				{Name: "report", FileName: "report.pdf"},
+			}
+
+			_, err := service.CreateForProject(ctx, "project", input)
+
+			Expect(err).To(MatchError("Choose either declared or dynamic artifacts."))
+		})
+
+		DescribeTable("rejects invalid file counts",
+			func(minFiles int32, maxFiles *int32, message string) {
+				input.Version.Spec.DynamicArtifacts = &models.DynamicArtifactPolicy{
+					MinFiles: minFiles,
+					MaxFiles: maxFiles,
+				}
+
+				_, err := service.CreateForProject(ctx, "project", input)
+
+				Expect(err).To(MatchError(message))
+			},
+			Entry("negative minimum", int32(-1), nil, "Minimum file count cannot be negative."),
+			Entry("zero maximum", int32(0), ptr.To(int32(0)), "Maximum file count must be positive."),
+			Entry("minimum above maximum", int32(3), ptr.To(int32(2)), "Minimum file count cannot exceed maximum file count."),
+			Entry("minimum above platform limit", int32(51), nil, "An agent can produce at most 50 artifacts per run."),
+			Entry("maximum above platform limit",
+				int32(0), ptr.To(int32(51)), "An agent can produce at most 50 artifacts per run.",
+			),
+		)
 	})
 
 	It("rejects unsupported harnesses", func() {

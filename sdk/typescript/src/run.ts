@@ -90,6 +90,10 @@ export class Run {
     return schema.parse(this.output);
   }
 
+  downloadArtifactsZip(path: string, options: RequestOptions = {}): Promise<void> {
+    return this.#runs.downloadArtifactsZip(this.id, path, options);
+  }
+
   events(options: RequestOptions = {}): AsyncGenerator<RunEvent> {
     return this.#runs.events(this.id, options);
   }

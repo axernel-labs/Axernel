@@ -434,7 +434,7 @@ func (e *environmentImpl) initializeServices(encryption services.EncryptionServi
 		SkillBundlesStore:        skillBundlesStore,
 		SkillBundleVersionsStore: skillBundleVersionsStore,
 		MCPConnectionsStore:      mcpConnectionsStore,
-		AgentValidator:           agentvalidator.NewAgentValidator(),
+		AgentValidator:           agentvalidator.NewAgentValidator(e.Config.MaxArtifactsPerRun),
 		PermissionService:        permissionService,
 		OrganisationResolver:     organisationResolver,
 		AgentStore:               agentStore,
@@ -552,6 +552,7 @@ func (e *environmentImpl) initializeServices(encryption services.EncryptionServi
 
 	artifactStore := pgstore.NewArtifactStore(pgstore.ArtifactStoreSpec{SessionFactory: e.DBSession})
 	artifactService := services.NewArtifactService(services.ArtifactServiceSpec{
+		RunService:                       runService,
 		PermissionService:                permissionService,
 		ArtifactStore:                    artifactStore,
 		RunStore:                         runStore,
@@ -621,6 +622,7 @@ func (e *environmentImpl) initializeServices(encryption services.EncryptionServi
 	})
 
 	supervisorRunAssigner := services.NewSupervisorRunAssigner(services.SupervisorRunAssignerSpec{
+		MaxArtifactsPerRun:       e.Config.MaxArtifactsPerRun,
 		RunCheckpointService:     runCheckpointService,
 		ComputeInstanceService:   computeInstanceService,
 		FileService:              fileService,

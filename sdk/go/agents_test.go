@@ -20,6 +20,59 @@ var _ = Describe("Agents", func() {
 		Expect(server.createAgent.lastBody()).NotTo(ContainSubstring(`"harness"`))
 	})
 
+	It("enables dynamic collection with the platform defaults", func(ctx SpecContext) {
+		server := startFakeServer()
+
+		_, err := server.project().Agents.Create(ctx, axernel.AgentParams{
+			DynamicArtifacts: &axernel.DynamicArtifactPolicy{},
+		})
+
+		Expect(err).NotTo(HaveOccurred())
+		Expect(server.createAgent.lastBody()).To(ContainSubstring(`"dynamicArtifacts":{}`))
+		Expect(server.createAgent.lastBody()).To(ContainSubstring(`"artifacts":[]`))
+	})
+
+	It("preserves dynamic limits when editing instructions", func(ctx SpecContext) {
+		server := startFakeServer()
+		const dynamic = `"artifacts": [], "dynamicArtifacts": {"minFiles": 1, "maxFiles": 5}`
+		server.getAgent.respondWith(agentResponse(dynamic))
+
+		agent, err := server.project().Agents.Get(ctx, "agent-1")
+		Expect(err).NotTo(HaveOccurred())
+
+		settings := agent.Settings()
+		Expect(settings.DynamicArtifacts).To(Equal(&axernel.DynamicArtifactPolicy{
+			MinFiles: 1,
+			MaxFiles: 5,
+		}))
+		settings.DynamicArtifacts.MinFiles = 3
+
+		_, err = agent.Update(ctx, func(settings *axernel.AgentParams) {
+			settings.Instructions = "Answer in French."
+		})
+
+		Expect(err).NotTo(HaveOccurred())
+		Expect(server.updateAgent.lastBody()).To(
+			MatchJSON(updateRequestJSON("Answer in French.", dynamic)),
+		)
+	})
+
+	It("omits the policy when dynamic collection is disabled", func(ctx SpecContext) {
+		server := startFakeServer()
+		server.getAgent.respondWith(agentResponse(`"artifacts": [], "dynamicArtifacts": {}`))
+
+		agent, err := server.project().Agents.Get(ctx, "agent-1")
+		Expect(err).NotTo(HaveOccurred())
+		Expect(agent.Settings().DynamicArtifacts).NotTo(BeNil())
+
+		_, err = agent.Update(ctx, func(settings *axernel.AgentParams) {
+			settings.DynamicArtifacts = nil
+		})
+
+		Expect(err).NotTo(HaveOccurred())
+		Expect(server.updateAgent.lastBody()).NotTo(ContainSubstring(`"dynamicArtifacts"`))
+	})
+
 	DescribeTable("creates an agent with the selected harness",
 		func(ctx SpecContext, harness axernel.Harness) {
 			server := startFakeServer()
@@ -61,7 +114,7 @@ var _ = Describe("Agents", func() {
 		})
 
 		Expect(err).NotTo(HaveOccurred())
-		Expect(server.updateAgent.lastBody()).To(MatchJSON(updateRequestWithInstructions("Answer in French.")))
+		Expect(server.updateAgent.lastBody()).To(MatchJSON(updateRequestJSON("Answer in French.", declaredArtifacts)))
 	})
 
 	It("keeps the agent's settings when a copy of them is changed in place", func(ctx SpecContext) {
@@ -75,7 +128,7 @@ var _ = Describe("Agents", func() {
 		})
 
 		Expect(err).NotTo(HaveOccurred())
-		Expect(server.updateAgent.lastBody()).To(MatchJSON(updateRequestWithInstructions("Answer in French.")))
+		Expect(server.updateAgent.lastBody()).To(MatchJSON(updateRequestJSON("Answer in French.", declaredArtifacts)))
 	})
 
 	It("reports a name that no model has as not found", func(ctx SpecContext) {
