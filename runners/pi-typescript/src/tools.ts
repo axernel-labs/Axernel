@@ -3,20 +3,16 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { MCP_OUTPUT_MAX_BYTES } from "@earendil-works/pi-mcp";
 import { join } from "node:path";
 import type { AgentTool, AfterToolCallContext } from "@earendil-works/pi-agent-core";
-import { arr, obj, oneOf, str } from "@earendil-works/pi-schema";
+import { obj } from "@earendil-works/pi-schema";
 import {
     createReadTool, createWriteTool, createEditTool, truncateHead, truncateLine, truncateTail, type SessionManager,
 } from "@earendil-works/pi-coding-agent";
 import type { Credentials } from "./credentials.js";
 import { defaultBuiltinTools, type RunnerRequest } from "./request.js";
+import { taskListEntry, taskListSchema } from "./session.js";
 import type { Shell } from "./shell.js";
 
-const todoParameters = obj({
-    tasks: arr(obj({
-        title: str({ minLength: 1 }),
-        status: oneOf(["pending", "in_progress", "completed"]),
-    }), { maxItems: 100 }),
-});
+const todoParameters = obj({ tasks: taskListSchema });
 
 export function builtinTools(
     request: RunnerRequest,
@@ -62,7 +58,7 @@ function createTaskListTool(
         parameters: todoParameters,
         async execute(_, args) {
             const tasks = credentials.redact.clean(args.tasks);
-            session.appendCustomEntry("axernel-tasks", tasks);
+            session.appendCustomEntry(taskListEntry, tasks);
             return { content: [{ type: "text", text: JSON.stringify(tasks) }], details: undefined };
         },
     };

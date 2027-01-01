@@ -11,9 +11,9 @@ import { convertToLlm } from "@earendil-works/pi-coding-agent";
 import { redactor } from "./credentials.js";
 import { savedMessage } from "./observer.js";
 import { systemPrompt, userPrompt } from "./prompts.js";
-import { compactHistory } from "./context.js";
+import { compactHistory, sessionMessages } from "./context.js";
 import { createModel } from "./model.js";
-import { openSession, prepareInput } from "./session.js";
+import { latestTaskList, openSession, prepareInput, taskListEntry } from "./session.js";
 import type { RunnerRequest } from "./request.js";
 
 function requestFor(t: TestContext): RunnerRequest {
@@ -330,7 +330,34 @@ test("compaction restores recent messages and keeps earlier text searchable", as
     assert.equal(loaded.buildSessionContext().messages.at(-1)?.role, "user");
 });
 
-test("repeated compaction and restore keep only the current run's reminders", async t => {
+test("restores the latest task list across runs", t => {
+    const request = requestFor(t);
+    const session = openSession(request);
+    prepareInput(session, request, "Build the application");
+
+    assert.equal(latestTaskList(session), undefined);
+
+    session.appendCustomEntry(taskListEntry, [
+        { title: "Design API", status: "in_progress" },
+    ]);
+
+    const revised = [
+        { title: "Design API", status: "completed" },
+        { title: "Implement API", status: "in_progress" },
+    ];
+    session.appendCustomEntry(taskListEntry, revised);
+
+    const next = { ...request, runId: "run-2", sessionId: session.getSessionId() };
+    const restored = openSession(next);
+    prepareInput(restored, next, "Continue");
+
+    assert.deepEqual(latestTaskList(restored), revised);
+
+    restored.appendCustomEntry(taskListEntry, []);
+    assert.deepEqual(latestTaskList(restored), []);
+});
+
+test("repeated compaction restores the latest tasks across runs", async t => {
     const request = requestFor(t);
     const session = openSession(request);
     const cost = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
@@ -343,21 +370,29 @@ test("repeated compaction and restore keep only the current run's reminders", as
     session.appendCustomEntry("axernel-tasks", [{ title: "Review April", status: "pending" }]);
     session.appendMessage(reply);
     const first = await compactHistory(session, [], 100000, {
+        taskTracking: true,
         overflow: true, summarize: async () => "The source file was verified.",
     });
     assert.match(JSON.stringify(first), /Review April/);
+    assert.doesNotMatch(JSON.stringify(session.buildSessionContext().messages), /Review April/);
 
     const next = { ...request, runId: "run-2", sessionId: session.getSessionId() };
     const restored = openSession(next);
     prepareInput(restored, next, "Prepare May");
-    const skipped = await compactHistory(restored, [], 100000, { overflow: true });
-    assert.doesNotMatch(JSON.stringify(skipped), /April/);
+    assert.match(JSON.stringify(sessionMessages(restored, true)), /Review April/);
+    assert.doesNotMatch(JSON.stringify(sessionMessages(restored, false)), /Review April/);
+
+    const skipped = await compactHistory(restored, [], 100000, {
+        overflow: true, taskTracking: true,
+    });
+    assert.match(JSON.stringify(skipped), /Review April/);
     assert.match(JSON.stringify(skipped), /Prepare May/);
 
     restored.appendCustomEntry("axernel-tasks", [{ title: "Review May", status: "pending" }]);
     restored.appendMessage(reply);
     const failed = await compactHistory(restored, [], 100000, {
         overflow: true,
+        taskTracking: true,
         summarize: async (_, prior) => {
             assert.equal(prior, "The source file was verified.");
             return undefined;
@@ -366,7 +401,7 @@ test("repeated compaction and restore keep only the current run's reminders", as
     const text = JSON.stringify(failed);
     assert.match(text, /source file was verified/);
     assert.doesNotMatch(text, /April/);
-    for (const label of ["Older messages", "Current request", "Prepare May", "Task list", "Review May"]) {
+    for (const label of ["Older messages", "Current request", "Prepare May", "Saved task progress", "Review May"]) {
         assert.equal(text.split(label).length, 2, label);
     }
     assert.match(JSON.stringify(restored.getEntries()), /Review April/);

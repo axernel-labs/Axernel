@@ -2,8 +2,33 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { SessionManager, type SessionEntry } from "@earendil-works/pi-coding-agent";
+import { arr, compile, obj, oneOf, str } from "@earendil-works/pi-schema";
 import { RunFailure } from "./failure.js";
 import { requestFormats, type RunnerRequest } from "./request.js";
+
+export const taskListEntry = "axernel-tasks";
+
+export const taskListSchema = arr(obj({
+    title: str({ minLength: 1 }),
+    status: oneOf(["pending", "in_progress", "completed"]),
+}), { maxItems: 100 });
+
+const isTaskList = compile(taskListSchema).check;
+
+export function latestTaskList(session: SessionManager) {
+    const entries = session.getBranch();
+    const latest = entries.findLast(entry =>
+        entry.type === "custom" && entry.customType === taskListEntry
+    );
+
+    if (latest?.type !== "custom") return undefined;
+
+    if (!isTaskList(latest.data)) {
+        throw new RunFailure("SESSION_CORRUPT", "Invalid saved task list.");
+    }
+
+    return latest.data;
+}
 
 export function openSession(request: RunnerRequest): SessionManager {
     const { runId, sessionId, workingDirectory } = request;
