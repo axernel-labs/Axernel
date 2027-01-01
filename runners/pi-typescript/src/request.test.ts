@@ -83,6 +83,26 @@ test("accepts the Bifrost credential reference and reserves submission", () => {
     }
 });
 
+test("validates the configured built-in tools", () => {
+    assert.ok(configuration.check(agent));
+    assert.ok(configuration.check({ ...agent, builtinTools: [] }));
+    assert.ok(configuration.check({ ...agent, builtinTools: ["read"] }));
+    assert.ok(configuration.check({
+        ...agent,
+        builtinTools: ["read", "write", "edit", "shell", "update_tasks"],
+    }));
+
+    for (const builtinTools of [
+        ["read", "read"],
+        ["unknown"],
+        ["shell_job"],
+        ["submission_submit_response"],
+        null,
+    ]) {
+        assert.ok(!configuration.check({ ...agent, builtinTools }));
+    }
+});
+
 test("checks instructions, skill directories and tool descriptions", () => {
     const skills = ["/workspace/.axernel/skills/review"];
     const environmentTools = [{ name: "pdfinfo", description: "Inspect a PDF" }];
@@ -180,6 +200,26 @@ test("replies and interrupted runs require a session", () => {
         assert.throws(() => validateRequest(value), InvalidRequest);
         assert.deepEqual(validateRequest({ ...value, sessionId: "session-1" }).input, value.input);
     }
+});
+
+test("accepts dynamic artifact constraints", () => {
+    const dynamic = {
+        minFiles: 1,
+        maxFiles: 5,
+    };
+    const artifacts = { ...request.artifacts, dynamic };
+
+    assert.deepEqual(validateRequest({ ...request, artifacts }).artifacts.dynamic, dynamic);
+});
+
+test("rejects conflicting artifact modes", () => {
+    const artifacts = {
+        ...request.artifacts,
+        requirements: [{ name: "report", fileName: "report.pdf", required: true }],
+        dynamic: { minFiles: 0 },
+    };
+
+    assert.throws(() => validateRequest({ ...request, artifacts }), InvalidRequest);
 });
 
 test("rejects duplicate skills, tools and artifact destinations", () => {

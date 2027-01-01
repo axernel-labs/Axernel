@@ -9,6 +9,16 @@ export const Harness = {
   Strands: "strands",
 } as const satisfies Record<string, Harness>;
 
+export type BuiltinTool = Schemas["AgentBuiltinTools"][number];
+
+export const BuiltinTool = {
+  Read: "read",
+  Write: "write",
+  Edit: "edit",
+  Shell: "shell",
+  UpdateTasks: "update_tasks",
+} as const satisfies Record<string, BuiltinTool>;
+
 export interface AgentArtifact {
   name: string;
   fileName: string;
@@ -16,6 +26,7 @@ export interface AgentArtifact {
   mediaType?: string;
 }
 
+export type DynamicArtifactPolicy = Schemas["DynamicArtifactPolicy"];
 export type AgentSkillBundle = Schemas["AgentSkillBundleInput"];
 export type AgentSecret = Schemas["EnvironmentSecretInput"];
 
@@ -32,6 +43,7 @@ export interface AgentParams {
   environment?: string;
   environmentVersionId?: string;
   harness?: Harness;
+  builtinTools?: BuiltinTool[];
   instructions: string;
   inputSchema?: Record<string, unknown>;
   outputSchema: Record<string, unknown>;
@@ -39,6 +51,7 @@ export interface AgentParams {
   timeoutMinutes: number;
   maxOutputTokens?: number;
   artifacts?: AgentArtifact[];
+  dynamicArtifacts?: DynamicArtifactPolicy;
   skillBundles?: AgentSkillBundle[];
   mcpConnections?: AgentMCPConnection[];
   secrets?: AgentSecret[];
@@ -68,6 +81,8 @@ export function agentSettings(agent: Schemas["Agent"]): AgentParams {
     secrets: spec.environmentSecrets,
   };
   if (spec.harness !== undefined) settings.harness = spec.harness;
+  if (spec.builtinTools !== undefined) settings.builtinTools = spec.builtinTools;
+  if (spec.dynamicArtifacts !== undefined) settings.dynamicArtifacts = spec.dynamicArtifacts;
   if (spec.inputSchema !== undefined) settings.inputSchema = spec.inputSchema;
   if (spec.modelSettings?.maxOutputTokens !== undefined) {
     settings.maxOutputTokens = spec.modelSettings.maxOutputTokens;
@@ -90,6 +105,8 @@ function agentSpec(params: AgentParams) {
     })),
   };
   if (params.harness !== undefined) spec.harness = params.harness;
+  if (params.builtinTools !== undefined) spec.builtinTools = params.builtinTools;
+  if (params.dynamicArtifacts !== undefined) spec.dynamicArtifacts = params.dynamicArtifacts;
   if (params.inputSchema !== undefined) spec.inputSchema = params.inputSchema;
   if (params.maxOutputTokens !== undefined) {
     spec.modelSettings = { maxOutputTokens: params.maxOutputTokens };

@@ -1061,6 +1061,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{projectId}/sessions/{sessionId}/runs/{runId}/artifacts.zip": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project containing the resource. */
+                projectId: components["parameters"]["ProjectId"];
+                sessionId: components["parameters"]["SessionId"];
+                runId: components["parameters"]["RunId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Download all published artifacts for a run as a ZIP
+         * @description Preserves relative paths within the run's artifact directory. Requires runs:read on the run and project-wide artifacts:read. Returns 404 if the run has no published artifacts.
+         */
+        get: operations["downloadRunArtifacts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{projectId}/environments": {
         parameters: {
             query?: never;
@@ -2375,6 +2400,11 @@ export interface components {
             name: string;
             /** Format: uuid */
             artifactId: string;
+            /** @description File path relative to the run's artifact directory. */
+            relativePath: string;
+            /** Format: int64 */
+            sizeBytes: number;
+            mediaType?: string;
         };
         RunCheckpoint: {
             /** Format: int64 */
@@ -2650,9 +2680,12 @@ export interface components {
         };
         /** @enum {string} */
         AgentHarness: AgentHarness;
-        /** @description Returned by reads and accepted by updates. Updates retain the current harness when it is omitted. Each skill bundle and environment secret must specify its version. */
+        /** @description Built-in tools available to the agent. An empty list disables all configurable built-in tools. */
+        AgentBuiltinTools: AgentBuiltinTools[];
+        /** @description Returned by reads and accepted by updates. Updates retain the current harness when it is omitted. Updates retain the current built-in tools when omitted. Each skill bundle and environment secret must specify its version. */
         AgentSpec: {
             harness?: components["schemas"]["AgentHarness"];
+            builtinTools?: components["schemas"]["AgentBuiltinTools"];
             instructions: string;
             /** @description Optional JSON Schema document with no external references. */
             inputSchema?: {
@@ -2671,11 +2704,13 @@ export interface components {
             environmentSecrets: components["schemas"]["EnvironmentSecret"][];
             /** @description Artifact names and destination filenames must be unique. */
             artifacts: components["schemas"]["AgentArtifactRequirement"][];
+            dynamicArtifacts?: components["schemas"]["DynamicArtifactPolicy"];
             limits: components["schemas"]["AgentLimits"];
         };
-        /** @description A new agent specification. The harness defaults to Pi. Skill bundle and environment secret versions may be omitted. */
+        /** @description A new agent specification. The harness defaults to Pi. Omitting builtinTools enables the runner's default tools. Skill bundle and environment secret versions may be omitted. */
         CreateAgentSpec: {
             harness?: components["schemas"]["AgentHarness"];
+            builtinTools?: components["schemas"]["AgentBuiltinTools"];
             instructions: string;
             /** @description Optional JSON Schema document with no external references. */
             inputSchema?: {
@@ -2694,6 +2729,7 @@ export interface components {
             environmentSecrets?: components["schemas"]["EnvironmentSecretInput"][];
             /** @description Artifact names and destination filenames must be unique. */
             artifacts?: components["schemas"]["AgentArtifactRequirement"][];
+            dynamicArtifacts?: components["schemas"]["DynamicArtifactPolicy"];
             limits: components["schemas"]["AgentLimits"];
         };
         AgentSkillBundleInput: {
@@ -2748,6 +2784,13 @@ export interface components {
              * @description Optional override bounded by the selected model's limits.
              */
             maxOutputTokens?: number;
+        };
+        /** @description Collect files from the current run's artifact directory. An empty object enables collection without requiring files. Omitting this field disables collection on create and update. Cannot be combined with a nonempty artifacts list. */
+        DynamicArtifactPolicy: {
+            /** Format: int32 */
+            minFiles?: number;
+            /** Format: int32 */
+            maxFiles?: number;
         };
         AgentArtifactRequirement: {
             name: string;
@@ -5481,6 +5524,38 @@ export interface operations {
             503: components["responses"]["StreamUnavailable"];
         };
     };
+    downloadRunArtifacts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project containing the resource. */
+                projectId: components["parameters"]["ProjectId"];
+                sessionId: components["parameters"]["SessionId"];
+                runId: components["parameters"]["RunId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description ZIP archive of the run's published artifacts. */
+            200: {
+                headers: {
+                    /** @example attachment; filename=run-123e4567-e89b-12d3-a456-426614174000.zip */
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/zip": string;
+                };
+            };
+            400: components["responses"]["ArtifactDownloadBadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
     listEnvironments: {
         parameters: {
             query?: {
@@ -6950,6 +7025,13 @@ export enum EnvironmentOwner {
 export enum AgentHarness {
     pi = "pi",
     strands = "strands"
+}
+export enum AgentBuiltinTools {
+    read = "read",
+    write = "write",
+    edit = "edit",
+    shell = "shell",
+    update_tasks = "update_tasks"
 }
 export enum APIErrorCode {
     invalid_request = "invalid_request",

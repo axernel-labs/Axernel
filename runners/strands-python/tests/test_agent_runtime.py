@@ -7,6 +7,7 @@ from io import BytesIO
 from pathlib import Path
 from typing import Any, cast
 
+import pytest
 from strands import Agent, tool
 from strands.injection.types import InjectionContext
 from strands.models.model import Model
@@ -210,8 +211,22 @@ def test_step_budget_notice_reaches_model_ephemerally() -> None:
     assert "Only 3 turns remain" not in json.dumps(agent.messages)
 
 
-def test_harness_pins_tool_set_and_uses_request_instructions(
-    monkeypatch: Any, tmp_path: Path
+@pytest.mark.parametrize(
+    ("configuration", "expected_tools"),
+    [
+        ({}, {"shell", "read", "write", "edit", "todo_write"}),
+        ({"builtinTools": []}, set()),
+        ({"builtinTools": ["read"]}, {"read"}),
+        ({"builtinTools": ["read", "edit"]}, {"read", "edit"}),
+        ({"builtinTools": ["shell"]}, {"shell"}),
+        ({"builtinTools": ["update_tasks"]}, {"todo_write"}),
+    ],
+)
+def test_harness_registers_configured_builtin_tools(
+    monkeypatch: Any,
+    tmp_path: Path,
+    configuration: dict[str, object],
+    expected_tools: set[str],
 ) -> None:
     @tool(name="submission_submit_response")
     def submit(kind: str) -> str:
@@ -229,7 +244,12 @@ def test_harness_pins_tool_set_and_uses_request_instructions(
         lambda request: ConnectedSubmission(submit, lambda: closed.append(True)),
     )
     wire = valid_request()
-    wire["configuration"] = {**valid_configuration(), "mcpServers": {}, "skills": []}
+    wire["configuration"] = {
+        **valid_configuration(),
+        "mcpServers": {},
+        "skills": [],
+        **configuration,
+    }
     wire["sessionDirectory"] = str(tmp_path / "sessions")
     request = RunRequest.model_validate(wire)
     session = prepare_session(request)
@@ -238,10 +258,14 @@ def test_harness_pins_tool_set_and_uses_request_instructions(
     agent = prepared.agent
 
     names = {spec["name"] for spec in agent.tool_registry.get_all_tool_specs()}
-    assert {"shell", "read", "write", "edit", "todo_write"} <= names
-    assert "web_fetch" not in names
-    assert "web_search" not in names
-    assert "subagent" not in names
+    internal_tools = {
+        "submission_submit_response",
+        "retrieve_context",
+        "retrieve_offloaded_content",
+    }
+
+    assert names == expected_tools | internal_tools
+
     assert agent.system_prompt is not None
     assert "Complete the task and submit the result." in agent.system_prompt
     assert "judge completion against the entire requested deliverable" in agent.system_prompt

@@ -241,12 +241,28 @@ class ArtifactRequirement(WireModel):
     media_type: NonBlank | None = None
 
 
-class Artifacts(WireModel):
-    directory: AbsolutePath
-    requirements: list[ArtifactRequirement] = Field(max_length=128)
+class DynamicArtifactPolicy(WireModel):
+    min_files: int = Field(ge=0)
+    max_files: int | None = Field(default=None, ge=1)
 
     @model_validator(mode="after")
-    def unique_destinations(self) -> Self:
+    def validate_policy(self) -> Self:
+        if self.max_files is not None and self.min_files > self.max_files:
+            raise ValueError("Minimum file count cannot exceed maximum file count.")
+
+        return self
+
+
+class Artifacts(WireModel):
+    directory: AbsolutePath
+    requirements: list[ArtifactRequirement]
+    dynamic: DynamicArtifactPolicy | None = None
+
+    @model_validator(mode="after")
+    def validate_artifacts(self) -> Self:
+        if self.dynamic is not None and self.requirements:
+            raise ValueError("Choose either declared or dynamic artifacts.")
+
         names = [item.name for item in self.requirements]
         filenames = [item.file_name for item in self.requirements]
         if len(set(names)) != len(names) or len(set(filenames)) != len(filenames):
@@ -259,15 +275,26 @@ class EnvironmentTool(WireModel):
     description: NonBlank
 
 
+type BuiltinTool = Literal["shell", "read", "write", "edit", "update_tasks"]
+
+
+def default_builtin_tools() -> list[BuiltinTool]:
+    return ["shell", "read", "write", "edit", "update_tasks"]
+
+
 class Configuration(WireModel):
     instructions: Instruction
     output_schema: dict[str, JsonValue]
     mcp_servers: dict[str, McpServer]
+    builtin_tools: list[BuiltinTool] = Field(default_factory=default_builtin_tools)
     skills: list[SkillPath] | None = Field(default=None, max_length=64)
     environment_tools: list[EnvironmentTool] | None = Field(default=None, max_length=64)
 
     @model_validator(mode="after")
     def validate_names(self) -> Self:
+        if len(self.builtin_tools) != len(set(self.builtin_tools)):
+            raise ValueError("Built-in tool names must be unique")
+
         if len(self.mcp_servers) > 64 or any(
             _MCP_NAME.fullmatch(name) is None or name == "submission" for name in self.mcp_servers
         ):

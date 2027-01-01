@@ -1,11 +1,11 @@
 import { useState } from 'react'
 import { Maximize2 } from 'lucide-react'
 import type { ConfiguredModel } from '@/api/configured-models'
-import { AgentHarness } from '@/api/contract'
+import { type AgentBuiltinTools as BuiltinTool, AgentHarness } from '@/api/contract'
 import type { MCPConnection } from '@/api/mcp-connections'
 import type { Secret } from '@/api/secrets'
 import type { SkillBundle } from '@/api/skill-bundles'
-import { HARNESS_LABEL } from '@/calc/agent-draft'
+import { BUILTIN_TOOL_LABEL, BUILTIN_TOOLS, HARNESS_LABEL } from '@/calc/agent-draft'
 import { EXAMPLE_INPUT_SCHEMA, EXAMPLE_OUTPUT_SCHEMA } from '@/calc/contract-schema'
 import type { EnvironmentChoice } from '@/calc/environment-choices'
 import { ENVIRONMENT_OWNER_LABEL } from '@/calc/environment-draft'
@@ -14,6 +14,7 @@ import { FieldError, FieldGrid, FieldShell, SectionHeader } from '@/components/b
 import { JsonEditor } from '@/components/shared/json-editor'
 import { OpenInTab } from '@/components/shared/open-in-tab'
 import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -58,6 +59,9 @@ export function AgentFormAdvanced({ fields, models, environments, skillBundles, 
         </div>
       </section>
       <section className={SECTION}>
+        <BuiltinToolsField {...fields} />
+      </section>
+      <section className={SECTION}>
         <SectionHeader title="MCP connections" hint="Tool servers the agent may call." />
         <MCPConnectionsEditor rows={draft.mcpConnections} onChange={(mcpConnections) => patch({ mcpConnections })} connections={connections} disabled={disabled} />
         <FieldError>{problems.mcpConnections}</FieldError>
@@ -74,10 +78,45 @@ export function AgentFormAdvanced({ fields, models, environments, skillBundles, 
       </section>
       <section className={SECTION}>
         <SectionHeader title="Artifacts" hint="Files the agent publishes with its answer." />
-        <ArtifactsEditor rows={draft.artifacts} onChange={(artifacts) => patch({ artifacts })} disabled={disabled} />
-        <FieldError>{problems.artifacts}</FieldError>
+        <ArtifactsEditor {...fields} />
       </section>
     </>
+  )
+}
+
+function BuiltinToolsField({ draft, patch, disabled }: AgentFields) {
+  const selected = draft.builtinTools ?? BUILTIN_TOOLS
+  const hint =
+    draft.builtinTools === undefined
+      ? 'Using runner defaults. Change a selection to save a specific set of tools.'
+      : 'Only checked tools are enabled. MCP connections are configured separately.'
+
+  function setToolEnabled(tool: BuiltinTool, enabled: boolean) {
+    const builtinTools = BUILTIN_TOOLS.filter((item) => {
+      if (item === tool) return enabled
+      return selected.includes(item)
+    })
+    patch({ builtinTools })
+  }
+
+  return (
+    <fieldset>
+      <legend className="sr-only">Built-in tools</legend>
+      <SectionHeader title="Built-in tools" hint={hint} />
+      <div className="grid gap-3 sm:grid-cols-2">
+        {BUILTIN_TOOLS.map((tool) => (
+          <label key={tool} className="flex items-center gap-2 text-body">
+            <Checkbox
+              checked={selected.includes(tool)}
+              disabled={disabled}
+              onCheckedChange={(checked) => setToolEnabled(tool, checked)}
+            />
+            {BUILTIN_TOOL_LABEL[tool]}
+          </label>
+        ))}
+      </div>
+      <p className="mt-3 text-meta text-fg-muted">Shell commands can still change files when file writing and editing are disabled.</p>
+    </fieldset>
   )
 }
 

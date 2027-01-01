@@ -33,8 +33,58 @@ const (
 	AgentHarnessStrands AgentHarness = "strands"
 )
 
+type BuiltinTool string
+
+const (
+	BuiltinToolRead        BuiltinTool = "read"
+	BuiltinToolWrite       BuiltinTool = "write"
+	BuiltinToolEdit        BuiltinTool = "edit"
+	BuiltinToolShell       BuiltinTool = "shell"
+	BuiltinToolUpdateTasks BuiltinTool = "update_tasks"
+)
+
+func (tool BuiltinTool) Valid() bool {
+	switch tool {
+	case BuiltinToolRead,
+		BuiltinToolWrite,
+		BuiltinToolEdit,
+		BuiltinToolShell,
+		BuiltinToolUpdateTasks:
+		return true
+	default:
+		return false
+	}
+}
+
+type BuiltinTools []BuiltinTool
+
+func BuiltinToolsFromNames(names []string) BuiltinTools {
+	if names == nil {
+		return nil
+	}
+
+	tools := make(BuiltinTools, len(names))
+	for i, name := range names {
+		tools[i] = BuiltinTool(name)
+	}
+	return tools
+}
+
+func (tools BuiltinTools) Names() []string {
+	if tools == nil {
+		return nil
+	}
+
+	names := make([]string, len(tools))
+	for i, tool := range tools {
+		names[i] = string(tool)
+	}
+	return names
+}
+
 type AgentSpec struct {
 	Harness            AgentHarness               `json:"harness"`
+	BuiltinTools       BuiltinTools               `json:"builtinTools,omitzero"`
 	SkillBundles       []AgentSkillBundle         `json:"skillBundles,omitempty"`
 	MCPConnections     []AgentMCPConnection       `json:"mcpConnections,omitempty"`
 	EnvironmentSecrets []EnvironmentSecret        `json:"environmentSecrets,omitempty"`
@@ -43,11 +93,17 @@ type AgentSpec struct {
 	OutputSchema       json.RawMessage            `json:"outputSchema"`
 	ModelSettings      AgentModelSettings         `json:"modelSettings"`
 	Artifacts          []AgentArtifactRequirement `json:"artifacts,omitempty"`
+	DynamicArtifacts   *DynamicArtifactPolicy     `json:"dynamicArtifacts,omitempty"`
 	Limits             AgentLimits                `json:"limits"`
 }
 
 type AgentModelSettings struct {
 	MaxOutputTokens *int32 `json:"maxOutputTokens,omitempty"`
+}
+
+type DynamicArtifactPolicy struct {
+	MinFiles int32  `json:"minFiles,omitempty"`
+	MaxFiles *int32 `json:"maxFiles,omitempty"`
 }
 
 type AgentArtifactRequirement struct {

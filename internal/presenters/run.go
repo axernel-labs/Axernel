@@ -148,10 +148,16 @@ func presentRunQuestions(questions []models.RunQuestion) []api.RunQuestion {
 func presentRunArtifacts(artifacts []models.RunArtifact) []api.RunArtifact {
 	var presented []api.RunArtifact
 	for _, artifact := range artifacts {
-		presented = append(presented, api.RunArtifact{
-			Name:       artifact.Name,
-			ArtifactId: artifact.ArtifactID,
-		})
+		summary := api.RunArtifact{
+			Name:         artifact.Name,
+			ArtifactId:   artifact.ArtifactID,
+			RelativePath: artifact.RelativePath,
+			SizeBytes:    artifact.SizeBytes,
+		}
+		if artifact.MediaType != "" {
+			summary.MediaType = &artifact.MediaType
+		}
+		presented = append(presented, summary)
 	}
 
 	return presented

@@ -1869,6 +1869,42 @@ paths:
           $ref: '#/components/responses/StreamUnavailable'
         '500':
           $ref: '#/components/responses/InternalError'
+  /api/v1/projects/{projectId}/sessions/{sessionId}/runs/{runId}/artifacts.zip:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+      - $ref: '#/components/parameters/SessionId'
+      - $ref: '#/components/parameters/RunId'
+    get:
+      tags: [Artifacts]
+      operationId: downloadRunArtifacts
+      summary: Download all published artifacts for a run as a ZIP
+      description: >-
+        Preserves relative paths within the run's artifact directory.
+        Requires runs:read on the run and project-wide artifacts:read.
+        Returns 404 if the run has no published artifacts.
+      responses:
+        '200':
+          description: ZIP archive of the run's published artifacts.
+          headers:
+            Content-Disposition:
+              schema:
+                type: string
+              example: attachment; filename=run-123e4567-e89b-12d3-a456-426614174000.zip
+          content:
+            application/zip:
+              schema:
+                type: string
+                format: binary
+        '400':
+          $ref: '#/components/responses/ArtifactDownloadBadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
   /api/v1/projects/{projectId}/environments:
     parameters:
       - $ref: '#/components/parameters/ProjectId'
@@ -4549,13 +4585,23 @@ components:
     RunArtifact:
       type: object
       additionalProperties: false
-      required: [name, artifactId]
+      required: [name, artifactId, relativePath, sizeBytes]
       properties:
         name:
           type: string
         artifactId:
           type: string
           format: uuid
+        relativePath:
+          type: string
+          minLength: 1
+          description: File path relative to the run's artifact directory.
+        sizeBytes:
+          type: integer
+          format: int64
+          minimum: 0
+        mediaType:
+          type: string
     RunCheckpoint:
       type: object
       additionalProperties: false
@@ -4992,17 +5038,29 @@ components:
     AgentHarness:
       type: string
       enum: [pi, strands]
+    AgentBuiltinTools:
+      type: array
+      uniqueItems: true
+      description: >-
+        Built-in tools available to the agent.
+        An empty list disables all configurable built-in tools.
+      items:
+        type: string
+        enum: [read, write, edit, shell, update_tasks]
     AgentSpec:
       type: object
       additionalProperties: false
       description: >-
         Returned by reads and accepted by updates.
         Updates retain the current harness when it is omitted.
+        Updates retain the current built-in tools when omitted.
         Each skill bundle and environment secret must specify its version.
       required: [instructions, outputSchema, limits, artifacts, skillBundles, mcpConnections, environmentSecrets]
       properties:
         harness:
           $ref: '#/components/schemas/AgentHarness'
+        builtinTools:
+          $ref: '#/components/schemas/AgentBuiltinTools'
         instructions:
           type: string
           minLength: 1
@@ -5038,10 +5096,11 @@ components:
             $ref: '#/components/schemas/EnvironmentSecret'
         artifacts:
           type: array
-          maxItems: 20
           description: Artifact names and destination filenames must be unique.
           items:
             $ref: '#/components/schemas/AgentArtifactRequirement'
+        dynamicArtifacts:
+          $ref: '#/components/schemas/DynamicArtifactPolicy'
         limits:
           $ref: '#/components/schemas/AgentLimits'
     CreateAgentSpec:
@@ -5049,11 +5108,14 @@ components:
       additionalProperties: false
       description: >-
         A new agent specification. The harness defaults to Pi.
+        Omitting builtinTools enables the runner's default tools.
         Skill bundle and environment secret versions may be omitted.
       required: [instructions, outputSchema, limits]
       properties:
         harness:
           $ref: '#/components/schemas/AgentHarness'
+        builtinTools:
+          $ref: '#/components/schemas/AgentBuiltinTools'
         instructions:
           type: string
           minLength: 1
@@ -5085,10 +5147,11 @@ components:
             $ref: '#/components/schemas/EnvironmentSecretInput'
         artifacts:
           type: array
-          maxItems: 20
           description: Artifact names and destination filenames must be unique.
           items:
             $ref: '#/components/schemas/AgentArtifactRequirement'
+        dynamicArtifacts:
+          $ref: '#/components/schemas/DynamicArtifactPolicy'
         limits:
           $ref: '#/components/schemas/AgentLimits'
     AgentSkillBundleInput:
@@ -5184,6 +5247,23 @@ components:
           format: int32
           minimum: 1
           description: Optional override bounded by the selected model's limits.
+    DynamicArtifactPolicy:
+      type: object
+      additionalProperties: false
+      description: >-
+        Collect files from the current run's artifact directory.
+        An empty object enables collection without requiring files.
+        Omitting this field disables collection on create and update.
+        Cannot be combined with a nonempty artifacts list.
+      properties:
+        minFiles:
+          type: integer
+          format: int32
+          minimum: 0
+        maxFiles:
+          type: integer
+          format: int32
+          minimum: 1
     AgentArtifactRequirement:
       type: object
       additionalProperties: false

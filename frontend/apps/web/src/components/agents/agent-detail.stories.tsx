@@ -27,6 +27,14 @@ const CURRENT: AgentVersion = {
     artifacts: [{ name: 'notes', fileName: 'release-notes.md', required: true, mediaType: 'text/markdown' }],
   },
 }
+const DYNAMIC: AgentVersion = {
+  ...CURRENT,
+  spec: {
+    ...CURRENT.spec,
+    artifacts: [],
+    dynamicArtifacts: { minFiles: 1, maxFiles: 5 },
+  },
+}
 const WITH_HISTORY = { ...AGENT, currentVersion: CURRENT }
 
 const meta = {
@@ -59,6 +67,37 @@ export const Setup: Story = {
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('github, key token')).toBeVisible()
     await expect(canvas.queryByRole('status')).not.toBeInTheDocument()
+  },
+}
+
+export const DynamicArtifacts: Story = {
+  parameters: { router: { initialEntries: ['/?tab=setup'] } },
+  args: {
+    agent: { ...AGENT, currentVersion: DYNAMIC },
+    shown: DYNAMIC,
+    versions: [OLDER, DYNAMIC],
+  },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText('Dynamic')).toBeVisible()
+    await expect(canvas.getByText('Minimum files').nextElementSibling).toHaveTextContent('1')
+    await expect(canvas.getByText('Maximum files').nextElementSibling).toHaveTextContent('5')
+  },
+}
+
+export const AgentChoosesFiles: Story = {
+  parameters: {
+    router: { initialEntries: ['/?tab=setup&version=older-version'] },
+  },
+  args: {
+    shown: {
+      ...OLDER,
+      spec: { ...OLDER.spec, artifacts: [], dynamicArtifacts: {} },
+    },
+  },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText('Agent decides')).toBeVisible()
+    await expect(canvas.getByText('Minimum files').nextElementSibling).toHaveTextContent('0')
+    await expect(canvas.queryByText('release-notes.md')).not.toBeInTheDocument()
   },
 }
 

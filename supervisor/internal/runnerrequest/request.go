@@ -71,6 +71,7 @@ type runnerRequest struct {
 }
 
 type configuration struct {
+	BuiltinTools     []string                 `json:"builtinTools,omitzero"`
 	Skills           []string                 `json:"skills,omitempty"`
 	Instructions     string                   `json:"instructions"`
 	OutputSchema     json.RawMessage          `json:"outputSchema"`
@@ -90,8 +91,9 @@ type submission struct {
 }
 
 type artifacts struct {
-	Directory    string                       `json:"directory"`
-	Requirements []models.ArtifactRequirement `json:"requirements"`
+	Directory    string                        `json:"directory"`
+	Requirements []models.ArtifactRequirement  `json:"requirements"`
+	Dynamic      *models.DynamicArtifactPolicy `json:"dynamic,omitempty"`
 }
 
 type model struct {
@@ -162,6 +164,7 @@ func Build(spec BuildSpec) (Prepared, error) {
 		WorkingDirectory:           spec.RunnerConfig.WorkingDirectory,
 		SecretEnvironmentVariables: resolvedCredentials.toolSecretNames,
 		Configuration: configuration{
+			BuiltinTools:     runSpec.Agent.BuiltinTools,
 			Skills:           spec.SkillDirectories,
 			Instructions:     runSpec.Agent.Instructions,
 			OutputSchema:     runSpec.Agent.OutputSchema,
@@ -174,6 +177,7 @@ func Build(spec BuildSpec) (Prepared, error) {
 		Artifacts: artifacts{
 			Directory:    spec.ArtifactDirectory,
 			Requirements: append([]models.ArtifactRequirement{}, runSpec.Artifacts...),
+			Dynamic:      runSpec.DynamicArtifacts,
 		},
 		Input: input,
 		Model: model{

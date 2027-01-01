@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, userEvent, within } from 'storybook/test'
-import { APIErrorCode } from '@/api/contract'
+import { AgentBuiltinTools as BuiltinTool, APIErrorCode } from '@/api/contract'
 import { draftFromAgent, newAgentDraft } from '@/calc/agent-draft'
 import { ConfirmProvider } from '@/components/branded'
 import { ProjectGate } from '@/components/project-gate'
@@ -51,6 +51,53 @@ const meta = {
 
 export default meta
 type Story = StoryObj<typeof meta>
+
+export const DynamicArtifacts: Story = {
+  play: async ({ canvas }) => {
+    await userEvent.click(await canvas.findByRole('radio', { name: 'Dynamic' }))
+    await userEvent.type(canvas.getByLabelText('Minimum files'), '2')
+    const maximum = canvas.getByLabelText('Maximum files')
+    await userEvent.type(maximum, '1')
+    await expect(canvas.getByText('Maximum must be at least the minimum.')).toBeInTheDocument()
+    await userEvent.clear(maximum)
+    await userEvent.type(maximum, '5')
+    await userEvent.click(canvas.getByRole('radio', { name: 'Declared' }))
+    await userEvent.click(canvas.getByRole('radio', { name: 'Advanced' }))
+    await userEvent.click(canvas.getByRole('radio', { name: 'Dynamic' }))
+    await expect(canvas.getByLabelText('Maximum files')).toHaveValue('5')
+    await userEvent.click(canvas.getByRole('radio', { name: 'View YAML' }))
+    await expect(canvas.getByText(/dynamicArtifacts: minFiles: 2 maxFiles: 5/)).toBeInTheDocument()
+  },
+}
+
+export const EditBuiltinTools: Story = {
+  args: {
+    agentId: AGENT.id,
+    baseVersion: 1,
+    initialDraft: { ...draftFromAgent(AGENT, ENVIRONMENTS[0].environment.id), builtinTools: [BuiltinTool.read] },
+  },
+  play: async ({ canvas }) => {
+    await userEvent.click(await canvas.findByRole('radio', { name: 'Advanced' }))
+    await expect(canvas.getByRole('checkbox', { name: 'Read files' })).toBeChecked()
+    await expect(canvas.getByRole('checkbox', { name: 'Run shell commands' })).not.toBeChecked()
+    await userEvent.click(canvas.getByRole('checkbox', { name: 'Update tasks' }))
+    await userEvent.click(canvas.getByRole('radio', { name: 'View YAML' }))
+    await expect(canvas.getByText(/builtinTools: - read - update_tasks/)).toBeInTheDocument()
+  },
+}
+
+export const BuiltinTools: Story = {
+  play: async ({ canvas }) => {
+    await userEvent.click(await canvas.findByRole('radio', { name: 'Advanced' }))
+    const tools = within(canvas.getByRole('group', { name: 'Built-in tools' }))
+    for (const checkbox of tools.getAllByRole('checkbox')) {
+      await expect(checkbox).toBeChecked()
+      await userEvent.click(checkbox)
+    }
+    await userEvent.click(canvas.getByRole('radio', { name: 'View YAML' }))
+    await expect(canvas.getByText(/builtinTools: \[\]/)).toBeInTheDocument()
+  },
+}
 
 /** A template fills the rows, and the try panel asks for the same fields. */
 export const Create: Story = {

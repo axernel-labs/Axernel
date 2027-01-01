@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Agent } from '@/api/agents'
-import { AgentHarness } from '@/api/contract'
+import { AgentBuiltinTools as BuiltinTool, AgentHarness } from '@/api/contract'
 import {
   agentDraftProblems,
   artifactsProblem,
@@ -108,7 +108,81 @@ describe('the list problems', () => {
   })
 })
 
+describe('artifact collection', () => {
+  it('starts with no collection and leaves blank limits out of a dynamic policy', () => {
+    const draft = completeDraft()
+    expect(draft.artifactMode).toBe('none')
+    expect(createAgentRequestFromDraft(draft).spec).not.toHaveProperty('dynamicArtifacts')
+
+    draft.artifactMode = 'dynamic'
+    expect(createAgentRequestFromDraft(draft).spec.dynamicArtifacts).toEqual({})
+  })
+
+  it.each([{}, { minFiles: 0 }, { minFiles: 1, maxFiles: 5 }])('keeps %j when editing instructions', (policy) => {
+    const loaded = agent()
+    loaded.currentVersion.spec.artifacts = []
+    loaded.currentVersion.spec.dynamicArtifacts = policy
+    const draft = draftFromAgent(loaded, 'environment-1')
+    expect(draft.artifactMode).toBe('dynamic')
+    draft.instructions = 'Write a summary.'
+    expect(updateAgentRequestFromDraft(draft, 2).spec.dynamicArtifacts).toEqual(policy)
+  })
+
+  it('validates and sends only the selected mode', () => {
+    const draft = draftFromAgent(agent(), 'environment-1')
+    expect(draft.artifactMode).toBe('declared')
+    draft.maxFilesText = '0'
+    expect(agentDraftProblems(draft)).toEqual({})
+
+    draft.artifactMode = 'dynamic'
+    draft.maxFilesText = '5'
+    expect(updateAgentRequestFromDraft(draft, 2).spec).toMatchObject({ artifacts: [], dynamicArtifacts: { maxFiles: 5 } })
+
+    draft.artifactMode = 'none'
+    const { spec } = updateAgentRequestFromDraft(draft, 2)
+    expect(spec.artifacts).toEqual([])
+    expect(spec).not.toHaveProperty('dynamicArtifacts')
+
+    draft.artifactMode = 'declared'
+    expect(updateAgentRequestFromDraft(draft, 2).spec).toEqual(agent().currentVersion.spec)
+  })
+
+  it('requires a row in declared mode', () => {
+    expect(agentDraftProblems(completeDraft({ artifactMode: 'declared' })).artifacts).toBeDefined()
+  })
+
+  it.each([
+    ['-1', '', 'minFiles'],
+    ['1.5', '', 'minFiles'],
+    ['', '0', 'maxFiles'],
+    ['', 'two', 'maxFiles'],
+    ['5', '4', 'maxFiles'],
+  ])('flags invalid limits %s to %s', (minFilesText, maxFilesText, field) => {
+    const draft = completeDraft({ artifactMode: 'dynamic', minFilesText, maxFilesText })
+    expect(agentDraftProblems(draft)).toHaveProperty(field)
+  })
+})
+
 describe('requests from a draft', () => {
+  it('leaves the tool selection to the runner for a new agent', () => {
+    expect(createAgentRequestFromDraft(completeDraft()).spec).not.toHaveProperty('builtinTools')
+  })
+
+  it('sends an empty selection when all built-in tools are disabled', () => {
+    expect(createAgentRequestFromDraft(completeDraft({ builtinTools: [] })).spec.builtinTools).toEqual([])
+  })
+
+  it.each([
+    { tools: [] },
+    { tools: [BuiltinTool.read, BuiltinTool.update_tasks] },
+  ])('keeps the built-in tools $tools when editing instructions', ({ tools }) => {
+    const loaded = agent()
+    loaded.currentVersion.spec.builtinTools = tools
+    const draft = draftFromAgent(loaded, 'environment-1')
+    draft.instructions = 'Summarize the changes.'
+    expect(updateAgentRequestFromDraft(draft, loaded.currentVersion.version).spec.builtinTools).toEqual(tools)
+  })
+
   it('defaults new agents to Pi and lets the user choose Strands', () => {
     expect(createAgentRequestFromDraft(completeDraft()).spec.harness).toBe(AgentHarness.pi)
     expect(createAgentRequestFromDraft(completeDraft({ harness: AgentHarness.strands })).spec.harness).toBe(AgentHarness.strands)

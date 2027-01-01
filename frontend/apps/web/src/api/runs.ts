@@ -8,6 +8,7 @@ import { sessionsPath } from './sessions'
 import { streamEvents, type StreamOptions, type StreamStop } from './sse/stream'
 
 export type Run = components['schemas']['Run']
+export type RunArtifact = components['schemas']['RunArtifact']
 export type RunEvent = components['schemas']['RunEvent']
 export type AuditRecord = components['schemas']['AuditRecord']
 export type CreateRunRequest = components['schemas']['CreateRunRequest']
@@ -55,6 +56,10 @@ export function listAllRuns(sessionId: string): Promise<Run[]> {
 
 export async function getRun(sessionId: string, runId: string): Promise<Run> {
   return platformFetch<Run>(`${runsPath(sessionId)}/${seg(runId)}`)
+}
+
+export function runArtifactsZipPath(sessionId: string, runId: string): string {
+  return `${runsPath(sessionId)}/${seg(runId)}/artifacts.zip`
 }
 
 /** Accepted (202) before the run has stopped: keep reading the run. */

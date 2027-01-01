@@ -2,21 +2,14 @@ package run
 
 import (
 	"context"
-	"errors"
-	"fmt"
-	"path"
 
 	supervisor "github.com/axernel-labs/axernel/apis/supervisor"
 	"github.com/axernel-labs/axernel/internal/checkpoints"
 	apperrors "github.com/axernel-labs/axernel/internal/errors"
 	"github.com/axernel-labs/axernel/internal/models"
 	"github.com/axernel-labs/axernel/internal/stores"
-	"github.com/axernel-labs/axernel/pkg/compute"
-	"golang.org/x/sync/errgroup"
 	"k8s.io/apimachinery/pkg/api/meta"
 )
-
-const maxConcurrentArtifactPublications = 5
 
 type publicationReconciler struct {
 	runsStore         stores.RunStore
@@ -51,53 +44,28 @@ func (r *publicationReconciler) Reconcile(
 	if err != nil {
 		return subReconcilerResult{}, err
 	}
-	if err := r.reconcileArtifacts(ctx, current); err != nil {
+	if err := r.reconcileArtifacts(ctx, current, session); err != nil {
 		return subReconcilerResult{}, err
 	}
 	return r.reconcileCheckpoint(ctx, current, session)
 }
 
-func (r *publicationReconciler) reconcileArtifacts(ctx context.Context, run *models.Run) error {
+func (r *publicationReconciler) reconcileArtifacts(
+	ctx context.Context,
+	run *models.Run,
+	session *models.Session,
+) error {
 	if meta.IsStatusConditionTrue(run.Status.Conditions, models.RunArtifactsPublishedCondition) {
 		return nil
 	}
-	return r.publishArtifacts(ctx, run)
-}
 
-func (r *publicationReconciler) publishArtifacts(ctx context.Context, run *models.Run) error {
-	verifiedArtifacts, err := r.loadVerifiedArtifacts(ctx, run)
+	verified, err := r.loadVerifiedArtifacts(ctx, run)
 	if err != nil {
 		return err
 	}
 
-	published := make([]models.RunArtifact, len(verifiedArtifacts))
-	group, publishCtx := errgroup.WithContext(ctx)
-	group.SetLimit(maxConcurrentArtifactPublications)
-
-	for index, verified := range verifiedArtifacts {
-		group.Go(func() error {
-			artifact, err := r.artifacts.InternalPublish(publishCtx, PublishArtifactInput{
-				RunID:             run.ID,
-				ComputeInstanceID: *run.Status.ComputeInstanceID,
-				Name:              verified.Name,
-				SourcePathInComputeInstance: path.Join(
-					artifactDirectory,
-					run.ID,
-					verified.FileName,
-				),
-				MediaType: verified.GetMediaType(),
-			})
-			if errors.Is(err, compute.ErrFileUnavailable) {
-				return apperrors.ArtifactUnavailable(verified.Name, verified.FileName, err)
-			}
-			if err != nil {
-				return fmt.Errorf("publish artifact %s for run %s: %w", verified.Name, run.ID, err)
-			}
-			published[index] = models.RunArtifact{Name: artifact.Name, ArtifactID: artifact.ID}
-			return nil
-		})
-	}
-	if err := group.Wait(); err != nil {
+	published, err := r.artifacts.InternalPublishRunArtifacts(ctx, run, session, verified)
+	if err != nil {
 		return err
 	}
 
@@ -132,6 +100,9 @@ func (r *publicationReconciler) loadSupervisorRun(
 	ctx context.Context,
 	run *models.Run,
 ) (*supervisor.Run, error) {
+	if run.Status.ComputeInstanceID == nil {
+		return nil, apperrors.SupervisorProtocolFailure("Run has no compute instance for artifact publication.")
+	}
 	instance, err := r.instancesStore.Get(ctx, *run.Status.ComputeInstanceID)
 	if err != nil {
 		return nil, err

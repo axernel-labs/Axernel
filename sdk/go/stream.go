@@ -8,7 +8,6 @@ import (
 	"io"
 	"iter"
 	"net/http"
-	"net/url"
 	"time"
 
 	"github.com/axernel-labs/axernel/sdk/go/api"
@@ -108,9 +107,7 @@ func (s *runStream) readConnection(ctx context.Context, deliver func(gosse.Event
 }
 
 func (s *runStream) open(ctx context.Context) (io.ReadCloser, error) {
-	path := "/api/v1/projects/" + url.PathEscape(s.run.runs.projectID) +
-		"/sessions/" + url.PathEscape(s.run.SessionID) +
-		"/runs/" + url.PathEscape(s.run.ID) + "/" + s.name
+	path := s.run.path() + "/" + s.name
 	request, err := newRequest(ctx, s.run.runs.api, http.MethodGet, path, nil)
 	if err != nil {
 		return nil, err

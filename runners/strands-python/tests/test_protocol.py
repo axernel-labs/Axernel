@@ -93,6 +93,26 @@ def test_model_context_window_limit_is_required_and_positive() -> None:
         )
 
 
+@pytest.mark.parametrize(
+    "tools",
+    [
+        None,
+        ["read", "read"],
+        ["unknown"],
+        ["todo_write"],
+        ["shell_job"],
+        ["submission_submit_response"],
+    ],
+)
+def test_rejects_invalid_builtin_tools(tools: object) -> None:
+    wire = valid_request()
+    wire["configuration"] = {**valid_configuration(), "builtinTools": tools}
+
+    result = decode_run_request(json.dumps(wire))
+
+    assert isinstance(result, InvalidRequest)
+
+
 def test_environment_tools_are_validated_as_curated_command_descriptions() -> None:
     request = valid_request()
     configuration = {
@@ -165,6 +185,35 @@ def test_instructions_use_the_request_byte_limit_not_the_short_identifier_limit(
     request = valid_request()
     request["configuration"] = {**valid_configuration(), "instructions": "Review " * 1000}
     assert isinstance(decode_run_request(json.dumps(request)), ValidRequest)
+
+
+def test_accepts_dynamic_artifact_constraints() -> None:
+    request = valid_request()
+    request["artifacts"] = {
+        "directory": "/workspace/artifacts/run-123",
+        "requirements": [],
+        "dynamic": {
+            "minFiles": 1,
+            "maxFiles": 5,
+        },
+    }
+
+    decoded = decode_run_request(json.dumps(request))
+
+    assert isinstance(decoded, ValidRequest)
+    policy = decoded.request.artifacts.dynamic
+    assert policy is not None
+    assert policy.min_files == 1
+    assert policy.max_files == 5
+
+
+def test_rejects_conflicting_artifact_modes() -> None:
+    request = valid_request()
+    artifacts = request["artifacts"]
+    assert isinstance(artifacts, dict)
+    artifacts["dynamic"] = {"minFiles": 0}
+
+    assert isinstance(decode_run_request(json.dumps(request)), InvalidRequest)
 
 
 def test_rejects_duplicate_artifact_destinations() -> None:

@@ -54,8 +54,7 @@ export function AgentFormBasics({ fields, models, connections, skillBundles, onO
         <FieldError>{problems.skillBundles}</FieldError>
       </SplitSection>
       <SplitSection title="Artifacts" hint="Files the agent publishes with its answer.">
-        <ArtifactsEditor rows={draft.artifacts} onChange={(artifacts) => patch({ artifacts })} disabled={disabled} />
-        <FieldError>{problems.artifacts}</FieldError>
+        <ArtifactsEditor {...fields} />
       </SplitSection>
       <SplitSection title="Limits">
         <FieldGrid>

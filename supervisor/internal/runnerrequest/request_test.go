@@ -51,6 +51,52 @@ var _ = Describe("building a runner request", func() {
 		credentials = map[string]string{"model-key": "test-secret"}
 	})
 
+	It("forwards the dynamic artifact policy", func() {
+		maximum := int32(5)
+		run.Spec.DynamicArtifacts = &models.DynamicArtifactPolicy{
+			MinFiles: 1,
+			MaxFiles: &maximum,
+		}
+
+		prepared, err := runnerrequest.Build(runnerrequest.BuildSpec{
+			Run: run, Credentials: credentials, RunnerConfig: runnerConfig,
+		})
+		Expect(err).NotTo(HaveOccurred())
+
+		var request struct {
+			Artifacts struct {
+				Dynamic json.RawMessage
+			}
+		}
+		Expect(json.Unmarshal(prepared.Request, &request)).To(Succeed())
+		Expect(request.Artifacts.Dynamic).To(MatchJSON(`{
+            "minFiles": 1,
+            "maxFiles": 5
+        }`))
+	})
+
+	DescribeTable("forwards built-in tool permissions",
+		func(tools []string, expected string) {
+			run.Spec.Agent.BuiltinTools = tools
+
+			prepared, err := runnerrequest.Build(runnerrequest.BuildSpec{
+				Run: run, Credentials: credentials, RunnerConfig: runnerConfig,
+			})
+			Expect(err).NotTo(HaveOccurred())
+
+			var request struct {
+				Configuration struct {
+					BuiltinTools json.RawMessage
+				}
+			}
+			Expect(json.Unmarshal(prepared.Request, &request)).To(Succeed())
+			Expect(string(request.Configuration.BuiltinTools)).To(Equal(expected))
+		},
+		Entry("runner defaults", []string(nil), ""),
+		Entry("all disabled", []string{}, "[]"),
+		Entry("read only", []string{"read"}, `["read"]`),
+	)
+
 	It("forwards the absolute deadline and configured reasoning effort", func() {
 		run.Spec.Limits.DeadlineAt = time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)
 		runnerConfig.ReasoningEffort = "low"

@@ -454,6 +454,8 @@ components:
           description: Required artifact declarations. Omission means none.
           items:
             $ref: '#/components/schemas/ArtifactRequirement'
+        dynamicArtifacts:
+          $ref: '#/components/schemas/DynamicArtifactPolicy'
         limits:
           $ref: '#/components/schemas/RunLimits'
     RunInput:
@@ -553,6 +555,15 @@ components:
         runner:
           type: string
           enum: [pi, strands]
+        builtinTools:
+          type: array
+          uniqueItems: true
+          description: >-
+            Built-in tools enabled for this run.
+            Omission uses runner defaults. An empty list disables them.
+          items:
+            type: string
+            enum: [read, write, edit, shell, update_tasks]
         instructions:
           type: string
           minLength: 1
@@ -682,6 +693,19 @@ components:
         credentialRef:
           type: string
           minLength: 1
+    DynamicArtifactPolicy:
+      type: object
+      additionalProperties: false
+      required: [minFiles]
+      properties:
+        minFiles:
+          type: integer
+          format: int32
+          minimum: 0
+        maxFiles:
+          type: integer
+          format: int32
+          minimum: 1
     ArtifactRequirement:
       type: object
       additionalProperties: false

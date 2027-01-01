@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"iter"
 	"maps"
+	"net/url"
 	"slices"
 	"time"
 
@@ -105,6 +106,12 @@ type Runs struct {
 	api       *api.APIClient
 	projectID string
 	sessionID string
+}
+
+func (r *Run) path() string {
+	return "/api/v1/projects/" + url.PathEscape(r.runs.projectID) +
+		"/sessions/" + url.PathEscape(r.SessionID) +
+		"/runs/" + url.PathEscape(r.ID)
 }
 
 func (r *Runs) Create(ctx context.Context, params RunParams) (*Run, error) {

@@ -78,8 +78,11 @@ type RunUnableToComplete struct {
 }
 
 type RunArtifact struct {
-	Name       string `json:"name"`
-	ArtifactID string `json:"artifactId"`
+	Name         string `json:"name"`
+	ArtifactID   string `json:"artifactId"`
+	RelativePath string `json:"relativePath"`
+	SizeBytes    int64  `json:"sizeBytes"`
+	MediaType    string `json:"mediaType,omitempty"`
 }
 
 type RunFailure struct {

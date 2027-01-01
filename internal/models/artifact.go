@@ -11,6 +11,7 @@ type Artifact struct {
 	ID                          string `gorm:"type:uuid;primaryKey;default:gen_random_uuid()"`
 	RunID                       string `gorm:"type:uuid;not null"`
 	Name                        string `gorm:"not null"`
+	RelativePath                string `gorm:"not null"`
 	SourcePathInComputeInstance string `gorm:"not null"`
 	MediaType                   string
 	StorageKey                  string         `gorm:"not null"`

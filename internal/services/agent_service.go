@@ -221,6 +221,10 @@ func (s *agentService) UpdateForProject(
 			input.Version.Spec.Harness = current.CurrentVersion.Spec.Harness
 		}
 
+		if input.Version.Spec.BuiltinTools == nil {
+			input.Version.Spec.BuiltinTools = current.CurrentVersion.Spec.BuiltinTools
+		}
+
 		version, err := s.resolveAgentVersion(txCtx, projectID, input.Version)
 		if err != nil {
 			return err

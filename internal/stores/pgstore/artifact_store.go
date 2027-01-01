@@ -54,6 +54,23 @@ func (s *artifactStore) Get(
 	return &artifact, nil
 }
 
+func (s *artifactStore) ListByRunAndIDs(
+	ctx context.Context,
+	runID string,
+	artifactIDs []string,
+) ([]models.Artifact, error) {
+	database := s.sessionFactory.New(ctx)
+	var artifacts []models.Artifact
+	err := database.
+		Where("run_id = ? AND id IN ?", runID, artifactIDs).
+		Order("relative_path").
+		Find(&artifacts).Error
+	if err != nil {
+		return nil, translateDatabaseError("list run artifacts", err)
+	}
+	return artifacts, nil
+}
+
 func (s *artifactStore) GetByRunAndName(
 	ctx context.Context,
 	runID string,

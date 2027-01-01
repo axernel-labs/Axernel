@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import time
 from collections.abc import AsyncGenerator, AsyncIterator, Generator, Iterator, Mapping
+from pathlib import Path
 from typing import Unpack
 from uuid import UUID, uuid4
 
@@ -12,11 +13,16 @@ from ._generated.client import Client
 from ._pagination import paginate, paginate_async
 from ._stream import follow_stream, follow_stream_async
 from .events import AuditRecord, RunEvent, decode_audit, decode_event
-from .files import Artifact, AsyncArtifact
+from .files import Artifact, AsyncArtifact, _download_to, _download_to_async
 from .run_data import RunData
 from .run_params import RunOptions, create_request, reply_input, task_input
 
 _POLL_INTERVAL = 1.0
+
+
+def _artifacts_zip_url(runs: Runs | AsyncRuns, run_id: UUID) -> str:
+    session = f"/api/v1/projects/{runs._project_id}/sessions/{runs._session_id}"
+    return f"{session}/runs/{run_id}/artifacts.zip"
 
 
 class Run(RunData):
@@ -24,9 +30,12 @@ class Run(RunData):
         super().__init__(data)
         self._runs = runs
         self.artifacts = [
-            Artifact(runs._client, runs._project_id, item.artifact_id, item.name)
-            for item in self._artifacts
+            Artifact(runs._client, runs._project_id, item) for item in self._artifacts
         ]
+
+    def download_artifacts_zip(self, path: str | Path) -> None:
+        client = self._runs._client.get_httpx_client()
+        _download_to(client, _artifacts_zip_url(self._runs, self.id), path)
 
     def events(self) -> Generator[RunEvent, None, None]:
         """Replay the run's activity and follow it until the stream ends."""
@@ -67,9 +76,12 @@ class AsyncRun(RunData):
         super().__init__(data)
         self._runs = runs
         self.artifacts = [
-            AsyncArtifact(runs._client, runs._project_id, item.artifact_id, item.name)
-            for item in self._artifacts
+            AsyncArtifact(runs._client, runs._project_id, item) for item in self._artifacts
         ]
+
+    async def download_artifacts_zip(self, path: str | Path) -> None:
+        client = self._runs._client.get_async_httpx_client()
+        await _download_to_async(client, _artifacts_zip_url(self._runs, self.id), path)
 
     def events(self) -> AsyncGenerator[RunEvent, None]:
         """Replay the run's activity and follow it until the stream ends."""

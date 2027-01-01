@@ -184,6 +184,21 @@ def test_agent_instructions_advertise_declared_commands() -> None:
     assert "commands are available in the sandbox image" in instructions
 
 
+def test_agent_instructions_hide_environment_commands_without_shell() -> None:
+    wire = valid_request()
+    wire["configuration"] = {
+        **valid_configuration(),
+        "builtinTools": ["read"],
+        "environmentTools": [{"name": "gh", "description": "GitHub CLI"}],
+    }
+    request = RunRequest.model_validate(wire)
+
+    instructions = build_agent_instructions(request)
+
+    assert "GitHub CLI" not in instructions
+    assert "commands are available in the sandbox image" not in instructions
+
+
 def test_feedback_rejects_inconsistent_status_and_attempt_count() -> None:
     assert parse_feedback(feedback(True, 2), "success").attempt == 2
     with pytest.raises(ValueError, match="status"):

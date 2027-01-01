@@ -16,7 +16,7 @@ import type { RunnerRequest } from "./request.js";
 import { openSession, prepareInput, restoreCallBudget } from "./session.js";
 import { Shell } from "./shell.js";
 import { Submission, submissionName } from "./submission.js";
-import { localTools, toolResult } from "./tools.js";
+import { builtinTools, toolResult } from "./tools.js";
 
 export async function execute(
     request: RunnerRequest, events: EventWriter, audit: AuditWriter, signal: AbortSignal,
@@ -34,8 +34,8 @@ export async function execute(
     signal.addEventListener("abort", stop, { once: true });
     try {
         const tools = [
-            ...localTools(request.workingDirectory, session, keys),
-            shell.command, shell.control, ...remote.tools,
+            ...builtinTools(request, session, keys, shell),
+            ...remote.tools,
         ];
         const resumed = request.sessionId !== undefined || session.getEntries().length > 0;
         prepareInput(session, request, userPrompt(request, keys.redact));

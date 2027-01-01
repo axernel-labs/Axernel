@@ -1,3 +1,4 @@
+from ._generated.models import AgentBuiltinToolsItem as BuiltinTool
 from ._generated.models import AgentHarness as Harness
 from ._generated.models import AuditRecordType as AuditType
 from ._generated.models import RunEventMode as SessionMode
@@ -12,6 +13,7 @@ from .agent_params import (
     AgentParams,
     AgentSecret,
     AgentSkillBundle,
+    DynamicArtifactPolicy,
 )
 from .agents import Agent, AgentVersion
 from .client import AsyncAxernel, Axernel, CallerIdentity
@@ -75,9 +77,11 @@ __all__ = [
     "AuditRecord",
     "AuditType",
     "Axernel",
+    "BuiltinTool",
     "CallerIdentity",
     "ComputeProvider",
     "ComputeProviderType",
+    "DynamicArtifactPolicy",
     "Environment",
     "EnvironmentVersion",
     "EventStatus",

@@ -14,10 +14,12 @@ import (
 	"encoding/json"
 )
 
-// AgentSpec Returned by reads and accepted by updates. Updates retain the current harness when it is omitted. Each skill bundle and environment secret must specify its version.
+// AgentSpec Returned by reads and accepted by updates. Updates retain the current harness when it is omitted. Updates retain the current built-in tools when omitted. Each skill bundle and environment secret must specify its version.
 type AgentSpec struct {
-	Harness      *AgentHarness `json:"harness,omitempty"`
-	Instructions string        `json:"instructions"`
+	Harness *AgentHarness `json:"harness,omitempty"`
+	// Built-in tools available to the agent. An empty list disables all configurable built-in tools.
+	BuiltinTools []string `json:"builtinTools,omitempty"`
+	Instructions string   `json:"instructions"`
 	// Optional JSON Schema document with no external references.
 	InputSchema map[string]interface{} `json:"inputSchema,omitempty"`
 	// Required JSON Schema document with no external references.
@@ -30,8 +32,9 @@ type AgentSpec struct {
 	// Project secrets set as environment variables for the agent's tools, each at a pinned version. Agent code can read these values, so prefer short-lived, narrowly scoped tokens. Values are redacted from run output. Saving needs secrets:execute on every bound secret, including unchanged ones.
 	EnvironmentSecrets []EnvironmentSecret `json:"environmentSecrets"`
 	// Artifact names and destination filenames must be unique.
-	Artifacts []AgentArtifactRequirement `json:"artifacts"`
-	Limits    AgentLimits                `json:"limits"`
+	Artifacts        []AgentArtifactRequirement `json:"artifacts"`
+	DynamicArtifacts *DynamicArtifactPolicy     `json:"dynamicArtifacts,omitempty"`
+	Limits           AgentLimits                `json:"limits"`
 }
 
 // NewAgentSpec instantiates a new AgentSpec object
@@ -88,6 +91,38 @@ func (o *AgentSpec) HasHarness() bool {
 // SetHarness gets a reference to the given AgentHarness and assigns it to the Harness field.
 func (o *AgentSpec) SetHarness(v AgentHarness) {
 	o.Harness = &v
+}
+
+// GetBuiltinTools returns the BuiltinTools field value if set, zero value otherwise.
+func (o *AgentSpec) GetBuiltinTools() []string {
+	if o == nil || o.BuiltinTools == nil {
+		var ret []string
+		return ret
+	}
+	return o.BuiltinTools
+}
+
+// GetBuiltinToolsOk returns a tuple with the BuiltinTools field value if set, nil otherwise
+// and a boolean to check if the value has been set.
+func (o *AgentSpec) GetBuiltinToolsOk() ([]string, bool) {
+	if o == nil || o.BuiltinTools == nil {
+		return nil, false
+	}
+	return o.BuiltinTools, true
+}
+
+// HasBuiltinTools returns a boolean if a field has been set.
+func (o *AgentSpec) HasBuiltinTools() bool {
+	if o != nil && o.BuiltinTools != nil {
+		return true
+	}
+
+	return false
+}
+
+// SetBuiltinTools gets a reference to the given []string and assigns it to the BuiltinTools field.
+func (o *AgentSpec) SetBuiltinTools(v []string) {
+	o.BuiltinTools = v
 }
 
 // GetInstructions returns the Instructions field value
@@ -298,6 +333,38 @@ func (o *AgentSpec) SetArtifacts(v []AgentArtifactRequirement) {
 	o.Artifacts = v
 }
 
+// GetDynamicArtifacts returns the DynamicArtifacts field value if set, zero value otherwise.
+func (o *AgentSpec) GetDynamicArtifacts() DynamicArtifactPolicy {
+	if o == nil || o.DynamicArtifacts == nil {
+		var ret DynamicArtifactPolicy
+		return ret
+	}
+	return *o.DynamicArtifacts
+}
+
+// GetDynamicArtifactsOk returns a tuple with the DynamicArtifacts field value if set, nil otherwise
+// and a boolean to check if the value has been set.
+func (o *AgentSpec) GetDynamicArtifactsOk() (*DynamicArtifactPolicy, bool) {
+	if o == nil || o.DynamicArtifacts == nil {
+		return nil, false
+	}
+	return o.DynamicArtifacts, true
+}
+
+// HasDynamicArtifacts returns a boolean if a field has been set.
+func (o *AgentSpec) HasDynamicArtifacts() bool {
+	if o != nil && o.DynamicArtifacts != nil {
+		return true
+	}
+
+	return false
+}
+
+// SetDynamicArtifacts gets a reference to the given DynamicArtifactPolicy and assigns it to the DynamicArtifacts field.
+func (o *AgentSpec) SetDynamicArtifacts(v DynamicArtifactPolicy) {
+	o.DynamicArtifacts = &v
+}
+
 // GetLimits returns the Limits field value
 func (o *AgentSpec) GetLimits() AgentLimits {
 	if o == nil {
@@ -327,6 +394,9 @@ func (o AgentSpec) MarshalJSON() ([]byte, error) {
 	if o.Harness != nil {
 		toSerialize["harness"] = o.Harness
 	}
+	if o.BuiltinTools != nil {
+		toSerialize["builtinTools"] = o.BuiltinTools
+	}
 	if true {
 		toSerialize["instructions"] = o.Instructions
 	}
@@ -350,6 +420,9 @@ func (o AgentSpec) MarshalJSON() ([]byte, error) {
 	}
 	if true {
 		toSerialize["artifacts"] = o.Artifacts
+	}
+	if o.DynamicArtifacts != nil {
+		toSerialize["dynamicArtifacts"] = o.DynamicArtifacts
 	}
 	if true {
 		toSerialize["limits"] = o.Limits

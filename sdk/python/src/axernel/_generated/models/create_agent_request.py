@@ -22,8 +22,8 @@ class CreateAgentRequest:
         configured_model_id (UUID): Platform-owned or owned by the project's organization.
         environment_version_id (UUID): A version of a platform-owned environment or this project's environment.
         name (str):
-        spec (CreateAgentSpec): A new agent specification. The harness defaults to Pi. Skill bundle and environment
-            secret versions may be omitted.
+        spec (CreateAgentSpec): A new agent specification. The harness defaults to Pi. Omitting builtinTools enables the
+            runner's default tools. Skill bundle and environment secret versions may be omitted.
         description (str | Unset):
     """
 

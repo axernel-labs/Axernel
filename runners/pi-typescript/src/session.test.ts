@@ -10,7 +10,7 @@ import type { AssistantMessage, ToolResultMessage } from "@earendil-works/pi-ai"
 import { convertToLlm } from "@earendil-works/pi-coding-agent";
 import { redactor } from "./credentials.js";
 import { savedMessage } from "./observer.js";
-import { userPrompt } from "./prompts.js";
+import { systemPrompt, userPrompt } from "./prompts.js";
 import { compactHistory } from "./context.js";
 import { createModel } from "./model.js";
 import { openSession, prepareInput } from "./session.js";
@@ -30,6 +30,87 @@ function requestFor(t: TestContext): RunnerRequest {
             apiKeyEnvironmentVariable: "KEY" },
     };
 }
+
+test("shell command descriptions require shell access", t => {
+    const request = requestFor(t);
+    request.configuration.environmentTools = [
+        { name: "git", description: "Inspect repositories" },
+    ];
+    const redact = redactor([]);
+
+    request.configuration.builtinTools = ["read"];
+    assert.ok(!systemPrompt(request, redact).includes("Inspect repositories"));
+
+    request.configuration.builtinTools = ["shell"];
+    assert.ok(systemPrompt(request, redact).includes("Inspect repositories"));
+});
+
+test("agent instructions remain the final system prompt section", t => {
+    const request = requestFor(t);
+    request.configuration.instructions = "Produce an architecture plan only.";
+    request.configuration.environmentTools = [
+        { name: "git", description: "Inspect repositories" },
+    ];
+
+    const prompt = systemPrompt(request, redactor([]));
+
+    assert.ok(prompt.includes("# Completion protocol"));
+    assert.ok(prompt.includes("# Output contract"));
+    assert.ok(prompt.includes("Inspect repositories"));
+    assert.ok(prompt.endsWith("# Agent assignment\nProduce an architecture plan only."));
+});
+
+test("a run without artifacts receives no workspace or file-writing instructions", t => {
+    const request = requestFor(t);
+    request.input = { data: "Build an incident management application." };
+    const redact = redactor([]);
+
+    const system = systemPrompt(request, redact);
+    const user = userPrompt(request, redact);
+
+    assert.ok(!system.includes(request.workingDirectory));
+    assert.ok(!system.includes("update_tasks"));
+    assert.ok(!user.includes(request.artifacts.directory));
+    assert.ok(!user.includes("Write declared artifacts"));
+    assert.ok(user.startsWith("<task_input>\n"));
+    assert.ok(user.endsWith("\n</task_input>"));
+    assert.ok(user.includes("Build an incident management application."));
+});
+
+test("artifact instructions follow the current run directory", t => {
+    const request = requestFor(t);
+    request.artifacts = {
+        directory: "/workspace/artifacts/run-1",
+        requirements: [
+            { name: "report", fileName: "report.json", required: true },
+        ],
+    };
+    const redact = redactor([]);
+    const system = systemPrompt(request, redact);
+
+    const first = userPrompt(request, redact);
+    request.artifacts.directory = "/workspace/artifacts/run-2";
+    const second = userPrompt(request, redact);
+
+    assert.ok(first.includes("/workspace/artifacts/run-1"));
+    assert.ok(second.includes("/workspace/artifacts/run-2"));
+    assert.ok(!second.includes("/workspace/artifacts/run-1"));
+    assert.ok(second.includes("report.json"));
+    assert.equal(systemPrompt(request, redact), system);
+});
+
+test("optional artifacts retain their declared requirements", t => {
+    const request = requestFor(t);
+    request.artifacts.requirements = [
+        { name: "notes", fileName: "notes.md", required: false },
+    ];
+
+    const prompt = userPrompt(request, redactor([]));
+
+    assert.ok(prompt.includes(request.artifacts.directory));
+    assert.ok(prompt.includes("notes.md"));
+    assert.ok(prompt.includes('"required": false'));
+});
 
 test("recovers before and after acknowledgement with a single saved input", async t => {
     const request = requestFor(t);

@@ -30,6 +30,7 @@ func runSpecParameters(source api.RunSpec) (models.RunSpec, error) {
 		Input:                    input,
 		Agent: models.AgentSpec{
 			Runner:       models.AgentRunner(source.Agent.Runner),
+			BuiltinTools: source.Agent.BuiltinTools,
 			Instructions: source.Agent.Instructions,
 			OutputSchema: outputSchema,
 		},
@@ -68,6 +69,13 @@ func runSpecParameters(source api.RunSpec) (models.RunSpec, error) {
 	for name, ref := range source.GetEnvironmentCredentials() {
 		spec.EnvironmentCredentials[name] = models.CredentialReference{CredentialRef: ref.CredentialRef}
 	}
+	if policy := source.DynamicArtifacts; policy != nil {
+		spec.DynamicArtifacts = &models.DynamicArtifactPolicy{
+			MinFiles: policy.MinFiles,
+			MaxFiles: policy.MaxFiles,
+		}
+	}
+
 	for _, artifact := range source.Artifacts {
 		spec.Artifacts = append(spec.Artifacts, models.ArtifactRequirement{
 			Name: artifact.Name, FileName: artifact.FileName,

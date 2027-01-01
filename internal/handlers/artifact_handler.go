@@ -79,3 +79,28 @@ func (h *artifactHandler) Download(w http.ResponseWriter, r *http.Request) {
 		h.logger.Error(ctx, "stream artifact %s content: %v", artifact.ID, err)
 	}
 }
+
+func (h *artifactHandler) DownloadRunArchive(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	params := mux.Vars(r)
+	runID := params["runId"]
+
+	archive, err := h.artifactService.PrepareRunArchive(ctx, params["projectId"], params["sessionId"], runID)
+	if err != nil {
+		WriteError(ctx, w, h.logger, err)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/zip")
+	w.Header().Set("Content-Disposition", mime.FormatMediaType(
+		"attachment",
+		map[string]string{"filename": "run-" + runID + ".zip"},
+	))
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.WriteHeader(http.StatusOK)
+
+	if err := archive.WriteZIP(ctx, w); err != nil {
+		h.logger.Error(ctx, "stream artifact archive for run %s: %v", runID, err)
+		panic(http.ErrAbortHandler)
+	}
+}

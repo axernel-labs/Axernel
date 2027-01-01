@@ -101,11 +101,13 @@ func presentAgentSpec(spec models.AgentSpec) (api.AgentSpec, error) {
 
 	return api.AgentSpec{
 		Harness:            api.AgentHarness(spec.Harness).Ptr(),
+		BuiltinTools:       spec.BuiltinTools.Names(),
 		Instructions:       spec.Instructions,
 		InputSchema:        inputSchema,
 		OutputSchema:       outputSchema,
 		ModelSettings:      presentAgentModelSettings(spec.ModelSettings),
 		Artifacts:          presentAgentArtifacts(spec.Artifacts),
+		DynamicArtifacts:   presentDynamicArtifactPolicy(spec.DynamicArtifacts),
 		McpConnections:     presentAgentMCPConnections(spec.MCPConnections),
 		SkillBundles:       presentAgentSkillBundles(spec.SkillBundles),
 		EnvironmentSecrets: presentEnvironmentSecrets(spec.EnvironmentSecrets),
@@ -121,6 +123,17 @@ func presentAgentModelSettings(settings models.AgentModelSettings) *api.AgentMod
 		return nil
 	}
 	return &api.AgentModelSettings{MaxOutputTokens: settings.MaxOutputTokens}
+}
+
+func presentDynamicArtifactPolicy(policy *models.DynamicArtifactPolicy) *api.DynamicArtifactPolicy {
+	if policy == nil {
+		return nil
+	}
+
+	return &api.DynamicArtifactPolicy{
+		MinFiles: api.PtrInt32(policy.MinFiles),
+		MaxFiles: policy.MaxFiles,
+	}
 }
 
 func presentAgentArtifacts(requirements []models.AgentArtifactRequirement) []api.AgentArtifactRequirement {

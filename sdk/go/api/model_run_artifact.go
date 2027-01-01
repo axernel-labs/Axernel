@@ -18,16 +18,22 @@ import (
 type RunArtifact struct {
 	Name       string `json:"name"`
 	ArtifactId string `json:"artifactId"`
+	// File path relative to the run's artifact directory.
+	RelativePath string  `json:"relativePath"`
+	SizeBytes    int64   `json:"sizeBytes"`
+	MediaType    *string `json:"mediaType,omitempty"`
 }
 
 // NewRunArtifact instantiates a new RunArtifact object
 // This constructor will assign default values to properties that have it defined,
 // and makes sure properties required by API are set, but the set of arguments
 // will change when the set of required properties is changed
-func NewRunArtifact(name string, artifactId string) *RunArtifact {
+func NewRunArtifact(name string, artifactId string, relativePath string, sizeBytes int64) *RunArtifact {
 	this := RunArtifact{}
 	this.Name = name
 	this.ArtifactId = artifactId
+	this.RelativePath = relativePath
+	this.SizeBytes = sizeBytes
 	return &this
 }
 
@@ -87,6 +93,86 @@ func (o *RunArtifact) SetArtifactId(v string) {
 	o.ArtifactId = v
 }
 
+// GetRelativePath returns the RelativePath field value
+func (o *RunArtifact) GetRelativePath() string {
+	if o == nil {
+		var ret string
+		return ret
+	}
+
+	return o.RelativePath
+}
+
+// GetRelativePathOk returns a tuple with the RelativePath field value
+// and a boolean to check if the value has been set.
+func (o *RunArtifact) GetRelativePathOk() (*string, bool) {
+	if o == nil {
+		return nil, false
+	}
+	return &o.RelativePath, true
+}
+
+// SetRelativePath sets field value
+func (o *RunArtifact) SetRelativePath(v string) {
+	o.RelativePath = v
+}
+
+// GetSizeBytes returns the SizeBytes field value
+func (o *RunArtifact) GetSizeBytes() int64 {
+	if o == nil {
+		var ret int64
+		return ret
+	}
+
+	return o.SizeBytes
+}
+
+// GetSizeBytesOk returns a tuple with the SizeBytes field value
+// and a boolean to check if the value has been set.
+func (o *RunArtifact) GetSizeBytesOk() (*int64, bool) {
+	if o == nil {
+		return nil, false
+	}
+	return &o.SizeBytes, true
+}
+
+// SetSizeBytes sets field value
+func (o *RunArtifact) SetSizeBytes(v int64) {
+	o.SizeBytes = v
+}
+
+// GetMediaType returns the MediaType field value if set, zero value otherwise.
+func (o *RunArtifact) GetMediaType() string {
+	if o == nil || o.MediaType == nil {
+		var ret string
+		return ret
+	}
+	return *o.MediaType
+}
+
+// GetMediaTypeOk returns a tuple with the MediaType field value if set, nil otherwise
+// and a boolean to check if the value has been set.
+func (o *RunArtifact) GetMediaTypeOk() (*string, bool) {
+	if o == nil || o.MediaType == nil {
+		return nil, false
+	}
+	return o.MediaType, true
+}
+
+// HasMediaType returns a boolean if a field has been set.
+func (o *RunArtifact) HasMediaType() bool {
+	if o != nil && o.MediaType != nil {
+		return true
+	}
+
+	return false
+}
+
+// SetMediaType gets a reference to the given string and assigns it to the MediaType field.
+func (o *RunArtifact) SetMediaType(v string) {
+	o.MediaType = &v
+}
+
 func (o RunArtifact) MarshalJSON() ([]byte, error) {
 	toSerialize := map[string]interface{}{}
 	if true {
@@ -94,6 +180,15 @@ func (o RunArtifact) MarshalJSON() ([]byte, error) {
 	}
 	if true {
 		toSerialize["artifactId"] = o.ArtifactId
+	}
+	if true {
+		toSerialize["relativePath"] = o.RelativePath
+	}
+	if true {
+		toSerialize["sizeBytes"] = o.SizeBytes
+	}
+	if o.MediaType != nil {
+		toSerialize["mediaType"] = o.MediaType
 	}
 	return json.Marshal(toSerialize)
 }

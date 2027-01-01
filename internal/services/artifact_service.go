@@ -1,25 +1,36 @@
 package services
 
 import (
+	"archive/zip"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"io"
 	"path"
 	"time"
 
+	"github.com/axernel-labs/axernel/apis/supervisor"
 	"github.com/axernel-labs/axernel/internal/auth"
 	apperrors "github.com/axernel-labs/axernel/internal/errors"
 	"github.com/axernel-labs/axernel/internal/models"
 	"github.com/axernel-labs/axernel/internal/stores"
-	runworker "github.com/axernel-labs/axernel/internal/worker/run"
 	"github.com/axernel-labs/axernel/pkg/compute"
 	"github.com/axernel-labs/axernel/pkg/storage"
+	"github.com/samber/lo"
 	"golang.org/x/sync/errgroup"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
+
+const maxConcurrentArtifactPublications = 10
+
+type artifactPublicationBatch struct {
+	runID          string
+	organisationID string
+	instance       *models.ComputeInstance
+}
 
 type artifactContentMetadata struct {
 	SizeBytes int64
@@ -29,10 +40,17 @@ type artifactContentMetadata struct {
 type ArtifactService interface {
 	Get(ctx context.Context, projectID string, artifactID string) (*models.Artifact, error)
 	OpenContent(ctx context.Context, projectID string, artifactID string) (*models.Artifact, io.ReadCloser, error)
-	InternalPublish(ctx context.Context, input runworker.PublishArtifactInput) (*models.Artifact, error)
+	PrepareRunArchive(ctx context.Context, projectID, sessionID, runID string) (*RunArtifactArchive, error)
+	InternalPublishRunArtifacts(
+		ctx context.Context,
+		run *models.Run,
+		session *models.Session,
+		artifacts []supervisor.VerifiedArtifact,
+	) ([]models.RunArtifact, error)
 }
 
 type ArtifactServiceSpec struct {
+	RunService                       RunService
 	PermissionService                auth.PermissionService
 	ComputeProviderOperationsService ComputeProviderOperationsService
 	ArtifactStore                    stores.ArtifactStore
@@ -45,6 +63,7 @@ type ArtifactServiceSpec struct {
 }
 
 type artifactService struct {
+	runService                       RunService
 	permissions                      auth.PermissionService
 	artifactsStore                   stores.ArtifactStore
 	runsStore                        stores.RunStore
@@ -58,6 +77,7 @@ type artifactService struct {
 
 func NewArtifactService(spec ArtifactServiceSpec) ArtifactService {
 	return &artifactService{
+		runService:                       spec.RunService,
 		permissions:                      spec.PermissionService,
 		computeProviderOperationsService: spec.ComputeProviderOperationsService,
 		artifactsStore:                   spec.ArtifactStore,
@@ -128,8 +148,129 @@ func (s *artifactService) OpenContent(
 	return artifact, content, nil
 }
 
-func (s *artifactService) InternalPublish(ctx context.Context, input runworker.PublishArtifactInput) (*models.Artifact, error) {
-	artifact, err := s.getOrCreatePendingArtifact(ctx, input)
+type RunArtifactArchive struct {
+	artifacts      []models.Artifact
+	storageBackend storage.StorageBackend
+}
+
+func (s *artifactService) PrepareRunArchive(
+	ctx context.Context,
+	projectID, sessionID, runID string,
+) (*RunArtifactArchive, error) {
+	run, err := s.runService.Get(ctx, projectID, sessionID, runID)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.permissions.Check(ctx, auth.ProjectScope(projectID), "", auth.ArtifactRead); err != nil {
+		return nil, err
+	}
+	if len(run.Status.Artifacts) == 0 {
+		return nil, apperrors.NotFound("Run has no published artifacts.")
+	}
+
+	ids := lo.Map(run.Status.Artifacts, func(file models.RunArtifact, _ int) string { return file.ArtifactID })
+	artifacts, err := s.artifactsStore.ListByRunAndIDs(ctx, run.ID, ids)
+	if err != nil {
+		return nil, err
+	}
+	if len(artifacts) != len(ids) {
+		return nil, fmt.Errorf("missing published artifacts for run %s", run.ID)
+	}
+
+	for _, artifact := range artifacts {
+		if !meta.IsStatusConditionTrue(artifact.Status.Conditions, models.ArtifactReadyCondition) {
+			return nil, apperrors.ArtifactNotReady(artifact.ID)
+		}
+	}
+	return &RunArtifactArchive{artifacts: artifacts, storageBackend: s.storageBackend}, nil
+}
+
+func (a *RunArtifactArchive) WriteZIP(ctx context.Context, dst io.Writer) error {
+	archive := zip.NewWriter(dst)
+	for _, artifact := range a.artifacts {
+		entry, err := archive.Create(artifact.RelativePath)
+		if err != nil {
+			return err
+		}
+		content, err := a.storageBackend.Open(ctx, artifact.StorageKey)
+		if err != nil {
+			return err
+		}
+
+		_, copyErr := io.Copy(entry, content)
+		if err := errors.Join(copyErr, content.Close()); err != nil {
+			return fmt.Errorf("archive artifact %s: %w", artifact.ID, err)
+		}
+	}
+	return archive.Close()
+}
+
+func (s *artifactService) InternalPublishRunArtifacts(
+	ctx context.Context,
+	run *models.Run,
+	session *models.Session,
+	artifacts []supervisor.VerifiedArtifact,
+) ([]models.RunArtifact, error) {
+	if len(artifacts) == 0 {
+		return nil, nil
+	}
+	if run.SessionID != session.ID {
+		return nil, fmt.Errorf("run %s does not belong to session %s", run.ID, session.ID)
+	}
+
+	organisationID, err := s.organisationResolver.OrganisationID(ctx, session.ProjectID)
+	if err != nil {
+		return nil, err
+	}
+
+	instance, err := s.artifactSourceInstance(ctx, run)
+	if err != nil {
+		return nil, err
+	}
+	batch := artifactPublicationBatch{
+		runID:          run.ID,
+		organisationID: organisationID,
+		instance:       instance,
+	}
+
+	group, publishCtx := errgroup.WithContext(ctx)
+	group.SetLimit(maxConcurrentArtifactPublications)
+
+	published := make([]models.RunArtifact, len(artifacts))
+	for index, file := range artifacts {
+		group.Go(func() error {
+			artifact, err := s.publishArtifact(publishCtx, batch, file)
+			if errors.Is(err, compute.ErrFileUnavailable) {
+				return apperrors.ArtifactUnavailable(file.Name, file.FileName, err)
+			}
+			if err != nil {
+				return fmt.Errorf("publish artifact %s for run %s: %w", file.Name, run.ID, err)
+			}
+			if artifact.Status.SizeBytes == nil {
+				return fmt.Errorf("published artifact %s has no size", artifact.ID)
+			}
+			published[index] = models.RunArtifact{
+				Name:         artifact.Name,
+				ArtifactID:   artifact.ID,
+				RelativePath: artifact.RelativePath,
+				SizeBytes:    *artifact.Status.SizeBytes,
+				MediaType:    artifact.MediaType,
+			}
+			return nil
+		})
+	}
+	if err := group.Wait(); err != nil {
+		return nil, err
+	}
+	return published, nil
+}
+
+func (s *artifactService) publishArtifact(
+	ctx context.Context,
+	batch artifactPublicationBatch,
+	file supervisor.VerifiedArtifact,
+) (*models.Artifact, error) {
+	artifact, err := s.getOrCreatePendingArtifact(ctx, batch, file)
 	if err != nil {
 		return nil, err
 	}
@@ -137,7 +278,7 @@ func (s *artifactService) InternalPublish(ctx context.Context, input runworker.P
 		return artifact, nil
 	}
 
-	metadata, err := s.publishArtifactContent(ctx, artifact, input.ComputeInstanceID)
+	metadata, err := s.publishArtifactContent(ctx, artifact, batch.instance)
 	if err != nil {
 		return nil, s.recordPublicationFailure(ctx, artifact, err)
 	}
@@ -147,11 +288,12 @@ func (s *artifactService) InternalPublish(ctx context.Context, input runworker.P
 
 func (s *artifactService) getOrCreatePendingArtifact(
 	ctx context.Context,
-	input runworker.PublishArtifactInput,
+	batch artifactPublicationBatch,
+	input supervisor.VerifiedArtifact,
 ) (*models.Artifact, error) {
 	var artifact *models.Artifact
 	err := s.atomicExecutor.WithTransaction(ctx, func(txCtx context.Context) error {
-		existing, err := s.artifactsStore.GetByRunAndName(txCtx, input.RunID, input.Name)
+		existing, err := s.artifactsStore.GetByRunAndName(txCtx, batch.runID, input.Name)
 		switch {
 		case err == nil:
 			artifact = existing
@@ -160,22 +302,19 @@ func (s *artifactService) getOrCreatePendingArtifact(
 			return err
 		}
 
-		organisationID, err := s.artifactOrganisationID(txCtx, input.RunID)
-		if err != nil {
-			return err
-		}
 		artifact, err = s.artifactsStore.Create(txCtx, &models.Artifact{
-			RunID:                       input.RunID,
+			RunID:                       batch.runID,
 			Name:                        input.Name,
-			SourcePathInComputeInstance: input.SourcePathInComputeInstance,
-			MediaType:                   input.MediaType,
+			RelativePath:                input.FileName,
+			SourcePathInComputeInstance: path.Join(models.ComputeInstanceArtifactsDirectory, batch.runID, input.FileName),
+			MediaType:                   input.GetMediaType(),
 			Status:                      pendingArtifactStatus(),
 		})
 		if err != nil {
 			return err
 		}
 
-		artifact.StorageKey = artifactStorageKey(organisationID, artifact)
+		artifact.StorageKey = artifactStorageKey(batch.organisationID, artifact)
 		return s.artifactsStore.SetStorageKey(txCtx, artifact.ID, artifact.StorageKey)
 	})
 	if err != nil {
@@ -183,19 +322,6 @@ func (s *artifactService) getOrCreatePendingArtifact(
 	}
 
 	return artifact, nil
-}
-
-func (s *artifactService) artifactOrganisationID(ctx context.Context, runID string) (string, error) {
-	run, err := s.runsStore.Get(ctx, runID)
-	if err != nil {
-		return "", err
-	}
-	session, err := s.sessionsStore.Get(ctx, run.SessionID)
-	if err != nil {
-		return "", err
-	}
-
-	return s.organisationResolver.OrganisationID(ctx, session.ProjectID)
 }
 
 func pendingArtifactStatus() models.ArtifactStatus {
@@ -212,7 +338,7 @@ func pendingArtifactStatus() models.ArtifactStatus {
 func (s *artifactService) publishArtifactContent(
 	ctx context.Context,
 	artifact *models.Artifact,
-	instanceID string,
+	instance *models.ComputeInstance,
 ) (artifactContentMetadata, error) {
 	exists, err := s.storageBackend.Exists(ctx, artifact.StorageKey)
 	if err != nil {
@@ -222,11 +348,6 @@ func (s *artifactService) publishArtifactContent(
 		return s.readStoredContentMetadata(ctx, artifact.StorageKey)
 	}
 
-	instance, err := s.artifactSourceInstance(ctx, artifact.RunID, instanceID)
-	if err != nil {
-		return artifactContentMetadata{}, err
-	}
-
 	metadata, err := s.streamArtifactToStorage(ctx, artifact, instance)
 	if errors.Is(err, storage.ErrAlreadyExists) {
 		return s.readStoredContentMetadata(ctx, artifact.StorageKey)
@@ -234,23 +355,17 @@ func (s *artifactService) publishArtifactContent(
 	return metadata, err
 }
 
-func (s *artifactService) artifactSourceInstance(
-	ctx context.Context,
-	runID string,
-	instanceID string,
-) (*models.ComputeInstance, error) {
-	run, err := s.runsStore.Get(ctx, runID)
-	if err != nil {
-		return nil, err
+func (s *artifactService) artifactSourceInstance(ctx context.Context, run *models.Run) (*models.ComputeInstance, error) {
+	if run.Status.ComputeInstanceID == nil {
+		return nil, fmt.Errorf("run %s has no artifact source instance", run.ID)
 	}
-	instance, err := s.instancesStore.Get(ctx, instanceID)
+	instance, err := s.instancesStore.Get(ctx, *run.Status.ComputeInstanceID)
 	if err != nil {
 		return nil, err
 	}
 	if instance.Spec.SessionID != run.SessionID {
 		return nil, apperrors.ArtifactSourceMismatch(instance.ID, run.ID)
 	}
-
 	return instance, nil
 }
 

@@ -1,6 +1,13 @@
 package config
 
 var (
+	EnvMaxArtifactsPerRun = IntVar(
+		"MAX_ARTIFACTS_PER_RUN",
+		"Maximum number of declared or dynamically collected artifacts per run",
+		ptr(50),
+		false,
+	)
+
 	EnvMaxFileSizeBytes = IntVar(
 		"MAX_FILE_SIZE_BYTES",
 		"Maximum uploaded file size in bytes",

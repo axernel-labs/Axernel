@@ -9,15 +9,16 @@ import type {
   UpdateAgentRequest,
 } from '@/api/agents'
 import type { ConfiguredModel } from '@/api/configured-models'
-import { AgentHarness } from '@/api/contract'
+import { AgentBuiltinTools as BuiltinTool, AgentHarness } from '@/api/contract'
 import { countOf } from './count-of'
 import type { EnvironmentChoice } from './environment-choices'
-import { firstDuplicate, VARIABLE_NAME, wholeNumberProblem } from './form-rules'
+import { firstDuplicate, VARIABLE_NAME, wholeNumber, wholeNumberProblem } from './form-rules'
 import { parseJsonText } from './json-tokens'
 
 export type SkillBundleRow = { name: string; version: number }
 export type MCPConnectionRow = { connectionName: string; allTools: boolean; toolsText: string }
 export type SecretRow = { variable: string; secretId: string; version: number; key: string }
+export type ArtifactMode = 'none' | 'declared' | 'dynamic'
 export type ArtifactRow = { name: string; fileName: string; mediaType: string; required: boolean }
 
 /** The editor's one piece of state: every field as the form shows it, never
@@ -27,6 +28,7 @@ export type AgentDraft = {
   name: string
   description: string
   configuredModelId: string
+  builtinTools: BuiltinTool[] | undefined
   harness: AgentHarness
   environmentId: string
   environmentVersionId: string
@@ -41,7 +43,26 @@ export type AgentDraft = {
   skillBundles: SkillBundleRow[]
   mcpConnections: MCPConnectionRow[]
   secrets: SecretRow[]
+  artifactMode: ArtifactMode
+  minFilesText: string
+  maxFilesText: string
   artifacts: ArtifactRow[]
+}
+
+export const BUILTIN_TOOLS = Object.values(BuiltinTool)
+
+export const BUILTIN_TOOL_LABEL: Record<BuiltinTool, string> = {
+  [BuiltinTool.read]: 'Read files',
+  [BuiltinTool.write]: 'Write files',
+  [BuiltinTool.edit]: 'Edit files',
+  [BuiltinTool.shell]: 'Run shell commands',
+  [BuiltinTool.update_tasks]: 'Update tasks',
+}
+
+export function builtinToolsSummary(tools: AgentDraft['builtinTools']): string {
+  if (tools === undefined) return 'Runner defaults'
+  if (tools.length === 0) return 'None'
+  return tools.map((tool) => BUILTIN_TOOL_LABEL[tool]).join(', ')
 }
 
 export const HARNESS_LABEL: Record<AgentHarness, string> = {
@@ -68,6 +89,7 @@ export function blankAgentDraft(): AgentDraft {
     name: '',
     description: '',
     configuredModelId: '',
+    builtinTools: undefined,
     harness: AgentHarness.pi,
     environmentId: '',
     environmentVersionId: '',
@@ -80,6 +102,9 @@ export function blankAgentDraft(): AgentDraft {
     skillBundles: [],
     mcpConnections: [],
     secrets: [],
+    artifactMode: 'none',
+    minFilesText: '',
+    maxFilesText: '',
     artifacts: [],
   }
 }
@@ -96,12 +121,18 @@ export function newAgentDraft(models: ConfiguredModel[], environments: Environme
   }
 }
 
+function artifactMode(spec: AgentSpec): ArtifactMode {
+  if (spec.dynamicArtifacts !== undefined) return 'dynamic'
+  return spec.artifacts.length ? 'declared' : 'none'
+}
+
 export function draftFromAgent(agent: Agent, environmentId: string): AgentDraft {
   const { configuredModelId, environmentVersionId, spec } = agent.currentVersion
   return {
     name: agent.name,
     description: agent.description,
     configuredModelId,
+    builtinTools: spec.builtinTools,
     harness: spec.harness ?? AgentHarness.pi,
     environmentId,
     environmentVersionId,
@@ -117,6 +148,9 @@ export function draftFromAgent(agent: Agent, environmentId: string): AgentDraft 
       return { connectionName, allTools, toolsText: allTools ? '' : allowedTools.join('\n') }
     }),
     secrets: spec.environmentSecrets.map(({ variable, secretId, version, key }) => ({ variable, secretId, version, key })),
+    artifactMode: artifactMode(spec),
+    minFilesText: spec.dynamicArtifacts?.minFiles?.toString() ?? '',
+    maxFilesText: spec.dynamicArtifacts?.maxFiles?.toString() ?? '',
     artifacts: spec.artifacts.map(({ name, fileName, mediaType, required }) => ({ name, fileName, mediaType: mediaType ?? '', required })),
   }
 }
@@ -135,6 +169,8 @@ export type AgentDraftProblems = Partial<
     | 'skillBundles'
     | 'mcpConnections'
     | 'secrets'
+    | 'minFiles'
+    | 'maxFiles'
     | 'artifacts',
     string
   >
@@ -194,6 +230,30 @@ export function artifactsProblem(rows: ArtifactRow[]): string | undefined {
   return repeatedFile && `File ${repeatedFile} is named by more than one artifact.`
 }
 
+function artifactLimits(draft: AgentDraft) {
+  return {
+    minFiles: wholeNumber(draft.minFilesText, 0),
+    maxFiles: wholeNumber(draft.maxFilesText, 1),
+  }
+}
+
+function artifactProblems(draft: AgentDraft): AgentDraftProblems {
+  if (draft.artifactMode === 'none') return {}
+  if (draft.artifactMode === 'declared') {
+    if (!draft.artifacts.length) return { artifacts: 'Add an artifact or choose None.' }
+    return { artifacts: artifactsProblem(draft.artifacts) }
+  }
+
+  const { minFiles, maxFiles } = artifactLimits(draft)
+  const problems: AgentDraftProblems = {}
+  if (minFiles !== null && !Number.isSafeInteger(minFiles)) problems.minFiles = 'Enter a whole number of 0 or more.'
+  if (maxFiles !== null && !Number.isSafeInteger(maxFiles)) problems.maxFiles = 'Enter a whole number of 1 or more.'
+  if (minFiles !== null && maxFiles !== null && minFiles > maxFiles) {
+    problems.maxFiles = 'Maximum must be at least the minimum.'
+  }
+  return problems
+}
+
 /** What is wrong before the platform sees the draft. The platform still
  *  checks references and schema content; its refusal is shown as it says it. */
 export function agentDraftProblems(draft: AgentDraft): AgentDraftProblems {
@@ -210,7 +270,7 @@ export function agentDraftProblems(draft: AgentDraft): AgentDraftProblems {
     skillBundles: skillBundlesProblem(draft.skillBundles),
     mcpConnections: mcpConnectionsProblem(draft.mcpConnections),
     secrets: secretsProblem(draft.secrets),
-    artifacts: artifactsProblem(draft.artifacts),
+    ...artifactProblems(draft),
   }
   return Object.fromEntries(Object.entries(problems).filter(([, problem]) => problem)) as AgentDraftProblems
 }
@@ -219,11 +279,36 @@ export function hasAgentDraftProblems(problems: AgentDraftProblems): boolean {
   return Object.keys(problems).length > 0
 }
 
+function artifactSettings(draft: AgentDraft): Pick<AgentSpec, 'artifacts' | 'dynamicArtifacts'> {
+  if (draft.artifactMode === 'none') return { artifacts: [] }
+  if (draft.artifactMode === 'dynamic') {
+    const { minFiles, maxFiles } = artifactLimits(draft)
+    return {
+      artifacts: [],
+      dynamicArtifacts: {
+        ...(minFiles !== null ? { minFiles } : {}),
+        ...(maxFiles !== null ? { maxFiles } : {}),
+      },
+    }
+  }
+  return {
+    artifacts: draft.artifacts.map(
+      ({ name, fileName, mediaType, required }): AgentArtifactRequirement => ({
+        name: name.trim(),
+        fileName: fileName.trim(),
+        required,
+        ...(mediaType.trim() ? { mediaType: mediaType.trim() } : {}),
+      }),
+    ),
+  }
+}
+
 /** Only called once both schemas parse. */
 export function specFromDraft(draft: AgentDraft): AgentSpec {
   const maxOutputTokens = draft.maxOutputTokensText.trim()
   return {
     instructions: draft.instructions,
+    ...(draft.builtinTools !== undefined ? { builtinTools: draft.builtinTools } : {}),
     harness: draft.harness,
     ...(draft.inputSchemaText.trim() ? { inputSchema: JSON.parse(draft.inputSchemaText) as Record<string, unknown> } : {}),
     outputSchema: JSON.parse(draft.outputSchemaText) as Record<string, unknown>,
@@ -234,14 +319,7 @@ export function specFromDraft(draft: AgentDraft): AgentSpec {
       ({ connectionName, allTools, toolsText }): AgentMCPConnection => ({ connectionName, allowedTools: allTools ? [ALL_TOOLS] : toolNames(toolsText) }),
     ),
     environmentSecrets: draft.secrets.map(({ variable, secretId, version, key }): EnvironmentSecret => ({ variable: variable.trim(), secretId, version, key })),
-    artifacts: draft.artifacts.map(
-      ({ name, fileName, mediaType, required }): AgentArtifactRequirement => ({
-        name: name.trim(),
-        fileName: fileName.trim(),
-        required,
-        ...(mediaType.trim() ? { mediaType: mediaType.trim() } : {}),
-      }),
-    ),
+    ...artifactSettings(draft),
   }
 }
 

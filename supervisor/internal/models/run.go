@@ -142,6 +142,7 @@ type RunSpec struct {
 	MCPGateway               *MCPGateway                    `json:"mcpGateway,omitempty"`
 	EnvironmentCredentials   map[string]CredentialReference `json:"environmentCredentials,omitempty"`
 	Artifacts                []ArtifactRequirement          `json:"artifacts,omitempty"`
+	DynamicArtifacts         *DynamicArtifactPolicy         `json:"dynamicArtifacts,omitempty"`
 	Limits                   RunLimits                      `json:"limits"`
 }
 
@@ -181,6 +182,7 @@ const (
 
 type AgentSpec struct {
 	Runner           AgentRunner       `json:"runner"`
+	BuiltinTools     []string          `json:"builtinTools,omitzero"`
 	Instructions     string            `json:"instructions"`
 	OutputSchema     json.RawMessage   `json:"outputSchema"`
 	Skills           []SkillSource     `json:"skills,omitempty"`
@@ -223,6 +225,11 @@ type MCPGateway struct {
 
 type CredentialReference struct {
 	CredentialRef string `json:"credentialRef"`
+}
+
+type DynamicArtifactPolicy struct {
+	MinFiles int32  `json:"minFiles"`
+	MaxFiles *int32 `json:"maxFiles,omitempty"`
 }
 
 type ArtifactRequirement struct {

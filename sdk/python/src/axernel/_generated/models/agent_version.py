@@ -23,7 +23,8 @@ class AgentVersion:
         environment_version_id (UUID):
         id (UUID):
         spec (AgentSpec): Returned by reads and accepted by updates. Updates retain the current harness when it is
-            omitted. Each skill bundle and environment secret must specify its version.
+            omitted. Updates retain the current built-in tools when omitted. Each skill bundle and environment secret must
+            specify its version.
         version (int):
     """
 

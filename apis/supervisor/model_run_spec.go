@@ -26,8 +26,9 @@ type RunSpec struct {
 	// Tool-visible environment variable names mapped to credential references. Values are supplied separately in AssignRunRequest.credentials. Omission means none.
 	EnvironmentCredentials *map[string]CredentialReference `json:"environmentCredentials,omitempty"`
 	// Required artifact declarations. Omission means none.
-	Artifacts []ArtifactRequirement `json:"artifacts,omitempty"`
-	Limits    RunLimits             `json:"limits"`
+	Artifacts        []ArtifactRequirement  `json:"artifacts,omitempty"`
+	DynamicArtifacts *DynamicArtifactPolicy `json:"dynamicArtifacts,omitempty"`
+	Limits           RunLimits              `json:"limits"`
 }
 
 // NewRunSpec instantiates a new RunSpec object
@@ -276,6 +277,38 @@ func (o *RunSpec) SetArtifacts(v []ArtifactRequirement) {
 	o.Artifacts = v
 }
 
+// GetDynamicArtifacts returns the DynamicArtifacts field value if set, zero value otherwise.
+func (o *RunSpec) GetDynamicArtifacts() DynamicArtifactPolicy {
+	if o == nil || o.DynamicArtifacts == nil {
+		var ret DynamicArtifactPolicy
+		return ret
+	}
+	return *o.DynamicArtifacts
+}
+
+// GetDynamicArtifactsOk returns a tuple with the DynamicArtifacts field value if set, nil otherwise
+// and a boolean to check if the value has been set.
+func (o *RunSpec) GetDynamicArtifactsOk() (*DynamicArtifactPolicy, bool) {
+	if o == nil || o.DynamicArtifacts == nil {
+		return nil, false
+	}
+	return o.DynamicArtifacts, true
+}
+
+// HasDynamicArtifacts returns a boolean if a field has been set.
+func (o *RunSpec) HasDynamicArtifacts() bool {
+	if o != nil && o.DynamicArtifacts != nil {
+		return true
+	}
+
+	return false
+}
+
+// SetDynamicArtifacts gets a reference to the given DynamicArtifactPolicy and assigns it to the DynamicArtifacts field.
+func (o *RunSpec) SetDynamicArtifacts(v DynamicArtifactPolicy) {
+	o.DynamicArtifacts = &v
+}
+
 // GetLimits returns the Limits field value
 func (o *RunSpec) GetLimits() RunLimits {
 	if o == nil {
@@ -325,6 +358,9 @@ func (o RunSpec) MarshalJSON() ([]byte, error) {
 	}
 	if o.Artifacts != nil {
 		toSerialize["artifacts"] = o.Artifacts
+	}
+	if o.DynamicArtifacts != nil {
+		toSerialize["dynamicArtifacts"] = o.DynamicArtifacts
 	}
 	if true {
 		toSerialize["limits"] = o.Limits

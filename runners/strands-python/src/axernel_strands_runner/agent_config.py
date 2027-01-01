@@ -5,10 +5,30 @@ from collections.abc import Mapping, MutableMapping
 
 from strands.models.openai import OpenAIModel
 from strands.tools.mcp import MCPServerConfig
+from strands_harness import BuiltinPluginName, BuiltinToolName
 
 from .protocol import RunRequest, StdioMcp
 
 _ENV_REFERENCE = re.compile(r"\$\{(?:env:)?([A-Za-z_][A-Za-z0-9_]*)\}")
+
+
+def build_builtin_tools(request: RunRequest) -> list[BuiltinToolName]:
+    enabled = request.configuration.builtin_tools
+
+    return [name for name in enabled if name != "update_tasks"]
+
+
+def build_builtin_plugins(request: RunRequest) -> list[BuiltinPluginName]:
+    enabled = request.configuration.builtin_tools
+    plugins: list[BuiltinPluginName] = []
+
+    if "update_tasks" in enabled:
+        plugins.append("todos")
+
+    if "read" in enabled and "shell" in enabled:
+        plugins.append("environment")
+
+    return plugins
 
 
 def _required(environment: Mapping[str, str], name: str, purpose: str) -> str:

@@ -27,24 +27,30 @@ var (
 		},
 		"createdAt": "2026-12-11T00:00:00Z", "updatedAt": "2026-12-11T00:00:00Z"
 	}`)}
-	agentSaved = fakeResponse{status: http.StatusOK, body: fmt.Sprintf(`{
+	agentSaved = agentResponse(declaredArtifacts)
+)
+
+const declaredArtifacts = `"artifacts": [{"name": "notes", "fileName": "notes.md", "required": true, "mediaType": "text/markdown"}]`
+
+func agentResponse(artifactFields string) fakeResponse {
+	return fakeResponse{status: http.StatusOK, body: fmt.Sprintf(`{
 		"id": "agent-1", "projectId": "project-1", "name": "helper", "description": "Answers questions",
 		"currentVersion": {
 			"id": "agent-version-3", "version": 3, "configuredModelId": "model-1", "environmentVersionId": "environment-1",
 			"spec": %s, "createdAt": "2026-12-11T00:00:00Z"
 		},
 		"createdAt": "2026-12-11T00:00:00Z", "updatedAt": "2026-12-11T00:00:00Z"
-	}`, agentSpecJSON("Answer in English."))}
-)
+	}`, agentSpecJSON("Answer in English.", artifactFields))}
+}
 
-func updateRequestWithInstructions(instructions string) string {
+func updateRequestJSON(instructions, artifactFields string) string {
 	return fmt.Sprintf(`{
 		"baseVersion": 3, "name": "helper", "description": "Answers questions",
 		"configuredModelId": "model-1", "environmentVersionId": "environment-1", "spec": %s
-	}`, agentSpecJSON(instructions))
+	}`, agentSpecJSON(instructions, artifactFields))
 }
 
-func agentSpecJSON(instructions string) string {
+func agentSpecJSON(instructions, artifactFields string) string {
 	return fmt.Sprintf(`{
 		"harness": "strands",
 		"instructions": %q,
@@ -54,9 +60,9 @@ func agentSpecJSON(instructions string) string {
 		"skillBundles": [{"name": "writing", "version": 2}],
 		"mcpConnections": [{"connectionName": "github", "allowedTools": ["search"]}],
 		"environmentSecrets": [{"variable": "API_KEY", "secretId": "secret-1", "version": 4, "key": "token"}],
-		"artifacts": [{"name": "notes", "fileName": "notes.md", "required": true, "mediaType": "text/markdown"}],
+		%s,
 		"limits": {"maxSteps": 10, "timeoutMinutes": 5}
-	}`, instructions)
+	}`, instructions, artifactFields)
 }
 
 func projectJSON(id, name string) string {

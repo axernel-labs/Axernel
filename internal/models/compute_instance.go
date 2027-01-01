@@ -12,6 +12,7 @@ const (
 	ComputeInstanceWorkspaceDirectory          = "/workspace"
 	ComputeInstanceSessionDirectory            = "/axernel/state/sessions"
 	ComputeInstanceSkillBundlesDirectory       = "/axernel/skill-bundles"
+	ComputeInstanceArtifactsDirectory          = "/workspace/artifacts"
 	ComputeInstanceAttachmentsDirectory        = "/workspace/attachments"
 	ComputeInstanceSessionAttachmentsDirectory = "/workspace/attachments/session"
 )

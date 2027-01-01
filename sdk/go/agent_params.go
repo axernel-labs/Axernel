@@ -33,7 +33,8 @@ type AgentParams struct {
 	InputSchema  Schema
 	OutputSchema Schema
 	// Artifacts are the files the agent should save.
-	Artifacts []AgentArtifact
+	Artifacts        []AgentArtifact
+	DynamicArtifacts *DynamicArtifactPolicy
 
 	SkillBundles   []AgentSkillBundle
 	MCPConnections []AgentMCPConnection
@@ -51,6 +52,11 @@ type AgentArtifact struct {
 	// Optional lets a run complete without this file.
 	Optional  bool
 	MediaType string
+}
+
+type DynamicArtifactPolicy struct {
+	MinFiles int32
+	MaxFiles int32
 }
 
 type AgentSkillBundle struct {
@@ -96,6 +102,9 @@ func (p AgentParams) copy() AgentParams {
 	p.InputSchema = p.InputSchema.copy()
 	p.OutputSchema = p.OutputSchema.copy()
 	p.Artifacts = slices.Clone(p.Artifacts)
+	if p.DynamicArtifacts != nil {
+		p.DynamicArtifacts = new(*p.DynamicArtifacts)
+	}
 	p.SkillBundles = slices.Clone(p.SkillBundles)
 	p.MCPConnections = slices.Clone(p.MCPConnections)
 	for i := range p.MCPConnections {
@@ -107,14 +116,15 @@ func (p AgentParams) copy() AgentParams {
 
 func (p AgentParams) createRequest() api.CreateAgentRequest {
 	spec := api.CreateAgentSpec{
-		Harness:        p.harness(),
-		Instructions:   p.Instructions,
-		InputSchema:    p.InputSchema,
-		OutputSchema:   p.OutputSchema,
-		ModelSettings:  p.modelSettings(),
-		Artifacts:      p.artifacts(),
-		McpConnections: p.mcpConnections(),
-		Limits:         p.limits(),
+		Harness:          p.harness(),
+		Instructions:     p.Instructions,
+		InputSchema:      p.InputSchema,
+		OutputSchema:     p.OutputSchema,
+		ModelSettings:    p.modelSettings(),
+		Artifacts:        p.artifacts(),
+		DynamicArtifacts: p.dynamicArtifacts(),
+		McpConnections:   p.mcpConnections(),
+		Limits:           p.limits(),
 	}
 	for _, bundle := range p.SkillBundles {
 		spec.SkillBundles = append(spec.SkillBundles, api.AgentSkillBundleInput{
@@ -143,6 +153,7 @@ func (p AgentParams) updateRequest(baseVersion int) api.UpdateAgentRequest {
 		OutputSchema:       p.OutputSchema,
 		ModelSettings:      p.modelSettings(),
 		Artifacts:          p.artifacts(),
+		DynamicArtifacts:   p.dynamicArtifacts(),
 		McpConnections:     p.mcpConnections(),
 		SkillBundles:       []api.AgentSkillBundle{},
 		EnvironmentSecrets: []api.EnvironmentSecret{},
@@ -186,6 +197,22 @@ func (p AgentParams) modelSettings() *api.AgentModelSettings {
 	return &api.AgentModelSettings{MaxOutputTokens: optionalNumber(p.MaxOutputTokens)}
 }
 
+func (p AgentParams) dynamicArtifacts() *api.DynamicArtifactPolicy {
+	policy := p.DynamicArtifacts
+	if policy == nil {
+		return nil
+	}
+
+	result := api.NewDynamicArtifactPolicy()
+	if policy.MinFiles != 0 {
+		result.SetMinFiles(policy.MinFiles)
+	}
+	if policy.MaxFiles != 0 {
+		result.SetMaxFiles(policy.MaxFiles)
+	}
+	return result
+}
+
 func (p AgentParams) artifacts() []api.AgentArtifactRequirement {
 	artifacts := make([]api.AgentArtifactRequirement, 0, len(p.Artifacts))
 	for _, artifact := range p.Artifacts {
@@ -225,6 +252,12 @@ func agentSettings(agent *api.Agent) AgentParams {
 	}
 	if modelSettings := version.Spec.ModelSettings; modelSettings != nil {
 		settings.MaxOutputTokens = int(modelSettings.GetMaxOutputTokens())
+	}
+	if policy := version.Spec.DynamicArtifacts; policy != nil {
+		settings.DynamicArtifacts = &DynamicArtifactPolicy{
+			MinFiles: policy.GetMinFiles(),
+			MaxFiles: policy.GetMaxFiles(),
+		}
 	}
 	for _, artifact := range version.Spec.Artifacts {
 		settings.Artifacts = append(settings.Artifacts, AgentArtifact{

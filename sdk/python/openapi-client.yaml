@@ -1,2 +1,3 @@
 content_type_overrides:
   '*/*': application/octet-stream
+  'application/zip': application/octet-stream

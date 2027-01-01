@@ -30,7 +30,7 @@ type ApiDownloadFileForOrganisationRequest struct {
 	fileId     string
 }
 
-func (r ApiDownloadFileForOrganisationRequest) Execute() (**os.File, *http.Response, error) {
+func (r ApiDownloadFileForOrganisationRequest) Execute() (*os.File, *http.Response, error) {
 	return r.ApiService.DownloadFileForOrganisationExecute(r)
 }
 
@@ -54,12 +54,12 @@ func (a *FilesApiService) DownloadFileForOrganisation(ctx context.Context, orgId
 // Execute executes the request
 //
 //	@return *os.File
-func (a *FilesApiService) DownloadFileForOrganisationExecute(r ApiDownloadFileForOrganisationRequest) (**os.File, *http.Response, error) {
+func (a *FilesApiService) DownloadFileForOrganisationExecute(r ApiDownloadFileForOrganisationRequest) (*os.File, *http.Response, error) {
 	var (
 		localVarHTTPMethod  = http.MethodGet
 		localVarPostBody    interface{}
 		formFiles           []formFile
-		localVarReturnValue **os.File
+		localVarReturnValue *os.File
 	)
 
 	localBasePath, err := a.client.cfg.ServerURLWithContext(r.ctx, "FilesApiService.DownloadFileForOrganisation")
@@ -185,7 +185,7 @@ type ApiDownloadFileForProjectRequest struct {
 	fileId     string
 }
 
-func (r ApiDownloadFileForProjectRequest) Execute() (**os.File, *http.Response, error) {
+func (r ApiDownloadFileForProjectRequest) Execute() (*os.File, *http.Response, error) {
 	return r.ApiService.DownloadFileForProjectExecute(r)
 }
 
@@ -209,12 +209,12 @@ func (a *FilesApiService) DownloadFileForProject(ctx context.Context, projectId 
 // Execute executes the request
 //
 //	@return *os.File
-func (a *FilesApiService) DownloadFileForProjectExecute(r ApiDownloadFileForProjectRequest) (**os.File, *http.Response, error) {
+func (a *FilesApiService) DownloadFileForProjectExecute(r ApiDownloadFileForProjectRequest) (*os.File, *http.Response, error) {
 	var (
 		localVarHTTPMethod  = http.MethodGet
 		localVarPostBody    interface{}
 		formFiles           []formFile
-		localVarReturnValue **os.File
+		localVarReturnValue *os.File
 	)
 
 	localBasePath, err := a.client.cfg.ServerURLWithContext(r.ctx, "FilesApiService.DownloadFileForProject")

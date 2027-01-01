@@ -1,15 +1,89 @@
 import { Plus } from 'lucide-react'
-import { NEW_ARTIFACT, type ArtifactRow } from '@/calc/agent-draft'
-import { FieldShell } from '@/components/branded'
+import { NEW_ARTIFACT, type ArtifactMode, type ArtifactRow } from '@/calc/agent-draft'
+import { FieldError, FieldGrid, FieldShell } from '@/components/branded'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { SegmentedControl, type SegmentedControlOption } from '@/components/ui/segmented-control'
 import { Switch } from '@/components/ui/switch'
 import { useRowKeys } from '@/lib/use-row-keys'
+import type { AgentFields } from './agent-form-fields'
 import { ListEditorRow } from './list-editor'
+
+const MODES: SegmentedControlOption<ArtifactMode>[] = [
+  { value: 'none', label: 'None' },
+  { value: 'declared', label: 'Declared' },
+  { value: 'dynamic', label: 'Dynamic' },
+]
+
+const MODE_HINT: Record<ArtifactMode, string> = {
+  none: 'The agent returns its answer without publishing files.',
+  declared: 'Specify which files the agent should publish.',
+  dynamic: 'The agent chooses the file names. All files in the artifact directory count, including files in subfolders.',
+}
+
+export function ArtifactsEditor(fields: AgentFields) {
+  const { draft, patch, problems, disabled } = fields
+  return (
+    <div className="flex flex-col gap-4">
+      <div>
+        <SegmentedControl
+          aria-label="Artifact collection"
+          options={MODES}
+          value={draft.artifactMode}
+          onValueChange={(artifactMode) => patch({ artifactMode })}
+          disabled={disabled}
+        />
+        <p className="mt-2 text-body text-fg-muted">{MODE_HINT[draft.artifactMode]}</p>
+      </div>
+      {draft.artifactMode === 'declared' && (
+        <div>
+          <DeclaredArtifacts rows={draft.artifacts} onChange={(artifacts) => patch({ artifacts })} disabled={disabled} />
+          <FieldError>{problems.artifacts}</FieldError>
+        </div>
+      )}
+      {draft.artifactMode === 'dynamic' && <DynamicArtifactLimits {...fields} />}
+    </div>
+  )
+}
+
+function DynamicArtifactLimits({ draft, patch, problems, disabled }: AgentFields) {
+  return (
+    <FieldGrid className="grid-cols-1 sm:grid-cols-2">
+      <FieldShell span={1} label="Minimum files" htmlFor="agent-min-files" hint="Leave blank to allow zero files." error={problems.minFiles}>
+        <Input
+          id="agent-min-files"
+          inputMode="numeric"
+          placeholder="0"
+          aria-invalid={Boolean(problems.minFiles)}
+          value={draft.minFilesText}
+          onChange={(event) => patch({ minFilesText: event.target.value })}
+          disabled={disabled}
+        />
+      </FieldShell>
+      <FieldShell
+        span={1}
+        label="Maximum files"
+        htmlFor="agent-max-files"
+        hint="Leave blank to let the agent decide how many files to create."
+        error={problems.maxFiles}
+      >
+        <Input
+          id="agent-max-files"
+          inputMode="numeric"
+          placeholder="Agent decides"
+          aria-invalid={Boolean(problems.maxFiles)}
+          value={draft.maxFilesText}
+          onChange={(event) => patch({ maxFilesText: event.target.value })}
+          disabled={disabled}
+        />
+      </FieldShell>
+    </FieldGrid>
+  )
+}
 
 /** The files an agent is asked to publish, as rows. A required one that is
  *  missing fails the run; an optional one may be left out. */
-export function ArtifactsEditor({ rows, onChange, disabled }: { rows: ArtifactRow[]; onChange: (rows: ArtifactRow[]) => void; disabled?: boolean }) {
+function DeclaredArtifacts({ rows, onChange, disabled }: { rows: ArtifactRow[]; onChange: (rows: ArtifactRow[]) => void; disabled?: boolean }) {
   const patch = (index: number, change: Partial<ArtifactRow>) => onChange(rows.map((row, at) => (at === index ? { ...row, ...change } : row)))
   const rowKeys = useRowKeys(rows.length)
 

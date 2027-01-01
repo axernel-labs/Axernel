@@ -2,6 +2,7 @@ from dataclasses import dataclass, field
 from uuid import UUID
 
 from ._generated import models as api
+from ._generated.models import AgentBuiltinToolsItem as BuiltinTool
 from ._generated.models import AgentHarness as Harness
 from ._generated.types import UNSET, Unset
 
@@ -12,6 +13,12 @@ class AgentArtifact:
     file_name: str
     optional: bool = False
     media_type: str | None = None
+
+
+@dataclass(kw_only=True)
+class DynamicArtifactPolicy:
+    min_files: int | None = None
+    max_files: int | None = None
 
 
 @dataclass(kw_only=True)
@@ -47,9 +54,11 @@ class AgentParams:
     environment: str | None = None
     environment_version_id: UUID | str | None = None
     harness: Harness | None = None
+    builtin_tools: list[BuiltinTool] | None = None
     input_schema: dict[str, object] | None = None
     max_output_tokens: int | None = None
     artifacts: list[AgentArtifact] = field(default_factory=list)
+    dynamic_artifacts: DynamicArtifactPolicy | None = None
     skill_bundles: list[AgentSkillBundle] = field(default_factory=list)
     mcp_connections: list[AgentMCPConnection] = field(default_factory=list)
     secrets: list[AgentSecret] = field(default_factory=list)
@@ -63,12 +72,21 @@ def agent_settings(agent: api.Agent) -> AgentParams:
         if isinstance(spec.model_settings.max_output_tokens, int):
             max_tokens = spec.model_settings.max_output_tokens
 
+    dynamic_artifacts = None
+    policy = spec.dynamic_artifacts
+    if isinstance(policy, api.DynamicArtifactPolicy):
+        dynamic_artifacts = DynamicArtifactPolicy(
+            min_files=None if isinstance(policy.min_files, Unset) else policy.min_files,
+            max_files=None if isinstance(policy.max_files, Unset) else policy.max_files,
+        )
+
     return AgentParams(
         name=agent.name,
         description=agent.description,
         model_id=version.configured_model_id,
         environment_version_id=version.environment_version_id,
         harness=None if isinstance(spec.harness, Unset) else spec.harness,
+        builtin_tools=None if isinstance(spec.builtin_tools, Unset) else spec.builtin_tools,
         instructions=spec.instructions,
         input_schema=None if isinstance(spec.input_schema, Unset) else spec.input_schema.to_dict(),
         output_schema=spec.output_schema.to_dict(),
@@ -84,6 +102,7 @@ def agent_settings(agent: api.Agent) -> AgentParams:
             )
             for item in spec.artifacts
         ],
+        dynamic_artifacts=dynamic_artifacts,
         skill_bundles=[
             AgentSkillBundle(name=bundle.name, version=bundle.version)
             for bundle in spec.skill_bundles
@@ -118,6 +137,17 @@ def _artifacts(params: AgentParams) -> list[api.AgentArtifactRequirement]:
     ]
 
 
+def _dynamic_artifacts(params: AgentParams) -> api.DynamicArtifactPolicy | Unset:
+    policy = params.dynamic_artifacts
+    if policy is None:
+        return UNSET
+
+    return api.DynamicArtifactPolicy(
+        min_files=UNSET if policy.min_files is None else policy.min_files,
+        max_files=UNSET if policy.max_files is None else policy.max_files,
+    )
+
+
 def _connections(params: AgentParams) -> list[api.AgentMCPConnection]:
     return [
         api.AgentMCPConnection(connection_name=item.name, allowed_tools=item.allowed_tools)
@@ -142,6 +172,7 @@ def create_request(
 ) -> api.CreateAgentRequest:
     spec = api.CreateAgentSpec(
         harness=params.harness or UNSET,
+        builtin_tools=UNSET if params.builtin_tools is None else params.builtin_tools,
         instructions=params.instructions,
         input_schema=(
             api.CreateAgentSpecInputSchema.from_dict(params.input_schema)
@@ -152,6 +183,7 @@ def create_request(
         limits=api.AgentLimits(max_steps=params.max_steps, timeout_minutes=params.timeout_minutes),
         model_settings=_model_settings(params),
         artifacts=_artifacts(params),
+        dynamic_artifacts=_dynamic_artifacts(params),
         mcp_connections=_connections(params),
         skill_bundles=[
             api.AgentSkillBundleInput(
@@ -183,6 +215,7 @@ def update_request(
 ) -> api.UpdateAgentRequest:
     spec = api.AgentSpec(
         harness=params.harness or UNSET,
+        builtin_tools=UNSET if params.builtin_tools is None else params.builtin_tools,
         instructions=params.instructions,
         input_schema=(
             api.AgentSpecInputSchema.from_dict(params.input_schema)
@@ -193,6 +226,7 @@ def update_request(
         limits=api.AgentLimits(max_steps=params.max_steps, timeout_minutes=params.timeout_minutes),
         model_settings=_model_settings(params),
         artifacts=_artifacts(params),
+        dynamic_artifacts=_dynamic_artifacts(params),
         mcp_connections=_connections(params),
         skill_bundles=[
             api.AgentSkillBundle(

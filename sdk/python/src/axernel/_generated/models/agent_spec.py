@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING, Any, TypeVar
 
 from attrs import define as _attrs_define
 
+from ..models.agent_builtin_tools_item import AgentBuiltinToolsItem
 from ..models.agent_harness import AgentHarness
 from ..types import UNSET, Unset
 
@@ -16,6 +17,7 @@ if TYPE_CHECKING:
     from ..models.agent_skill_bundle import AgentSkillBundle
     from ..models.agent_spec_input_schema import AgentSpecInputSchema
     from ..models.agent_spec_output_schema import AgentSpecOutputSchema
+    from ..models.dynamic_artifact_policy import DynamicArtifactPolicy
     from ..models.environment_secret import EnvironmentSecret
 
 
@@ -24,8 +26,8 @@ T = TypeVar("T", bound="AgentSpec")
 
 @_attrs_define
 class AgentSpec:
-    """Returned by reads and accepted by updates. Updates retain the current harness when it is omitted. Each skill bundle
-    and environment secret must specify its version.
+    """Returned by reads and accepted by updates. Updates retain the current harness when it is omitted. Updates retain the
+    current built-in tools when omitted. Each skill bundle and environment secret must specify its version.
 
         Attributes:
             artifacts (list[AgentArtifactRequirement]): Artifact names and destination filenames must be unique.
@@ -38,6 +40,11 @@ class AgentSpec:
             mcp_connections (list[AgentMCPConnection]): MCP connections in the project's organisation, by name.
             output_schema (AgentSpecOutputSchema): Required JSON Schema document with no external references.
             skill_bundles (list[AgentSkillBundle]): Skill bundles in the project's organisation, each at a pinned version.
+            builtin_tools (list[AgentBuiltinToolsItem] | Unset): Built-in tools available to the agent. An empty list
+                disables all configurable built-in tools.
+            dynamic_artifacts (DynamicArtifactPolicy | Unset): Collect files from the current run's artifact directory. An
+                empty object enables collection without requiring files. Omitting this field disables collection on create and
+                update. Cannot be combined with a nonempty artifacts list.
             harness (AgentHarness | Unset):
             input_schema (AgentSpecInputSchema | Unset): Optional JSON Schema document with no external references.
             model_settings (AgentModelSettings | Unset):
@@ -50,6 +57,8 @@ class AgentSpec:
     mcp_connections: list[AgentMCPConnection]
     output_schema: AgentSpecOutputSchema
     skill_bundles: list[AgentSkillBundle]
+    builtin_tools: list[AgentBuiltinToolsItem] | Unset = UNSET
+    dynamic_artifacts: DynamicArtifactPolicy | Unset = UNSET
     harness: AgentHarness | Unset = UNSET
     input_schema: AgentSpecInputSchema | Unset = UNSET
     model_settings: AgentModelSettings | Unset = UNSET
@@ -81,6 +90,19 @@ class AgentSpec:
             skill_bundles_item = skill_bundles_item_data.to_dict()
             skill_bundles.append(skill_bundles_item)
 
+        builtin_tools: list[str] | Unset = UNSET
+        if not isinstance(self.builtin_tools, Unset):
+            builtin_tools = []
+            for componentsschemas_agent_builtin_tools_item_data in self.builtin_tools:
+                componentsschemas_agent_builtin_tools_item = (
+                    componentsschemas_agent_builtin_tools_item_data.value
+                )
+                builtin_tools.append(componentsschemas_agent_builtin_tools_item)
+
+        dynamic_artifacts: dict[str, Any] | Unset = UNSET
+        if not isinstance(self.dynamic_artifacts, Unset):
+            dynamic_artifacts = self.dynamic_artifacts.to_dict()
+
         harness: str | Unset = UNSET
         if not isinstance(self.harness, Unset):
             harness = self.harness.value
@@ -106,6 +128,10 @@ class AgentSpec:
                 "skillBundles": skill_bundles,
             }
         )
+        if builtin_tools is not UNSET:
+            field_dict["builtinTools"] = builtin_tools
+        if dynamic_artifacts is not UNSET:
+            field_dict["dynamicArtifacts"] = dynamic_artifacts
         if harness is not UNSET:
             field_dict["harness"] = harness
         if input_schema is not UNSET:
@@ -124,6 +150,7 @@ class AgentSpec:
         from ..models.agent_skill_bundle import AgentSkillBundle  # noqa: PLC0415
         from ..models.agent_spec_input_schema import AgentSpecInputSchema  # noqa: PLC0415
         from ..models.agent_spec_output_schema import AgentSpecOutputSchema  # noqa: PLC0415
+        from ..models.dynamic_artifact_policy import DynamicArtifactPolicy  # noqa: PLC0415
         from ..models.environment_secret import EnvironmentSecret  # noqa: PLC0415
 
         d = dict(src_dict)
@@ -161,6 +188,24 @@ class AgentSpec:
 
             skill_bundles.append(skill_bundles_item)
 
+        _builtin_tools = d.pop("builtinTools", UNSET)
+        builtin_tools: list[AgentBuiltinToolsItem] | Unset = UNSET
+        if _builtin_tools is not UNSET:
+            builtin_tools = []
+            for componentsschemas_agent_builtin_tools_item_data in _builtin_tools:
+                componentsschemas_agent_builtin_tools_item = AgentBuiltinToolsItem(
+                    componentsschemas_agent_builtin_tools_item_data
+                )
+
+                builtin_tools.append(componentsschemas_agent_builtin_tools_item)
+
+        _dynamic_artifacts = d.pop("dynamicArtifacts", UNSET)
+        dynamic_artifacts: DynamicArtifactPolicy | Unset
+        if isinstance(_dynamic_artifacts, Unset):
+            dynamic_artifacts = UNSET
+        else:
+            dynamic_artifacts = DynamicArtifactPolicy.from_dict(_dynamic_artifacts)
+
         _harness = d.pop("harness", UNSET)
         harness: AgentHarness | Unset
         if isinstance(_harness, Unset):
@@ -190,6 +235,8 @@ class AgentSpec:
             mcp_connections=mcp_connections,
             output_schema=output_schema,
             skill_bundles=skill_bundles,
+            builtin_tools=builtin_tools,
+            dynamic_artifacts=dynamic_artifacts,
             harness=harness,
             input_schema=input_schema,
             model_settings=model_settings,

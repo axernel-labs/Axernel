@@ -16,8 +16,10 @@ import (
 
 // AgentSpec struct for AgentSpec
 type AgentSpec struct {
-	Runner       string `json:"runner"`
-	Instructions string `json:"instructions"`
+	Runner string `json:"runner"`
+	// Built-in tools enabled for this run. Omission uses runner defaults. An empty list disables them.
+	BuiltinTools []string `json:"builtinTools,omitempty"`
+	Instructions string   `json:"instructions"`
 	// JSON Schema for result.value; passed through as one JSON document.
 	OutputSchema map[string]interface{} `json:"outputSchema"`
 	// Session skill sources. Discover all skills from SKILL.md metadata and install them under /workspace/.axernel/skills. Resume reuses installed workspace files without fetching or extracting again. Omission means no skills.
@@ -68,6 +70,38 @@ func (o *AgentSpec) GetRunnerOk() (*string, bool) {
 // SetRunner sets field value
 func (o *AgentSpec) SetRunner(v string) {
 	o.Runner = v
+}
+
+// GetBuiltinTools returns the BuiltinTools field value if set, zero value otherwise.
+func (o *AgentSpec) GetBuiltinTools() []string {
+	if o == nil || o.BuiltinTools == nil {
+		var ret []string
+		return ret
+	}
+	return o.BuiltinTools
+}
+
+// GetBuiltinToolsOk returns a tuple with the BuiltinTools field value if set, nil otherwise
+// and a boolean to check if the value has been set.
+func (o *AgentSpec) GetBuiltinToolsOk() ([]string, bool) {
+	if o == nil || o.BuiltinTools == nil {
+		return nil, false
+	}
+	return o.BuiltinTools, true
+}
+
+// HasBuiltinTools returns a boolean if a field has been set.
+func (o *AgentSpec) HasBuiltinTools() bool {
+	if o != nil && o.BuiltinTools != nil {
+		return true
+	}
+
+	return false
+}
+
+// SetBuiltinTools gets a reference to the given []string and assigns it to the BuiltinTools field.
+func (o *AgentSpec) SetBuiltinTools(v []string) {
+	o.BuiltinTools = v
 }
 
 // GetInstructions returns the Instructions field value
@@ -186,6 +220,9 @@ func (o AgentSpec) MarshalJSON() ([]byte, error) {
 	toSerialize := map[string]interface{}{}
 	if true {
 		toSerialize["runner"] = o.Runner
+	}
+	if o.BuiltinTools != nil {
+		toSerialize["builtinTools"] = o.BuiltinTools
 	}
 	if true {
 		toSerialize["instructions"] = o.Instructions
