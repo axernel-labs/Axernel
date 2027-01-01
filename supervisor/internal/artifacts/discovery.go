@@ -31,7 +31,7 @@ func (d *RunDirectories) DiscoverFiles(
 	if err != nil {
 		return nil, nil, fmt.Errorf("open artifact directory: %w", err)
 	}
-	defer root.Close()
+	defer func() { _ = root.Close() }()
 
 	discovery := artifactDiscovery{maxFiles: int(*policy.MaxFiles)}
 	if err := discovery.scanDirectory(root, "", 0); err != nil {
@@ -69,7 +69,7 @@ func (d *artifactDiscovery) scanDirectory(
 	if err != nil {
 		return fmt.Errorf("open artifact directory %q: %w", prefix, err)
 	}
-	defer directory.Close()
+	defer func() { _ = directory.Close() }()
 
 	for {
 		entries, err := directory.ReadDir(directoryBatchSize)
@@ -146,7 +146,7 @@ func (d *artifactDiscovery) scanSubdirectory(
 	if err != nil {
 		return fmt.Errorf("open artifact directory %q: %w", relativePath, err)
 	}
-	defer child.Close()
+	defer func() { _ = child.Close() }()
 
 	d.directories++
 	return d.scanDirectory(child, relativePath, depth)

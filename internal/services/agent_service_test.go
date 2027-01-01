@@ -165,7 +165,10 @@ var _ = Describe("Agent harness", func() {
 			Expect(err).To(MatchError(message))
 		},
 		Entry("unknown tool", models.BuiltinTools{"browser"}, `Unsupported built-in tool "browser".`),
-		Entry("duplicate tool", models.BuiltinTools{models.BuiltinToolRead, models.BuiltinToolRead}, `Duplicate built-in tool "read".`),
+		Entry("duplicate tool",
+			models.BuiltinTools{models.BuiltinToolRead, models.BuiltinToolRead},
+			`Duplicate built-in tool "read".`,
+		),
 	)
 
 	It("rejects declared artifacts above the platform limit", func() {
@@ -301,7 +304,9 @@ var _ = Describe("Agent harness", func() {
 			Entry("zero maximum", int32(0), ptr.To(int32(0)), "Maximum file count must be positive."),
 			Entry("minimum above maximum", int32(3), ptr.To(int32(2)), "Minimum file count cannot exceed maximum file count."),
 			Entry("minimum above platform limit", int32(51), nil, "An agent can produce at most 50 artifacts per run."),
-			Entry("maximum above platform limit", int32(0), ptr.To(int32(51)), "An agent can produce at most 50 artifacts per run."),
+			Entry("maximum above platform limit",
+				int32(0), ptr.To(int32(51)), "An agent can produce at most 50 artifacts per run.",
+			),
 		)
 	})
 

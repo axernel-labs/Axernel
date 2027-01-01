@@ -14,6 +14,16 @@ const (
 	HarnessStrands Harness = "strands"
 )
 
+type BuiltinTool string
+
+const (
+	BuiltinToolRead        BuiltinTool = "read"
+	BuiltinToolWrite       BuiltinTool = "write"
+	BuiltinToolEdit        BuiltinTool = "edit"
+	BuiltinToolShell       BuiltinTool = "shell"
+	BuiltinToolUpdateTasks BuiltinTool = "update_tasks"
+)
+
 type AgentParams struct {
 	Name        string
 	Description string
@@ -26,7 +36,8 @@ type AgentParams struct {
 	EnvironmentVersionID string
 
 	// Harness defaults to Pi on creation. Updates retain the current harness when empty.
-	Harness Harness
+	Harness      Harness
+	BuiltinTools []BuiltinTool
 
 	Instructions string
 	// InputSchema is optional. Without it, a run accepts any input.
@@ -101,6 +112,7 @@ func (p *Project) resolveNames(ctx context.Context, params AgentParams) (AgentPa
 func (p AgentParams) copy() AgentParams {
 	p.InputSchema = p.InputSchema.copy()
 	p.OutputSchema = p.OutputSchema.copy()
+	p.BuiltinTools = slices.Clone(p.BuiltinTools)
 	p.Artifacts = slices.Clone(p.Artifacts)
 	if p.DynamicArtifacts != nil {
 		p.DynamicArtifacts = new(*p.DynamicArtifacts)
@@ -117,6 +129,7 @@ func (p AgentParams) copy() AgentParams {
 func (p AgentParams) createRequest() api.CreateAgentRequest {
 	spec := api.CreateAgentSpec{
 		Harness:          p.harness(),
+		BuiltinTools:     p.builtinTools(),
 		Instructions:     p.Instructions,
 		InputSchema:      p.InputSchema,
 		OutputSchema:     p.OutputSchema,
@@ -148,6 +161,7 @@ func (p AgentParams) createRequest() api.CreateAgentRequest {
 func (p AgentParams) updateRequest(baseVersion int) api.UpdateAgentRequest {
 	spec := api.AgentSpec{
 		Harness:            p.harness(),
+		BuiltinTools:       p.builtinTools(),
 		Instructions:       p.Instructions,
 		InputSchema:        p.InputSchema,
 		OutputSchema:       p.OutputSchema,
@@ -184,6 +198,17 @@ func (p AgentParams) harness() *api.AgentHarness {
 		return nil
 	}
 	return api.AgentHarness(p.Harness).Ptr()
+}
+
+func (p AgentParams) builtinTools() []string {
+	if p.BuiltinTools == nil {
+		return nil
+	}
+	names := make([]string, len(p.BuiltinTools))
+	for i, tool := range p.BuiltinTools {
+		names[i] = string(tool)
+	}
+	return names
 }
 
 func (p AgentParams) limits() api.AgentLimits {
@@ -249,6 +274,12 @@ func agentSettings(agent *api.Agent) AgentParams {
 		OutputSchema:         version.Spec.OutputSchema,
 		MaxSteps:             int(version.Spec.Limits.MaxSteps),
 		TimeoutMinutes:       int(version.Spec.Limits.TimeoutMinutes),
+	}
+	if tools := version.Spec.BuiltinTools; tools != nil {
+		settings.BuiltinTools = make([]BuiltinTool, len(tools))
+		for i, name := range tools {
+			settings.BuiltinTools[i] = BuiltinTool(name)
+		}
 	}
 	if modelSettings := version.Spec.ModelSettings; modelSettings != nil {
 		settings.MaxOutputTokens = int(modelSettings.GetMaxOutputTokens())

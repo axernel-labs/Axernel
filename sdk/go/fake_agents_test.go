@@ -30,7 +30,9 @@ var (
 	agentSaved = agentResponse(declaredArtifacts)
 )
 
-const declaredArtifacts = `"artifacts": [{"name": "notes", "fileName": "notes.md", "required": true, "mediaType": "text/markdown"}]`
+const declaredArtifacts = `"artifacts": [
+    {"name": "notes", "fileName": "notes.md", "required": true, "mediaType": "text/markdown"}
+]`
 
 func agentResponse(artifactFields string) fakeResponse {
 	return fakeResponse{status: http.StatusOK, body: fmt.Sprintf(`{
